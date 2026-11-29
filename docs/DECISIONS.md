@@ -1,0 +1,33 @@
+# Entscheidungsregister
+
+D02 ist beschlossen (nicht implementiert oder getestet); alle übrigen Entscheidungen sind vorgeschlagen. Anforderungen stehen in REQUIREMENTS.md.
+
+  ---------------------------------------------------------------------------------------------------------------------------------
+  ID                      Vorschlag                                      Begründung / Risiko
+  ----------------------- ---------------------------------------------- ----------------------------------------------------------
+  D01                     Pi Zero 2 W + IMX219 NoIR                      Hardwareencoder, geringe Kosten; RAM/Last testen
+
+  D02                     UPS HAT (D), 2 × 21700, Direktmontage          Beschlossen; mechanischer Test T20 sowie Revision und Schutz offen
+
+  D03                     INMP441 + VEML7700                             Digitale Sensorik; ALSA/I²C prüfen
+
+  D04                     940-nm-IR, MOSFET                              Unauffällige Nachtsicht; optische Sicherheit offen
+
+  D05                     Zwei Python-Prozesse                           Fehlerisolation; IPC und Ressourcen messen
+
+  D06                     WebRTC H.264/Opus                              Standardprotokoll; Pipeline und Authentifizierung prüfen
+
+  D07                     LAN vor TURN, optional Direkt-AP               Offline-Fähigkeit; Isolation und Discovery testen
+
+  D08                     Ein Zuschauer je Kamera zunächst               Ressourcen begrenzen; Mehrkamera am Elternclient Pflicht
+
+  D09                     Ereignisgesteuertes Encoding, kein Prebuffer   Datenschutz und Energie; Startlatenz prüfen
+
+  D10                     Elternclient Pi-Kandidat, Android zuerst       Noch keine Hardwareentscheidung
+  ---------------------------------------------------------------------------------------------------------------------------------
+
+## D02 – 25.11.2026
+
+Status: beschlossen durch Nutzer; nicht implementiert oder getestet. Direktmontage am Pi Zero 2 W über Pogo-Pins 2/9 (5 V/GND), 3/5 (I²C) und zwei GPIO-nahe Befestigungslöcher (58 mm). Begründung: weniger Verdrahtung, passende nominelle Geometrie. Keine bestätigte Herstellerfreigabe für diese Kombination. Separate Montage als Rückfalloption. O01/O15 und T11/T16/T20 bleiben offen; Zelltyp nicht freigegeben.
+
+Änderungen mit Datum, Status, Alternativen, Begründung, Auswirkungen und zugehörigen Tests dokumentieren. Status: vorgeschlagen / beschlossen / implementiert / getestet / verworfen.

@@ -1,0 +1,12 @@
+﻿ID;Bauteil_Kandidat;Anzahl_vorläufig;Status;Prüfhinweis
+E01;Pi Zero 2 W oder Pi 4;1;Offen;Mehrstream-Decoding testen
+E02;5 Zoll HDMI Display mit Touch;1;Offen;Auflösung und Verbrauch prüfen
+E03;I2S Verstärker MAX98357A;1;Offen;Treiber prüfen
+E04;Lautsprecher;1;Offen;Alarmpegel prüfen
+E05;Alarmgeber;1;Offen;Unabhängig von Medienlautstärke
+E06;USV/Ladeelektronik;1;Offen;Leistung und USB-C Power-Path prüfen
+E07;Akkupack;1;Offen;Kapazität und Schutz offen
+E08;microSD;1;Offen;High Endurance
+E09;Netzteil und Kabel;1;Offen;Dimensionierung offen
+E10;Gehäuse und Befestigung;1;Offen;Thermik und Ergonomie
+E11;Bedienelemente und Verdrahtung;1;Offen;Belegung offen

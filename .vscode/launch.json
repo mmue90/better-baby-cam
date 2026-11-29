@@ -1,0 +1,19 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Kinderclient Core (Platzhalter)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "babycam.core.main",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Kinderclient Media (Platzhalter)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "babycam.media.main",
+      "console": "integratedTerminal"
+    }
+  ]
+}

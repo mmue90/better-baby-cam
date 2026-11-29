@@ -1,0 +1,18 @@
+# Kommunikationsprotokoll v1 -- Entwurf
+
+mDNS \_babycam.\_tcp.local., TCP 8443 TLS; TXT id, protocol, model ohne Geheimnisse. WSS extern TCP 443; TURN UDP/TCP 3478, TLS 5349 oder 443. ICE dynamische Ports. Lokaler Versuch 5 s, Retry 1--15 s mit Jitter. LOCAL_ONLY ohne externe Kontakte; AUTO mit explizit eingerichtetem Relay; DIRECT mit gesichertem AP.
+
+## Nachrichten
+
+JSON UTF-8, version=1, type, session_id; Befehle request_id, Antworten request_id und ok/error. Schema, maximale Größe und Rate noch festzulegen. control zuverlässig/geordnet; heartbeat ungeordnet, maxRetransmits=0. Beispielpayloads (Sitzungshülle ergänzt die Implementierung):
+
+``` json
+{"type":"heartbeat","version":1,"sequence":1521,"boot_id":"example","uptime_ms":3042000,"state":"monitoring","health":{"camera":true,"microphone":true,"motion_detector":true,"sound_detector":true,"last_frame_age_ms":38,"last_audio_age_ms":12}}
+{"type":"heartbeat_ack","sequence":1521,"ready":true}
+{"type":"status","battery":{"percent":76,"voltage":3.89,"external_power":false,"charging":false,"remaining_minutes":420,"measurement_valid":true},"network":{"mode":"lan","rssi_dbm":-62},"camera":{"state":"monitoring","resolution":[1920,1080],"fps":25,"night_vision":true}}
+{"type":"event","event_id":827,"motion":true,"sound":false,"motion_score":0.028,"sound_level_dbfs":-48.2,"stream_requested":true}
+```
+
+Heartbeat beidseitig alle 2 s; nur frische, zur Sitzung gehörige Sequenzen/ACKs zählen; lokale monotone Empfangszeit. Warnung 4 s, Alarm 6 s. Status alle 10 s und bei Änderung; unbekannte Messwerte null, Gültigkeit separat. Ereignis vor Medienstart; Zustandsabgleich nach Reconnect. Kein eingefrorenes Bild als Livebild anzeigen.
+
+Befehle: start_live, stop_live, get_status, get_config, set_config, set_motion_roi, set_night_mode, revoke_peer, reboot. Rollenprüfung, Eingabevalidierung, idempotente Wiederholungen, Live-Lease 120 s. Hardwareparameter nicht über normale Fernsteuerung änderbar. H.264 RTP 90 kHz, dynamischer PT, packetization-mode 1, SPS/PPS bei IDR; Opus 48 kHz mono. SDP aushandeln; Signaturen und Replay-Schutz siehe SECURITY.md. Noch keine verbindliche Wire-Spezifikation oder Implementierung.

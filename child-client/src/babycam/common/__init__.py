@@ -1,0 +1,1 @@
+"""Gemeinsame Schnittstellen und Hilfsfunktionen."""
