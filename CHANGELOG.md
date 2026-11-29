@@ -1,5 +1,11 @@
 # Änderungshistorie
 
+## 0.2.0-dev -- 29.11.2026 (Entwurf)
+
+- O13 teilweise umgesetzt: Repository-Struktur, Python-Paket, Einstiegspunkte, Smoke-Tests, VS-Code-Konfiguration und CI-Entwurf.
+- Dokumentation nach docs/ und Stücklisten nach docs/hardware/ verschoben; README und CHANGELOG im Stamm.
+- Keine Hardwarefunktion implementiert; Installationsskripte und systemd-Dienste bleiben offen. Keine Freigabe oder Release.
+
 ## 0.1.1 -- 25.11.2026
 
 - D02 beschlossen: UPS HAT (D) direkt am Pi Zero 2 W, Pogo-Pins 2/9/3/5 und zwei GPIO-nahe Befestigungslöcher.
