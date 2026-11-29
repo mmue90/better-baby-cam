@@ -1,0 +1,51 @@
+# Testplan
+
+Alle Tests nicht ausgeführt. Zielwerte sind vorgeschlagen, soweit nicht verbindlich in REQUIREMENTS.md.
+
+  -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  ID                Bezug             Test                                               Erwartung
+  ----------------- ----------------- -------------------------------------------------- --------------------------------------------------------------------------------------
+  T01               R01/R02           1080p25 H.264 und Opus                             Auflösung, FPS und Audio am Empfänger messen
+
+  T02               R03               Internet trennen                                   LAN vollständig funktionsfähig; kein externer Verkehr in LOCAL_ONLY
+
+  T03               R04               Client Isolation aktivieren                        Relay-Verbindung mit eingerichtetem Server
+
+  T04               R05               Router entfernen                                   Direkt-AP funktioniert
+
+  T05               R06/R07           Fremdclient, Replay, SDP-Manipulation              Alle abweisen; kein Medienzugriff
+
+  T06               R08               WLAN trennen                                       Warnung ≤4 s, Alarm ≤6 s ab letztem gültigen Heartbeat
+
+  T07               R09/R10           Bewegung und Ton einzeln auslösen                  Beide Medien starten; Ziel \<1 s bei bestehender Sitzung
+
+  T08               R10/R18           Ruhezustand und Nachlauf                           Keine Medien-RTP-Nutzdaten im Leerlauf; keine Aufzeichnung
+
+  T09               R11               Lux-Schwellen überschreiten                        Hysterese und Verzögerung korrekt; kein falsches Bewegungsereignis durch Umschaltung
+
+  T10               R12               Nachtbetrieb mit definiertem Ereignisprofil        ≥8 h Ziel; Profil und Messwerte protokollieren
+
+  T11               R13               USB-C unter Last an-/abstecken                     Kein Neustart oder Verbindungsabbruch
+
+  T12               R14               Akkustand und Sensorfehler                         Alle Geräte angezeigt; ungültige Werte als unbekannt
+
+  T13               R15               Mindestens zwei Kameras verbinden                  Unabhängige Zustände und Alarme, Ereignispriorisierung
+
+  T14               R16               App Vorder-/Hintergrund                            Alarmierung und Einschränkungen dokumentiert
+
+  T15               R17               Stückliste prüfen                                  Ist-Kosten dokumentiert; keine Sicherheitsabstriche
+
+  T16               R19               Elektrische, thermische und IR-Prüfung             Fachgerechte Bewertung und dokumentierte Freigabe
+
+  T17               R08/R09           Kamera/Mikrofon/Prozess gezielt ausfallen lassen   Fehler ≤3 s Ziel; Wiederanlauf, kein falscher READY-Status
+
+  T18               R02/R08           72 h Dauerlauf                                     Keine unbeabsichtigten Ausfälle; Ressourcen und Temperatur protokolliert
+
+  T19               R02               AV-Latenz messen                                   Video \<500 ms und AV-Versatz \<100 ms als Ziel
+  -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+## T20 – Mechanische Passprobe USV-Direktmontage (D02/O15/R19)
+
+Status: offen. Vor Inbetriebnahme ohne Akkus und Netzteil prüfen: Ausrichtung der vier Pogo-Pins, 58-mm-Lochabstand, Abstandshalterhöhe und Federweg, sichere Kontaktflächen, Bauteilfreiheit, Kurzschlussfreiheit, Stabilität und gegebenenfalls nichtleitende Abstützung. Anschließend elektrische Prüfung von Polarität, I²C-Pegeln und Versorgung unter Last; WLAN-Reichweite im montierten Zustand prüfen. Bei Fehlschlag separate Montage als Rückfalloption prüfen. Keine Herstellerfreigabe unterstellt.
+
+Je Durchführung dokumentieren: Datum, Hardware-/Softwareversion, Aufbau, Messmittel, Soll/Ist, Ergebnis, Logs ohne sensible Inhalte, Abweichungen und Wiederholung. Keine Freigabe allein aufgrund dieser Planung.

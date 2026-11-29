@@ -1,0 +1,35 @@
+﻿ID;Bauteil;Anzahl;Einzelpreis_EUR;Gesamtpreis_EUR;Status;Prüfhinweis
+K01;Pi Zero 2 W mit Header;1;22,5;22,5;Vorgeschlagen;
+K02;Camera Module 2 NoIR;1;16,73;16,73;Vorgeschlagen;
+K03;CSI 15 auf 22 Pin 150 mm;1;3,0;3,0;Vorgeschlagen;
+K04;microSD High Endurance 32 GB;1;9,0;9,0;Vorgeschlagen;
+K05;INMP441;1;4,0;4,0;Vorgeschlagen;
+K06;VEML7700 3,3 V;1;6,0;6,0;Vorgeschlagen;
+K07;Kühlkörper;1;2,0;2,0;Vorgeschlagen;
+K08;Waveshare UPS HAT (D), Direktmontage;1;26,2;26,2;Beschlossen, nicht getestet;"Pogo-Pins 2/9/3/5; zwei GPIO-nahe Löcher 58 mm; T20 offen; Revision, Power-Path, Schutz, I2C und Stromgrenzen prüfen"
+K09;21700 5000 mAh kompatibel;2;8,0;16,0;Vorgeschlagen;"Zelltyp, Topologie und Herstellerfreigabe prüfen; keine ungeprüfte Parallelschaltung"
+K10;USB-C Netzteil 5 V 3 A;1;12,0;12,0;Vorgeschlagen;Ladeleistung unter Last prüfen
+K11;USB Ladekabel 3 A;1;4,0;4,0;Vorgeschlagen;
+K12;USB-A Micro-USB Stromkabel;0;3,0;0,0;Nur Rückfalloption;"Bei separater Montage erforderlich; zusätzliche I2C-Leitungen dann prüfen"
+K13;PTC 0,5 A;1;0,5;0,5;Vorgeschlagen;
+K14;Elko 470 µF 10 V;1;0,5;0,5;Vorgeschlagen;
+K15;Keramik 100 nF;2;0,1;0,2;Vorgeschlagen;
+K16;TSAL6400 940 nm;8;0,5;4,0;Vorgeschlagen;"Nur Laborprototyp; IEC 62471 Bewertung erforderlich"
+K17;120 Ω 0,25 W;4;0,1;0,4;Vorgeschlagen;
+K18;AO3400A;1;0,5;0,5;Vorgeschlagen;
+K19;SOT-23 Adapter;1;0,5;0,5;Vorgeschlagen;
+K20;100 Ω;1;0,1;0,1;Vorgeschlagen;
+K21;10 kΩ;1;0,1;0,1;Vorgeschlagen;
+K22;Lochrasterplatine;1;2,0;2,0;Vorgeschlagen;
+K23;Taster Schließer;2;1,0;2,0;Vorgeschlagen;
+K24;LED grün;1;0,2;0,2;Vorgeschlagen;
+K25;LED rot;1;0,2;0,2;Vorgeschlagen;
+K26;1 kΩ;2;0,1;0,2;Vorgeschlagen;
+K27;JST Steckersatz;1;3,0;3,0;Vorgeschlagen;
+K28;Litzen 22–28 AWG;1;3,0;3,0;Vorgeschlagen;
+K29;Schrumpfschlauch;1;1,5;1,5;Vorgeschlagen;
+K30;ABS Gehäuse;1;12,0;12,0;Vorgeschlagen;Maße und Temperatur prüfen
+K31;Schrauben Abstandshalter;1;4,0;4,0;Vorgeschlagen;"Zwei GPIO-nahe Abstandshalter; Federweg und ggf. nichtleitende Abstützung gemäß T20 prüfen"
+K32;Kamerahalterung;1;5,0;5,0;Vorgeschlagen;
+K33;Mikrofonschutzgewebe;1;1,0;1,0;Vorgeschlagen;
+K34;Typenschild QR;1;0,5;0,5;Vorgeschlagen;

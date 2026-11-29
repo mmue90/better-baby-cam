@@ -1,0 +1,19 @@
+# Änderungshistorie
+
+## 0.1.1 -- 25.11.2026
+
+- D02 beschlossen: UPS HAT (D) direkt am Pi Zero 2 W, Pogo-Pins 2/9/3/5 und zwei GPIO-nahe Befestigungslöcher.
+- K08 aktualisiert; K12 nur Rückfalloption (nicht in regulärer Stückliste kalkuliert); K31 Montageprüfung ergänzt.
+- O15 und T20 für mechanische Passprobe ergänzt; O01 und elektrische Validierung bleiben offen.
+- Migration: bisherige USB-Stromversorgung und separate I²C-Leitungen zur USV im regulären Aufbau durch Pogo-Kontakte ersetzen. Keine parallele Einspeisung.
+- Keine Implementierung, Messung oder Herstellerfreigabe bestätigt.
+
+## 0.1.0 -- 25.11.2026
+
+-   Anforderungen und bisherigen Kinderclient-Entwurf in 13 zentrale Dateien überführt.
+-   Stückliste, GPIO, Architektur, Sicherheits- und Protokollentwurf, Planung und Tests dokumentiert.
+-   Elternclient-Stückliste ausdrücklich als Kandidatenliste ohne Preisfreigabe geführt.
+-   Netzwerkmodus von Medienroute sowie Akkuladestatus von Warnstufe getrennt; Tasteraktionen eindeutig auslösen; offene Sicherheitsfragen ergänzt.
+-   Keine Implementierung, keine Hardwaremessung, keine Abnahme.
+
+Künftige Änderungen mit Versionsnummer, Datum, betroffenen IDs und Migrationshinweisen erfassen.
