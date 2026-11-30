@@ -31,3 +31,13 @@ D02 ist beschlossen (nicht implementiert oder getestet); alle übrigen Entscheid
 Status: beschlossen durch Nutzer; nicht implementiert oder getestet. Direktmontage am Pi Zero 2 W über Pogo-Pins 2/9 (5 V/GND), 3/5 (I²C) und zwei GPIO-nahe Befestigungslöcher (58 mm). Begründung: weniger Verdrahtung, passende nominelle Geometrie. Keine bestätigte Herstellerfreigabe für diese Kombination. Separate Montage als Rückfalloption. O01/O15 und T11/T16/T20 bleiben offen; Zelltyp nicht freigegeben.
 
 Änderungen mit Datum, Status, Alternativen, Begründung, Auswirkungen und zugehörigen Tests dokumentieren. Status: vorgeschlagen / beschlossen / implementiert / getestet / verworfen.
+
+## Android – 30.11.2026 (alle vorgeschlagen)
+
+| ID | Vorschlag | Alternative / Risiko / Tests |
+|---|---|---|
+| D11 | Kotlin/Compose, API 29, native WebRTC | Flutter/Web-App; mehr Kontrolle über OS, AAR/Interop prüfen (T27/T35) |
+| D12 | Nutzerinitiierter Foreground Service | Push/WorkManager ungeeignet für lokalen 2-s-Takt; OS-Grenzen (T21–T23/T30) |
+| D13 | Smartphone Station am Kinderclient-AP, optional LocalOnlyHotspot | Elternclient-AP bleibt möglich; neue Provisionierung, OEM-Risiko (T25) |
+| D14 | Ed25519 mit Keystore bzw. verschlüsselter Bibliotheksidentität | Hardwareunterstützung nicht garantiert, Sicherheitsreview (T26) |
+| D15 | Mehrkameraüberwachung, ausgewählte Audio-/Videoquelle | Mehrfachwiedergabe später; keine unterdrückten Alarme, Last prüfen (T28) |

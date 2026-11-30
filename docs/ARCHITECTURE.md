@@ -1,6 +1,6 @@
 # Systemarchitektur
 
-Version 0.1.1 -- Entwurf (D01--D09).
+Version 0.2.1-dev -- Entwurf (D01--D15).
 
 ## System
 
@@ -39,3 +39,7 @@ System STARTING/READY/DEGRADED/SHUTDOWN; WLAN OFFLINE/CONNECTING/LAN/DIRECT_AP; 
 ## Elternclient und Server
 
 Elternclient: Display, Lautsprecher, unabhängige Alarmierung pro Kamera, Livebild, Akkustände, Ereignispriorisierung. Pi Zero 2 W + 5-Zoll-HDMI als Kandidat; Pi 4 als Alternative bei Mehrstream-Last. App Android zuerst, iOS später; Hintergrundalarmierung gesondert testen. Server: WSS-Signaling und coturn, TLS, kurzlebige TURN-Zugangsdaten, keine Medienentschlüsselung. Serverausfall darf LAN-Betrieb nicht beeinträchtigen. Details offen.
+
+### Android-Client (D11–D15, vorgeschlagen)
+
+Siehe [Android-Konzept](ANDROID_CLIENT.md): nativer Empfänger, Foreground Service als Sitzungsbesitzer, unabhängige Überwachung je Kamera. Direktmodus zusätzlich Kinderclient-AP mit Smartphone als Station vorgeschlagen; AP-Provisionierung und mehrere Stationen prüfen. Keine Änderung der verbindlichen Anforderungen oder Hardwareentscheidung.
