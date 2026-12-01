@@ -8,6 +8,7 @@ Ziel: sicheres, kostengünstiges WLAN-Babyfon mit Kinderclient, dediziertem Elte
 
 -   docs/REQUIREMENTS.md: verbindliche Anforderungen
 -   docs/ARCHITECTURE.md: System- und Softwareentwurf
+-   [Android-Konzept](docs/ANDROID_CLIENT.md) / [Android-Testplan](docs/ANDROID_TESTPLAN.md)
 -   docs/hardware/BOM_KINDERCLIENT.csv / docs/hardware/BOM_ELTERNCLIENT.csv: Stücklisten
 -   docs/GPIO_MAPPING.md: vorgeschlagene Pinbelegung
 -   docs/PROTOCOL.md / docs/SECURITY.md: Schnittstellen und Sicherheitsentwurf

@@ -57,3 +57,6 @@ Offen auf Zielhardware: leere SD-Karte mit Imager vorbereiten; arm64/Trixie prü
 ## T22 – Ressourcenreserve arm64 (D11/O03)
 
 Offen: MemAvailable, PSS, CPU, Temperatur, Swap und Energie im Leerlauf, bei lokaler Erkennung, Full-HD-WebRTC und TURN sowie im 72-h-Dauerlauf messen. Vorläufiges Ziel: mindestens 80 MiB MemAvailable unter regulärer Maximallast; kein OOM oder latenzerhöhendes Swapping. 32 Bit nur bei Bedarf unter identischen Bedingungen vergleichen.
+## Android-Erweiterung T21–T35
+
+Siehe [Android-Testplan](ANDROID_TESTPLAN.md). Alle offen; konkretisiert T14 sowie Netzwerk-, Sicherheits-, Medien- und Dauertests. Kein Android-Test ausgeführt.

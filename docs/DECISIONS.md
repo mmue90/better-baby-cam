@@ -39,3 +39,12 @@ Beschlossen durch Nutzer: Raspberry Pi OS Lite (64 Bit, arm64) für den Kindercl
 ## D12 – 01.12.2026
 
 Beschlossen durch Nutzer: SD-Karte mit Raspberry Pi Imager vorbereiten, danach reproduzierbare Grundinstallation über ein Bash-Skript per SSH. Kein eigenes OS-Image und kein cloud-init-Projekt nötig. Installationsskript im Repository; keine WLAN-Zugangsdaten oder Schlüssel im Git. O13 teilweise implementiert, Zielhardwaretest offen (T21).
+## Android – 30.11.2026 (alle vorgeschlagen)
+
+| ID | Vorschlag | Alternative / Risiko / Tests |
+|---|---|---|
+| D11 | Kotlin/Compose, API 29, native WebRTC | Flutter/Web-App; mehr Kontrolle über OS, AAR/Interop prüfen (T27/T35) |
+| D12 | Nutzerinitiierter Foreground Service | Push/WorkManager ungeeignet für lokalen 2-s-Takt; OS-Grenzen (T21–T23/T30) |
+| D13 | Smartphone Station am Kinderclient-AP, optional LocalOnlyHotspot | Elternclient-AP bleibt möglich; neue Provisionierung, OEM-Risiko (T25) |
+| D14 | Ed25519 mit Keystore bzw. verschlüsselter Bibliotheksidentität | Hardwareunterstützung nicht garantiert, Sicherheitsreview (T26) |
+| D15 | Mehrkameraüberwachung, ausgewählte Audio-/Videoquelle | Mehrfachwiedergabe später; keine unterdrückten Alarme, Last prüfen (T28) |

@@ -6,6 +6,11 @@
 - O13: Grundinstallationsskript und Installationsanleitung ergänzt; keine Dienstaktivierung.
 - T21/T22 für Installation und Ressourcenmessung ergänzt. Hardwaretests offen.
 - Softwaregrundlagen für Konfiguration und IPC ergänzt; keine Medienübertragung oder Hardwareansteuerung.
+## 0.2.1-dev -- 30.11.2026 (Konzeptentwurf)
+
+- Android-Konzept und Testplan ergänzt; D11–D15, O16–O21, T21–T35 vorgeschlagen.
+- Architektur, Protokoll, Sicherheit, Roadmap und Dokumentenindex verknüpft. Direkt-AP-Rolle am Kinderclient als Variante, keine Wire-Änderung beschlossen.
+- Keine Android-Implementierung, kein Build oder Test durchgeführt; keine Migration, Freigabe oder Release.
 
 ## 0.2.0-dev -- 29.11.2026 (Entwurf)
 
