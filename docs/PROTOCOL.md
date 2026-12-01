@@ -16,3 +16,7 @@ JSON UTF-8, version=1, type, session_id; Befehle request_id, Antworten request_i
 Heartbeat beidseitig alle 2 s; nur frische, zur Sitzung gehörige Sequenzen/ACKs zählen; lokale monotone Empfangszeit. Warnung 4 s, Alarm 6 s. Status alle 10 s und bei Änderung; unbekannte Messwerte null, Gültigkeit separat. Ereignis vor Medienstart; Zustandsabgleich nach Reconnect. Kein eingefrorenes Bild als Livebild anzeigen.
 
 Befehle: start_live, stop_live, get_status, get_config, set_config, set_motion_roi, set_night_mode, revoke_peer, reboot. Rollenprüfung, Eingabevalidierung, idempotente Wiederholungen, Live-Lease 120 s. Hardwareparameter nicht über normale Fernsteuerung änderbar. H.264 RTP 90 kHz, dynamischer PT, packetization-mode 1, SPS/PPS bei IDR; Opus 48 kHz mono. SDP aushandeln; Signaturen und Replay-Schutz siehe SECURITY.md. Noch keine verbindliche Wire-Spezifikation oder Implementierung.
+
+## Android-Integration (Vorschläge, keine Wire-Änderung)
+
+Android verwendet v1 gemeinsam mit Elternclient. O11 muss Busy/Viewer-Konflikt, vollständigen Status-Snapshot nach Reconnect, Event-Deduplizierung (boot_id/event_id), beidseitigen ACK-Fortschritt, Start-/Stop-Live und Lease-Erneuerung sowie Schema-/Rate-Grenzen spezifizieren. DIRECT-Kinderclient-AP benötigt Provisionierung; Relay-Rendezvous O06. Keine zusätzlichen Nachrichtentypen verbindlich eingeführt. Siehe [Android-Konzept](ANDROID_CLIENT.md).

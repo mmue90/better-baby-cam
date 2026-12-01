@@ -1,0 +1,22 @@
+# Android-Testplan
+Stand 30.11.2026. Alle Tests offen; Ziele vorgeschlagen. T21–T35 ergänzen T01–T20, keine Abnahme.
+
+| ID | Bezug | Aufbau und Erwartung |
+|---|---|---|
+| T21 | R08/R16 | FakeClock/Transport: Heartbeat 2 s, Warnung 4 s, Alarm 6 s; Replay, alte Sitzung, einseitiger ACK-Ausfall, boot_id-Wechsel; kein falsches READY. |
+| T22 | R08/R16 | Display aus, App im Hintergrund, Doze erzwungen und natürlich, Akkuoptimierung/OEM; tatsächliche akustische/optische Alarmzeit messen, bei Überschreitung nicht freigeben. |
+| T23 | R08/R16 | Prozesskill, Force-stop, Task-Manager, Neustart; Ausfallgrenzen dokumentieren; nach Wiederstart kein READY ohne frische Sitzung; Kinderclient meldet ACK-Verlust. |
+| T24 | R03/R04 | LAN ohne Internet, Client Isolation, Relay-Ausfall, mDNS blockiert; Paketmitschnitt: LOCAL_ONLY keinerlei externe App-Verbindungen; AUTO nur autorisierte Route. |
+| T25 | R05 | Smartphone Station am Kinderclient-AP, optional Android-Hotspot; mehrere Kameras, kein Internet, Mobilfunk parallel, AP-Verlust; keine unerlaubte Route. |
+| T26 | R06/R07 | Falscher QR, abgelaufenes Fenster, TLS/SDP/ICE-Manipulation, Replay, falscher Peer, Widerruf; keine Medien; Schlüssel-/Backup-Prüfung. |
+| T27 | R01/R02/R10 | GStreamer H.264 1080p25/Opus; Event <1 s Ziel, Nachlauf 30 s, Lease 120 s, Leerlauf ohne Medien-RTP; IDR, Audio/Video-Latenz nach T19 messen. |
+| T28 | R15 | Zwei Kameras, gleichzeitige Events und Fehler, anderer Zuschauer; unabhängige Alarme, eindeutige Audioquelle, keine stille Verdrängung, Ressourcen messen. |
+| T29 | R14 | Telefonakku, Ladebetrieb, ungültige/30 s alte Kamerawerte; unbekannt statt 0, Warnstufen getrennt. |
+| T30 | R08/R16 | Notification verweigert, Kanal stumm, DND, Headset/Bluetooth, Anruf, AudioFocus-Verlust; Testalarm und sichtbare Einschränkung; keine falsche Freigabe. |
+| T31 | R18 | Dateisystem, Backup, Logs, Crashberichte und Netzwerk nach Ereignissen prüfen; keine Aufnahmen, Geheimnisse oder Telemetrie. |
+| T32 | R08/R12/R16 | 72 h Dauerlauf und 8 h Nachtprofil, Display aus, zwei Kameras; Akkuverbrauch, RAM, CPU, Temperatur, Wiederverbindungen, Alarmzeiten protokollieren. |
+| T33 | R08/R16 | Rotation, UI-Neustart, Binder-Neuverbindung, schnelle Netzwechsel; Service bleibt Besitzer, keine doppelten Sitzungen, alte Callbacks ignoriert. |
+| T34 | R08/R09/R10 | Sensorfehler bei intaktem Link, eingefrorene Frames im Stream, Medienpause im Leerlauf; Fehler sichtbar/akustisch, kein falsches Livebild. |
+| T35 | R05/R16 | API 29, 33, 34/35 und aktuelle Zielplattform inkl. lokaler Netzberechtigung; Rechte entziehen, Setup abbrechen; verständliche Fehler und kein stilles Ausweichen. |
+
+Matrix: Emulator für Logik/UI; mindestens drei reale Geräte unterschiedlicher OEMs (ältestes unterstütztes Android, aktuelle Version, aggressives Energiemanagement), jeweils Netz-/Audio-/Hintergrundtests. Simulator nur für Entwicklung, reale Kinderclients für Interop und Abnahme. Je Test Build, SDK/OEM, Netzaufbau, Zeitmessung, Soll/Ist, Ergebnis und anonymisierte Logs dokumentieren. Freigabeblocker: nicht zuverlässige Alarmierung im vorgesehenen Betriebsprofil, Authentifizierungsfehler, unerlaubte Netzroute, Datenleck oder falsches READY. Nicht beherrschbare OS-Einschränkungen ausdrücklich dokumentieren und betroffene Geräte/Betriebsmodi nicht freigeben.

@@ -11,3 +11,7 @@ Keine Termine festgelegt. Alle Phasen offen.
 7.  Integration: Laufzeit, 72-h-Dauerlauf, thermische/elektrische/photobiologische Prüfung. Gate: dokumentierte Abnahme; bis dahin Laborprototyp.
 
 Abhängigkeiten: Stromversorgung vor Akkutests; Protokoll und Rollen vor produktiver App; IR-Sicherheitsbewertung vor Einsatz am Kind.
+
+### Android-Teilplanung (Phase 6)
+
+A1: SDK/AAR/Codec/FGS-Spike und Simulator, A2: Discovery/Pairing/Protokoll, A3: Medien und Ereignisse, A4: Mehrkamera/Alarme/Hintergrund, A5: DIRECT/Relay, A6: Härtung und reale Gerätematrix. Gate je Schritt: zugehörige Tests dokumentiert; Freigabe erst nach T21–T35 und relevanten Systemtests. A1 parallel zur Kinderclient-Entwicklung möglich, A2 abhängig von O05/O11. Siehe [Android-Testplan](ANDROID_TESTPLAN.md).

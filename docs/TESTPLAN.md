@@ -49,3 +49,7 @@ Alle Tests nicht ausgeführt. Zielwerte sind vorgeschlagen, soweit nicht verbind
 Status: offen. Vor Inbetriebnahme ohne Akkus und Netzteil prüfen: Ausrichtung der vier Pogo-Pins, 58-mm-Lochabstand, Abstandshalterhöhe und Federweg, sichere Kontaktflächen, Bauteilfreiheit, Kurzschlussfreiheit, Stabilität und gegebenenfalls nichtleitende Abstützung. Anschließend elektrische Prüfung von Polarität, I²C-Pegeln und Versorgung unter Last; WLAN-Reichweite im montierten Zustand prüfen. Bei Fehlschlag separate Montage als Rückfalloption prüfen. Keine Herstellerfreigabe unterstellt.
 
 Je Durchführung dokumentieren: Datum, Hardware-/Softwareversion, Aufbau, Messmittel, Soll/Ist, Ergebnis, Logs ohne sensible Inhalte, Abweichungen und Wiederholung. Keine Freigabe allein aufgrund dieser Planung.
+
+## Android-Erweiterung T21–T35
+
+Siehe [Android-Testplan](ANDROID_TESTPLAN.md). Alle offen; konkretisiert T14 sowie Netzwerk-, Sicherheits-, Medien- und Dauertests. Kein Android-Test ausgeführt.
