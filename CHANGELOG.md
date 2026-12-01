@@ -1,5 +1,11 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Kamera-Module, 01.12.2026
+
+- Kamera, H.264-Queue-Ausgabe und adaptive Bewegungserkennung implementiert; O03/O07 teilweise bearbeitet.
+- Mock-/NumPy-Tests und lokaler Hardwaretest ergänzt, noch nicht ausgeführt.
+- Keine Dienstaktivierung, kein READY, keine Medienübertragung. Details: docs/CHILD_CAMERA_MODULES.md.
+
 ## 0.2.1-dev -- 01.12.2026
 
 - D11/D12 beschlossen: arm64/Trixie und Imager + Bash.
