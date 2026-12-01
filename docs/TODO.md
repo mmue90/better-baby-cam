@@ -7,7 +7,7 @@
 
   O02               Hoch              IR-Bestrahlung und Thermik fachgerecht bewerten                               Offen
 
-  O03               Hoch              arm64/Trixie, H264Encoder und I²S-Overlay testen                             Offen
+  O03               Hoch              arm64/Trixie, H264Encoder und I²S-Overlay testen                             Teilweise
 
   O04               Hoch              Stromverbrauch Tag/Nacht und Ladebetrieb messen                               Offen
 
@@ -36,7 +36,9 @@
 
 Nächster Schritt: O15, O01 und O03; keine endgültige Beschaffung der Akku-/IR-Komponenten vor Kompatibilitätsprüfung.
 
-O13: Grundinstallationsskript vorhanden; Zielhardwaretest, Dienstimplementierung und systemd-Units offen.
+O13: Grundinstallationsskript vorhanden; Zielhardware-Installation wiederholt erfolgreich (Konfigurationsvergleich/Negativtest offen); Dienstimplementierung und systemd-Units offen.
+
+O03/O07: Kamera-Module implementiert, neue Software- und Hardwaretests offen; bisherige Laborwerte siehe CHILD_LAB_RESULTS_2026-12-01.md, Schnittstellen siehe CHILD_CAMERA_MODULES.md.
 ## Android-Aufgaben (alle offen)
 
 | ID | Priorität | Aufgabe |
