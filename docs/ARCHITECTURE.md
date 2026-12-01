@@ -24,6 +24,8 @@ Waveshare UPS HAT (D) direkt unter dem Pi Zero 2 W montieren. Pogo-Pins: physisc
 
 Picamera2 main 1920×1080 YUV420 25 FPS; lores 320×180 YUV420, Y-Kanal 10 FPS auswerten. 4 Kamerapuffer als Startwert. H264Encoder 3 Mbit/s, Baseline, IDR-Intervall 25, SPS/PPS wiederholen. Encoder → appsrc → queue → h264parse → rtph264pay → webrtcbin. Audio: alsasrc → audioconvert → audioresample → tee; Analyse via appsink; Sendepfad via valve → opusenc → rtpopuspay → webrtcbin. ALSA-Kanalformat des INMP441 prüfen. Gemeinsame monotone Zeitbasis, begrenzte Queues, frische IDR beim Start, PLI/FIR-Behandlung prüfen. Keine alten Puffer senden. WebRTC-Sitzung bleibt im Ruhezustand aktiv, keine Medien-RTP-Nutzdaten. Ein aktiver Zuschauer je Kamera zunächst; mehrere Kameras je Elternclient bleiben Pflicht.
 
+Implementierungsstand Kamera: siehe [Kamera-Module](CHILD_CAMERA_MODULES.md) und [Laborprotokoll](CHILD_LAB_RESULTS_2026-12-01.md). Module implementiert, noch nicht auf Zielhardware geprüft; Referenz-Dualstream-Kurztest erfolgreich.
+
 ### Ereignisse und IR
 
 Bewegung: adaptive Hintergrunddifferenz, ROI, Schwelle 18/255, 0,5 % geänderte Pixel, 200 ms Mindestdauer, Lernrate 0,02; globale Helligkeitsänderungen berücksichtigen. VOX: 20-ms-Blöcke, RMS über 100 ms, −35 dBFS, adaptiver Abstand 10 dB, Hysterese 5 dB, Mindestdauer 200 ms. Alle Werte kalibrieren. Bewegung ODER Geräusch aktiviert beide Medien; 30 s Nachlauf ab letztem Ereignis; manueller Abruf mit 120-s-Lease. Kein Empfänger: lokale Erkennung bleibt aktiv. IR an unter 3 lx für 5 s, aus über 8 lx für 10 s; Hintergrund nach Umschaltung neu initialisieren, Audio bleibt aktiv. Sensorfehler melden; Rückfall über Kamerametadaten erst nach Prüfung.
