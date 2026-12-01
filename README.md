@@ -1,6 +1,6 @@
 # WLAN-Videobabyfon -- Eigenentwicklung
 
-Konzeptstand 0.1.1 | Softwaregrundgerüst 0.2.0-dev | Laborentwicklung
+Konzeptstand 0.2.1-dev | Softwaregrundgerüst 0.2.1-dev | Laborentwicklung
 
 Ziel: sicheres, kostengünstiges WLAN-Babyfon mit Kinderclient, dediziertem Elternclient und optionaler App. Kein medizinisches Überwachungsgerät. Kein Einsatz als alleinige Überwachung vor erfolgreicher Validierung.
 
@@ -16,7 +16,7 @@ Ziel: sicheres, kostengünstiges WLAN-Babyfon mit Kinderclient, dediziertem Elte
 -   docs/TESTPLAN.md: Abnahmekriterien
 -   CHANGELOG.md: Versionshistorie
 
-Status: Anforderungen verbindlich; D02 (USV und Direktmontage) beschlossen, mechanische und elektrische Validierung offen; übrige technische Lösungen vorgeschlagen; nichts als implementiert oder getestet bestätigt. Bei Widersprüchen gelten die Anforderungen vor dem Entwurf. Änderungen an Schnittstellen in allen betroffenen Dateien nachführen. IDs nicht wiederverwenden. Preise sind Schätzwerte, keine aktuellen Angebote.
+Status: Anforderungen verbindlich; D02 (USV und Direktmontage), D11 (arm64) und D12 (Imager + Bash) beschlossen, mechanische und elektrische Validierung offen; übrige technische Lösungen vorgeschlagen; Grundinstallationsskript implementiert, Zielhardwaretests offen. Bei Widersprüchen gelten die Anforderungen vor dem Entwurf. Änderungen an Schnittstellen in allen betroffenen Dateien nachführen. IDs nicht wiederverwenden. Preise sind Schätzwerte, keine aktuellen Angebote.
 
 ## Entwicklung
 
@@ -33,4 +33,8 @@ babycam-core --version
 babycam-media --version
 ```
 
-Die Einstiegspunkte melden ohne --version einen nicht implementierten Dienst und beenden sich mit Fehlercode. Keine Hardwarezugriffe, keine Netzwerkverbindung, kein Deployment. Siehe [Entwicklungsanleitung](docs/DEVELOPMENT.md) und [AGENTS.md](AGENTS.md).
+Die Einstiegspunkte melden ohne --version einen nicht implementierten Dienst und beenden sich mit Fehlercode. Keine Hardwarezugriffe, keine Netzwerkverbindung, kein automatisches Deployment. Siehe [Entwicklungsanleitung](docs/DEVELOPMENT.md) und [AGENTS.md](AGENTS.md).
+
+## Raspberry Pi einrichten
+
+Verbindliche Auswahl: Raspberry Pi OS Lite (64 Bit). Nach Imager und SSH das [Installationsverfahren](docs/INSTALLATION.md) verwenden. Der Laborprototyp ist noch kein funktionsfähiges Babyfon.
