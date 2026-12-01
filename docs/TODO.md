@@ -36,7 +36,7 @@
 
 Nächster Schritt: O15, O01 und O03; keine endgültige Beschaffung der Akku-/IR-Komponenten vor Kompatibilitätsprüfung.
 
-## Android-Aufgaben (alle offen)
+## Android-Aufgaben (O21 teilweise umgesetzt, übrige offen)
 
 | ID | Priorität | Aufgabe |
 |---|---|---|
@@ -45,4 +45,6 @@ Nächster Schritt: O15, O01 und O03; keine endgültige Beschaffung der Akku-/IR-
 | O18 | Hoch | DIRECT-AP-Rolle, Provisionierung, WLAN/ICE-Routing und Rechte prüfen (T24/T25/T35) |
 | O19 | Hoch | Android-Identität, TLS, Backup/Widerruf mit O05 spezifizieren (T26/T31) |
 | O20 | Hoch | Mehrkamera-Zustände, Audioauswahl, Sensorfehler und ACK/Lease mit O07/O11 spezifizieren (T28/T34) |
-| O21 | Mittel | Android-Grundgerüst, Simulator, CI und Messprofil anlegen (T29/T32/T33) |
+| O21 | Mittel | Android-Grundgerüst, lokale Simulation, CI und Messprofil teilweise im Aufgabenbranch umgesetzt; echter Simulator, Build- und Geräteprüfung offen (T29/T32/T33) |
+
+| O22 | Hoch | Labor-Signierschlüssel offline erzeugen/sichern, Actions-Secrets konfigurieren, PR-Freigabe, ersten GitHub-Prerelease nach CI-/Gerätetest prüfen (D16) |

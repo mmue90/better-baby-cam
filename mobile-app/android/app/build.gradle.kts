@@ -1,0 +1,54 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "io.github.mmue90.betterbabycam.prototype"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "io.github.mmue90.betterbabycam.prototype"
+        minSdk = 29
+        targetSdk = 35
+        versionCode = providers.gradleProperty("prototypeVersionCode").get().toInt()
+        versionName = providers.gradleProperty("prototypeVersion").get()
+    }
+
+    // Signierschlüssel ausschließlich aus der lokalen Umgebung bzw. CI-Secrets laden.
+    val signingPath = System.getenv("ANDROID_KEYSTORE_PATH")
+    if (!signingPath.isNullOrBlank()) {
+        signingConfigs.create("releaseKey") {
+            storeFile = file(signingPath)
+            storeType = "PKCS12"
+            storePassword = requireNotNull(System.getenv("ANDROID_KEYSTORE_PASSWORD"))
+            keyAlias = requireNotNull(System.getenv("ANDROID_KEY_ALIAS"))
+            keyPassword = requireNotNull(System.getenv("ANDROID_KEY_PASSWORD"))
+        }
+        buildTypes.getByName("release") {
+            signingConfig = signingConfigs.getByName("releaseKey")
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
+        release {
+            isMinifyEnabled = false
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+kotlin {
+    jvmToolchain(17)
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+}

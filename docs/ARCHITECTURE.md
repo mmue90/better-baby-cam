@@ -43,3 +43,5 @@ Elternclient: Display, Lautsprecher, unabhängige Alarmierung pro Kamera, Livebi
 ### Android-Client (D11–D15, vorgeschlagen)
 
 Siehe [Android-Konzept](ANDROID_CLIENT.md): nativer Empfänger, Foreground Service als Sitzungsbesitzer, unabhängige Überwachung je Kamera. Direktmodus zusätzlich Kinderclient-AP mit Smartphone als Station vorgeschlagen; AP-Provisionierung und mehrere Stationen prüfen. Keine Änderung der verbindlichen Anforderungen oder Hardwareentscheidung.
+
+Android-Laborprototyp: lokale Testquellen statt Netzwerk, 250-ms-Monitortick mit monotoner Uhr, eigener Service und zwei unabhängige Zustandsmaschinen; keine reale Betriebsbereitschaft. D16: GitHub-APK-Verteilung, siehe [Release-Anleitung](ANDROID_RELEASE.md). Kinderclient und Wire-Entwurf unverändert.

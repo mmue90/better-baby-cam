@@ -14,3 +14,7 @@ Offen: konkrete Pairing-Protokollwahl, Zertifikatsbindung, Schlüsselablage auf 
 ## Android (D14, vorgeschlagen)
 
 Ed25519-Kompatibilität bewahren; Keystore-Ed25519 nur bei nachgewiesener Unterstützung, sonst etablierte Bibliothek mit AES-GCM-verschlüsselter Identität und Keystore-Schlüssel als Review-Kandidat. Kein Trust-all TLS, keine Backups sensitiver Daten, keine Logs von QR/SDP/Medien. Lokale Netzwerk- und ICE-Routen kontrollieren. Details und Risiken in [Android-Konzept](ANDROID_CLIENT.md), Tests T24–T26/T31. Keine Sicherheitsfreigabe.
+
+## Android-Laborverteilung (D16)
+
+Kein INTERNET und keine Medienberechtigungen im Spike. Signierworkflow nur manuell auf main; eigener Labor-PKCS12-Schlüssel, Secrets statt Repository-Inhalt, APK-Signaturprüfung und SHA-256, keine Wiederverwendung des Labor-Schlüssels für Produktfreigabe ohne Review. Siehe [ANDROID_RELEASE.md](ANDROID_RELEASE.md). Kein echtes Pairing oder Medienzugriff implementiert.
