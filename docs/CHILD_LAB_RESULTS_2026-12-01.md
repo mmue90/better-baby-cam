@@ -37,6 +37,10 @@ Labor-Skript test_camera.py (Chat-Entwurf, nicht versioniert): Main 1920×1080 Y
 | Swap max MiB | 0 | 0 | 0 |
 | Temperatur max °C | 41,3 | 45,1 | 44,5 |
 
-Throttling 0x0. Skript erfolgreich beendet. Analysefrequenz und Encoderumschaltung im Kurztest bestätigt; keine Aussage über lückenlose Übergänge, wiederholte Umschaltung oder tatsächliche Encoder-FPS ohne PTS-Auswertung. Keine Aufnahme gespeichert. T22 teilweise bestanden: 207,4 MiB minimale beobachtete Reserve, 127,4 MiB oberhalb vorläufiger 80-MiB-Grenze. Keine PSS-, Gesamt-CPU-, Leistungsaufnahme-, Audio-, WebRTC-, TURN- oder Langzeitmessung. Motion-Werte sind Lastsimulation, kein Nachweis zuverlässiger Erkennung. Nächster Schritt: Python-PTS auswerten, wiederholte Encoderzyklen und Kameramodul entwickeln. I²S, USV und IR bleiben unvalidiert.
+Throttling 0x0. Skript erfolgreich beendet. Analysefrequenz und Encoderumschaltung im Kurztest bestätigt; keine Aussage über lückenlose Übergänge oder wiederholte Umschaltung. PTS-Auswertung siehe unten. Keine Aufnahme gespeichert. T22 teilweise bestanden: 207,4 MiB minimale beobachtete Reserve, 127,4 MiB oberhalb vorläufiger 80-MiB-Grenze. Keine PSS-, Gesamt-CPU-, Leistungsaufnahme-, Audio-, WebRTC-, TURN- oder Langzeitmessung. Motion-Werte sind Lastsimulation, kein Nachweis zuverlässiger Erkennung. Nächster Schritt: wiederholte Encoderzyklen und Kameramodul entwickeln. I²S, USV und IR bleiben unvalidiert.
 
 Hinweis: T21/T22 sind hier die Kinderclient-Tests, nicht die gleichnamigen Android-Tests. Die kollidierenden Test- und Entscheidungsnummern sind projektweit zu bereinigen, bevor weitere IDs vergeben werden.
+
+## Ergänzung: PTS-Auswertung Picamera2
+
+750 Frames, 749 Intervalle, 29,959 s Zeitspanne, 25,00074 FPS; Mittel 39,99882 ms, Median 39,99900 ms, Minimum 39,98700 ms, Maximum 40,00700 ms, Stichproben-Standardabweichung 0,00263 ms; keine Intervalle >60 ms oder >100 ms. Kurztest Full-HD-Encoding bei paralleler 10-Hz-Analyse bestanden; keine erkennbaren Frame-Aussetzer. PTS sind keine Messung der Netzwerklatenz. T01/T22 insgesamt weiterhin offen.
