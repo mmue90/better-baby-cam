@@ -49,3 +49,11 @@ Alle Tests nicht ausgeführt. Zielwerte sind vorgeschlagen, soweit nicht verbind
 Status: offen. Vor Inbetriebnahme ohne Akkus und Netzteil prüfen: Ausrichtung der vier Pogo-Pins, 58-mm-Lochabstand, Abstandshalterhöhe und Federweg, sichere Kontaktflächen, Bauteilfreiheit, Kurzschlussfreiheit, Stabilität und gegebenenfalls nichtleitende Abstützung. Anschließend elektrische Prüfung von Polarität, I²C-Pegeln und Versorgung unter Last; WLAN-Reichweite im montierten Zustand prüfen. Bei Fehlschlag separate Montage als Rückfalloption prüfen. Keine Herstellerfreigabe unterstellt.
 
 Je Durchführung dokumentieren: Datum, Hardware-/Softwareversion, Aufbau, Messmittel, Soll/Ist, Ergebnis, Logs ohne sensible Inhalte, Abweichungen und Wiederholung. Keine Freigabe allein aufgrund dieser Planung.
+
+## T21 – Reproduzierbare Grundinstallation (D11/D12/O13)
+
+Offen auf Zielhardware: leere SD-Karte mit Imager vorbereiten; arm64/Trixie prüfen; Bash-Skript zweimal ausführen; Paketinstallation, venv-Importe, CLI-Versionen, SSH nach Neustart und unveränderte WLAN-Konfiguration prüfen. Fehler müssen einen Nichtnull-Exitcode liefern. Keine aktiven Babyfon-Dienste und keine simulierte Bereitschaft.
+
+## T22 – Ressourcenreserve arm64 (D11/O03)
+
+Offen: MemAvailable, PSS, CPU, Temperatur, Swap und Energie im Leerlauf, bei lokaler Erkennung, Full-HD-WebRTC und TURN sowie im 72-h-Dauerlauf messen. Vorläufiges Ziel: mindestens 80 MiB MemAvailable unter regulärer Maximallast; kein OOM oder latenzerhöhendes Swapping. 32 Bit nur bei Bedarf unter identischen Bedingungen vergleichen.
