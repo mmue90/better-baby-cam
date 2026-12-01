@@ -1,5 +1,12 @@
 # Änderungshistorie
 
+## 0.2.1-dev -- 01.12.2026
+
+- D11/D12 beschlossen: arm64/Trixie und Imager + Bash.
+- O13: Grundinstallationsskript und Installationsanleitung ergänzt; keine Dienstaktivierung.
+- T21/T22 für Installation und Ressourcenmessung ergänzt. Hardwaretests offen.
+- Softwaregrundlagen für Konfiguration und IPC ergänzt; keine Medienübertragung oder Hardwareansteuerung.
+
 ## 0.2.0-dev -- 29.11.2026 (Entwurf)
 
 - O13 teilweise umgesetzt: Repository-Struktur, Python-Paket, Einstiegspunkte, Smoke-Tests, VS-Code-Konfiguration und CI-Entwurf.
