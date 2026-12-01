@@ -1,6 +1,6 @@
 # Entscheidungsregister
 
-D02 ist beschlossen (nicht implementiert oder getestet); alle übrigen Entscheidungen sind vorgeschlagen. Anforderungen stehen in REQUIREMENTS.md.
+D02, D11 und D12 sind beschlossen; übrige Entscheidungen sind vorgeschlagen. Implementierung und Tests werden getrennt erfasst. Anforderungen stehen in REQUIREMENTS.md.
 
   ---------------------------------------------------------------------------------------------------------------------------------
   ID                      Vorschlag                                      Begründung / Risiko
@@ -31,3 +31,11 @@ D02 ist beschlossen (nicht implementiert oder getestet); alle übrigen Entscheid
 Status: beschlossen durch Nutzer; nicht implementiert oder getestet. Direktmontage am Pi Zero 2 W über Pogo-Pins 2/9 (5 V/GND), 3/5 (I²C) und zwei GPIO-nahe Befestigungslöcher (58 mm). Begründung: weniger Verdrahtung, passende nominelle Geometrie. Keine bestätigte Herstellerfreigabe für diese Kombination. Separate Montage als Rückfalloption. O01/O15 und T11/T16/T20 bleiben offen; Zelltyp nicht freigegeben.
 
 Änderungen mit Datum, Status, Alternativen, Begründung, Auswirkungen und zugehörigen Tests dokumentieren. Status: vorgeschlagen / beschlossen / implementiert / getestet / verworfen.
+
+## D11 – 01.12.2026
+
+Beschlossen durch Nutzer: Raspberry Pi OS Lite (64 Bit, arm64) für den Kinderclient; Trixie als aktuelle Entwicklungsbasis. Gründe: Paketverfügbarkeit, Wartbarkeit und potenzielle CPU-Vorteile. 32 Bit bleibt nur Rückfalloption nach Ressourcenmessung. Hardwareencoder, I²S, RAM und Energieverbrauch sind nicht validiert (O03, T21, T22).
+
+## D12 – 01.12.2026
+
+Beschlossen durch Nutzer: SD-Karte mit Raspberry Pi Imager vorbereiten, danach reproduzierbare Grundinstallation über ein Bash-Skript per SSH. Kein eigenes OS-Image und kein cloud-init-Projekt nötig. Installationsskript im Repository; keine WLAN-Zugangsdaten oder Schlüssel im Git. O13 teilweise implementiert, Zielhardwaretest offen (T21).
