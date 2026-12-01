@@ -17,7 +17,7 @@ def main():
             counts = []
             errors = []
 
-            def consume():
+            def consume(stop, counts, errors):
                 while not stop.is_set():
                     try:
                         frame = encoder.read()
@@ -33,7 +33,9 @@ def main():
                 try:
                     if active:
                         encoder.start()
-                        worker = Thread(target=consume, daemon=True)
+                        worker = Thread(
+                            target=consume, args=(stop, counts, errors), daemon=True
+                        )
                         worker.start()
                     start = monotonic()
                     deadline = start
@@ -67,7 +69,13 @@ def main():
                     ]
                     if not gaps or min(gaps) <= 0 or max(gaps) > 60000:
                         raise RuntimeError("Unregelmäßige Encoder-Zeitstempel")
-                    print(f"frames={len(counts)} max_gap_us={max(gaps)}", flush=True)
+                    fps = 1_000_000 * len(gaps) / sum(gaps)
+                    if len(counts) < 240 or not 24.5 <= fps <= 25.5:
+                        raise RuntimeError("Bildrate oder Framezahl außerhalb des Laborziels")
+                    print(
+                        f"frames={len(counts)} fps={fps:.3f} max_gap_us={max(gaps)}",
+                        flush=True,
+                    )
     print("Laborlauf abgeschlossen; keine Betriebsfreigabe.")
 
 
