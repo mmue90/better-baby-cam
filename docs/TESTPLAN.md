@@ -1,6 +1,6 @@
 # Testplan
 
-Alle Tests nicht ausgeführt. Zielwerte sind vorgeschlagen, soweit nicht verbindlich in REQUIREMENTS.md.
+Vollständige Abnahmetests noch nicht ausgeführt; erfolgreiche Kinderclient-Teiltests siehe [Laborprotokoll](CHILD_LAB_RESULTS_2026-12-01.md). Zielwerte sind vorgeschlagen, soweit nicht verbindlich in REQUIREMENTS.md.
 
   -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
   ID                Bezug             Test                                               Erwartung
@@ -60,3 +60,7 @@ Offen: MemAvailable, PSS, CPU, Temperatur, Swap und Energie im Leerlauf, bei lok
 ## Android-Erweiterung T21–T35
 
 Siehe [Android-Testplan](ANDROID_TESTPLAN.md). Alle offen; konkretisiert T14 sowie Netzwerk-, Sicherheits-, Medien- und Dauertests. Kein Android-Test ausgeführt.
+
+## Kamera-Module – zusätzliche Teilprüfungen zu T01/T07/T17/T22
+
+Neue Module implementiert; Mock- und NumPy-Tests sowie drei lokale Encoderzyklen noch nicht ausgeführt. Siehe [Kamera-Module](CHILD_CAMERA_MODULES.md). Keine neue Test-ID wegen bestehender ID-Kollisionen. T21 Kinderclient teilweise bestanden (Konfigurationsvergleich und Negativtest offen); T22 teilweise bestanden (Kamera-Kurztest, vollständige Pipeline offen).
