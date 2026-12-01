@@ -27,7 +27,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Android SDK
+      - name: Android SDK einrichten
+        uses: android-actions/setup-android@v3
+      - name: SDK-Pakete installieren
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - name: Unit-Tests und Lint
         run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug
@@ -64,16 +66,14 @@ jobs:
             exit 1
           fi
           # Vorhandene Tags niemals verschieben oder fremde Commits veröffentlichen.
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
-            echo "Tag $tag existiert bereits; Version erhöhen."
-            exit 1
-          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f "ref=refs/tags/$tag" -f "sha=$GITHUB_SHA" >/dev/null
           mkdir -p "$RUNNER_TEMP/android-assets"
           asset="better-baby-cam-lab-$version.apk"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/android-assets/$asset"
           cd "$RUNNER_TEMP/android-assets"
           sha256sum "$asset" > "$asset.sha256"
           gh release create "$tag" "$asset" "$asset.sha256" \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
             --title "Android $version – Laborprototyp" \
             --notes "Nur lokale Simulation, keine echten Kameras. Nicht zur Überwachung eines Kindes verwenden. Geräte- und Hintergrundtests ausstehend."

@@ -40,3 +40,5 @@ Secrets nur im Release-Build-Schritt auf main, temporäre Datei unter RUNNER_TEM
 Die APK liegt direkt unter https://github.com/mmue90/better-baby-cam/releases (nach Veröffentlichung). Privates Repository bedeutet Zugriff nur für berechtigte GitHub-Nutzer. APK auf dem Smartphone herunterladen und öffnen; Android fragt ggf. nach Erlaubnis zur Installation unbekannter Apps für den Browser/Dateimanager. Diese Erlaubnis nach Installation wieder entziehen. Kein In-App-Updater, keine Netzwerkberechtigung, keine Play-Dienste. Prüfsumme auf vertrauenswürdigem Weg kontrollieren, z. B. sha256sum -c oder PowerShell Get-FileHash -Algorithm SHA256. SHA-256 ergänzt, ersetzt aber nicht die APK-Signatur.
 
 CI-Debug-Artefakt ist lediglich Entwicklungsbuild mit wechselndem CI-Debugschlüssel; nicht als reguläres Release verteilen. Kein Release ohne Nutzerfreigabe. Kein Einsatz am Kind vor dokumentierter Validierung.
+
+Falls die Veröffentlichung nach erfolgreicher Tag-Erstellung abbricht, bleibt der Tag bestehen; Fehler prüfen und den Release manuell am verifizierten Commit vervollständigen oder die nächste Version verwenden. Keine Tags überschreiben.
