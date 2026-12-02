@@ -11,45 +11,6 @@ from babycam.media.motion_detector import MotionDetector
 from babycam.media.video_encoder import VideoEncoder
 
 
-class DetachedVideoEncoder(VideoEncoder):
-    """Nur Labor: Encoder vor dem blockierenden Stopp aus der Kamera austragen."""
-
-    def stop(self):
-        codec = self._encoder
-        if codec is None:
-            return
-
-        device = self.camera.device
-        try:
-            # Versionsabhängig: encoders muss die lebende Registry sein.
-            # Dieselbe Sperre muss Picamera2.process_requests beim Encoden halten.
-            registered = device.encoders
-            if not isinstance(registered, set) or registered is not device.encoders:
-                raise RuntimeError("Picamera2-Encoderregistry inkompatibel")
-            started = monotonic_ns()
-            with device.lock:
-                if codec not in registered:
-                    raise RuntimeError("Encoder nicht in Kamera registriert")
-                registered.remove(codec)
-            detached = monotonic_ns()
-            # Nicht unter Kamerasperre stoppen: sonst blockieren alle Requests.
-            codec.stop()
-            stopped = monotonic_ns()
-            if codec.running:
-                raise RuntimeError("Encoder nach Stopp noch aktiv")
-            print(
-                f"detach_ms={(detached-started)/1e6:.1f} "
-                f"codec_stop_ms={(stopped-detached)/1e6:.1f}",
-                flush=True,
-            )
-        except BaseException:
-            self.failed.set()
-            raise
-        finally:
-            self._encoder = None
-            self._clear()
-
-
 def hardware_encoder_open():
     # Nur die Deskriptoren dieses Prozesses prüfen, keine fremden Prozesse.
     for fd in Path("/proc/self/fd").iterdir():
@@ -139,8 +100,7 @@ def main():
         check()
 
     with Camera() as camera:
-        encoder_type = DetachedVideoEncoder if args.detach_before_stop else VideoEncoder
-        encoder = encoder_type(camera)
+        encoder = VideoEncoder(camera, detach_before_stop=args.detach_before_stop)
         if hardware_encoder_open():
             raise RuntimeError("Hardwareencoder bereits vor Test geöffnet")
         worker = Thread(target=analyze, daemon=True)
