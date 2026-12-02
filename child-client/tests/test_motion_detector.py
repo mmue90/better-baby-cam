@@ -5,7 +5,7 @@ from babycam.media.motion_detector import MotionDetector
 
 
 def test_persistent_motion_and_clear():
-    detector = MotionDetector()
+    detector = MotionDetector(warmup=0)
     base = np.full((180, 320), 80, dtype=np.uint8)
     moved = base.copy()
     moved[20:40, 20:40] = 140
@@ -17,7 +17,7 @@ def test_persistent_motion_and_clear():
 
 
 def test_global_light_and_gap():
-    detector = MotionDetector()
+    detector = MotionDetector(warmup=0)
     base = np.full((180, 320), 80, dtype=np.uint8)
     detector.update(base, 0)
     assert detector.update(base + 40, 0.1).score == 0
@@ -29,7 +29,7 @@ def test_global_light_and_gap():
 def test_roi_and_reset():
     roi = np.zeros((180, 320), dtype=bool)
     roi[:20, :20] = True
-    detector = MotionDetector(roi=roi)
+    detector = MotionDetector(roi=roi, warmup=0)
     base = np.zeros((180, 320), dtype=np.uint8)
     moved = base.copy()
     moved[50:80, 50:80] = 100
@@ -37,3 +37,37 @@ def test_roi_and_reset():
     assert detector.update(moved, 0.1).score == 0
     detector.reset()
     assert not detector.update(moved, 0.2).initialized
+
+def test_static_scene_change_expires():
+    detector = MotionDetector(warmup=0)
+    base = np.full((180, 320), 80, dtype=np.uint8)
+    moved = base.copy()
+    moved[20:40, 20:40] = 140
+    detector.update(base, 0)
+    detector.update(moved, 0.1)
+    assert detector.update(moved, 0.31).active
+    for i in range(4, 101):
+        result = detector.update(moved, i / 10)
+        if i >= 7:
+            assert not result.active
+    assert result.background_score == 0
+
+
+def test_warmup_and_reset():
+    detector = MotionDetector()
+    base = np.full((180, 320), 80, dtype=np.uint8)
+    for i in range(20):
+        assert not detector.update(base, i / 10).initialized
+    assert detector.update(base, 2).initialized
+    assert not detector.update(base, 2.5).initialized
+
+
+def test_continuous_motion():
+    detector = MotionDetector(warmup=0)
+    base = np.full((180, 320), 80, dtype=np.uint8)
+    detector.update(base, 0)
+    for i in range(1, 21):
+        frame = base.copy()
+        frame[20:40, i * 4:i * 4 + 30] = 160
+        result = detector.update(frame, i / 10)
+    assert result.active
