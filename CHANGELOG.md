@@ -1,5 +1,11 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Lokaler Medienprozess, 02.12.2026
+
+- O07/O11/O13 teilweise: YAML-Validierung, MediaHealth, AnalysisWorker und expliziter Labormonitor implementiert. Bestehende Kamera-/Encoder-/Motion-Module unverändert.
+- 22 gezielte Softwaretests bestanden (lokal, Blob-SHA-Abgleich); Zielhardwaretest und vollständiger CI-Lauf offen.
+- Kein Encoderstart im Labormonitor, kein READY, keine Netzwerkübertragung oder Dienstaktivierung. Details: docs/CHILD_MEDIA_RUNTIME.md.
+
 ## 0.2.1-dev – Detach-Integrationstest, 02.12.2026
 
 - Picamera2 0.3.39 per Paketmetadaten bestätigt; integrierter Detach-Kurztest bestanden: 3 Zyklen, 751 H.264-Frames bei 25 FPS, 663 gültige Analysen nach Warmup, keine Lücke >350 ms.
