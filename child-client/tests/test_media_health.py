@@ -62,3 +62,13 @@ def test_queue_error_is_not_ready():
     health.fail("analysis_queue_overflow")
     assert health.snapshot().state == "FAILED"
     assert health.snapshot().motion_active is None
+
+
+def test_sensor_gap_even_when_callbacks_are_fresh():
+    clock = Clock()
+    health = MediaHealth(clock=clock)
+    health.camera_frame(0, 100)
+    health.analysis(result(), 0, 0)
+    clock.now = 0.1
+    health.camera_frame(0.1, 100.5)
+    assert health.snapshot().reason == "sensor_gap"
