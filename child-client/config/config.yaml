@@ -1,4 +1,4 @@
-# Labor-Konfiguration; noch keine Hardwareansteuerung.
+# Labor-Konfiguration; keine Netzwerkübertragung oder Dienstaktivierung.
 config_version: 1
 network_mode: LOCAL_ONLY
 relay_enabled: false
@@ -18,3 +18,16 @@ ipc:
   socket_path: /run/babycam/media.sock
   timeout_seconds: 3
   max_message_bytes: 65536
+
+# Fehlende Abschnitte einer älteren config_version 1 verwenden diese Standardwerte.
+motion_detection:
+  threshold: 18
+  ratio: 0.005
+  duration: 0.2
+  learning_rate: 0.02
+  max_gap: 0.35
+  warmup: 2.0
+  temporal_window: 0.5
+health:
+  startup_timeout: 8.0
+  camera_timeout: 2.0
