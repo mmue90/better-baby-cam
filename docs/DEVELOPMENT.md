@@ -18,3 +18,7 @@ Git und Python 3.11 oder neuer installieren (unter Ubuntu zusätzlich python3-ve
 ## Status
 
 Python 3.11 als vorläufige Mindestversion; CI für 3.11 und 3.13. Keine Hardwarebibliotheken als pip-Abhängigkeiten, solange Ziel-OS und Paketverfügbarkeit ungeprüft sind. Keine systemd-Units aktivieren, bevor Dienstlebenszyklus und Watchdog tatsächlich implementiert sind. Abhängigkeiten und Actions-Versionen vor einem Release auf reproduzierbare, geprüfte Stände fixieren. O13 bleibt bis zur Einrichtung von Installationsskript und systemd offen.
+
+## Kinderclient auf Raspberry Pi
+
+D11/D12: Raspberry Pi OS Lite (64 Bit, Trixie) im Imager auswählen, SSH mit öffentlichem Schlüssel und 2,4-GHz-WLAN konfigurieren. Siehe [INSTALLATION.md](INSTALLATION.md). Das Skript installiert nur die Entwicklungsbasis und keine laufenden Babyfon-Dienste. Keine automatische Änderung von GPIO, SSH, WLAN oder Boot-Konfiguration.

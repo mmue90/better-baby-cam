@@ -8,7 +8,7 @@ Kinderclient → WLAN → Elternclient/App. Lokal mDNS und authentifiziertes Sig
 
 ## Kinderclient
 
-Pi Zero 2 W, IMX219 NoIR, INMP441, VEML7700, UPS HAT (D), zwei 21700-Zellen, GPIO-IR-Treiber. Raspberry Pi OS Lite 32 Bit als Kandidat. Python 3, Picamera2/libcamera, NumPy, ALSA, GStreamer/PyGObject, NetworkManager/D-Bus, systemd, YAML, cryptography. Keine Container oder Datenbank erforderlich.
+Pi Zero 2 W, IMX219 NoIR, INMP441, VEML7700, UPS HAT (D), zwei 21700-Zellen, GPIO-IR-Treiber. Raspberry Pi OS Lite (64 Bit, arm64), Debian 13 Trixie als Entwicklungsbasis (D11). Installation mit Raspberry Pi Imager und anschließendem Bash-Skript (D12). Python 3, Picamera2/libcamera, NumPy, ALSA, GStreamer/PyGObject, NetworkManager/D-Bus, systemd, YAML, cryptography. Keine Container oder Datenbank erforderlich.
 
 ### Stromversorgung (D02, beschlossen; nicht getestet)
 

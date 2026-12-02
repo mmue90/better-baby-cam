@@ -6,6 +6,12 @@
 - 10 Kotlin-Unit-Tests und Android-CI mit Debug-APK; GitHub-Release-Workflow mit stabiler PKCS12-Signatur, APK-Prüfung und SHA-256. D16 GitHub-Verteilung beschlossen; technische Signier-/Build-Details vorgeschlagen. O21 teilweise umgesetzt, T21/T28/T30 teilweise als Testcode vorgesehen; keine Abnahme.
 - Keine echte Kamera, Netzwerkberechtigung, Medien, Pairing oder produktive Überwachung. Kein automatischer Start nach Prozessverlust. Kein Release erstellt, kein Android-Build oder Gerätetest lokal ausgeführt.
 
+## 0.2.1-dev -- 01.12.2026
+
+- D11/D12 beschlossen: arm64/Trixie und Imager + Bash.
+- O13: Grundinstallationsskript und Installationsanleitung ergänzt; keine Dienstaktivierung.
+- T21/T22 für Installation und Ressourcenmessung ergänzt. Hardwaretests offen.
+- Softwaregrundlagen für Konfiguration und IPC ergänzt; keine Medienübertragung oder Hardwareansteuerung.
 ## 0.2.1-dev -- 30.11.2026 (Konzeptentwurf)
 
 - Android-Konzept und Testplan ergänzt; D11–D15, O16–O21, T21–T35 vorgeschlagen.

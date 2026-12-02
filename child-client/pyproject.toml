@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "better-baby-cam-child"
-version = "0.2.0.dev0"
+version = "0.2.1.dev0"
 description = "Softwaregrundgerüst des Kinderclients"
 requires-python = ">=3.11"
 dependencies = []
