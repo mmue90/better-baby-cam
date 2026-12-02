@@ -31,7 +31,7 @@ class AnalysisWorker:
                 return
             self._last_sensor = sensor
             received = monotonic_ns()
-            self._health.camera_frame(received / 1e9)
+            self._health.camera_frame(received / 1e9, sensor / 1e9)
             if self._next_sensor is None:
                 self._next_sensor = sensor
             if sensor < self._next_sensor:
@@ -40,7 +40,10 @@ class AnalysisWorker:
             period = 100_000_000
             self._next_sensor += ((sensor - self._next_sensor) // period + 1) * period
             pixels = request.make_array("lores")[:180, :320].copy()
-            self._queue.put_nowait((received, pixels))
+            if pixels.shape != (180, 320):
+                raise RuntimeError("Unerwartete Lores-Auflösung")
+            if not self._shutdown.is_set():
+                self._queue.put_nowait((received, pixels))
         except Full:
             self._fail("analysis_queue_overflow")
         except Exception:
