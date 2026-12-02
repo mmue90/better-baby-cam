@@ -27,6 +27,7 @@ class MediaHealth:
         self._analysis_timeout = analysis_timeout
         self._lock = Lock()
         self._camera = None
+        self._sensor = None
         self._analysis = None
         self._initialized = False
         self._active = False
@@ -40,11 +41,17 @@ class MediaHealth:
             if self._fault is None:
                 self._fault = reason
 
-    def camera_frame(self, received):
+    def camera_frame(self, received, sensor=None):
         with self._lock:
             if self._camera is not None and received <= self._camera:
                 self._fault = self._fault or "camera_timestamp"
             self._camera = received
+            if sensor is not None:
+                if self._sensor is not None:
+                    gap = sensor - self._sensor
+                    if gap <= 0 or (self._ever_initialized and gap > self._analysis_timeout):
+                        self._fault = self._fault or "sensor_gap"
+                self._sensor = sensor
 
     def analysis(self, result, received, completed):
         with self._lock:
