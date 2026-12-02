@@ -1,6 +1,6 @@
 # Kamera-Module – Entwicklungsstand 01.12.2026
 
-Kamera und Encoder: Hardware-Kurztest bestanden. Bewegungserkennung: erste Version bei ruhiger Szene fehlgeschlagen, Revision implementiert und noch nicht getestet. Die bisherige Referenzkonfiguration inklusive RAW-Stream bleibt bestehen (siehe CHILD_LAB_RESULTS_2026-12-01.md). Kein READY, keine automatische Dienstaktivierung, keine Netzwerkübertragung. main.py bleibt Platzhalter. Keine neue verbindliche Architekturentscheidung.
+Kamera und Encoder: Hardware-Kurztest bestanden. Bewegungserkennung: erste Version bei ruhiger Szene fehlgeschlagen, Revision im Ruhe- und Bewegungs-Kurztest erfolgreich, Analyselücken an Encoderübergängen offen. Die bisherige Referenzkonfiguration inklusive RAW-Stream bleibt bestehen (siehe CHILD_LAB_RESULTS_2026-12-01.md). Kein READY, keine automatische Dienstaktivierung, keine Netzwerkübertragung. main.py bleibt Platzhalter. Keine neue verbindliche Architekturentscheidung.
 
 ## Schnittstellen
 
@@ -23,3 +23,7 @@ Nutzer meldet erfolgreiche Installation und Importe, Laborlauf Exit 0. Drei Zykl
 ## Ruhetest und Korrektur 02.12.2026
 
 Erster Lauf mit viel Bewegung laut Nutzer. Zweiter Lauf ohne Bewegung: Motion aktiv 76,100,42,100,4,87 von jeweils 100 Proben, gesamt 409/600; ohne Encoder 122/300, mit Encoder 287/300. Bewegungserkennung Ruhetest nicht bestanden. Encoder erneut je 250 Frames, 25,000/25,001/25,000 FPS, maximale PTS-Abstände 40023/40005/40004 µs, Exit 0. Encoderzustand korreliert mit Fehlalarmen, Ursache nicht nachgewiesen. Revision: 2 s Einschwingzeit, zeitliche Bestätigung 0,5 s, Hintergrund lernt auch statische Änderungen, getrennte Score-Maxima und gültige Proben im Labortest. Schwellwerte unverändert. Langsame Bewegungen unterhalb der zeitlichen Schwelle können übersehen werden; Kalibrierung und kontrollierte positive/negative Tests erforderlich. Neue Unit- und Hardwaretests nicht ausgeführt. T07 bleibt offen.
+
+## Revision 2 – Ruhe- und Bewegungstest
+
+Ruhetest: 0 aktive von 534 gültigen Proben (600 insgesamt), maximal temporal 0,00007 und background 0,00002. Bewegungstest: aktiv 0/56/0/48/7/46, insgesamt 157 von 534 gültigen Proben; maximal temporal 0,68179, background 0,72469. Bewegungszeiten nicht exakt protokolliert, daher keine quantitative Sensitivitäts- oder Latenzbewertung. Beide Läufe Exit 0. Encoder Ruhetest je 250 Frames; Bewegungstest 250/251/250 Frames; durchgehend 25,000 FPS gerundet, max PTS-Abstand 40031 µs über beide Läufe. In beiden Läufen valid 76/100/79/100/79/100: 66 ungültige Proben inklusive Einschwingzeit, davon 42 nach Encoderstopps. Verdacht: >350-ms-Analyselücke beim synchronen Stopp/Join löst Reset und neue 2-s-Einschwingzeit aus; nicht gemessen. Diagnoseskript ergänzt: Analyselücken, Zustandswechsel und Dauer von Start, Join und Stopp. Neuer Diagnoselauf offen; keine Änderung am Algorithmus oder Encoder. Kein READY bei ungültiger Analyse; spätere Integration muss Lücken sichtbar machen und reguläre Encoderwechsel ohne erneute Initialisierung ermöglichen. T07/T17/T22 bleiben offen; Unit-Tests nicht bestätigt.
