@@ -1,5 +1,11 @@
 # Änderungshistorie
 
+## 0.2.2-dev -- 01.12.2026 (Android-Laborprototyp)
+
+- Android-App 0.1.0-alpha.1: lokale Simulation zweier Kameras, HB/ACK-Zeitlogik, Foreground Service, Alarmton/Vibration, Zeitgebermessung und Testoberfläche.
+- 10 Kotlin-Unit-Tests und Android-CI mit Debug-APK; GitHub-Release-Workflow mit stabiler PKCS12-Signatur, APK-Prüfung und SHA-256. D16 GitHub-Verteilung beschlossen; technische Signier-/Build-Details vorgeschlagen. O21 teilweise umgesetzt, T21/T28/T30 teilweise als Testcode vorgesehen; keine Abnahme.
+- Keine echte Kamera, Netzwerkberechtigung, Medien, Pairing oder produktive Überwachung. Kein automatischer Start nach Prozessverlust. Kein Release erstellt, kein Android-Build oder Gerätetest lokal ausgeführt.
+
 ## 0.2.1-dev -- 01.12.2026
 
 - D11/D12 beschlossen: arm64/Trixie und Imager + Bash.

@@ -1,10 +1,43 @@
-# Android-App
+# Android-App – Laborprototyp 0.1.0-alpha.1
 
-Konzeptphase, keine Android-Implementierung vorhanden.
+**Nur Simulation, keine echten Kameras. Nicht zur Überwachung eines Kindes verwenden.** Dieser Stand prüft Zeitgeber, Hintergrunddienst und Alarmierung. Keine Netzwerkberechtigung, kein Pairing, kein WebRTC, keine Medien, keine Speicherung von Testprotokollen auf dem Gerät.
 
-- [Architektur und Funktionskonzept](../../docs/ANDROID_CLIENT.md)
-- [Android-Testplan](../../docs/ANDROID_TESTPLAN.md)
+## Funktionen
+
+- Zwei unabhängige simulierte Kinderclients, Heartbeat und ACK alle 2 s; Warnung bei 4 s, Alarm bei 6 s seit letzter gültiger Nachricht.
+- Simulierter Link-/ACK-Verlust, Sensorfehler, Wiederverbindung, verzögerter Ausfall nach 15 s für Displaysperrtests.
+- Foreground Service (specialUse für Offline-Laborsimulation), persistente Statusbenachrichtigung, lokale Alarmtöne und Vibration, Partial WakeLock nur während des Tests.
+- Zeitmessung, festgehaltene Zeitgeberlücken und flüchtiges Ereignisprotokoll; Smartphone-Akku. Keine simulierten Kamera-Akkudaten als Messwerte.
+- Stop mit Bestätigung; nach Prozesskill/Neustart keine automatische Wiederaufnahme und kein READY.
+
+## Build und Test
+
+Android Studio bzw. JDK 17, Android SDK 35, Gradle 8.9, AGP 8.7.3, Kotlin 2.1.21. Gradle ist fest im CI gewählt, Wrapper-Dateien sind noch nicht eingecheckt. Kotlin mit einfachen Android-Views für den isolierten Spike; Compose bleibt Ziel für die Produkt-App.
+
+```bash
+cd mobile-app/android
+gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+CI: Android prototype CI erzeugt eine Debug-APK als Actions-Artefakt und Testberichte. Debug hat eine eigene Application-ID mit .debug-Suffix; nicht für Updates der Release-App verwenden.
+
+## Installation des GitHub-Prereleases
+
+Geplant: signierte APK im [Releases-Bereich](https://github.com/mmue90/better-baby-cam/releases), zusätzlich SHA-256-Datei. Privates Repository: Anmeldung und Zugriff notwendig. APK auf Android öffnen, ggf. Installation aus dieser Quelle erlauben. Kein Google Play, kein automatisches Update. Signatur muss für Updates identisch bleiben, versionCode erhöhen. Details: [Release-Anleitung](../../docs/ANDROID_RELEASE.md).
+
+## Laboranleitung
+
+1. App öffnen, Benachrichtigungen erlauben, Alarm-Lautstärke und Audioausgabe prüfen.
+2. Test starten, beide Kameras zeigen nach etwa 2 s simulierte Nachrichten. Testalarm hörbar/vibrierend prüfen.
+3. Kamera 1 trennen, Warnung/Alarm relativ zum letzten HB/ACK prüfen; Kamera 2 muss unabhängig weiterlaufen.
+4. Wiederverbinden; frischer HB und ACK erforderlich. ACK-Verlust und Sensorfehler einzeln testen.
+5. Ausfall in 15 s planen, Display sperren. Alarmzeit messen; nach Entsperren Protokoll und größte Tick-Lücke prüfen.
+6. Stop bestätigen. Keine weiteren Testtöne; Testbenachrichtigung verschwindet. Force-stop beendet auch die Alarmmöglichkeit.
+
+Alle Geräte- und Integrationstests offen. Kein Anspruch auf Echtzeitgarantie; DND, Audio-Routing, Doze und OEM-Kills können Töne/Netz/Prozess verhindern. Die Simulation prüft keine reale WLAN-Verbindung oder Kinderclient-Funktion.
+
+- [Architektur](../../docs/ANDROID_CLIENT.md)
+- [Testplan](../../docs/ANDROID_TESTPLAN.md)
 - [Protokoll](../../docs/PROTOCOL.md)
 - [Sicherheit](../../docs/SECURITY.md)
-
-Kotlin/Compose, native WebRTC und API 29 als Vorschläge. Build-Grundgerüst erst nach Review der Entscheidungen D11–D15.

@@ -60,3 +60,5 @@ Offen: MemAvailable, PSS, CPU, Temperatur, Swap und Energie im Leerlauf, bei lok
 ## Android-Erweiterung T21–T35
 
 Siehe [Android-Testplan](ANDROID_TESTPLAN.md). Alle offen; konkretisiert T14 sowie Netzwerk-, Sicherheits-, Medien- und Dauertests. Kein Android-Test ausgeführt.
+
+T36 (D16): GitHub-Prerelease, Signatur/Prüfsumme, Installation und Updatepfad – siehe [Android-Testplan](ANDROID_TESTPLAN.md); offen.

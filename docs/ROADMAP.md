@@ -15,3 +15,5 @@ Abhängigkeiten: Stromversorgung vor Akkutests; Protokoll und Rollen vor produkt
 ### Android-Teilplanung (Phase 6)
 
 A1: SDK/AAR/Codec/FGS-Spike und Simulator, A2: Discovery/Pairing/Protokoll, A3: Medien und Ereignisse, A4: Mehrkamera/Alarme/Hintergrund, A5: DIRECT/Relay, A6: Härtung und reale Gerätematrix. Gate je Schritt: zugehörige Tests dokumentiert; Freigabe erst nach T21–T35 und relevanten Systemtests. A1 parallel zur Kinderclient-Entwicklung möglich, A2 abhängig von O05/O11. Siehe [Android-Testplan](ANDROID_TESTPLAN.md).
+
+A1/O21 teilweise umgesetzt: Android-Labor-Spike mit lokaler Simulation, Unit-Testcode, CI und GitHub-Prerelease-Workflow (D16). A1-Gate bleibt offen bis Build/Tests, echte Geräteprüfung und WebRTC-Interop. D16-Release-Anleitung in [ANDROID_RELEASE.md](ANDROID_RELEASE.md).

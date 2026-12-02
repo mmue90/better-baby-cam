@@ -1,5 +1,6 @@
 # Entscheidungsregister
 
+D02 ist beschlossen (nicht implementiert oder getestet); D16 ist als Verteilungsweg beschlossen. Alle übrigen Entscheidungen sind vorgeschlagen. Anforderungen stehen in REQUIREMENTS.md.
 D02, D11 und D12 sind beschlossen; übrige Entscheidungen sind vorgeschlagen. Implementierung und Tests werden getrennt erfasst. Anforderungen stehen in REQUIREMENTS.md.
 
   ---------------------------------------------------------------------------------------------------------------------------------
@@ -48,3 +49,7 @@ Beschlossen durch Nutzer: SD-Karte mit Raspberry Pi Imager vorbereiten, danach r
 | D13 | Smartphone Station am Kinderclient-AP, optional LocalOnlyHotspot | Elternclient-AP bleibt möglich; neue Provisionierung, OEM-Risiko (T25) |
 | D14 | Ed25519 mit Keystore bzw. verschlüsselter Bibliotheksidentität | Hardwareunterstützung nicht garantiert, Sicherheitsreview (T26) |
 | D15 | Mehrkameraüberwachung, ausgewählte Audio-/Videoquelle | Mehrfachwiedergabe später; keine unterdrückten Alarme, Last prüfen (T28) |
+
+## D16 – 01.12.2026
+
+Beschlossen durch Nutzer: Android-App als APK direkt über GitHub Releases verteilen, ohne Google Play. Umsetzungsvorschlag: getrennte Labor-App-ID, manuelles Prerelease auf main, persistenter privater Signierschlüssel in Actions-Secrets, APK-Signaturprüfung und SHA-256. Workflow im Aufgabenbranch; noch nicht ausgeführt oder veröffentlicht. Siehe [ANDROID_RELEASE.md](ANDROID_RELEASE.md).

@@ -1,0 +1,247 @@
+package io.github.mmue90.betterbabycam.prototype
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.WindowInsets
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import io.github.mmue90.betterbabycam.prototype.core.monitoring.AlarmChannels
+import io.github.mmue90.betterbabycam.prototype.core.monitoring.LabRuntime
+import io.github.mmue90.betterbabycam.prototype.core.monitoring.LabState
+import io.github.mmue90.betterbabycam.prototype.core.monitoring.MonitoringService
+import io.github.mmue90.betterbabycam.prototype.core.monitoring.TimingState
+import io.github.mmue90.betterbabycam.prototype.core.testing.SimulationMode
+import kotlin.math.roundToInt
+import java.util.Locale
+
+class MainActivity : Activity() {
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var content: LinearLayout
+    private lateinit var summary: TextView
+    private lateinit var preflight: TextView
+    private lateinit var phoneBattery: TextView
+    private lateinit var timing: TextView
+    private lateinit var history: TextView
+    private lateinit var start: Button
+    private lateinit var stop: Button
+    private lateinit var test: Button
+    private val cameraStatus = mutableListOf<TextView>()
+    private val testControls = mutableListOf<Button>()
+    private val refresh = object : Runnable {
+        override fun run() {
+            render()
+            handler.postDelayed(this, 500)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        AlarmChannels.create(this)
+        buildUi()
+        handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent) {
+        if (intent.action == MonitoringService.CONFIRM_STOP) {
+            intent.action = null
+            confirmStop()
+        }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
+
+    @Suppress("DEPRECATION")
+    private fun buildUi() {
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(20))
+        }
+        scroll.addView(content)
+        scroll.setOnApplyWindowInsetsListener { view, insets ->
+            if (Build.VERSION.SDK_INT >= 30) {
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            } else {
+                view.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
+                    insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+            }
+            insets
+        }
+        setContentView(scroll)
+        scroll.requestApplyInsets()
+        label("Better Baby Cam", 26f)
+        label("LABOR – NUR SIMULATION", 20f).setTextColor(Color.rgb(255, 202, 105))
+        label("Keine echte Kamera verbunden. Nicht zur Überwachung eines Kindes verwenden.", 17f)
+        summary = label("", 18f)
+        preflight = label("", 15f)
+        phoneBattery = label("", 15f)
+        start = button("Testüberwachung starten") { startMonitoring() }
+        stop = button("Testüberwachung stoppen") { confirmStop() }
+        test = button("Testalarm (3 s)") { command(MonitoringService.TEST_ALARM) }
+        button("Benachrichtigungseinstellungen") {
+            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+        }
+        for (id in 1..2) {
+            label("Simulierte Kamera $id", 21f)
+            cameraStatus.add(label("", 16f))
+            testControls += button("Verbindung $id trennen") { mode(id, SimulationMode.LINK_LOSS) }
+            testControls += button("ACK $id unterdrücken") { mode(id, SimulationMode.ACK_LOSS) }
+            testControls += button("Sensorfehler $id auslösen") { mode(id, SimulationMode.SENSOR_FAULT) }
+            testControls += button("Ausfall $id in 15 s (Display sperren)") {
+                command(MonitoringService.SCHEDULE, id)
+            }
+            testControls += button("Kamera $id wiederverbinden") { mode(id, SimulationMode.NORMAL) }
+        }
+        label("Zeitmessung und Testprotokoll", 21f)
+        timing = label("", 15f)
+        history = label("", 14f)
+        label("Alarmton und Vibration sind Testsignale. Doze, DND, Audioausgabe und OEM-Verhalten " +
+            "müssen am realen Gerät geprüft werden. Keine Aufzeichnung, kein Netzwerk.", 14f)
+        render()
+    }
+
+    private fun label(value: String, size: Float): TextView = TextView(this).apply {
+        text = value
+        textSize = size
+        setPadding(0, dp(5), 0, dp(5))
+        content.addView(this)
+    }
+
+    private fun button(value: String, action: () -> Unit): Button = Button(this).apply {
+        text = value
+        isAllCaps = false
+        setOnClickListener { action() }
+        content.addView(this)
+    }
+
+    private fun startMonitoring() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+            return
+        }
+        val issue = AlarmChannels.blockingIssue(this)
+        if (issue != null) {
+            Toast.makeText(this, issue, Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            startForegroundService(Intent(this, MonitoringService::class.java).setAction(MonitoringService.START))
+        } catch (error: Exception) {
+            Toast.makeText(this, "Start fehlgeschlagen: ${error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun command(action: String, id: Int = -1, mode: SimulationMode? = null) {
+        if (!LabRuntime.state.running) return
+        try {
+            startService(Intent(this, MonitoringService::class.java).setAction(action)
+                .putExtra(MonitoringService.CAMERA_ID, id)
+                .putExtra(MonitoringService.SIM_MODE, mode?.name))
+        } catch (error: Exception) {
+            Toast.makeText(this, "Testbefehl fehlgeschlagen: ${error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun mode(id: Int, value: SimulationMode) = command(MonitoringService.MODE, id, value)
+
+    private fun confirmStop() {
+        if (!LabRuntime.state.running) return
+        AlertDialog.Builder(this)
+            .setTitle("Testüberwachung beenden?")
+            .setMessage("Alle simulierten Sitzungen, Töne und der Hintergrunddienst werden gestoppt.")
+            .setNegativeButton("Abbrechen", null)
+            .setPositiveButton("Beenden") { _, _ -> command(MonitoringService.STOP) }
+            .show()
+    }
+
+    private fun seconds(ms: Long): String = String.format(Locale.GERMANY, "%.1f s", ms / 1000.0)
+
+    private fun render() {
+        val state = LabRuntime.state
+        summary.text = state.message
+        val alarm = state.cameras.any { it.heartbeat.state == LabState.ALARM } ||
+            state.schedulerState == TimingState.ALARM
+        val warning = state.cameras.any { it.heartbeat.state == LabState.WARNING } ||
+            state.schedulerState == TimingState.WARNING
+        summary.setTextColor(when {
+            alarm -> Color.rgb(255, 120, 120)
+            warning || state.outputIssue != null -> Color.rgb(255, 202, 105)
+            else -> Color.WHITE
+        })
+        preflight.text = listOfNotNull(AlarmChannels.blockingIssue(this),
+            AlarmChannels.dndWarning(this), state.outputIssue).distinct().joinToString("\n").ifBlank {
+            "Vorprüfung: Kanäle aktiv, Alarm-Lautstärke > 0. Hörbarkeit mit Testalarm prüfen."
+        }
+        val battery = getSystemService(BatteryManager::class.java)
+        val capacity = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        phoneBattery.text = "Smartphone-Akku: " +
+            (if (capacity in 0..100) "$capacity %" else "unbekannt") +
+            if (battery.isCharging) " · Laden" else ""
+        start.isEnabled = !state.running
+        stop.isEnabled = state.running
+        test.isEnabled = state.running
+        testControls.forEach { it.isEnabled = state.running }
+        cameraStatus.forEachIndexed { index, view ->
+            val camera = state.cameras.getOrNull(index)
+            if (camera == null) {
+                view.text = "Gestoppt – keine Kameraüberwachung"
+                view.setTextColor(Color.WHITE)
+            } else {
+                val hb = camera.heartbeat
+                val name = when (hb.state) {
+                    LabState.SIMULATED_OK -> "SIMULIERT: Testnachrichten OK"
+                    LabState.WAITING -> "SIMULIERT: Warte auf Nachrichten"
+                    LabState.WARNING -> "SIMULIERTE WARNUNG"
+                    LabState.ALARM -> "SIMULIERTER ALARM"
+                }
+                val scheduled = camera.scheduledLossInMs?.let { "\nAusfall in ${seconds(it)}" } ?: ""
+                view.text = "$name\n${camera.mode.label} · ${hb.reason}\n" +
+                    "HB: ${seconds(hb.heartbeatAgeMs)}${if (hb.heartbeatSeen) "" else " (seit Start)"} · " +
+                    "ACK: ${seconds(hb.ackAgeMs)}${if (hb.ackSeen) "" else " (seit Start)"}" +
+                    "\nKamera-Akku: nicht gemessen$scheduled"
+                view.setTextColor(when (hb.state) {
+                    LabState.ALARM -> Color.rgb(255, 120, 120)
+                    LabState.WARNING -> Color.rgb(255, 202, 105)
+                    else -> Color.WHITE
+                })
+            }
+        }
+        timing.text = if (state.running)
+            "Laufzeit ${seconds(state.elapsedMs)} · größte Tick-Lücke ${state.maxTickGapMs} ms · " +
+                "Zeitgeber: ${state.schedulerState}"
+            else "Kein laufender Test. Zeitmessung beginnt beim Start."
+        history.text = state.log.takeLast(12).joinToString("\n").ifBlank { "Noch keine Testereignisse." }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        handler.post(refresh)
+    }
+
+    override fun onStop() {
+        handler.removeCallbacks(refresh)
+        super.onStop()
+    }
+}

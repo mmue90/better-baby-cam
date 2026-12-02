@@ -55,3 +55,7 @@ Siehe ANDROID_TESTPLAN.md. Erst Simulator/Unit-Tests, dann Android-Interop mit K
 - https://developer.android.com/reference/android/net/nsd/NsdManager
 - https://developer.android.com/privacy-and-security/local-network-permission
 - https://developer.android.com/privacy-and-security/keystore
+
+## Implementierungsstand 01.12.2026
+
+Laborprototyp 0.1.0-alpha.1 im Aufgabenbranch: Kotlin, API 29–35 (target 35), lokale Simulation, 2-s-Takt/4-s-Warnung/6-s-Alarm, unabhängige Kameras, specialUse-FGS mit WakeLock, Alarmton/Vibration und verzögerter Ausfall. Android-Views statt Compose und flüchtige Snapshots statt vollständiger MVVM-Module für diesen Spike. Kein echter Netzwerk-/Medienpfad, kein sicherheitskritischer Wire-Ersatz. Produktarchitektur bleibt vorgeschlagen. Zeitgeberlücken werden im Testlauf festgehalten; Prozesskill kann Alarm verhindern. Siehe [Labor-App](../mobile-app/android/README.md) und [GitHub-Verteilung](ANDROID_RELEASE.md). Keine ausgeführten Android-Tests bestätigt.
