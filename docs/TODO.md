@@ -7,7 +7,7 @@
 
   O02               Hoch              IR-Bestrahlung und Thermik fachgerecht bewerten                               Offen
 
-  O03               Hoch              Pi OS-Version, H264Encoder und I²S-Overlay testen                             Offen
+  O03               Hoch              arm64/Trixie, H264Encoder und I²S-Overlay testen                             Offen
 
   O04               Hoch              Stromverbrauch Tag/Nacht und Ladebetrieb messen                               Offen
 
@@ -27,7 +27,7 @@
 
   O12               Mittel            Serverbetrieb, Kosten, Zugangsdaten und App-Hintergrundbetrieb klären         Offen
 
-  O13               Mittel            Repository, Installationsskript, systemd-Units und CI anlegen                 Offen
+  O13               Mittel            Repository, Installationsskript, systemd-Units und CI anlegen                 Teilweise
 
   O15               Hoch              USV-Direktmontage mechanisch prüfen (T20), vor Inbetriebnahme                 Offen
 
@@ -36,6 +36,7 @@
 
 Nächster Schritt: O15, O01 und O03; keine endgültige Beschaffung der Akku-/IR-Komponenten vor Kompatibilitätsprüfung.
 
+O13: Grundinstallationsskript vorhanden; Zielhardwaretest, Dienstimplementierung und systemd-Units offen.
 ## Android-Aufgaben (alle offen)
 
 | ID | Priorität | Aufgabe |

@@ -50,6 +50,13 @@ Status: offen. Vor Inbetriebnahme ohne Akkus und Netzteil prüfen: Ausrichtung d
 
 Je Durchführung dokumentieren: Datum, Hardware-/Softwareversion, Aufbau, Messmittel, Soll/Ist, Ergebnis, Logs ohne sensible Inhalte, Abweichungen und Wiederholung. Keine Freigabe allein aufgrund dieser Planung.
 
+## T21 – Reproduzierbare Grundinstallation (D11/D12/O13)
+
+Offen auf Zielhardware: leere SD-Karte mit Imager vorbereiten; arm64/Trixie prüfen; Bash-Skript zweimal ausführen; Paketinstallation, venv-Importe, CLI-Versionen, SSH nach Neustart und unveränderte WLAN-Konfiguration prüfen. Fehler müssen einen Nichtnull-Exitcode liefern. Keine aktiven Babyfon-Dienste und keine simulierte Bereitschaft.
+
+## T22 – Ressourcenreserve arm64 (D11/O03)
+
+Offen: MemAvailable, PSS, CPU, Temperatur, Swap und Energie im Leerlauf, bei lokaler Erkennung, Full-HD-WebRTC und TURN sowie im 72-h-Dauerlauf messen. Vorläufiges Ziel: mindestens 80 MiB MemAvailable unter regulärer Maximallast; kein OOM oder latenzerhöhendes Swapping. 32 Bit nur bei Bedarf unter identischen Bedingungen vergleichen.
 ## Android-Erweiterung T21–T35
 
 Siehe [Android-Testplan](ANDROID_TESTPLAN.md). Alle offen; konkretisiert T14 sowie Netzwerk-, Sicherheits-, Medien- und Dauertests. Kein Android-Test ausgeführt.
