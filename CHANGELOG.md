@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Detach, 02.12.2026
+
+- Detach-Laborversuch erfolgreich: 0 Analyselücken über 350 ms, 662 gültige Analysen nach Warmup, 752 Frames bei 25 FPS.
+- Detach in VideoEncoder mit Versionsschutz, Ausgabe-Gate und Restart-Sperre bei Lebenszyklusfehlern übernommen; Paralleltest auf Modul umgestellt; neue Mock-Tests. Neue Revision nicht ausgeführt, keine Freigabe.
+
 ## 0.2.1-dev – Paralleltest und Detach-Versuch, 02.12.2026
 
 - Paralleltest Standardstopp fehlgeschlagen: 3 Analyselücken >350 ms, 63 ungültige Proben nach Warmup; H.264 stabil.
