@@ -70,6 +70,6 @@ def test_continuous_motion():
     detector.update(base, 0)
     for i in range(1, 21):
         frame = base.copy()
-        frame[20:40, i * 4:i * 4 + 30] = 160
+        frame[20:40, i * 8:i * 8 + 30] = 160
         result = detector.update(frame, i / 10)
     assert result.active
