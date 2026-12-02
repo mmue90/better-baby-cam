@@ -89,6 +89,8 @@ def main():
         camera.device.post_callback = on_frame
         try:
             wait(4)
+            if not records or not records[-1][3]:
+                raise RuntimeError("Einschwingphase nicht abgeschlossen")
             for cycle in range(1, 4):
                 wait(10)
                 stop_consumer = Event()
@@ -141,6 +143,8 @@ def main():
                 )
             # Auch nach dem letzten Stopp weiter analysieren.
             wait(3)
+            if not records or monotonic_ns() - records[-1][2] > 350_000_000:
+                raise RuntimeError("Analyse am Testende nicht aktuell")
         finally:
             camera.device.post_callback = None
             shutdown.set()
@@ -157,6 +161,7 @@ def main():
     if len(valid_period) < 2:
         raise RuntimeError("Zu wenige Analysen")
     # Sensor-, Empfangs- und Fertigstellungsabstände getrennt bewerten.
+    timing_failed = False
     for index, name in enumerate(("received", "sensor", "completed")):
         gaps = [
             (b[index] - a[index]) / 1e6
@@ -168,7 +173,7 @@ def main():
             flush=True,
         )
         if max(gaps) > 350 or min(gaps) <= 0:
-            raise RuntimeError("Kontinuierliche Analyse nicht nachgewiesen")
+            timing_failed = True
     for kind, cycle, begin, end in transitions:
         during = sum(begin <= row[2] <= end for row in valid_period)
         print(
@@ -176,15 +181,15 @@ def main():
             f"analyses_during={during}", flush=True,
         )
         if kind == "stop" and end - begin > 350_000_000 and during == 0:
-            raise RuntimeError("Keine Analyse während des Encoderstopps")
+            timing_failed = True
     invalid = sum(not row[3] for row in valid_period)
     active = sum(row[4] for row in valid_period)
     print(
         f"samples={len(records)} valid_after_warmup={len(valid_period)-invalid} "
         f"invalid_after_warmup={invalid} motion_active={active}", flush=True,
     )
-    if invalid:
-        raise RuntimeError("Erneute Initialisierung nach Einschwingphase")
+    if invalid or timing_failed:
+        raise RuntimeError("Kontinuierliche Analyse nicht nachgewiesen")
     print("Paralleltest abgeschlossen; keine Betriebsfreigabe.")
 
 
