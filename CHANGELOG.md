@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Motion V2, Hardware-Teiltest
+
+- Ruhetest 0/534 gültige Proben aktiv, deutliche Bewegung erkannt, 25 FPS in allen Encoderzyklen.
+- Analyselücken nach Encoderstopps auffällig; Labordiagnostik für Zeitabstände und Zustandswechsel ergänzt. Diagnose noch nicht ausgeführt. Kein Merge oder Release.
+
 ## 0.2.1-dev – Bewegungserkennung, 02.12.2026
 
 - Kamera-/Encoder-Hardware-Kurztest erfolgreich; Ruhetest der Bewegungserkennung fehlgeschlagen (409/600 aktive Proben).
