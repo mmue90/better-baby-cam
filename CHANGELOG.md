@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Encoderübergänge, 02.12.2026
+
+- Synchroner Encoderstopp ~417 ms, Analyselücken 536–559 ms gemessen; erneute Motion-Initialisierung bestätigt.
+- Separaten Parallel-Laborversuch ergänzt; Produktmodule unverändert, Ausführung offen.
+
 ## 0.2.1-dev – Motion V2, Hardware-Teiltest
 
 - Ruhetest 0/534 gültige Proben aktiv, deutliche Bewegung erkannt, 25 FPS in allen Encoderzyklen.
