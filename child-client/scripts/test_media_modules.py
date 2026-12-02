@@ -10,6 +10,8 @@ from babycam.media.video_encoder import VideoEncoder
 
 def main():
     detector = MotionDetector()
+    last_sample = None
+    last_state = None
     with Camera() as camera:
         encoder = VideoEncoder(camera)
         for cycle in range(3):
@@ -32,7 +34,10 @@ def main():
                 worker = None
                 try:
                     if active:
+                        transition_start = monotonic()
                         encoder.start()
+                        print(f"encoder_start_ms={(monotonic() - transition_start)*1000:.1f}",
+                              flush=True)
                         worker = Thread(
                             target=consume, args=(stop, counts, errors), daemon=True
                         )
@@ -44,9 +49,30 @@ def main():
                     valid = 0
                     temporal_max = 0.0
                     background_max = 0.0
+                    max_analysis_gap = 0.0
+                    gap_count = 0
                     while monotonic() - start < 10:
                         frame = camera.capture_luma()
-                        result = detector.update(frame.pixels, frame.received_ns / 1e9)
+                        now = frame.received_ns / 1e9
+                        if last_sample is not None:
+                            gap = now - last_sample
+                            max_analysis_gap = max(max_analysis_gap, gap)
+                            if gap > detector.max_gap:
+                                gap_count += 1
+                                print(
+                                    f"analysis_gap_ms={gap*1000:.1f} "
+                                    f"cycle={cycle + 1} encoding={active}", flush=True,
+                                )
+                        last_sample = now
+                        result = detector.update(frame.pixels, now)
+                        state = (result.initialized, result.active)
+                        if state != last_state:
+                            print(
+                                f"cycle={cycle + 1} encoding={active} "
+                                f"t={monotonic()-start:.3f}s "
+                                f"initialized={state[0]} active={state[1]}", flush=True,
+                            )
+                            last_state = state
                         samples += 1
                         events += int(result.active)
                         valid += int(result.initialized)
@@ -60,15 +86,25 @@ def main():
                         f"cycle={cycle + 1} encoding={active} "
                         f"samples={samples} valid={valid} motion_active={events} "
                         f"temporal_max={temporal_max:.5f} "
-                        f"background_max={background_max:.5f}",
+                        f"background_max={background_max:.5f} "
+                        f"analysis_gap_max_ms={max_analysis_gap*1000:.1f} "
+                        f"analysis_gaps={gap_count}",
                         flush=True,
                     )
                 finally:
                     if active:
+                        transition_start = monotonic()
                         stop.set()
                         if worker is not None:
                             worker.join(timeout=2)
+                        join_ms = (monotonic() - transition_start) * 1000
+                        transition_start = monotonic()
                         encoder.stop()
+                        print(
+                            f"consumer_join_ms={join_ms:.1f} "
+                            f"encoder_stop_ms={(monotonic()-transition_start)*1000:.1f}",
+                            flush=True,
+                        )
                 if active:
                     if errors or not counts or not counts[0][1]:
                         raise RuntimeError("Ausgabe fehlt oder beginnt nicht mit Keyframe")
