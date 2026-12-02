@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Detach-Integrationstest, 02.12.2026
+
+- Picamera2 0.3.39 per Paketmetadaten bestätigt; integrierter Detach-Kurztest bestanden: 3 Zyklen, 751 H.264-Frames bei 25 FPS, 663 gültige Analysen nach Warmup, keine Lücke >350 ms.
+- Nur Dokumentation nachgeführt; Medienprozess, Gesundheitsüberwachung, Konfiguration und Langzeittests offen. Kein Release.
+
 ## 0.2.1-dev – Detach, 02.12.2026
 
 - Detach-Laborversuch erfolgreich: 0 Analyselücken über 350 ms, 662 gültige Analysen nach Warmup, 752 Frames bei 25 FPS.
