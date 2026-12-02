@@ -63,4 +63,8 @@ Siehe [Android-Testplan](ANDROID_TESTPLAN.md). Alle offen; konkretisiert T14 sow
 
 ## Kamera-Module – zusätzliche Teilprüfungen zu T01/T07/T17/T22
 
-Neue Module implementiert; Mock- und NumPy-Tests sowie drei lokale Encoderzyklen noch nicht ausgeführt. Siehe [Kamera-Module](CHILD_CAMERA_MODULES.md). Keine neue Test-ID wegen bestehender ID-Kollisionen. T21 Kinderclient teilweise bestanden (Konfigurationsvergleich und Negativtest offen); T22 teilweise bestanden (Kamera-Kurztest, vollständige Pipeline offen).
+Kamera-/Encoder- und Motion-Kurztests einschließlich Detach-Integration auf Zielhardware durchgeführt; vollständige Abnahme offen. Alte Unit-Tests nicht als ausgeführt bestätigt. Siehe [Kamera-Module](CHILD_CAMERA_MODULES.md). Keine neue Test-ID wegen bestehender ID-Kollisionen. T21 Kinderclient teilweise bestanden (Konfigurationsvergleich und Negativtest offen); T22 teilweise bestanden (Kamera-Kurztest, vollständige Pipeline offen).
+
+## Medienprozess – Teilprüfungen zu T07/T17/T22
+
+22 gezielte Softwaretests für YAML, MediaHealth, AnalysisWorker und CLI bestanden (lokal, Git-Blob-SHA-Abgleich, kein vollständiger CI-Lauf). Labormonitor auf Zielhardware noch offen. Prüfen: Start/Initialisierung, kontinuierliche Analyse, Motion-Zustandswechsel, kontrollierter Exit. Keine Freigabe und keine neue Test-ID. Details: [Medienprozess](CHILD_MEDIA_RUNTIME.md).
