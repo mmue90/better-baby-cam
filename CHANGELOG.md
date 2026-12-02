@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Bewegungserkennung, 02.12.2026
+
+- Kamera-/Encoder-Hardware-Kurztest erfolgreich; Ruhetest der Bewegungserkennung fehlgeschlagen (409/600 aktive Proben).
+- Hintergrundmodell mit zeitlicher Bestätigung und Einschwingphase überarbeitet, Diagnostik und Regressionstests ergänzt. Revision noch nicht getestet; keine Freigabe.
+
 ## 0.2.1-dev – Kamera-Module, 01.12.2026
 
 - Kamera, H.264-Queue-Ausgabe und adaptive Bewegungserkennung implementiert; O03/O07 teilweise bearbeitet.
