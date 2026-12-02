@@ -13,7 +13,9 @@ def test_persistent_motion_and_clear():
     assert not detector.update(moved, 0.1).active
     assert not detector.update(moved, 0.2).active
     assert detector.update(moved, 0.31).active
-    assert not detector.update(base, 0.4).active
+    # Rückkehr zur Ausgangslage ist ebenfalls eine aktuelle Änderung.
+    detector.update(base, 0.4)
+    assert not detector.update(base, 0.5).active
 
 
 def test_global_light_and_gap():
