@@ -62,8 +62,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", default="/etc/babycam/config.yaml")
     parser.add_argument("--duration", type=float)
     args = parser.parse_args(argv)
-    if args.check_config == args.lab_monitor:
-        parser.error("Genau einen Labormodus wählen; kein produktiver Dienst verfügbar")
+    if not args.check_config and not args.lab_monitor:
+        parser.print_usage()
+        print("babycam-media: Kein produktiver Dienst verfügbar; Labormodus wählen.")
+        return 1
+    if args.check_config and args.lab_monitor:
+        parser.error("Genau einen Labormodus wählen")
     if args.duration is not None and (
         not args.lab_monitor or not isfinite(args.duration) or args.duration <= 0
     ):
