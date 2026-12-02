@@ -41,18 +41,26 @@ def main():
                     deadline = start
                     samples = 0
                     events = 0
+                    valid = 0
+                    temporal_max = 0.0
+                    background_max = 0.0
                     while monotonic() - start < 10:
                         frame = camera.capture_luma()
                         result = detector.update(frame.pixels, frame.received_ns / 1e9)
                         samples += 1
                         events += int(result.active)
+                        valid += int(result.initialized)
+                        temporal_max = max(temporal_max, result.temporal_score)
+                        background_max = max(background_max, result.background_score)
                         if errors or encoder.failed.is_set():
                             raise RuntimeError("Encoderfehler")
                         deadline += 0.1
                         sleep(max(0, deadline - monotonic()))
                     print(
                         f"cycle={cycle + 1} encoding={active} "
-                        f"samples={samples} motion_active={events}",
+                        f"samples={samples} valid={valid} motion_active={events} "
+                        f"temporal_max={temporal_max:.5f} "
+                        f"background_max={background_max:.5f}",
                         flush=True,
                     )
                 finally:
