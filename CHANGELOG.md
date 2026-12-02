@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Paralleltest und Detach-Versuch, 02.12.2026
+
+- Paralleltest Standardstopp fehlgeschlagen: 3 Analyselücken >350 ms, 63 ungültige Proben nach Warmup; H.264 stabil.
+- Optionaler Laborpfad zum Austragen des Encoders vor Codecstopp und Hardware-FD-Prüfung ergänzt. Versionsabhängig, nicht ausgeführt; Produktmodule unverändert.
+
 ## 0.2.1-dev – Encoderübergänge, 02.12.2026
 
 - Synchroner Encoderstopp ~417 ms, Analyselücken 536–559 ms gemessen; erneute Motion-Initialisierung bestätigt.
