@@ -14,3 +14,7 @@ Offen: konkrete Pairing-Protokollwahl, Zertifikatsbindung, Schlüsselablage auf 
 ## Android (D14, vorgeschlagen)
 
 Ed25519-Kompatibilität bewahren; Keystore-Ed25519 nur bei nachgewiesener Unterstützung, sonst etablierte Bibliothek mit AES-GCM-verschlüsselter Identität und Keystore-Schlüssel als Review-Kandidat. Kein Trust-all TLS, keine Backups sensitiver Daten, keine Logs von QR/SDP/Medien. Lokale Netzwerk- und ICE-Routen kontrollieren. Details und Risiken in [Android-Konzept](ANDROID_CLIENT.md), Tests T24–T26/T31. Keine Sicherheitsfreigabe.
+
+## Lokale IPC-Laborintegration (03.12.2026)
+
+Unix-Socket in privatem Verzeichnis, Modus 0600, beidseitige Linux-SO_PEERCRED-Prüfung auf dieselbe UID, ein Client, striktes längenbegrenztes Nachrichtenformat, keine automatische Entfernung vorhandener Pfade. Erneuerbare 3-s-Laborfreigabe, bei EOF/Protokollfehler/Timeout widerrufen, nach Reconnect zunächst OFF-Abgleich. Keine Übertragung von Rohmedien, keine Peer-Autorisierung simuliert. Kein Schutz vor anderen Prozessen gleicher UID oder root; getrennte Dienstkonten, unabhängiger Watchdog und atomare fail-closed Netzfreigabe vor Produktbetrieb offen. Details: [CHILD_IPC.md](CHILD_IPC.md).
