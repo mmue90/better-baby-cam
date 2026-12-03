@@ -7,6 +7,7 @@ import org.junit.Test
 
 class SessionSupervisorTest {
     private class Fake : CameraTransport {
+        override var confirmsWrites = false
         var generation = 0L
         val out = mutableListOf<LabMessage>()
         val incoming = mutableListOf<TransportEvent>()
@@ -118,6 +119,36 @@ class SessionSupervisorTest {
         repeat(17) { push(LabBody.Ack(1)) }
         assertEquals(LabState.ALARM,s.tick(3).state)
         assertEquals(1008,f.closeCode)
+    }
+    @Test fun queuedHeartbeatDoesNotCountUntilActualWrite() {
+        f.confirmsWrites = true
+        hello(0)
+        push(hb(1)); push(LabBody.Ack(ping())); push(status())
+        assertEquals(LabState.WAITING,s.tick(2).state)
+        f.incoming.add(TransportEvent.Sent(f.generation,ping(),1,3))
+        assertEquals(LabState.SIMULATED_OK,s.tick(3).state)
+    }
+    @Test fun ackBeforeActualWriteCannotRefresh() {
+        f.confirmsWrites = true
+        hello(0)
+        push(hb(1)); push(LabBody.Ack(ping())); push(status())
+        assertEquals(LabState.WAITING,s.tick(2).state)
+        f.incoming.add(TransportEvent.Sent(f.generation,ping(),3,3))
+        assertEquals(LabState.WAITING,s.tick(3).state)
+    }
+    @Test fun missingWriteConfirmationAlarms() {
+        f.confirmsWrites = true
+        hello(0)
+        push(hb(1)); push(status()); s.tick(2)
+        assertEquals(LabState.ALARM,s.tick(2001).state)
+        assertEquals(1011,f.closeCode)
+    }
+    @Test fun staleBufferedFrameDoesNotRefresh() {
+        establish()
+        val message = LabMessage(Envelope(camera,peerBoot,session),hb(2))
+        f.incoming.add(TransportEvent.Frame(f.generation,MessageCodec.encode(message,LabRole.SIMULATOR),3))
+        assertEquals(LabState.ALARM,s.tick(4003).state)
+        assertNull(s.status)
     }
     @Test fun noContactDeadlineNotResetByConnect() {
         s.tick(0)

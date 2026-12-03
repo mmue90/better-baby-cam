@@ -25,5 +25,6 @@ internal class RemoteCamera(
         return CameraReading(id,SimulationMode.NORMAL,hb,null,
             remote = true, endpoint = "${address.hostAddress}:${peer.port}", status = supervisor.status)
     }
+    fun retryNow(now: Long) = supervisor.retryNow(now)
     fun stop() = supervisor.stop()
 }

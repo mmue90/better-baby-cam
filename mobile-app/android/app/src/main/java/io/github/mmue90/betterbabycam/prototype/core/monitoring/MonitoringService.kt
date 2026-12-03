@@ -13,6 +13,10 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import io.github.mmue90.betterbabycam.prototype.MainActivity
 import io.github.mmue90.betterbabycam.prototype.R
 import io.github.mmue90.betterbabycam.prototype.core.testing.SimulatedCamera
@@ -54,6 +58,7 @@ class MonitoringService : Service() {
     private var initializing = false
     private var loadFailed = false
     private var runGeneration = 0L
+    private var wifiCallback: ConnectivityManager.NetworkCallback? = null
     private lateinit var scheduler: SchedulerWatch
     private lateinit var output: AlarmOutput
     private var lastPulse: Long? = null
@@ -154,11 +159,33 @@ class MonitoringService : Service() {
             record(startedAt, if (networkMode) "WSS-Labortest gestartet" else "Testlauf gestartet – interne Simulation")
             LabRuntime.publish(LabRunState(running = true, networkMode = networkMode, initializing = initializing,
                 message = "Test startet – keine echte Überwachung"))
-            if (endpoints != null) loadRemote(endpoints,++runGeneration,startedAt)
+            if (endpoints != null) {
+                watchWifi()
+                loadRemote(endpoints,++runGeneration,startedAt)
+            }
             handler.post(tickTask)
         } catch (error: Exception) {
             end("Start fehlgeschlagen: ${error.javaClass.simpleName}")
         }
+    }
+
+    private fun watchWifi() {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val generation = runGeneration + 1
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                handler.post {
+                    if (running && networkMode && generation == runGeneration) {
+                        val now = SystemClock.elapsedRealtime()
+                        remoteCameras.forEach { it.retryNow(now) }
+                    }
+                }
+            }
+        }
+        // Callback beschleunigt den Reconnect, erlaubt aber keinen neuen Default-Socket.
+        cm.registerNetworkCallback(NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(),callback)
+        wifiCallback = callback
     }
 
     private fun loadRemote(endpoints: List<RemoteEndpoint>, generation: Long, start: Long) {
@@ -313,6 +340,8 @@ class MonitoringService : Service() {
         stopForeground(STOP_FOREGROUND_REMOVE)
         cameras.forEach { it.stop() }
         cameras = emptyList()
+        wifiCallback?.let { callback -> runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(callback) } }
+        wifiCallback = null
         remoteCameras.forEach { it.stop() }; remoteCameras = emptyList()
         networkMode = false; initializing = false; loadFailed = false; runGeneration++
         lastPulse = null

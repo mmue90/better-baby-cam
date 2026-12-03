@@ -28,6 +28,8 @@ import org.java_websocket.handshake.HandshakeImpl1Client
 import org.java_websocket.handshake.Handshakedata
 import org.java_websocket.handshake.ServerHandshake
 import org.java_websocket.protocols.Protocol
+import org.java_websocket.framing.Framedata
+import org.java_websocket.enums.Opcode
 
 // RFC-6455-Engine aus Java-WebSocket. TLS und Netzwerkpfad werden vorher separat geprüft.
 // Engine-Zugriffe serialisiert, Socket-I/O auf eigenen Threads, kein I/O im Monitortick.
@@ -51,7 +53,20 @@ internal class WebSocketTransport(
     // Antwortstatus auswerten, bevor die Bibliothek ein ungültiges Upgrade verwirft.
     private class LabDraft(private val reject: (Int) -> Unit) :
         Draft_6455(emptyList(),listOf(Protocol("babycam.lab.v1")),MAX_MESSAGE_BYTES) {
+        private var fragments = 0
         override fun copyInstance(): Draft = LabDraft(reject)
+        override fun translateFrame(buffer: ByteBuffer): List<Framedata> {
+            // Zusätzliche Fragmentanzahlgrenze, auch für leere Fortsetzungsframes.
+            val frames = super.translateFrame(buffer)
+            for (frame in frames) {
+                if (frame.opcode == Opcode.TEXT || frame.opcode == Opcode.BINARY || frame.opcode == Opcode.CONTINUOUS) {
+                    if (frame.opcode != Opcode.CONTINUOUS) fragments = 0
+                    if (++fragments > 128) throw InvalidDataException(1008,"Zu viele Fragmente")
+                    if (frame.isFin) fragments = 0
+                }
+            }
+            return frames
+        }
         override fun acceptHandshakeAsClient(request: ClientHandshake,response: ServerHandshake): HandshakeState {
             val status = response.httpStatus.toInt()
             if (status != 101 || response.getFieldValue("Sec-WebSocket-Protocol") != "babycam.lab.v1" ||
@@ -119,6 +134,7 @@ internal class WebSocketTransport(
             Thread({ watch() },"babycam-wss-watch").apply { isDaemon = true; start() }
         }
         private fun watch() {
+            var nextRouteCheck = began
             try {
                 while (!dead.get()) {
                     val now = clock()
@@ -129,7 +145,10 @@ internal class WebSocketTransport(
                         terminate(TransportEvent.Closed(generation,1011)); return
                     }
                     if (!ready && closing == null && now-began >= 5000) { terminate(TransportEvent.Closed(generation)); return }
-                    if (route?.stillValid() == false) { terminate(TransportEvent.Closed(generation)); return }
+                    if (now >= nextRouteCheck) {
+                        nextRouteCheck = now + 500
+                        if (route?.stillValid() == false) { terminate(TransportEvent.Closed(generation,routeChanged = true)); return }
+                    }
                     Thread.sleep(100)
                 }
             } catch (_: Exception) { terminate(TransportEvent.Closed(generation)) }
@@ -221,7 +240,7 @@ internal class WebSocketTransport(
             finally { runCatching { raw?.close() } }
         }
         private fun writeLoop(ws: WebSocketImpl, output: java.io.OutputStream) {
-            fun drain() {
+            fun drain(target: ByteBuffer? = null, sequence: Long? = null) {
                 while (!dead.get()) {
                     val frame = synchronized(engineLock) {
                         ws.outQueue.poll().also {
@@ -231,7 +250,10 @@ internal class WebSocketTransport(
                     } ?: break
                     val bytes = ByteArray(frame.remaining())
                     frame.get(bytes)
+                    val started = clock()
                     output.write(bytes); output.flush()
+                    if (frame === target && sequence != null && !dead.get())
+                        emit(TransportEvent.Sent(generation,sequence,started,clock()))
                     writeAt = null
                 }
             }
@@ -248,12 +270,14 @@ internal class WebSocketTransport(
                     if (p == null) { Thread.sleep(10); continue }
                     val started = clock()
                     if (started-p.at >= 2000) { terminate(TransportEvent.Closed(generation,1011)); return }
-                    synchronized(engineLock) {
+                    val target = synchronized(engineLock) {
                         if (dead.get() || !ws.isOpen) throw java.io.IOException()
+                        val size = ws.outQueue.size
                         ws.send(p.bytes.toString(Charsets.UTF_8))
+                        check(ws.outQueue.size == size+1)
+                        ws.outQueue.last()
                     }
-                    drain()
-                    if (!dead.get() && p.seq != null) emit(TransportEvent.Sent(generation,p.seq,started,clock()))
+                    drain(target,p.seq)
                     synchronized(sendLock) { inFlight = null }
                 }
             } catch (_: Exception) { terminate(TransportEvent.Closed(generation,1011)) }

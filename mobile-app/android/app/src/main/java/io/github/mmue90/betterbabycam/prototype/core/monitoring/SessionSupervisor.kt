@@ -113,7 +113,10 @@ internal class SessionSupervisor(
     private fun handle(event: TransportEvent, now: Long) {
         if (event.generation != generation || phase in setOf(Phase.IDLE,Phase.BLOCKED,Phase.STOPPED)) return
         when (event) {
-            is TransportEvent.Closed -> fail(now,event.code)
+            is TransportEvent.Closed -> {
+                fail(now,event.code)
+                if (event.routeChanged) retryAt = now
+            }
             is TransportEvent.Sent -> if (phase == Phase.ACTIVE && event.sequence == sentSequence && !confirmed) {
                 if (event.finishedAt < event.startedAt || event.finishedAt > now || now-event.finishedAt >= WARNING_MS) {
                     fail(now,1011); return
