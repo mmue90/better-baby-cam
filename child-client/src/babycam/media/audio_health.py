@@ -26,9 +26,9 @@ class AudioHealth:
             self.reason = self.reason or "audio_timeout"
         self.last = now
         self.blocks += 1
-        self.clipped_samples += int(np.count_nonzero(
-            (samples >= 2147483392) | (samples <= -2147483648)
-        ))
+        self.clipped_samples += int(
+            np.count_nonzero((samples >= 2147483392) | (samples <= -2147483648))
+        )
         # Ein dauerhaft konstanter digitaler Kanal ist beim MEMS-Mikrofon verdächtig.
         self.constant_blocks = self.constant_blocks + 1 if samples.min() == samples.max() else 0
         if self.constant_blocks >= 50:
