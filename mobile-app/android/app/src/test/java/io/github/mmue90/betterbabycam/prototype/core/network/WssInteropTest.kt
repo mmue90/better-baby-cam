@@ -98,6 +98,14 @@ class WssInteropTest {
         assertEquals("Authentifizierung fehlgeschlagen",awaitState(s,LabState.ALARM).reason)
         assertNull(s.status)
     }
+    @Test fun temporarilyUnavailableServerCanRecover() {
+        command("disconnect")
+        val s = connect()
+        awaitState(s,LabState.ALARM)
+        command("normal")
+        awaitState(s,LabState.SIMULATED_OK,20000)
+        assertEquals(76L,s.status?.battery?.percent)
+    }
     @Test fun revokedIdentityCannotReconnect() {
         val s = connect()
         awaitState(s,LabState.SIMULATED_OK)

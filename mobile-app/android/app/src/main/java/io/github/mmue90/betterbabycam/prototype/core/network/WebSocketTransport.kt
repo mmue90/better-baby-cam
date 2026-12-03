@@ -23,6 +23,7 @@ import org.java_websocket.drafts.Draft
 import org.java_websocket.enums.HandshakeState
 import io.github.mmue90.betterbabycam.prototype.core.security.IdentityException
 import org.java_websocket.exceptions.InvalidDataException
+import org.java_websocket.exceptions.InvalidHandshakeException
 import org.java_websocket.handshake.ClientHandshake
 import org.java_websocket.handshake.HandshakeImpl1Client
 import org.java_websocket.handshake.Handshakedata
@@ -67,6 +68,30 @@ internal class WebSocketTransport(
             }
             return frames
         }
+        override fun translateHandshake(buffer: ByteBuffer): Handshakedata {
+            // Die Bibliothek verwirft nicht-101 bereits beim HTTP-Parsing. Nur die
+            // begrenzte Statuszeile vorab klassifizieren; 101-Upgrade vollständig
+            // durch die Bibliothek prüfen lassen. Keine Header/Antworttexte loggen.
+            val probe = buffer.asReadOnlyBuffer()
+            val line = StringBuilder()
+            var complete = false
+            while (probe.hasRemaining() && line.length <= 512) {
+                val b = probe.get().toInt() and 255
+                if (b == 10) { complete = true; break }
+                line.append(b.toChar())
+            }
+            if (line.length > 512) {
+                reject(0); throw InvalidHandshakeException("Ungültige Statuszeile")
+            }
+            if (complete) {
+                val match = Regex("HTTP/1\\.1 ([0-9]{3})(?: [^\\r\\n]*)?\\r").matchEntire(line.toString())
+                val status = match?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                if (status != 101) {
+                    reject(status); throw InvalidHandshakeException("Upgrade abgelehnt")
+                }
+            }
+            return super.translateHandshake(buffer)
+        }
         override fun acceptHandshakeAsClient(request: ClientHandshake,response: ServerHandshake): HandshakeState {
             val status = response.httpStatus.toInt()
             if (status != 101 || response.getFieldValue("Sec-WebSocket-Protocol") != "babycam.lab.v1" ||
@@ -88,6 +113,7 @@ internal class WebSocketTransport(
         @Volatile private var raw: Socket? = null
         @Volatile private var route: LocalRoute? = null
         @Volatile private var ready = false
+        @Volatile private var everOpened = false
         @Volatile private var inFlight: Pending? = null
         @Volatile private var writeAt: Long? = null
         @Volatile private var closeCode: Int? = null
@@ -165,7 +191,7 @@ internal class WebSocketTransport(
                 }
             }
             override fun onWebsocketOpen(conn: WebSocket,d: Handshakedata) {
-                if (!dead.get()) { ready = true; emit(TransportEvent.Open(generation)) }
+                if (!dead.get()) { everOpened = true; ready = true; emit(TransportEvent.Open(generation)) }
             }
             override fun onWebsocketMessage(conn: WebSocket,message: String) {
                 val bytes = message.toByteArray(Charsets.UTF_8)
@@ -176,7 +202,7 @@ internal class WebSocketTransport(
                 terminate(TransportEvent.Closed(generation,1002))
             }
             override fun onWebsocketClose(conn: WebSocket,code: Int,reason: String,remote: Boolean) {
-                terminate(if (code == 1008 && !ready) TransportEvent.AuthFailure(generation)
+                terminate(if (code == 1008 && !everOpened) TransportEvent.AuthFailure(generation)
                     else TransportEvent.Closed(generation,code))
             }
             override fun onWebsocketCloseInitiated(conn: WebSocket,code: Int,reason: String) = Unit
@@ -187,7 +213,8 @@ internal class WebSocketTransport(
                 }
             }
             override fun onWebsocketError(conn: WebSocket,ex: Exception) {
-                terminate(TransportEvent.Closed(generation,1002))
+                // Bei InvalidDataException schließt die RFC-6455-Engine mit dem zugehörigen Code.
+                if (ex !is InvalidDataException) terminate(TransportEvent.Closed(generation,1011))
             }
             override fun onWriteDemand(conn: WebSocket) {
                 val n = (conn as WebSocketImpl).outQueue.size
@@ -235,7 +262,7 @@ internal class WebSocketTransport(
             } catch (_: SSLHandshakeException) { terminate(TransportEvent.AuthFailure(generation)) }
             catch (_: IdentityException) { terminate(TransportEvent.AuthFailure(generation)) }
             catch (_: GeneralSecurityException) { terminate(TransportEvent.AuthFailure(generation)) }
-            catch (_: SSLException) { terminate(TransportEvent.AuthFailure(generation)) }
+            catch (_: SSLException) { terminate(if (everOpened) TransportEvent.Closed(generation) else TransportEvent.AuthFailure(generation)) }
             catch (_: Exception) { terminate(TransportEvent.Closed(generation)) }
             finally { runCatching { raw?.close() } }
         }

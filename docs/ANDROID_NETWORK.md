@@ -24,7 +24,7 @@ Referenzen: https://github.com/TooTallNate/Java-WebSocket/tree/v1.6.0 ; https://
 
 ## Automatisierte Tests
 
-Vorhandene 41 JVM-Testmethoden aus Abschnitt 1/2, plus 8 neue Methoden: vier Sendebestätigungs-/Puffergrenztests, numerische IP-Validierung, drei Interop-Tests mit echter Python-Gegenstelle und temporärer Python-generierter PKI (mTLS/Hello/HB/Status/ACK-Verlust/Recovery, falscher Server-Pin, Widerruf). Android-CI und Release-Workflow installieren für Interop die bereits gepinnten Simulator-Abhängigkeiten in eine temporäre venv; CI wird auch bei Simulatoränderungen ausgelöst. Lokal ohne BABYCAM_TEST_PYTHON/BABYCAM_TEST_SIMULATOR werden die Python-Interop-Methoden übersprungen; CI setzt beide. Keine realen Schlüssel oder Test-PKI als Build-Artefakt. Ergebnisse am jeweiligen CI-Commit prüfen; JVM-Loopback ist keine WLAN- oder Android-Provider-Abnahme.
+Vorhandene 41 JVM-Testmethoden aus Abschnitt 1/2, plus 9 neue Methoden: vier Sendebestätigungs-/Puffergrenztests, numerische IP-Validierung, vier Interop-Tests mit echter Python-Gegenstelle und temporärer Python-generierter PKI (mTLS/Hello/HB/Status/ACK-Verlust/Recovery, falscher Server-Pin, temporäres HTTP 503 und Widerruf). Android-CI und Release-Workflow installieren für Interop die bereits gepinnten Simulator-Abhängigkeiten in eine temporäre venv; CI wird auch bei Simulatoränderungen ausgelöst. Lokal ohne BABYCAM_TEST_PYTHON/BABYCAM_TEST_SIMULATOR werden die Python-Interop-Methoden übersprungen; CI setzt beide. Keine realen Schlüssel oder Test-PKI als Build-Artefakt. Ergebnisse am jeweiligen CI-Commit prüfen; JVM-Loopback ist keine WLAN- oder Android-Provider-Abnahme.
 
 ## Manuelle Tests (T39–T44, offen)
 
