@@ -48,7 +48,7 @@ internal class NetworkSelector(context: Context) {
         val matches = links.routes.filter { it.matches(address) }
         val longest = matches.maxOfOrNull { it.destination.prefixLength } ?: error("Keine lokale Route.")
         require(longest > 0 && matches.filter { it.destination.prefixLength == longest }.all {
-            !it.hasGateway() && it.interface == links.interfaceName
+            !it.hasGateway() && it.`interface` == links.interfaceName
         })
         require(links.linkAddresses.any { it.address.address.size == 4 })
         require(links.linkAddresses.none { it.address == address || LocalAddress.isBroadcast(address,it.address,it.prefixLength) })

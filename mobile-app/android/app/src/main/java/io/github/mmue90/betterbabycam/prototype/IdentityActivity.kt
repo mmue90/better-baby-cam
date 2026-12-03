@@ -30,6 +30,7 @@ class IdentityActivity : Activity() {
     private var pending: LabIdentity? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (io.github.mmue90.betterbabycam.prototype.core.monitoring.LabRuntime.state.running) { finish(); return }
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         store = IdentityStore(applicationContext)
         content = LinearLayout(this).apply {
@@ -164,7 +165,10 @@ class IdentityActivity : Activity() {
     private fun operation(message: String, action: () -> Unit) {
         pending = null; busy(true)
         worker.execute {
-            val result = try { action(); message } catch (_: Exception) { "Aktion nicht bestätigt. Speicher prüfen." }
+            val result = try {
+                check(!io.github.mmue90.betterbabycam.prototype.core.monitoring.LabRuntime.state.running)
+                action(); message
+            } catch (_: Exception) { "Aktion nicht bestätigt. Speicher prüfen." }
             showOnUi { refresh("$result\n") }
         }
     }

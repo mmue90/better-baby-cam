@@ -4,6 +4,8 @@ import io.github.mmue90.betterbabycam.prototype.core.testing.CameraReading
 
 internal data class LabRunState(
     val running: Boolean = false,
+    val networkMode: Boolean = false,
+    val initializing: Boolean = false,
     val elapsedMs: Long = 0,
     val cameras: List<CameraReading> = emptyList(),
     val schedulerState: TimingState = TimingState.OK,
