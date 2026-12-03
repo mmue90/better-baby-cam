@@ -1,7 +1,46 @@
-# simulator
+# Externer Kinderclient-Simulator – Alpha 2
 
-Simulierte Kamera, Audio und Akkudaten; noch nicht implementiert.
+Erster Implementierungsentwurf für [babycam.lab v1](../docs/NETWORK_SECURITY_ALPHA2.md), **nur Labor**. Kein echtes Audio/Video, kein Signaling/TURN, keine Produktidentitäten. Ein Prozess und eine Elternsitzung je Kamera. Keine Datenbank oder Webverwaltung.
 
-## Alpha-2-Testserver (Entwurf)
+## Installation (Linux-Docker-Host)
 
-Entwicklungsauftrag und gemeinsame Schnittstelle: [NETWORK_SECURITY_ALPHA2.md](../docs/NETWORK_SECURITY_ALPHA2.md). Python-WSS-Server mit TLS 1.3/mTLS, separater Labor-PKI, DNS-SD, HB/ACK, simulierten Sensor-/Akkudaten und lokal steuerbaren Fehlern. Kein Produktions-Signaling/TURN, keine echten Medien. Umsetzung erfolgt separat; in diesem Branch keine Serverimplementierung.
+Docker Engine mit Compose v2 und Python 3.11+ auf dem vertrauenswürdigen PKI-Rechner. Aus dem Repository:
+
+```sh
+cd simulator
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+python -m lab.pki --out "$HOME/babycam-lab" --bind 192.168.1.50 --servers 2
+```
+
+Die Beispiel-IP durch die tatsächliche private LAN-Adresse des Docker-Hosts ersetzen. Das Ausgabeverzeichnis muss neu sein und außerhalb des Git-Arbeitsverzeichnisses liegen. Passwörter werden verdeckt abgefragt. Für jede Kamera entstehen eigene Schlüssel/UUIDs und Ports ab 8443, für jede App ein passwortgeschütztes PKCS12. CA 365 Tage, Leaf 90 Tage. Offline-CA separat sichern; nur das jeweilige Serververzeichnis auf den Host übertragen. Keine Schlüssel in Git oder Chat. Client erhält lokal vertrauenswürdig client.p12, ca.pem und peers.json; CA-Fingerprint und SPKI-Pins unabhängig vergleichen. peers.json ist eine lokale Provisionierungshilfe, kein vereinbartes Android-Importformat. Transferkopien sicher löschen. Bei Schlüsselwechsel neu provisionieren.
+
+```sh
+export LAB_UID=$(id -u) LAB_GID=$(id -g)
+export LAB_SERVER_DIR="$HOME/babycam-lab/server-1"
+docker compose -p babycam1 up -d --build
+docker compose -p babycam1 logs -f
+```
+
+Nicht als root starten; UID/GID müssen die privaten Dateien lesen können. Zweite Instanz mit LAB_SERVER_DIR=.../server-2 und Projektname babycam2 starten. Hostnetzmodus ermöglicht mDNS ohne Portweiterleitung; nur die konfigurierte IPv4-Adresse wird für WSS gebunden. Firewall auf TCP 8443/8444 und mDNS UDP 5353 im vorgesehenen Testnetz beschränken, keine WAN-Freigabe. Docker Desktop/NAS-Netzwerk und IPv6 noch nicht validiert. Optional mdns=false in config.json für manuelle Discovery. Container ist read-only, ohne zusätzliche Fähigkeiten, mit 128-MiB-Limit (nicht gemessen).
+
+## Bedienung
+
+```sh
+docker compose -p babycam1 exec simulator python -m lab.ctl show
+docker compose -p babycam1 exec simulator python -m lab.ctl sensor camera fail
+docker compose -p babycam1 exec simulator python -m lab.ctl no-ack
+docker compose -p babycam1 exec simulator python -m lab.ctl after 1800 disconnect
+docker compose -p babycam1 exec simulator python -m lab.ctl normal
+```
+
+Weitere Befehle: mute (keine HB/ACK/Status), disconnect (Sitzung schließen und Wiederverbindung verweigern), cancel (geplante Störung löschen), sensor microphone|motion_detector|sound_detector ok|fail, age camera|audio Zahl|unknown, battery 0..100|unknown, power battery|external|charging|unknown, event motion|sound on|off. Verzögerung after 15..86400 Sekunden. normal setzt Transport und Sensoren zurück, nicht Akku/Ereignisse oder geplante Störungen. revoke CLIENT_UUID entfernt Zulassung sofort im laufenden Prozess; für dauerhaften Widerruf auch config.json anpassen und Container neu starten. Neustart per docker compose restart simulator erzeugt neue boot_id. Kein Netzwerk-Adminport.
+
+## Prüfung und Grenzen
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+Unit-Tests sind Teilnachweise, keine Abnahme T39–T44. Offene Punkte: TLS-Interop, mDNS im echten WLAN, Docker-Build und Ressourcenmessung, Android-Zertifikatsimport, reale Alarmzeiten. Die Begrenzung auf vier Verbindungen greift derzeit erst nach dem TLS-Handshake (nicht davor); vor Freigabe muss die Handshake-Zulassung am TCP-Accept abgesichert werden. Die begrenzte Historie für request_id erzwingt nach 4096 Anfragen eine neue Sitzung; diese zusätzliche lokale Ressourcenpolicy ist vor Freigabe mit dem Android-Team abzustimmen. Kein Einsatz am Kind.

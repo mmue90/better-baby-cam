@@ -1,0 +1,6 @@
+**
+!Dockerfile
+!requirements.txt
+!lab/
+!lab/*.py
+lab/__pycache__/
