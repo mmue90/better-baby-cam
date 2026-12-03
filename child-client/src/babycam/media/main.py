@@ -12,10 +12,11 @@ from time import monotonic
 LOG = logging.getLogger("babycam.media")
 
 
-def run_monitor(config, stop, duration=None, *, event_encoding=False):
+def run_monitor(config, stop, duration=None, *, event_encoding=False, ipc_socket=None):
     from babycam.core.event_manager import EventManager
     from babycam.media.analysis_worker import AnalysisWorker
     from babycam.media.camera import Camera
+    from babycam.media.ipc_server import IpcServer, MediaBridge
     from babycam.media.media_health import MediaHealth
     from babycam.media.motion_detector import MotionDetector
     from babycam.media.stream_controller import StreamController
@@ -29,14 +30,26 @@ def run_monitor(config, stop, duration=None, *, event_encoding=False):
             analysis_timeout=config.motion.max_gap,
         )
         worker = AnalysisWorker(camera, detector, health)
-        controller = StreamController(VideoEncoder(camera), health) if event_encoding else None
+        controller = (
+            StreamController(VideoEncoder(camera), health)
+            if event_encoding or ipc_socket is not None
+            else None
+        )
+        bridge = MediaBridge() if ipc_socket is not None else None
+        server = IpcServer(ipc_socket, bridge) if bridge is not None else None
+        last_epoch = 0
         events = EventManager(config.hold_seconds)
         try:
             worker.start()
+            if server is not None:
+                bridge.publish(health.snapshot())
+                server.start()
             deadline = None if duration is None else monotonic() + duration
             last = None
             next_report = 0.0
             while not stop.is_set():
+                if server is not None and server.failed.is_set():
+                    health.fail("ipc_server_error")
                 snapshot = health.snapshot()
                 now = monotonic()
                 # Auch während der Encoderübergänge erfasste Ereignisse bleiben
@@ -48,11 +61,21 @@ def run_monitor(config, stop, duration=None, *, event_encoding=False):
                     healthy=snapshot.state == "MONITORING",
                     permitted=event_encoding,
                 )
+                requested = decision.encoding_requested
+                event_state = decision.state
+                if bridge is not None:
+                    bridge.publish(snapshot)
+                    epoch, requested = bridge.desired()
+                    if epoch != last_epoch:
+                        # Alte Sitzung immer beenden, auch bei schnellem Reconnect.
+                        last_epoch = epoch
+                        requested = False
+                    event_state = "IPC_REQUESTED" if requested else "IPC_IDLE"
                 state = (
                     snapshot.state,
                     snapshot.reason,
                     snapshot.motion_active,
-                    decision.state,
+                    event_state,
                     snapshot.encoder_state,
                     snapshot.encoder_cycles,
                 )
@@ -81,26 +104,30 @@ def run_monitor(config, stop, duration=None, *, event_encoding=False):
                 if deadline is not None and now >= deadline:
                     return 0 if snapshot.state == "MONITORING" else 1
                 if controller is not None:
-                    controller.reconcile(decision.encoding_requested and not stop.is_set())
+                    controller.reconcile(requested and not stop.is_set())
                 stop.wait(0.05)
             return 0 if health.snapshot().state != "FAILED" else 1
         finally:
             try:
-                if controller is not None:
-                    controller.close()
-                    snapshot = health.snapshot()
-                    LOG.info(
-                        "encoder_final=%s cycles=%d frames_last_cycle=%d max_gap_ms=%.1f reason=%s",
-                        snapshot.encoder_state,
-                        snapshot.encoder_cycles,
-                        snapshot.encoder_frames,
-                        snapshot.max_gap * 1000,
-                        snapshot.reason,
-                    )
-                    if snapshot.state == "FAILED":
-                        raise RuntimeError("Medienfehler beim Beenden")
+                if server is not None:
+                    server.close()
             finally:
-                worker.close()
+                try:
+                    if controller is not None:
+                        controller.close()
+                        snapshot = health.snapshot()
+                        LOG.info(
+                            "encoder_final=%s cycles=%d frames_last_cycle=%d max_gap_ms=%.1f reason=%s",
+                            snapshot.encoder_state,
+                            snapshot.encoder_cycles,
+                            snapshot.encoder_frames,
+                            snapshot.max_gap * 1000,
+                            snapshot.reason,
+                        )
+                        if snapshot.state == "FAILED":
+                            raise RuntimeError("Medienfehler beim Beenden")
+                finally:
+                    worker.close()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -110,19 +137,23 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--check-config", action="store_true")
     mode.add_argument("--lab-monitor", action="store_true")
     mode.add_argument("--lab-events", action="store_true")
+    mode.add_argument("--lab-ipc", action="store_true")
+    parser.add_argument("--ipc-socket", default=None)
     parser.add_argument("--config", default="/etc/babycam/config.yaml")
     parser.add_argument("--duration", type=float)
     args = parser.parse_args(argv)
-    if not (args.check_config or args.lab_monitor or args.lab_events):
+    if not (args.check_config or args.lab_monitor or args.lab_events or args.lab_ipc):
         parser.print_usage()
         print("babycam-media: Kein produktiver Dienst verfügbar; Labormodus wählen.")
         return 1
     if args.duration is not None and (
-        not (args.lab_monitor or args.lab_events)
+        not (args.lab_monitor or args.lab_events or args.lab_ipc)
         or not isfinite(args.duration)
         or args.duration <= 0
     ):
         parser.error("--duration nur für positiven, endlichen Labormonitor")
+    if args.ipc_socket is not None and not args.lab_ipc:
+        parser.error("--ipc-socket nur mit --lab-ipc")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     from babycam.common.config import ConfigError, load_config
 
@@ -148,6 +179,12 @@ def main(argv: list[str] | None = None) -> int:
             LOG.info(
                 "Lokaler Ereignistest; H.264 wird verworfen; hold_seconds=%.2f", config.hold_seconds
             )
+        if args.lab_ipc:
+            from babycam.common.protocol import DEFAULT_SOCKET
+
+            LOG.info("IPC-Labormedienprozess; H.264 wird verworfen")
+            return run_monitor(config, stop, args.duration,
+                               ipc_socket=args.ipc_socket or DEFAULT_SOCKET)
         return run_monitor(config, stop, args.duration, event_encoding=args.lab_events)
     except Exception:
         LOG.exception("Medienprozess fehlgeschlagen")
