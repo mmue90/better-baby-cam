@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – IPC-Hardware-Kurztest, 03.12.2026
+
+- Beobachtete Zwei-Prozess-Funktionen erfolgreich: 4 Encoderzyklen, 2003 Frames, 2 IPC-Verluste mit OFF nach 500/483 ms, Reconnect mit Restnachlauf, max. Analyseabschlussabstand 229,3 ms.
+- Keine gemeldeten Medienfehler; Kamera geordnet geschlossen. Signalzeitpunkte/Exitcodes und Medienausfall bei laufendem Core nicht belegt; weitere Teilprüfungen offen. Nur Dokumentation, keine Betriebsfreigabe.
+
 ## 0.2.1-dev – IPC-Laborintegration, 03.12.2026
 
 - Unix-Socket-Protokoll v1, Core-Client/StateManager, Media-Server/Bridge, explizite --lab-ipc-Modi, 3-s-Laborfreigabe mit Reconnect und kontinuierlicher lokaler Analyse implementiert.
