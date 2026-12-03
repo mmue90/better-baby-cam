@@ -42,14 +42,19 @@ def run_monitor(config, stop, duration=None, *, event_encoding=False):
                 # Auch während der Encoderübergänge erfasste Ereignisse bleiben
                 # über last_motion_at erhalten. Kein Autorisierungsstatus im Labor.
                 decision = events.decide(
-                    now=now, last_event_at=snapshot.last_motion_at,
+                    now=now,
+                    last_event_at=snapshot.last_motion_at,
                     event_active=snapshot.motion_active is True,
                     healthy=snapshot.state == "MONITORING",
                     permitted=event_encoding,
                 )
                 state = (
-                    snapshot.state, snapshot.reason, snapshot.motion_active,
-                    decision.state, snapshot.encoder_state, snapshot.encoder_cycles,
+                    snapshot.state,
+                    snapshot.reason,
+                    snapshot.motion_active,
+                    decision.state,
+                    snapshot.encoder_state,
+                    snapshot.encoder_cycles,
                 )
                 if state != last or now >= next_report:
                     LOG.info(
@@ -57,10 +62,16 @@ def run_monitor(config, stop, duration=None, *, event_encoding=False):
                         "camera_age=%s analysis_age=%s event=%s encoder=%s "
                         "cycle=%d hold_remaining=%.2f frames=%d first_frame_ms=%s "
                         "encoder_max_gap_ms=%.3f encoder_age=%s",
-                        *state[:3], snapshot.samples, snapshot.max_gap * 1000,
-                        snapshot.camera_age, snapshot.analysis_age, *state[3:],
-                        decision.hold_remaining, snapshot.encoder_frames,
-                        snapshot.encoder_first_frame_ms, snapshot.encoder_max_gap_ms,
+                        *state[:3],
+                        snapshot.samples,
+                        snapshot.max_gap * 1000,
+                        snapshot.camera_age,
+                        snapshot.analysis_age,
+                        *state[3:],
+                        decision.hold_remaining,
+                        snapshot.encoder_frames,
+                        snapshot.encoder_first_frame_ms,
+                        snapshot.encoder_max_gap_ms,
                         snapshot.encoder_age,
                     )
                     last = state
@@ -79,10 +90,12 @@ def run_monitor(config, stop, duration=None, *, event_encoding=False):
                     controller.close()
                     snapshot = health.snapshot()
                     LOG.info(
-                        "encoder_final=%s cycles=%d frames_last_cycle=%d "
-                        "max_gap_ms=%.1f reason=%s",
-                        snapshot.encoder_state, snapshot.encoder_cycles,
-                        snapshot.encoder_frames, snapshot.max_gap * 1000, snapshot.reason,
+                        "encoder_final=%s cycles=%d frames_last_cycle=%d max_gap_ms=%.1f reason=%s",
+                        snapshot.encoder_state,
+                        snapshot.encoder_cycles,
+                        snapshot.encoder_frames,
+                        snapshot.max_gap * 1000,
+                        snapshot.reason,
                     )
                     if snapshot.state == "FAILED":
                         raise RuntimeError("Medienfehler beim Beenden")
@@ -132,8 +145,9 @@ def main(argv: list[str] | None = None) -> int:
             previous[sig] = signal.signal(sig, request_stop)
         LOG.info("Lokaler Labormonitor; kein READY, keine Übertragung")
         if args.lab_events:
-            LOG.info("Lokaler Ereignistest; H.264 wird verworfen; hold_seconds=%.2f",
-                     config.hold_seconds)
+            LOG.info(
+                "Lokaler Ereignistest; H.264 wird verworfen; hold_seconds=%.2f", config.hold_seconds
+            )
         return run_monitor(config, stop, args.duration, event_encoding=args.lab_events)
     except Exception:
         LOG.exception("Medienprozess fehlgeschlagen")
