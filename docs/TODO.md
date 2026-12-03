@@ -62,3 +62,5 @@ Alpha 2 Abschnitt 2: O19 teilweise implementiert (Labor-PKI-Import, AndroidKeySt
 Externer Relay: O06/O12 teilweise implementiert (WSS-Rendezvous, coturn, Docker/GHCR-Workflow). Produkt-Wire und Clientadapter O05/O11, TURN-Integration, Härtung, Lastmessung und Veröffentlichung offen; siehe [Relay](../server/README.md).
 
 Externer Relay: automatisierte TURN-Protokollintegration als Teilnachweis zu O06/O12 ergänzt. Reale Netz- und WebRTC-Integration, Host-Härtung, Ressourcenmessung, ARM64 und Veröffentlichung weiterhin offen. [Testmatrix](../server/tests/README.md).
+
+O12 (hoch vor Internetfreigabe): coturn-Paketversion auf Sicherheitsupdates prüfen/wechseln (Debian Security Tracker, siehe SECURITY.md), Regressionstests einschließlich IPv4-/IPv6-ACL und Wiederverbindung wiederholen. Aufräumfristen fehlgeschlagener Allokationen und Wiederverwendung von 5-Tupeln separat messen.

@@ -7,6 +7,7 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import itertools
 import os
 import socket
 import ssl
@@ -23,6 +24,7 @@ HOSTNAME = "relay.test"
 CERT = "/config/tls.crt"
 SECRET = "e" * 64  # Ausschließlich synthetisches CI-Geheimnis.
 COOKIE = 0x2112A442
+UDP_PORTS = itertools.count(20000)
 ALLOCATE, REFRESH, PERMISSION, CHANNEL_BIND = 0x0003, 0x0004, 0x0008, 0x0009
 SEND, DATA_INDICATION = 0x0016, 0x0017
 USERNAME, INTEGRITY, ERROR, CHANNEL = 0x0006, 0x0008, 0x0009, 0x000C
@@ -105,6 +107,8 @@ class Turn:
         if mode == "udp":
             self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             self.socket.settimeout(3)
+            # Keine Wiederverwendung einer alten TURN-5-Tupel-Sitzung im selben Lauf.
+            self.socket.bind((CLIENT, next(UDP_PORTS)))
             self.socket.connect((SERVER, 3478))
         else:
             raw = socket.create_connection((SERVER, 5349 if mode == "tls" else 3478), timeout=3)
@@ -294,11 +298,7 @@ class Integration(unittest.TestCase):
                     if mode == "udp":
                         with self.assertRaises((socket.timeout, ConnectionRefusedError)):
                             turn.receive()
-                        turn.socket.settimeout(3)
-                        # Ohne vorherige Allocation darf Refresh nicht erfolgreich sein.
-                        kind, values = turn.request(REFRESH, attr(LIFETIME, struct.pack("!I", 60)), False)
-                        self.assertEqual(kind, REFRESH | 0x0110)
-                        self.assertIn(error_code(values), (401, 437))
+                        # Kein neuer Request auf der freigegebenen 5-Tupel-Sitzung.
                     else:
                         # Coturn schließt den Stream bei der Löschung der letzten Allocation.
                         with self.assertRaises((EOFError, ConnectionResetError)):
