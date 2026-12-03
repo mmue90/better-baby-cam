@@ -3,7 +3,7 @@
 ## 0.2.1-dev – Quellcodebereinigung, 03.12.2026
 
 - 13 Python-Dateien entsprechend den Ruff-Formatierungs-Diffs bereinigt; Lint und Formatprüfung unter Python 3.11/3.13 erfolgreich.
-- Drei veraltete CLI-Testerwartungen korrigiert; vollständiger erneuter CI-Lauf noch zu prüfen. Keine Änderung der Programmlogik oder Prüfregeln; kein Merge.
+- Drei veraltete CLI-Testerwartungen korrigiert; CI-Lauf 47033027527 unter Python 3.11/3.13 vollständig erfolgreich (34/34 Dateien formatiert, jeweils 63/63 Tests). Keine Änderung der Programmlogik oder Prüfregeln; kein Merge.
 
 ## 0.2.1-dev – Ereignissteuerung Hardwaretest, 03.12.2026
 
