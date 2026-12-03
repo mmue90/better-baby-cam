@@ -1,5 +1,14 @@
 # Änderungshistorie
 
+## Simulator Alpha 2 – Integrationstests
+
+- Automatisierte TCP/TLS/WSS-Teiltests T39/T41/T42/T44 mit temporärer individueller PKI, realem Simulatorprozess und negativem Zertifikats-/Protokolltest; Docker-Smoke-Test in CI. Ergebnis siehe GitHub Actions, keine Gerätefreigabe. Keine Änderung des Wire-Vertrags.
+
+## Simulator Alpha 2 – 03.12.2026
+
+- Erster Laborserver unter simulator/ (D19/O21): TLS 1.3/mTLS, SPKI-/SAN-/EKU-Prüfung, DNS-SD, Lab-v1-Status/HB/ACK, lokale Fehlersteuerung, PKI-Werkzeug und Docker Compose.
+- Keine Änderung am Wire-Vertrag, Android-Code oder Produkt-IPC. D19 bleibt vorgeschlagen. Automatisierte Teiltests ergänzt; reale WLAN-/Android-/Sicherheits- und Ressourcenprüfungen T39–T44 offen.
+
 ## Netzwerk-Spezifikationsentwurf Alpha 2 – 03.12.2026
 
 - D19 vorgeschlagen: separates WSS-/TLS-1.3-mTLS-Laborprofil, Peer-Pins, DNS-SD/WLAN-Bindung, Wire-Vertrag, HB/ACK/Status, Limits und Wiederverbindung. T39–T44 ergänzt (offen).

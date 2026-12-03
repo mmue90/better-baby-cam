@@ -1,0 +1,20 @@
+services:
+  simulator:
+    build: .
+    network_mode: host
+    user: "${LAB_UID:?Set LAB_UID}:${LAB_GID:?Set LAB_GID}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    tmpfs:
+      - /run/babycam:mode=0700,uid=${LAB_UID},gid=${LAB_GID}
+    volumes:
+      - "${LAB_SERVER_DIR:?Set LAB_SERVER_DIR}:/config:ro"
+    mem_limit: 128m
+    pids_limit: 32
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "2"

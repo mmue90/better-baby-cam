@@ -1,0 +1,13 @@
+__pycache__/
+.venv/
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.csr
+*.der
+*.srl
+config.json
+peers.json
+lab-pki/
