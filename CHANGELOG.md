@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Ereignissteuerung Hardwaretest, 03.12.2026
+
+- Beide lokalen Hardware-Kurztests bestanden: 0 Zyklen in Ruhe, 3 Bewegungsphasen/2 Zyklen mit Nachlaufverlängerung, 2118 H.264-Frames, max. Analyseabschlussabstand 213,0/174,5 ms, Exit 0.
+- CI-Lint erfolgreich, Formatprüfung noch fehlgeschlagen; vollständiger CI-Test offen. Nur Dokumentation nachgeführt; IPC, Audio, Netzbetrieb, Dauerlauf und Freigabe offen.
+
 ## 0.2.1-dev – Ereignisgesteuertes Encoding, 03.12.2026
 
 - Ereignislogik mit 30-s-Nachlauf, lokaler Encodercontroller, Encoderfortschritt und expliziter --lab-events-Modus implementiert; vorhandene Kamera-/Encoder-/Motion-Module unverändert.
