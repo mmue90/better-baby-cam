@@ -12,7 +12,9 @@ def load(tmp_path, text):
 
 
 def test_defaults_and_legacy(tmp_path):
-    config = load(tmp_path, """
+    config = load(
+        tmp_path,
+        """
 config_version: 1
 network_mode: LOCAL_ONLY
 relay_enabled: false
@@ -23,7 +25,8 @@ video:
   bitrate: 3000000
 streaming:
   hold_seconds: 30
-""")
+""",
+    )
     assert config.motion.threshold == 18
     assert config.motion.max_gap == 0.35
     assert config.hold_seconds == 30
@@ -31,33 +34,39 @@ streaming:
         config.motion.ratio = 0.1
 
 
-@pytest.mark.parametrize("extra", [
-    "config_version: 1",
-    "relay_enabled: true",
-    "video: {fps: 30}",
-    "motion_detection: {ratio: .nan}",
-    "motion_detection: {threshold: true}",
-    "motion_detection: {max_gap: 0.8}",
-    "motion_detection: {duration: 0.8}",
-    "health: {startup_timeout: 3}",
-    "unknown: true",
-    "motion_detection: []",
-    "motion_detection: {ratio: 0.01, ratio: 0.02}",
-])
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "config_version: 1",
+        "relay_enabled: true",
+        "video: {fps: 30}",
+        "motion_detection: {ratio: .nan}",
+        "motion_detection: {threshold: true}",
+        "motion_detection: {max_gap: 0.8}",
+        "motion_detection: {duration: 0.8}",
+        "health: {startup_timeout: 3}",
+        "unknown: true",
+        "motion_detection: []",
+        "motion_detection: {ratio: 0.01, ratio: 0.02}",
+    ],
+)
 def test_reject_invalid(tmp_path, extra):
     with pytest.raises(ConfigError):
         load(tmp_path, "config_version: 1\n" + extra)
 
 
 def test_custom_values(tmp_path):
-    config = load(tmp_path, """
+    config = load(
+        tmp_path,
+        """
 config_version: 1
 motion_detection:
   threshold: 25
   ratio: 0.01
 health:
   startup_timeout: 9
-""")
+""",
+    )
     assert config.motion.threshold == 25
     assert config.motion.ratio == 0.01
     assert config.startup_timeout == 9
