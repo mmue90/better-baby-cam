@@ -75,55 +75,91 @@ def load_config(path="/etc/babycam/config.yaml"):
         root = yaml.load(data, Loader=UniqueLoader)
     except (OSError, yaml.YAMLError, UnicodeError, RecursionError) as exc:
         raise ConfigError("Konfiguration nicht lesbar oder ungültiges YAML") from exc
-    root = _mapping(root, "config", (
-        "config_version", "network_mode", "relay_enabled", "video", "audio",
-        "streaming", "ipc", "motion_detection", "health",
-    ))
+    root = _mapping(
+        root,
+        "config",
+        (
+            "config_version",
+            "network_mode",
+            "relay_enabled",
+            "video",
+            "audio",
+            "streaming",
+            "ipc",
+            "motion_detection",
+            "health",
+        ),
+    )
     if type(root.get("config_version")) is not int or root["config_version"] != 1:
         raise ConfigError("config_version: erwartet 1")
     if root.get("network_mode", "LOCAL_ONLY") != "LOCAL_ONLY":
         raise ConfigError("Laborprozess unterstützt nur LOCAL_ONLY")
     if root.get("relay_enabled", False) is not False:
         raise ConfigError("Relay im Labor nicht unterstützt")
-    _fixed(root.get("video", {}), "video", {
-        "width": 1920, "height": 1080, "fps": 25, "bitrate": 3000000,
-    })
-    _fixed(root.get("audio", {}), "audio", {
-        "sample_rate": 48000, "channels": 1, "bitrate": 32000,
-    })
-    _fixed(root.get("ipc", {}), "ipc", {
-        "socket_path": "/run/babycam/media.sock",
-        "timeout_seconds": 3, "max_message_bytes": 65536,
-    })
+    _fixed(
+        root.get("video", {}),
+        "video",
+        {
+            "width": 1920,
+            "height": 1080,
+            "fps": 25,
+            "bitrate": 3000000,
+        },
+    )
+    _fixed(
+        root.get("audio", {}),
+        "audio",
+        {
+            "sample_rate": 48000,
+            "channels": 1,
+            "bitrate": 32000,
+        },
+    )
+    _fixed(
+        root.get("ipc", {}),
+        "ipc",
+        {
+            "socket_path": "/run/babycam/media.sock",
+            "timeout_seconds": 3,
+            "max_message_bytes": 65536,
+        },
+    )
     defaults = MotionConfig()
     limits = {
-        "threshold": (1, 255), "ratio": (0.00001, 1),
-        "duration": (0, 5), "learning_rate": (0.00001, 1),
-        "max_gap": (0.2, 0.35), "warmup": (0, 10),
+        "threshold": (1, 255),
+        "ratio": (0.00001, 1),
+        "duration": (0, 5),
+        "learning_rate": (0.00001, 1),
+        "max_gap": (0.2, 0.35),
+        "warmup": (0, 10),
         "temporal_window": (0.1, 5),
     }
     motion = _mapping(root.get("motion_detection", {}), "motion_detection", limits)
     values = {
-        key: _number(motion.get(key, getattr(defaults, key)), key, *bounds,
-                     integer=key == "threshold")
+        key: _number(
+            motion.get(key, getattr(defaults, key)), key, *bounds, integer=key == "threshold"
+        )
         for key, bounds in limits.items()
     }
     if values["duration"] >= values["temporal_window"]:
         raise ConfigError("duration muss kleiner als temporal_window sein")
-    health = _mapping(root.get("health", {}), "health",
-                      ("startup_timeout", "camera_timeout"))
+    health = _mapping(root.get("health", {}), "health", ("startup_timeout", "camera_timeout"))
     startup = _number(health.get("startup_timeout", 8), "startup_timeout", 3, 30)
     camera = _number(health.get("camera_timeout", 2), "camera_timeout", 0.35, 2)
     if startup <= values["warmup"] + camera:
         raise ConfigError("startup_timeout muss Einschwingzeit und Kamerareserve umfassen")
-    streaming = _mapping(root.get("streaming", {}), "streaming",
-                         ("hold_seconds", "manual_lease_seconds"))
+    streaming = _mapping(
+        root.get("streaming", {}), "streaming", ("hold_seconds", "manual_lease_seconds")
+    )
     return MediaConfig(
         motion=MotionConfig(**values),
         startup_timeout=startup,
         camera_timeout=camera,
         hold_seconds=_number(streaming.get("hold_seconds", 30), "hold_seconds", 1, 600),
         manual_lease_seconds=_number(
-            streaming.get("manual_lease_seconds", 120), "manual_lease_seconds", 1, 600,
+            streaming.get("manual_lease_seconds", 120),
+            "manual_lease_seconds",
+            1,
+            600,
         ),
     )
