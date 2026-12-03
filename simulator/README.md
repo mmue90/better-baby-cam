@@ -2,6 +2,10 @@
 
 Erster Implementierungsentwurf für [babycam.lab v1](../docs/NETWORK_SECURITY_ALPHA2.md), **nur Labor**. Kein echtes Audio/Video, kein Signaling/TURN, keine Produktidentitäten. Ein Prozess und eine Elternsitzung je Kamera. Keine Datenbank oder Webverwaltung.
 
+## Windows 11 / WSL 2
+
+Für den temporären Testbetrieb: [Windows-/WSL-Start- und Stoppanleitung](windows/README.md). Native Docker Engine in Debian, Mirrored Networking, standardmäßig zwei Simulatoren. Keine Änderung der Labor-PKI oder des Wire-Vertrags.
+
 ## Installation (Linux-Docker-Host)
 
 Docker Engine mit Compose v2 und Python 3.11+ auf dem vertrauenswürdigen PKI-Rechner. Aus dem Repository:
