@@ -13,12 +13,11 @@ LOG = logging.getLogger("babycam.media")
 
 
 def run_monitor(config, stop, duration=None, *, event_encoding=False):
+    from babycam.core.event_manager import EventManager
     from babycam.media.analysis_worker import AnalysisWorker
     from babycam.media.camera import Camera
     from babycam.media.media_health import MediaHealth
     from babycam.media.motion_detector import MotionDetector
-
-    from babycam.core.event_manager import EventManager
     from babycam.media.stream_controller import StreamController
     from babycam.media.video_encoder import VideoEncoder
 
@@ -71,7 +70,7 @@ def run_monitor(config, stop, duration=None, *, event_encoding=False):
                 if deadline is not None and now >= deadline:
                     return 0 if snapshot.state == "MONITORING" else 1
                 if controller is not None:
-                    controller.reconcile(decision.encoding_requested)
+                    controller.reconcile(decision.encoding_requested and not stop.is_set())
                 stop.wait(0.05)
             return 0 if health.snapshot().state != "FAILED" else 1
         finally:
