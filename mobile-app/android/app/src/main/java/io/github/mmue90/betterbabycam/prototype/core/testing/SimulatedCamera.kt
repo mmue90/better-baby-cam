@@ -1,8 +1,8 @@
 package io.github.mmue90.betterbabycam.prototype.core.testing
 
-import io.github.mmue90.betterbabycam.prototype.core.monitoring.HEARTBEAT_INTERVAL_MS
-import io.github.mmue90.betterbabycam.prototype.core.monitoring.HeartbeatMonitor
 import io.github.mmue90.betterbabycam.prototype.core.monitoring.HeartbeatReading
+import io.github.mmue90.betterbabycam.prototype.core.monitoring.SessionSupervisor
+import java.util.UUID
 
 internal enum class SimulationMode(val label: String) {
     NORMAL("Normal"),
@@ -10,55 +10,34 @@ internal enum class SimulationMode(val label: String) {
     ACK_LOSS("ACK unterdrückt"),
     SENSOR_FAULT("Sensorfehler"),
 }
-
 internal data class CameraReading(
     val id: Int,
     val mode: SimulationMode,
     val heartbeat: HeartbeatReading,
     val scheduledLossInMs: Long?,
 )
-
-// Absichtlich nur In-Process-Simulation ohne Netzwerk und ohne echte Mediendaten.
-internal class SimulatedCamera(
-    val id: Int,
-    private val session: String,
-    startedAtMs: Long,
-) {
-    private val monitor = HeartbeatMonitor(session, startedAtMs)
-    private var heartbeatSequence = 0L
-    private var nextPulseAt = startedAtMs + HEARTBEAT_INTERVAL_MS
-    private var mode = SimulationMode.NORMAL
+// Bedienelemente der Alpha-1-Simulation bleiben erhalten; Nachrichten laufen jetzt
+// über dieselbe Codec-/Sitzungsschicht wie die spätere externe Transportquelle.
+internal class SimulatedCamera(val id: Int, session: String, startedAtMs: Long) {
+    private val serverId = UUID.randomUUID().toString()
+    private val transport = SimulationTransport(serverId,UUID.randomUUID().toString())
+    private val supervisor = SessionSupervisor(transport,UUID.randomUUID().toString(),
+        UUID.randomUUID().toString(),serverId,startedAtMs,{0L})
     private var lossAt: Long? = null
+    private var reconnect = false
 
     fun setMode(value: SimulationMode) {
-        mode = value
-        lossAt = null
+        reconnect = value == SimulationMode.NORMAL
+        transport.mode = value; lossAt = null
     }
-
     fun scheduleLoss(now: Long, delayMs: Long = 15_000L) {
-        require(delayMs > 0)
-        mode = SimulationMode.NORMAL
-        lossAt = now + delayMs
+        require(delayMs in 15000..86400000)
+        setMode(SimulationMode.NORMAL); lossAt = now + delayMs
     }
-
     fun tick(now: Long): CameraReading {
-        if (lossAt?.let { now >= it } == true) {
-            mode = SimulationMode.LINK_LOSS
-            lossAt = null
-        }
-        // Verpasste Fristen vor einer neuen simulierten Nachricht erkennen.
-        monitor.evaluate(now)
-        if (now >= nextPulseAt) {
-            // Keine rückdatierten oder nachgeholten Heartbeats nach einer Zeitgeberlücke.
-            nextPulseAt = now + HEARTBEAT_INTERVAL_MS
-            val ping = monitor.issueHeartbeat()
-            if (mode != SimulationMode.LINK_LOSS) {
-                monitor.receiveHeartbeat(session, ++heartbeatSequence, now,
-                    mode != SimulationMode.SENSOR_FAULT)
-                if (mode != SimulationMode.ACK_LOSS) monitor.receiveAck(session, ping, now)
-            }
-        }
-        return CameraReading(id, mode, monitor.evaluate(now),
-            lossAt?.let { (it - now).coerceAtLeast(0) })
+        if (lossAt?.let { now >= it } == true) { transport.mode = SimulationMode.LINK_LOSS; lossAt = null }
+        if (reconnect) { supervisor.retryNow(now); reconnect = false }
+        return CameraReading(id,transport.mode,supervisor.tick(now),lossAt?.let { (it-now).coerceAtLeast(0) })
     }
+    fun stop() = supervisor.stop()
 }

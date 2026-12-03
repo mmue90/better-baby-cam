@@ -255,6 +255,7 @@ class MonitoringService : Service() {
         wakeLock = null
         getSystemService(NotificationManager::class.java).cancel(ALARM_ID)
         stopForeground(STOP_FOREGROUND_REMOVE)
+        cameras.forEach { it.stop() }
         cameras = emptyList()
         lastPulse = null
         previousAlarmKey = ""
