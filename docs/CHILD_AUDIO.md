@@ -1,6 +1,6 @@
 # Kinderclient – Audiointegration Stufe 1 (03.12.2026)
 
-Status: implementierter isolierter Laborpfad; Zielhardware nicht geprüft. Aufbau auf feature/child-ipc. Kein READY, kein Netzverkehr, keine Aufzeichnung und kein automatischer Encoderstart. Die getestete Kamera-/IPC-Pipeline bleibt unverändert. Kein Einsatz am Kind.
+Status: implementierter isolierter Laborpfad; Software-CI bestanden, Zielhardware nicht geprüft. Aufbau auf feature/child-ipc. Kein READY, kein Netzverkehr, keine Aufzeichnung und kein automatischer Encoderstart. Die getestete Kamera-/IPC-Pipeline bleibt unverändert. Kein Einsatz am Kind.
 
 ## Hardware und Treiber
 
@@ -33,7 +33,7 @@ Pi stromlos verdrahten. Vor Konfigurationsänderung:
 Falls kein konkurrierendes I2S-Soundcard-Overlay vorhanden und das Overlay lokal existiert, config.txt sichern, unter [all] einmalig dtoverlay=adau7002-simple ergänzen; keine anderen Einträge ersetzen. Neustart. Danach:
     arecord -l
     arecord -L
-    arecord -D hw:CARD=adau7002,DEV=0 --dump-hw-params -f S32_LE -c 2 -r 48000 -t raw -d 2 /dev/null
+    arecord -D hw:CARD=adau7002,DEV=0 -v --dump-hw-params -f S32_LE -c 2 -r 48000 -t raw -d 2 /dev/null
 
 Gerätenamen ggf. anhand arecord -l anpassen. Bei Abweichung keine automatische Formatkonvertierung, erst Diagnose. Nicht als root aufnehmen; Berechtigungen prüfen.
 
@@ -48,3 +48,7 @@ Erste 10 s ruhige Umgebung, 10–20 s normale Sprache oder gleichmäßiges Gerä
 ## Ausblick
 
 Nach Bestätigung der Hardware: gemeinsame Audio-/Kameraüberwachung, Audiozustand und Geräuschereignisse über versioniertes IPC-Schema, ODER-Entscheidung im Core, Audio- und Video-Nachlauf, GStreamer/Opus mit 48 kHz/mono/32 kbit/s, Medienzeitbasis, Ressourcenmessung und Ausfalltests. Vorhandenes IPC v1 bleibt unverändert. T07/T17/T22 und O03/O07 offen. Keine neuen verbindlichen Entscheidungen oder Test-IDs.
+
+## Software-CI
+
+Run 47046083093 zum Codecommit d42400c: Python 3.11/3.13, Ruff-Lint erfolgreich, 45 Dateien korrekt formatiert, je 91/91 Tests bestanden (1,98/2,16 s). Zehn zusätzliche Audiotests mit synthetischen PCM-Daten und simuliertem ALSA-Prozess. Zwei initiale Lint-/Formatbefunde korrigiert, keine Prüfregeln abgeschwächt. Kein Hardwaretest. PR #12 als Entwurf gegen feature/child-ipc; kein Merge.
