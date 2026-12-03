@@ -19,6 +19,9 @@ import org.java_websocket.WebSocket
 import org.java_websocket.WebSocketAdapter
 import org.java_websocket.WebSocketImpl
 import org.java_websocket.drafts.Draft_6455
+import org.java_websocket.drafts.Draft
+import org.java_websocket.enums.HandshakeState
+import io.github.mmue90.betterbabycam.prototype.core.security.IdentityException
 import org.java_websocket.exceptions.InvalidDataException
 import org.java_websocket.handshake.ClientHandshake
 import org.java_websocket.handshake.HandshakeImpl1Client
@@ -45,6 +48,20 @@ internal class WebSocketTransport(
     override fun send(bytes: ByteArray, now: Long): Boolean = current?.send(bytes,now) ?: false
     override fun close(code: Int) { current?.stop(code); current = null }
 
+    // Antwortstatus auswerten, bevor die Bibliothek ein ungültiges Upgrade verwirft.
+    private class LabDraft(private val reject: (Int) -> Unit) :
+        Draft_6455(emptyList(),listOf(Protocol("babycam.lab.v1")),MAX_MESSAGE_BYTES) {
+        override fun copyInstance(): Draft = LabDraft(reject)
+        override fun acceptHandshakeAsClient(request: ClientHandshake,response: ServerHandshake): HandshakeState {
+            val status = response.httpStatus.toInt()
+            if (status != 101 || response.getFieldValue("Sec-WebSocket-Protocol") != "babycam.lab.v1" ||
+                response.getFieldValue("Sec-WebSocket-Extensions").isNotEmpty()) {
+                reject(status); return HandshakeState.NOT_MATCHED
+            }
+            return super.acceptHandshakeAsClient(request,response)
+        }
+    }
+
     private data class Pending(val bytes: ByteArray, val at: Long, val seq: Long?)
     private inner class Attempt(private val generation: Long, private val began: Long) {
         private val dead = AtomicBoolean(false)
@@ -61,7 +78,6 @@ internal class WebSocketTransport(
         @Volatile private var closeCode: Int? = null
         @Volatile private var closeAt = 0L
         @Volatile private var wirePendingAt: Long? = null
-        @Volatile private var engine: WebSocketImpl? = null
         private var outgoingTokens = 16.0
         private var tokenAt = began
 
@@ -112,7 +128,7 @@ internal class WebSocketTransport(
                     if (oldest != null && now-oldest >= 2000) {
                         terminate(TransportEvent.Closed(generation,1011)); return
                     }
-                    if (!ready && now-began >= 5000) { terminate(TransportEvent.Closed(generation)); return }
+                    if (!ready && closing == null && now-began >= 5000) { terminate(TransportEvent.Closed(generation)); return }
                     if (route?.stillValid() == false) { terminate(TransportEvent.Closed(generation)); return }
                     Thread.sleep(100)
                 }
@@ -144,6 +160,7 @@ internal class WebSocketTransport(
                 terminate(if (code == 1008 && !ready) TransportEvent.AuthFailure(generation)
                     else TransportEvent.Closed(generation,code))
             }
+            override fun onWebsocketCloseInitiated(conn: WebSocket,code: Int,reason: String) = Unit
             override fun onWebsocketClosing(conn: WebSocket,code: Int,reason: String,remote: Boolean) {
                 if (closeCode == null) {
                     // Close-Code soweit möglich zurückgeben; keine Anwendungsdaten mehr.
@@ -171,8 +188,11 @@ internal class WebSocketTransport(
                 val tls = TlsContextFactory.create(identity,peer.id).authenticate(socket)
                 if (dead.get() || !selected.stillValid()) { tls.close(); terminate(TransportEvent.Closed(generation)); return }
                 tls.soTimeout = 0
-                val ws = WebSocketImpl(listener(),Draft_6455(emptyList(),listOf(Protocol("babycam.lab.v1")),MAX_MESSAGE_BYTES))
-                engine = ws
+                val ws = WebSocketImpl(listener(),LabDraft { status ->
+                    // 409/503 sind vorübergehende Serverzustände, 403 erfordert neue Zulassung.
+                    terminate(if (status == 409 || status == 503) TransportEvent.Closed(generation)
+                        else TransportEvent.AuthFailure(generation))
+                })
                 synchronized(engineLock) {
                     ws.startHandshake(HandshakeImpl1Client().apply {
                         resourceDescriptor = "/lab/v1"
@@ -194,6 +214,7 @@ internal class WebSocketTransport(
                 }
                 terminate(TransportEvent.Closed(generation))
             } catch (_: SSLHandshakeException) { terminate(TransportEvent.AuthFailure(generation)) }
+            catch (_: IdentityException) { terminate(TransportEvent.AuthFailure(generation)) }
             catch (_: GeneralSecurityException) { terminate(TransportEvent.AuthFailure(generation)) }
             catch (_: SSLException) { terminate(TransportEvent.AuthFailure(generation)) }
             catch (_: Exception) { terminate(TransportEvent.Closed(generation)) }

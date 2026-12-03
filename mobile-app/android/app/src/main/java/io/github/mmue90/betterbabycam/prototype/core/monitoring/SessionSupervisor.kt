@@ -134,7 +134,7 @@ internal class SessionSupervisor(
                 tokens = (tokens + (now-tokenAt)*0.008).coerceAtMost(16.0); tokenAt = now
                 if (tokens < 1.0) { fail(now,1008); return }; tokens -= 1
                 val msg = try { MessageCodec.decode(event.bytes,LabRole.SIMULATOR) }
-                    catch (e: ProtocolException) { fail(now,e.closeCode); return }
+                    catch (e: ProtocolException) { fail(now,e.closeCode,e.incompatible); return }
                 val e = msg.envelope
                 if (e.senderId != serverId) { fail(now,1002); return }
                 if (phase == Phase.HELLO) {

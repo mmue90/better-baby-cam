@@ -91,7 +91,7 @@ internal object MessageCodec {
         fun role(expected: LabRole) = demand(sender == expected)
         fun sequence() = m.num("sequence").also { demand(it >= 1) }
         fun nonce() = m.str("nonce").also { demand(hex.matches(it)) }
-        demand(m.str("profile") == PROFILE && m.num("version") == 1L)
+        if (m.str("profile") != PROFILE || m.num("version") != 1L) throw ProtocolException(incompatible = true)
         val type = m.str("type")
         val env = Envelope(m.id("sender_id"),m.id("boot_id"),m.nullableId("session_id"))
         demand((env.sessionId == null) == (type == "hello_request"))
