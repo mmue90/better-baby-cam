@@ -43,7 +43,8 @@ class SoundDetector:
         if self._blocks <= 100:
             # Warmup in ruhiger Szene; schnelle Anpassung der Baseline.
             self._noise += 0.05 * (level - self._noise)
-            return SoundResult(False, False, level, self._noise, max(self.absolute_dbfs, self._noise + 10))
+            threshold = max(self.absolute_dbfs, self._noise + 10)
+            return SoundResult(False, False, level, self._noise, threshold)
         threshold = max(self.absolute_dbfs, self._noise + 10)
         if self._active:
             self._active = level >= threshold - 5
