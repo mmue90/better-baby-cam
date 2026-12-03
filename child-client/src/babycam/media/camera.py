@@ -1,4 +1,5 @@
 """Exklusiver Kamerazugriff; Aufrufe erfolgen im selben Steuerthread."""
+
 from dataclasses import dataclass
 from time import monotonic_ns
 
