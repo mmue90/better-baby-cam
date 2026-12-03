@@ -84,7 +84,7 @@ def main():
                 state = (result.initialized, result.active)
                 if state != previous:
                     print(
-                        f"t={finished/1e9-origin:.3f}s "
+                        f"t={finished / 1e9 - origin:.3f}s "
                         f"initialized={state[0]} active={state[1]}",
                         flush=True,
                     )
@@ -134,9 +134,7 @@ def main():
                         raise RuntimeError("Hardwareencoder nicht geöffnet")
                     started = monotonic_ns()
                     transitions.append(("start", cycle, begin, started))
-                    consumer = Thread(
-                        target=consume, args=(stop_consumer, frames), daemon=True
-                    )
+                    consumer = Thread(target=consume, args=(stop_consumer, frames), daemon=True)
                     consumer.start()
                     wait(10)
                 finally:
@@ -161,8 +159,8 @@ def main():
                 if not 24.5 <= fps <= 25.5 or max(gaps) > 60000:
                     raise RuntimeError("Encoder-Zeitstempel außerhalb des Laborziels")
                 print(
-                    f"cycle={cycle} frames={len(frames)} fps={fps:.3f} "
-                    f"max_gap_us={max(gaps)}", flush=True,
+                    f"cycle={cycle} frames={len(frames)} fps={fps:.3f} max_gap_us={max(gaps)}",
+                    flush=True,
                 )
             # Auch nach dem letzten Stopp weiter analysieren.
             wait(3)
@@ -200,16 +198,17 @@ def main():
     for kind, cycle, begin, end in transitions:
         during = sum(begin <= row[2] <= end for row in valid_period)
         print(
-            f"cycle={cycle} encoder_{kind}_ms={(end-begin)/1e6:.1f} "
-            f"analyses_during={during}", flush=True,
+            f"cycle={cycle} encoder_{kind}_ms={(end - begin) / 1e6:.1f} analyses_during={during}",
+            flush=True,
         )
         if kind == "stop" and end - begin > 350_000_000 and during == 0:
             timing_failed = True
     invalid = sum(not row[3] for row in valid_period)
     active = sum(row[4] for row in valid_period)
     print(
-        f"samples={len(records)} valid_after_warmup={len(valid_period)-invalid} "
-        f"invalid_after_warmup={invalid} motion_active={active}", flush=True,
+        f"samples={len(records)} valid_after_warmup={len(valid_period) - invalid} "
+        f"invalid_after_warmup={invalid} motion_active={active}",
+        flush=True,
     )
     if invalid or timing_failed:
         raise RuntimeError("Kontinuierliche Analyse nicht nachgewiesen")
