@@ -41,3 +41,7 @@ Siehe [Android-Testresultate](ANDROID_TESTRESULTS.md): 10 von 12 qualitativen La
 | T44 | R14/R18 | Simulierte Batterie-/Ereigniswerte, ungültige/veraltete Statusdaten, sichere Schlüsselablage/Import/Backup, keine Geheimnisse in Logs/Assets; unbekannt statt 0, kein echtes READY. |
 
 Spezifikation [NETWORK_SECURITY_ALPHA2.md](NETWORK_SECURITY_ALPHA2.md). Vollständige Abnahmetests bleiben offen.
+
+## Alpha 2 – Abschnitt 1: Softwareteiltests
+
+Bestehende 10 JUnit-Methoden plus 8 Codec- und 11 Sitzungs-Tests (T37/T41/T42/T44-Teilaspekte) im Aufgabenbranch: alle Nachrichtentypen, Duplikate inkl. Unicode-Escape, Rollen/Typen/IDs, Limits, Statuskorrelation, Nonce/boot_id, ACK/HB-Fortschritt, Recovery, Rate-Limit, alte Generation und Auth-Fehler. Keine echte mTLS-, WLAN- oder Gerätetestabnahme. CI-Ergebnis separat am Commit; bisherige Alpha-1-Gerätetests bleiben historische Nachweise.

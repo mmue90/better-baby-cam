@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## Android Alpha 2 – Abschnitt 1 (Entwicklungsstand)
+
+- Transportneutrale Sitzungsüberwachung und strikter Lab-v1-JSON-Codec implementiert; interne Simulation verwendet jetzt Hello, HB/ACK und Status über dieselbe Schicht. Gson 2.13.2 festgelegt; zusätzliche Codec-/Sitzungstests.
+- Keine Netzwerkberechtigung, kein WSS/mTLS, keine Änderung des Wire-Vertrags oder Simulatorcodes. CI- und Geräteprüfung siehe Aufgabenbranch; Alpha-2-Release erst nach Integration.
+
 ## Simulator Alpha 2 – Integrationstests
 
 - Automatisierte TCP/TLS/WSS-Teiltests T39/T41/T42/T44 mit temporärer individueller PKI, realem Simulatorprozess und negativem Zertifikats-/Protokolltest; Docker-Smoke-Test in CI. Ergebnis siehe GitHub Actions, keine Gerätefreigabe. Keine Änderung des Wire-Vertrags.

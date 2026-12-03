@@ -63,3 +63,7 @@ Laborprototyp 0.1.0-alpha.1 im Aufgabenbranch: Kotlin, API 29–35 (target 35), 
 ## Alpha-2-Schnittstellenentwurf (D19)
 
 Siehe [sichere Netzwerkkommunikation](NETWORK_SECURITY_ALPHA2.md). Labormodus erhält manuell provisionierte mTLS-Identitäten, WSS, getrenntes DNS-SD und WLAN-gebundene Sockets, unabhängige HB/ACK-Sitzungen, Statusabgleich und Alarm bei realem Netzverlust. GrapheneOS-Netzberechtigung und FGS-Typ connectedDevice für Netzbetrieb prüfen. Interne Simulation bleibt erhalten. Keine echte Medienübertragung und kein Produkt-QR-Pairing in Alpha 2; keine Implementierung in diesem Schritt.
+
+## Alpha 2 – Abschnitt 1 (Implementierung im Aufgabenbranch)
+
+CameraTransport, MessageCodec, LabMessage, SessionSupervisor und SimulationTransport implementiert. Die interne Simulation nutzt validierte Lab-v1-JSON-Nachrichten einschließlich Hello, Statusabgleich, unabhängigen HB/ACK-Zeitgebern und Reconnect mit Generationen. Der Foreground Service/Alarmweg bleibt unverändert. Kein reales Netzwerk, kein TLS-Nachweis, keine Zertifikatsablage. Gson 2.13.2 als strikter Streaming-Tokenizer, zusätzliche Feld-/Duplikat-/Größenprüfung. Vor WSS-Anbindung Sendefortschritt, Queue-Limits und Threading des Adapters prüfen; send() im aktuellen In-Process-Transport ist synchron und blockiert nicht. Abschnitt 2: Zertifikate und TLS. App-Version bleibt alpha.1 bis integrierter Alpha-2-Release; kein Release in diesem Branch.
