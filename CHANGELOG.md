@@ -1,5 +1,7 @@
 # Änderungshistorie
 
+- Android Alpha 2 Abschnitt 3: manuelle WSS-Testserveradressen lokal speichern und vorausfüllen; Zuordnung an Laboridentität und Peer-Pin, Löschen mit Laboridentität. Fünf zusätzliche JVM-Tests; Android-Persistenztest offen. Kein Release.
+
 ## Android Alpha 2 – Abschnitt 3 (Entwicklungsstand)
 
 - WSS-Netzwerktransport auf authentifiziertem TLS-Socket, Java-WebSocket 1.6.0, WLAN-Bindung, Sendebestätigung/Queues/Fristen, unabhängige RemoteCamera-Sitzungen, connectedDevice-FGS und manuelle Serverauswahl. Simulierter Akku-/Ereignisstatus. 9 neue JVM-Testmethoden inkl. Python-Interop; CI/Release-Testumgebung ergänzt.

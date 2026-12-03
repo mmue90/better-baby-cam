@@ -53,3 +53,5 @@ Bestehende 10 JUnit-Methoden plus 8 Codec- und 11 Sitzungs-Tests (T37/T41/T42/T4
 ## Alpha 2 – Abschnitt 3: WSS-Teiltests
 
 9 neue JVM-Testmethoden (T39/T41/T42/T44-Teilaspekte): tatsächlicher Sendefortschritt/frühe ACKs, fehlende Write-Bestätigung, alte gepufferte Frames, IPv4-Validierung, vier echte Python-WSS-Interop-Tests mit temporärer Python-PKI (Status und Recovery, falscher Pin, temporäres HTTP 503 und Widerruf). CI/Release-Workflow mit Simulator-venv; Gerätetests T39–T44 und Ressourcenprüfung bleiben offen. Manuelle Schritte in [ANDROID_NETWORK.md](ANDROID_NETWORK.md). Abschnitt 2 nach main gemergt; kein Nachweis echter Android-KeyStore-/TLS-Provider-Interop allein durch Merge.
+
+Adressspeicherung (T40/T44-Teilaspekte): fünf JVM-Tests für Zuordnung nach Identität/Pin, geänderte Reihenfolge, Ersetzen/Leeren und ungültige Adressen. Manuelle Persistenz-/Neustart-/Löschprüfung siehe [ANDROID_NETWORK.md](ANDROID_NETWORK.md), offen.

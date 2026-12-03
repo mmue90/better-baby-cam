@@ -18,6 +18,7 @@ import android.widget.EditText
 import android.text.InputType
 import io.github.mmue90.betterbabycam.prototype.core.security.IdentityStore
 import io.github.mmue90.betterbabycam.prototype.core.network.LocalAddress
+import io.github.mmue90.betterbabycam.prototype.core.storage.ServerAddressStore
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -43,6 +44,7 @@ class MainActivity : Activity() {
     private lateinit var startNetwork: Button
     private lateinit var identityButton: Button
     private var setupLoading = false
+    private var lifecycleActive = false
     private val cameraTitles = mutableListOf<TextView>()
     private lateinit var stop: Button
     private lateinit var test: Button
@@ -176,20 +178,24 @@ class MainActivity : Activity() {
         if (setupLoading || LabRuntime.state.running) return
         setupLoading = true; render()
         Thread({
-            val manifest = runCatching { IdentityStore(applicationContext).load()?.manifest }.getOrNull()
+            val result = runCatching {
+                val manifest = IdentityStore(applicationContext).load()?.manifest
+                    ?: error("Keine Laboridentität.")
+                manifest to ServerAddressStore(applicationContext).load(manifest)
+            }
             runOnUiThread {
                 setupLoading = false
                 if (isFinishing || isDestroyed || LabRuntime.state.running) return@runOnUiThread
                 render()
-                if (manifest == null) {
-                    Toast.makeText(this,"Zuerst gültige Labor-Zertifikate importieren.",Toast.LENGTH_LONG).show()
+                val (manifest,savedAddresses) = result.getOrElse {
+                    Toast.makeText(this,"Labor-Zertifikate oder gespeicherte Adressen nicht lesbar.",Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
                 val panel = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL; setPadding(dp(20),dp(8),dp(20),dp(8))
                 }
                 panel.addView(TextView(this).apply {
-                    text = "Verbinde das Smartphone mit dem vorgesehenen WLAN. Nur numerische lokale IPv4-Adressen. Leere Felder werden nicht überwacht; Ports stammen aus peers.json."
+                    text = "Verbinde das Smartphone mit dem vorgesehenen WLAN. Nur numerische lokale IPv4-Adressen. Adressen werden beim Starten oder Speichern lokal gemerkt. Leere Felder werden nicht überwacht und beim Speichern entfernt; Ports stammen aus peers.json."
                 })
                 val entries = manifest.peers.mapIndexed { index, peer ->
                     panel.addView(TextView(this).apply { text = "Server ${index+1}: ${peer.id}\nPort ${peer.port}" })
@@ -198,29 +204,63 @@ class MainActivity : Activity() {
                         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                         isSingleLine = true
                         filters = arrayOf(android.text.InputFilter.LengthFilter(15))
+                        setText(savedAddresses[peer.id].orEmpty())
                         panel.addView(this)
                     }
                 }
                 val dialog = AlertDialog.Builder(this).setTitle("WSS-Labortest konfigurieren")
                     .setView(ScrollView(this).apply { addView(panel) })
-                    .setNegativeButton("Abbrechen",null).setPositiveButton("Starten",null).create()
+                    .setNegativeButton("Abbrechen",null).setNeutralButton("Speichern",null)
+                    .setPositiveButton("Starten",null).create()
                 dialog.setOnShowListener {
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                        val ids = arrayListOf<String>(); val ips = arrayListOf<String>()
+                    fun saveSelection(startTest: Boolean) {
+                        if (setupLoading || LabRuntime.state.running) return
+                        val addresses = linkedMapOf<String,String>()
                         for ((index, field) in entries.withIndex()) {
                             val value = field.text.toString().trim()
                             if (value.isEmpty()) continue
                             if (runCatching { LocalAddress.parse(value) }.isFailure) {
-                                field.error = "Ungültige lokale IPv4-Adresse"; return@setOnClickListener
+                                field.error = "Ungültige lokale IPv4-Adresse"; return
                             }
-                            ids.add(manifest.peers[index].id); ips.add(value)
+                            addresses[manifest.peers[index].id] = value
                         }
-                        if (ids.isEmpty()) {
+                        if (startTest && addresses.isEmpty()) {
                             Toast.makeText(this,"Mindestens einen Server auswählen.",Toast.LENGTH_SHORT).show()
-                            return@setOnClickListener
+                            return
                         }
-                        dialog.dismiss(); startMonitoring(ids,ips)
+                        setupLoading = true; render()
+                        dialog.setCancelable(false)
+                        val buttons = listOf(AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL)
+                        buttons.forEach { dialog.getButton(it).isEnabled = false }
+                        entries.forEach { it.isEnabled = false }
+                        Thread({
+                            val saved = runCatching {
+                                val current = IdentityStore(applicationContext).load()?.manifest
+                                check(current == manifest)
+                                ServerAddressStore(applicationContext).save(manifest,addresses)
+                            }
+                            runOnUiThread {
+                                setupLoading = false
+                                if (isFinishing || isDestroyed) return@runOnUiThread
+                                render()
+                                if (saved.isFailure) {
+                                    Toast.makeText(this,"Adressen konnten nicht gespeichert werden. Bitte erneut versuchen.",Toast.LENGTH_LONG).show()
+                                    dialog.setCancelable(true)
+                                    buttons.forEach { dialog.getButton(it).isEnabled = true }
+                                    entries.forEach { it.isEnabled = true }
+                                    return@runOnUiThread
+                                }
+                                dialog.dismiss()
+                                if (startTest && !LabRuntime.state.running && lifecycleActive) {
+                                    startMonitoring(ArrayList(addresses.keys),ArrayList(addresses.values))
+                                } else {
+                                    Toast.makeText(this,"Serveradressen gespeichert.",Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },"babycam-address-save").apply { isDaemon = true; start() }
                     }
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { saveSelection(true) }
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { saveSelection(false) }
                 }
                 dialog.show()
             }
@@ -320,10 +360,12 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        lifecycleActive = true
         handler.post(refresh)
     }
 
     override fun onStop() {
+        lifecycleActive = false
         handler.removeCallbacks(refresh)
         super.onStop()
     }

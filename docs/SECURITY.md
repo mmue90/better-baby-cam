@@ -30,3 +30,5 @@ Siehe [ANDROID_LAB_IDENTITY.md](ANDROID_LAB_IDENTITY.md). Implementiert sind dir
 ## Android-WSS-Labor – Abschnitt 3
 
 [ANDROID_NETWORK.md](ANDROID_NETWORK.md): vor WebSocket-Upgrade vollständig authentifizierter TLS-1.3-Socket, fest provisionierte Pins/Identitäten, exakte Protokollwahl, lokales WLAN mit numerischer IPv4 und on-link-Prüfung, keine Proxy-/Mobilfunk-/VPN-Ausweichroute. Begrenzte Nachrichten/Warteschlangen und bestätigter Write/Flush, alte Generationen verwerfen. Server-403/Auth-/Versionsfehler blockieren; keine Produktfreigabe. T39–T44 Geräte-/Paketmitschnittprüfung offen.
+
+Manuelle Labor-IP-Hinweise app-privat, Backup deaktiviert; Zuordnung an CA/Client/Server-Identität und SPKI-Pins. Kein Vertrauensnachweis durch gespeicherte IP, keine Änderung der mTLS-/Routingprüfungen; Löschung mit Laboridentität.

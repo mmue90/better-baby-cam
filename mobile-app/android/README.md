@@ -53,3 +53,5 @@ Menü **Labor-Zertifikate verwalten** importiert und validiert die vom Simulator
 ## Alpha-2-Entwicklung – Abschnitt 3
 
 **WSS-Labortest starten (manuelle IP)** verbindet bis zu vier provisionierte externe Testserver über mTLS/TLS 1.3 im ausgewählten eindeutigen WLAN. Import vorher über Labor-Zertifikate verwalten. Keine Discovery/IPv6/Medien; interne Simulation separat. [WSS-Anleitung und Tests](../../docs/ANDROID_NETWORK.md). CI-Debug-APK hat separate .debug-ID. Kein neuer Release.
+
+Manuelle IP-Felder sind beim nächsten WSS-Test vorausgefüllt. Starten oder Speichern übernimmt die Auswahl, leere Felder löschen Einträge, Abbrechen lässt sie unverändert. Kein automatischer Start.

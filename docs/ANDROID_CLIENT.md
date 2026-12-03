@@ -75,3 +75,5 @@ CameraTransport, MessageCodec, LabMessage, SessionSupervisor und SimulationTrans
 ## Alpha 2 – Abschnitt 3 (Implementierung im Aufgabenbranch)
 
 [WSS-Netzwerkbetrieb](ANDROID_NETWORK.md): WebSocketTransport mit vorab authentifiziertem TLS-Socket, Java-WebSocket 1.6.0, WLAN-Bindung und manueller numerischer IPv4, unabhängige RemoteCamera-Sitzungen, bestätigter Sendefortschritt, Statusanzeige und connectedDevice-FGS. Interne Simulation separat. Discovery/komfortable Geräteverwaltung und Diagnoseexport folgen Abschnitt 4. Keine Medien, kein Release; JVM-/Android-Gerätetests getrennt.
+
+Manuelle Serveradressen bleiben lokal gespeichert (ServerAddressStore), werden an den aktuellen Vertrauenskontext gebunden und vor dem WSS-Test vorausgefüllt. Keine automatische Verbindung oder neue Zulassung aus Adressdaten. Siehe [ANDROID_NETWORK.md](ANDROID_NETWORK.md).
