@@ -14,8 +14,12 @@ def _number(value):
 
 
 def request(sequence, encoding):
-    return {"version": VERSION, "type": "exchange", "request_id": sequence,
-            "encoding_requested": encoding}
+    return {
+        "version": VERSION,
+        "type": "exchange",
+        "request_id": sequence,
+        "encoding_requested": encoding,
+    }
 
 
 def validate_request(message, expected):
@@ -36,8 +40,16 @@ def validate_request(message, expected):
 
 def validate_status(status, now):
     if not isinstance(status, dict) or set(status) != {
-        "published_at", "state", "reason", "motion_active", "last_motion_at",
-        "samples", "max_gap", "encoder_state", "encoder_cycles", "encoder_frames",
+        "published_at",
+        "state",
+        "reason",
+        "motion_active",
+        "last_motion_at",
+        "samples",
+        "max_gap",
+        "encoder_state",
+        "encoder_cycles",
+        "encoder_frames",
     }:
         raise ValueError("Ungültiger IPC-Status")
     published = status["published_at"]
