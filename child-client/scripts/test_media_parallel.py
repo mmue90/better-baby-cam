@@ -154,7 +154,7 @@ def main():
                     raise RuntimeError("Consumer nicht beendet")
                 if encoder.failed.is_set():
                     raise RuntimeError("Encoder-Ausgabefehler")
-                gaps = [b[0] - a[0] for a, b in zip(frames, frames[1:])]
+                gaps = [b[0] - a[0] for a, b in zip(frames, frames[1:], strict=False)]
                 if len(frames) < 240 or not frames[0][1] or min(gaps) <= 0:
                     raise RuntimeError("Ungültige Encoderausgabe")
                 fps = 1e6 * len(gaps) / sum(gaps)
@@ -188,7 +188,7 @@ def main():
     for index, name in enumerate(("received", "sensor", "completed")):
         gaps = [
             (b[index] - a[index]) / 1e6
-            for a, b in zip(valid_period, valid_period[1:])
+            for a, b in zip(valid_period, valid_period[1:], strict=False)
         ]
         print(
             f"{name}_gap_max_ms={max(gaps):.1f} "
