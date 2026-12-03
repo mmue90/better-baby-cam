@@ -1,6 +1,6 @@
 # Kinderclient – IPC-Laborintegration (03.12.2026)
 
-Status: implementiert, Zielhardwaretest offen. Aufbau auf feature/child-event-encoding. Kein READY, keine Medienübertragung, kein autorisierter Empfänger, keine Aufzeichnung und keine Dienstaktivierung.
+Status: implementiert, vollständige Software-CI erfolgreich, Zielhardwaretest offen. Aufbau auf feature/child-event-encoding. Kein READY, keine Medienübertragung, kein autorisierter Empfänger, keine Aufzeichnung und keine Dienstaktivierung.
 
 ## Lokales Protokoll v1 (nicht das Netzwerk-Wire-Protokoll)
 
@@ -40,4 +40,4 @@ Abnahme lokal: keine Encoderaktivität ohne Core; 30-s-Nachlauf korrekt; keine e
 
 ## Offene Punkte
 
-T07/T08/T17/T22 nur Teilprüfungen, keine vollständige Abnahme. Audio, IR, manuelle Lease, Peer-Authentifizierung, WebRTC, systemd und Hardware-Watchdog, Ressourcen und Dauerlauf offen. Kein neues verbindliches Entscheidungs-/Test-ID-Schema. IPC-Socketberechtigungen im Produktbetrieb und atomare Sendefreigabe noch zu prüfen. GitHub CI und Softwaretestergebnisse separat nachführen.
+T07/T08/T17/T22 nur Teilprüfungen, keine vollständige Abnahme. Audio, IR, manuelle Lease, Peer-Authentifizierung, WebRTC, systemd und Hardware-Watchdog, Ressourcen und Dauerlauf offen. Kein neues verbindliches Entscheidungs-/Test-ID-Schema. IPC-Socketberechtigungen im Produktbetrieb und atomare Sendefreigabe noch zu prüfen. GitHub Actions Run 47034231942 zum Codecommit af22b1e: Python 3.11 und 3.13, Ruff-Lint bestanden, 40/40 Dateien korrekt formatiert, jeweils 81/81 pytest-Tests bestanden (1,71/1,97 s). 18 zusätzliche IPC-/CLI-Tests, inklusive echter Unix-Sockets mit simuliertem Medienzustand, Timeout, konkurrierendem Client, Protokollfehler, Reconnect, Ablauf der Lease, Statusgültigkeit, privatem Verzeichnis, vorhandener Datei und Core-Ereignissteuerung. Keine Kamera und kein physischer Encoder im CI-Lauf. Initiale Lint-/Formatbefunde korrigiert, keine Prüfregeln abgeschwächt. PR #9 ist Entwurf gegen feature/child-event-encoding; kein Merge oder Deployment.
