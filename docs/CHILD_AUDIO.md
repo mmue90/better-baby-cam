@@ -1,0 +1,50 @@
+# Kinderclient – Audiointegration Stufe 1 (03.12.2026)
+
+Status: implementierter isolierter Laborpfad; Zielhardware nicht geprüft. Aufbau auf feature/child-ipc. Kein READY, kein Netzverkehr, keine Aufzeichnung und kein automatischer Encoderstart. Die getestete Kamera-/IPC-Pipeline bleibt unverändert. Kein Einsatz am Kind.
+
+## Hardware und Treiber
+
+INMP441: 3,3 V (nicht 5 V), GND gemeinsam, L/R an GND (linker Slot), SCK an BCM18 (Pin 12), WS an BCM19 (Pin 35), SD an BCM20 (Pin 38). 3,3 V z. B. Pin 1, GND z. B. Pin 6; BCM21 bleibt gemäß GPIO-Mapping unbenutzt (physischer Pin 40). Nur stromlos verdrahten; Breakout auf vorhandene Abblockung und SD-Pulldown prüfen (Datenblatt empfiehlt 100 kOhm an SD). Keine GPIO-Neubelegung und keine Änderung der BOM. GPIO21 ist die BCM-Nummer, nicht physischer Pin 21.
+
+INMP441 liefert I2S mit 24 Bit, zwei 32-Bit-Zeitschlitzen (64 BCLK je WS-Periode). 48 kHz ergibt BCLK 3,072 MHz. Direkte S32_LE-Stereoaufnahme als Laborannahme, nur aktiven linken Kanal extrahieren, keine Mischung mit unbestücktem Slot. ALSA-Datenformat und Ausrichtung sowie tatsächliche Pegel auf Pi prüfen.
+
+Overlay-Kandidat adau7002-simple: vorhandener Capture-only-Treiber für einen PDM/I2S-Konverter mit kompatiblem I2S-Eingang am Pi; kein physischer ADAU7002 erforderlich für diesen Versuch. Nicht als Herstellerfreigabe für INMP441 verstehen. Alternative googlevoicehat-soundcard belegt zusätzlich GPIO16 laut Overlay-Quelle; nicht parallel konfigurieren. Quellen:
+- https://invensense.tdk.com/wp-content/uploads/2015/02/INMP441.pdf
+- https://raw.githubusercontent.com/raspberrypi/linux/rpi-6.18.y/arch/arm/boot/dts/overlays/adau7002-simple-overlay.dts
+- https://raw.githubusercontent.com/raspberrypi/linux/rpi-6.18.y/arch/arm/boot/dts/overlays/googlevoicehat-soundcard-overlay.dts
+- https://manpages.debian.org/bookworm/alsa-utils/arecord.1.en.html
+
+## Software
+
+audio.py: AlsaCapture startet arecord ohne Shell, explizites hw-Gerät, S32_LE, 48 kHz, Stereo, gewünschte Periode 960 Frames, Puffer 3840 Frames. Raw-PCM ausschließlich über Pipe im RAM, exakt 7680 Byte pro gelesenem Block, danach Kopie von 960 Monosamples. Timeout 1 s für vollständigen Block; EOF und XRUN (arecord --fatal-errors) sind Fehler. Keine Aufzeichnung. Cleanup SIGTERM, bei Timeout SIGKILL. ALSA-Periodengröße und Rate müssen auf Zielhardware geprüft werden. Keine Hardware-Zeitstempel in diesem Laborbackend, keine Aussage zu AV-Synchronität. GStreamer-alsasrc/tee/valve/Opus bleibt Zielarchitektur, arecord ist hier ein isolierter Referenztest, keine Produktarchitekturänderung.
+
+sound_detector.py: DC-Entfernung pro 20-ms-Block, normierte Energie über 5 Blöcke (100 ms RMS), dBFS mit numerischer Untergrenze -120. Zwei Sekunden Warmup (100 Blöcke) in ruhiger Umgebung. Auslöseschwelle max(absolute Schwelle, Hintergrund + 10 dB), standardmäßig -35 dBFS; 10 aufeinanderfolgende Blöcke oberhalb (200 ms Blockzeit); Abschalthysterese 5 dB. Hintergrund in Warmup schnell, unterhalb der Auslöseschwelle langsam nachgeführt, bei aktiver Erkennung eingefroren. --threshold erlaubt Kalibrierung der absoluten Mindestschwelle (-90 bis -10 dBFS). RMS in dBFS ist nicht Schalldruck in dB SPL; kein automatischer Verstärker, keine Schrei-/Spracherkennung. Dauergeräusch beim Warmup kann die Erkennung beeinträchtigen; Empfindlichkeit für kleine/leise Ereignisse und Hintergrundgeräusche testen.
+
+audio_health.py: tatsächlich gelesene Blöcke, max. Empfangsabstand, Timeout 1 s, 50 aufeinanderfolgende intern konstante Blöcke als Fehlerindikator für stummen/falschen Kanal, Clipping-Zähler. Fehler bleibt gespeichert. Kein Nachweis einer akustisch funktionierenden Mikrofonkapsel allein durch Datenfluss; physischer Geräuschtest nötig. Kein unabhängig laufender Watchdog; Blockade außerhalb read() nicht garantiert erkannt.
+
+## Zielhardwareprüfung
+
+Pi stromlos verdrahten. Vor Konfigurationsänderung:
+    uname -r
+    arecord -l
+    dtoverlay -h adau7002-simple
+    grep -nE '^[[:space:]]*(dtoverlay|dtparam|\[)' /boot/firmware/config.txt
+
+Falls kein konkurrierendes I2S-Soundcard-Overlay vorhanden und das Overlay lokal existiert, config.txt sichern, unter [all] einmalig dtoverlay=adau7002-simple ergänzen; keine anderen Einträge ersetzen. Neustart. Danach:
+    arecord -l
+    arecord -L
+    arecord -D hw:CARD=adau7002,DEV=0 --dump-hw-params -f S32_LE -c 2 -r 48000 -t raw -d 2 /dev/null
+
+Gerätenamen ggf. anhand arecord -l anpassen. Bei Abweichung keine automatische Formatkonvertierung, erst Diagnose. Nicht als root aufnehmen; Berechtigungen prüfen.
+
+Windows: git fetch origin; git switch feature/child-audio; git pull --ff-only; scp -r child-client babycam@babycam-child-01.local:~/
+Pi: sudo bash ~/child-client/scripts/install.sh (keine automatische Boot-Konfiguration).
+    set -o pipefail
+    timeout --kill-after=5s 90s /opt/babycam/venv/bin/python ~/child-client/scripts/test_audio.py --device hw:CARD=adau7002,DEV=0 --duration 60 2>&1 | tee ~/babycam-audio.log
+    echo "Exit-Code: $?"
+
+Erste 10 s ruhige Umgebung, 10–20 s normale Sprache oder gleichmäßiges Geräusch, 20–35 s Ruhe, 35–45 s erneut Geräusch, Rest Ruhe. Keine Lautstärkesteigerung am Kind. Erwartet: etwa 50 Blöcke/s, 100 ungültige Warmup-Blöcke, endliche plausible Pegel, Ruhe False, Geräusche True bei ausreichender Amplitude, anschließend False, kein Timeout/konstanter Kanal/Clipping, Exit 0. Bei zu niedrigen Pegeln zunächst Werte auswerten, Schwelle nicht blind ändern. Exit 0 allein ist kein VOX-Nachweis. Log enthält nur Pegel/Zähler, keine PCM-Daten.
+
+## Ausblick
+
+Nach Bestätigung der Hardware: gemeinsame Audio-/Kameraüberwachung, Audiozustand und Geräuschereignisse über versioniertes IPC-Schema, ODER-Entscheidung im Core, Audio- und Video-Nachlauf, GStreamer/Opus mit 48 kHz/mono/32 kbit/s, Medienzeitbasis, Ressourcenmessung und Ausfalltests. Vorhandenes IPC v1 bleibt unverändert. T07/T17/T22 und O03/O07 offen. Keine neuen verbindlichen Entscheidungen oder Test-IDs.
