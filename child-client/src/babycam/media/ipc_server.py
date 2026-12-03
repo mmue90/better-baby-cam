@@ -2,15 +2,18 @@
 
 import asyncio
 import logging
-import os
 import socket
 import stat
-import struct
 from pathlib import Path
 from threading import Event, Lock, Thread
 from time import monotonic
 
-from babycam.common.ipc import encode_message, read_message
+from babycam.common.ipc import (
+    encode_message,
+    read_message,
+    require_same_uid,
+    validate_socket_parent,
+)
 from babycam.common.protocol import STATUS_MAX_AGE, TIMEOUT, VERSION, validate_request
 
 LOG = logging.getLogger(__name__)
@@ -99,8 +102,8 @@ class IpcServer:
         epoch = None
         try:
             peer = writer.get_extra_info("socket")
-            _, uid, _ = struct.unpack("3i", peer.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
-            if uid != os.getuid() or self._active:
+            require_same_uid(peer)
+            if self._active:
                 return
             self._active = True
             epoch = self.bridge.connect()
@@ -114,6 +117,7 @@ class IpcServer:
                 }))
                 await asyncio.wait_for(writer.drain(), TIMEOUT)
                 sequence += 1
+                await asyncio.sleep(0.02)
         except (OSError, EOFError, ValueError, TimeoutError, RecursionError):
             # Keine empfangenen Inhalte protokollieren.
             pass
@@ -139,9 +143,7 @@ class IpcServer:
         identity = None
         try:
             # Labor: privates, bereits angelegtes Verzeichnis des Dienstbenutzers.
-            parent = self.path.parent.lstat()
-            if not stat.S_ISDIR(parent.st_mode) or parent.st_uid != os.getuid() or parent.st_mode & 0o077:
-                raise PermissionError("IPC-Verzeichnis muss privat und im eigenen Besitz sein")
+            validate_socket_parent(self.path)
             listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             listener.bind(str(self.path))  # Vorhandene Pfade niemals automatisch löschen.
             info = self.path.lstat()
