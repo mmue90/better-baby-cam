@@ -1,5 +1,7 @@
 """Smoke-Tests: Platzhalter dürfen keine Betriebsbereitschaft vortäuschen."""
 
+from importlib.metadata import version
+
 import pytest
 
 from babycam.core.main import main as core_main
@@ -17,4 +19,4 @@ def test_version(entrypoint, capsys):
     with pytest.raises(SystemExit) as exc:
         entrypoint(["--version"])
     assert exc.value.code == 0
-    assert capsys.readouterr().out.strip() == "0.2.0.dev0"
+    assert capsys.readouterr().out.strip() == version("better-baby-cam-child")
