@@ -63,9 +63,10 @@ def run_monitor(config, stop, duration=None, *, event_encoding=False, ipc_socket
                 )
                 requested = decision.encoding_requested
                 event_state = decision.state
+                ipc_link = "DISABLED"
                 if bridge is not None:
                     bridge.publish(snapshot)
-                    epoch, requested = bridge.desired()
+                    epoch, requested, ipc_link = bridge.desired()
                     if epoch != last_epoch:
                         # Alte Sitzung immer beenden, auch bei schnellem Reconnect.
                         LOG.info("ipc_epoch=%d; alte Encoderfreigabe widerrufen", epoch)
@@ -79,12 +80,13 @@ def run_monitor(config, stop, duration=None, *, event_encoding=False, ipc_socket
                     event_state,
                     snapshot.encoder_state,
                     snapshot.encoder_cycles,
+                    ipc_link,
                 )
                 if state != last or now >= next_report:
                     LOG.info(
                         "state=%s reason=%s motion=%s samples=%d max_gap_ms=%.1f "
                         "camera_age=%s analysis_age=%s event=%s encoder=%s "
-                        "cycle=%d hold_remaining=%.2f frames=%d first_frame_ms=%s "
+                        "cycle=%d ipc=%s hold_remaining=%.2f frames=%d first_frame_ms=%s "
                         "encoder_max_gap_ms=%.3f encoder_age=%s",
                         *state[:3],
                         snapshot.samples,
@@ -111,8 +113,7 @@ def run_monitor(config, stop, duration=None, *, event_encoding=False, ipc_socket
         finally:
             try:
                 if server is not None:
-                    server.close()
-            finally:
+                    server.revoke()
                 try:
                     if controller is not None:
                         controller.close()
@@ -129,7 +130,10 @@ def run_monitor(config, stop, duration=None, *, event_encoding=False, ipc_socket
                         if snapshot.state == "FAILED":
                             raise RuntimeError("Medienfehler beim Beenden")
                 finally:
-                    worker.close()
+                    if server is not None:
+                        server.close()
+            finally:
+                worker.close()
 
 
 def main(argv: list[str] | None = None) -> int:
