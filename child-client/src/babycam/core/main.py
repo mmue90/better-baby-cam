@@ -1,10 +1,110 @@
-"""Einstiegspunkt des Steuerungsprozesses."""
+"""Lokaler Core-Labormodus: Ereignisentscheidung über IPC."""
 
-from babycam.common.cli import run_placeholder
+import argparse
+import asyncio
+import logging
+import signal
+import sys
+from importlib.metadata import version
+from math import isfinite
+from threading import Event
+from time import monotonic
+
+from babycam.common.protocol import DEFAULT_SOCKET, POLL_INTERVAL
+from babycam.core.ipc_client import IpcClient
+from babycam.core.state_manager import StateManager
+
+LOG = logging.getLogger("babycam.core")
+
+
+async def run_core(config, path, stop, duration=None):
+    state = StateManager(config.hold_seconds)
+    client = IpcClient(path)
+    deadline = None if duration is None else monotonic() + duration
+    previous = None
+    next_report = 0.0
+    retry = 0.5
+    try:
+        while not stop.is_set() and (deadline is None or monotonic() < deadline):
+            try:
+                if client.writer is None:
+                    await client.connect()
+                    state.reset()
+                decision = state.decision(monotonic())
+                status = await client.exchange(decision.encoding_requested)
+                state.update(status)
+                retry = 0.5
+                decision = state.decision(monotonic())
+                current = (status["state"], status["reason"], status["motion_active"],
+                           decision.state, status["encoder_state"], status["encoder_cycles"])
+                now = monotonic()
+                if current != previous or now >= next_report:
+                    LOG.info(
+                        "ipc=CONNECTED media=%s reason=%s motion=%s event=%s encoder=%s "
+                        "cycle=%d samples=%d hold_remaining=%.2f frames=%d max_gap_ms=%.1f",
+                        *current, status["samples"], decision.hold_remaining,
+                        status["encoder_frames"], status["max_gap"] * 1000,
+                    )
+                    previous = current
+                    next_report = now + 5
+                await asyncio.sleep(POLL_INTERVAL)
+            except (OSError, EOFError, ValueError, TimeoutError, RecursionError):
+                state.reset()
+                await client.close()
+                if previous != ("DISCONNECTED",):
+                    LOG.warning("ipc=DISCONNECTED media=UNKNOWN motion=None; keine Freigabe")
+                    previous = ("DISCONNECTED",)
+                until = monotonic() + retry
+                while not stop.is_set() and monotonic() < until:
+                    if deadline is not None and monotonic() >= deadline:
+                        break
+                    await asyncio.sleep(0.05)
+                retry = min(2.0, retry * 2)
+        return 0 if state.status is not None and state.status["state"] == "MONITORING" else 1
+    finally:
+        # EOF widerruft die Freigabe auch bei SIGTERM; kein erneuter Startauftrag.
+        state.reset()
+        await client.close()
 
 
 def main(argv: list[str] | None = None) -> int:
-    return run_placeholder("babycam-core", argv)
+    parser = argparse.ArgumentParser(prog="babycam-core")
+    parser.add_argument("--version", action="version", version=version("better-baby-cam-child"))
+    parser.add_argument("--lab-ipc", action="store_true")
+    parser.add_argument("--ipc-socket", default=DEFAULT_SOCKET)
+    parser.add_argument("--config", default="/etc/babycam/config.yaml")
+    parser.add_argument("--duration", type=float)
+    args = parser.parse_args(argv)
+    if not args.lab_ipc:
+        print("babycam-core: Produktiver Dienst noch nicht implementiert.", file=sys.stderr)
+        return 1
+    if args.duration is not None and (not isfinite(args.duration) or args.duration <= 0):
+        parser.error("--duration muss positiv und endlich sein")
+    from babycam.common.config import ConfigError, load_config
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    try:
+        config = load_config(args.config)
+    except ConfigError as exc:
+        LOG.error("Konfigurationsfehler: %s", exc)
+        return 2
+    stop = Event()
+
+    def request_stop(*_):
+        stop.set()
+
+    previous = {}
+    try:
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            previous[sig] = signal.signal(sig, request_stop)
+        LOG.info("IPC-Laborsteuerung; kein autorisierter Empfänger, kein READY")
+        return asyncio.run(run_core(config, args.ipc_socket, stop, args.duration))
+    except Exception:
+        LOG.exception("Core-Laborprozess fehlgeschlagen")
+        return 1
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
 
 
 if __name__ == "__main__":
