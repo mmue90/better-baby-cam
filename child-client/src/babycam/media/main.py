@@ -105,7 +105,9 @@ def main(argv: list[str] | None = None) -> int:
         print("babycam-media: Kein produktiver Dienst verfügbar; Labormodus wählen.")
         return 1
     if args.duration is not None and (
-        not (args.lab_monitor or args.lab_events) or not isfinite(args.duration) or args.duration <= 0
+        not (args.lab_monitor or args.lab_events)
+        or not isfinite(args.duration)
+        or args.duration <= 0
     ):
         parser.error("--duration nur für positiven, endlichen Labormonitor")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
