@@ -38,7 +38,7 @@ Nächster Schritt: O15, O01 und O03; keine endgültige Beschaffung der Akku-/IR-
 
 O13: Grundinstallationsskript vorhanden; Zielhardware-Installation wiederholt erfolgreich (Konfigurationsvergleich/Negativtest offen); Dienstimplementierung und systemd-Units offen.
 
-O03/O07: Kamera-/Encoder-Kurztests bestanden, adaptive Motion-Grundfunktion getestet; neue Laufzeitmodule noch nicht auf Zielhardware geprüft; bisherige Laborwerte siehe CHILD_LAB_RESULTS_2026-12-01.md, Schnittstellen siehe CHILD_CAMERA_MODULES.md.
+O03/O07: Kamera-/Encoder-Kurztests bestanden, adaptive Motion-Grundfunktion getestet; lokaler Monitoring-Kurztest der neuen Laufzeitmodule bestanden; bisherige Laborwerte siehe CHILD_LAB_RESULTS_2026-12-01.md, Schnittstellen siehe CHILD_CAMERA_MODULES.md.
 ## Android-Aufgaben (alle offen)
 
 | ID | Priorität | Aufgabe |
@@ -50,4 +50,4 @@ O03/O07: Kamera-/Encoder-Kurztests bestanden, adaptive Motion-Grundfunktion gete
 | O20 | Hoch | Mehrkamera-Zustände, Audioauswahl, Sensorfehler und ACK/Lease mit O07/O11 spezifizieren (T28/T34) |
 | O21 | Mittel | Android-Grundgerüst, Simulator, CI und Messprofil anlegen (T29/T32/T33) |
 
-O07/O11/O13: Lokaler Medienprozess mit YAML-Validierung, MediaHealth und Analyseworker implementiert. 22 gezielte Softwaretests bestanden; neuer Zielhardwaretest offen. Encodersteuerung, IPC, Watchdog und produktiver Dienst fehlen. Siehe CHILD_MEDIA_RUNTIME.md.
+O07/O11/O13: Lokaler Medienprozess mit YAML-Validierung, MediaHealth und Analyseworker implementiert. 22 gezielte Softwaretests laut bisherigem Testprotokoll bestanden; lokaler Monitoring-Hardware-Kurztest 03.12.2026 bestanden. Nächster Schritt: ereignisgesteuerte Encodersteuerung im expliziten lokalen Labormodus und Prüfung des neuen Workers während Encoderwechseln. Encodersteuerung, IPC, Watchdog und produktiver Dienst fehlen. Siehe CHILD_MEDIA_RUNTIME.md.
