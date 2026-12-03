@@ -67,4 +67,4 @@ Kamera-/Encoder- und Motion-Kurztests einschließlich Detach-Integration auf Zie
 
 ## Medienprozess – Teilprüfungen zu T07/T17/T22
 
-22 gezielte Softwaretests für YAML, MediaHealth, AnalysisWorker und CLI bestanden (lokal, Git-Blob-SHA-Abgleich, kein vollständiger CI-Lauf). Labormonitor auf Zielhardware noch offen. Prüfen: Start/Initialisierung, kontinuierliche Analyse, Motion-Zustandswechsel, kontrollierter Exit. Keine Freigabe und keine neue Test-ID. Details: [Medienprozess](CHILD_MEDIA_RUNTIME.md).
+22 gezielte Softwaretests für YAML, MediaHealth, AnalysisWorker und CLI bestanden (lokal, Git-Blob-SHA-Abgleich, kein vollständiger CI-Lauf). Labormonitor auf Zielhardware am 03.12.2026 bestanden: einmalige Initialisierung, ca. 10 Hz, max. Analyseabschlussabstand 170,3 ms, zwei Motion-Phasen, geordnete Kamerafreigabe, Exit 0. Encoderwechsel im neuen Worker, gezielte Fehlerpfade, Audio, Ressourcen und vollständige Abnahme weiterhin offen. Keine Freigabe und keine neue Test-ID. Details: [Medienprozess](CHILD_MEDIA_RUNTIME.md).
