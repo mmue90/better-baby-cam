@@ -29,3 +29,6 @@ settings.yaml
 *.jpg
 *.jpeg
 *.png
+
+# Lokale Relay-Benchmark-Berichte
+/benchmark-results/

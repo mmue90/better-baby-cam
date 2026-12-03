@@ -38,7 +38,7 @@ def profile(args, network, mode, route, count):
     detail={}
     with tempfile.TemporaryDirectory(prefix="babycam-bench-") as directory:
         root=Path(directory)
-        root.chmod(0o755)
+        root.chmod(0o700)  # Hostseitig nur der aufrufende Benutzer; Bind-Mounts bleiben lesbar.
         cfg,work=root/"config",root/"work"
         cfg.mkdir(mode=0o755)
         work.mkdir(mode=0o777)
@@ -127,7 +127,11 @@ def profile(args, network, mode, route, count):
             for name in (client,server):
                 subprocess.run(["docker","rm","-f",name],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             if process is not None:
-                process.wait(timeout=10)
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
     return row,detail
 
 
@@ -149,12 +153,13 @@ def main():
     image=json.loads(docker("image","inspect",args.image))[0]
     # Das einmal aufgelöste Image verwenden, auch wenn ein Tag parallel geändert wird.
     args.image=image["Id"]
+    version=docker("run","--rm","--network","none","--entrypoint","turnserver",args.image,"--version")
     cpu=next((l.split(":",1)[1].strip() for l in Path("/proc/cpuinfo").read_text().splitlines()
               if l.startswith("model name")),platform.processor() or "unknown")
     meta={"image_id":image["Id"],"image_bytes":image["Size"],"machine":platform.machine(),
           "kernel":platform.release(),"cpu":cpu,"host_cpus":os.cpu_count(),
-          "docker":docker("version","--format","{{.Server.Version}}"),"seconds":args.seconds,
-          "cpus":args.cpus,"memory":args.memory,"revision":os.environ.get("GITHUB_SHA","local")}
+          "docker":docker("version","--format","{{.Server.Version}}"),"coturn":version,"seconds":args.seconds,
+          "cpus":args.cpus,"memory":args.memory,"revision":os.environ.get("GITHUB_SHA") or subprocess.check_output(["git","-C",str(ROOT),"rev-parse","HEAD"],text=True).strip()}
     rows,details=[],[]
     network="babycam-bench-"+uuid.uuid4().hex[:12]
     docker("network","create","--internal","--subnet","192.0.2.0/24",network)
@@ -169,6 +174,7 @@ def main():
                 write(args.output,meta,rows,details)
     finally:
         docker("network","rm",network)
+    print((Path(args.output)/"report.md").read_text(),flush=True)
     # Quotenablehnung ist ein dokumentiertes Messergebnis; andere Fehler sichtbar machen.
     return int(any(r["status"] not in ("ok","capacity_rejected") for r in rows))
 

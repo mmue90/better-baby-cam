@@ -66,3 +66,5 @@ Externer Relay: automatisierte TURN-Protokollintegration als Teilnachweis zu O06
 O12 (hoch vor Internetfreigabe): coturn-Paketversion auf Sicherheitsupdates prüfen/wechseln (Debian Security Tracker, siehe SECURITY.md), Regressionstests einschließlich IPv4-/IPv6-ACL und Wiederverbindung wiederholen. Aufräumfristen fehlgeschlagener Allokationen und Wiederverwendung von 5-Tupeln separat messen.
 
 O12: Aktualisierung auf coturn 4.19.2 aus festem Upstream-Commit implementiert. Regression in Relay CI, ARM64-Runtime, SBOM/CVE-Prüfung und Ressourcenmessung offen. Der alte Paketversionsblocker ist adressiert, keine Produktfreigabe. [Builddetails](../server/turn/README.md).
+
+O12: automatisierte Relay-Ressourcenmessung implementiert (GitHub Actions und Linux-Docker-Host). CI-Ergebnisse und Zielserver-Wiederholungen auswerten, coturn-Quoten anhand des Zielprofils bewerten, Ressourcenlimits erst nach Messung ändern. [Benchmark](../server/benchmarks/README.md).

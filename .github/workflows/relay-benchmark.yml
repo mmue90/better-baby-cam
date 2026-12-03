@@ -16,6 +16,8 @@ jobs:
         mode: [udp, tcp, tls]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Berichtstests
+        run: python3 -m unittest discover -s server/benchmarks -p 'test_*.py' -v
       - name: Benchmark (isoliertes Docker-Netz)
         run: bash server/benchmarks/run.sh --modes ${{ matrix.mode }} --seconds 8 --output benchmark-results
       - name: Zusammenfassung
