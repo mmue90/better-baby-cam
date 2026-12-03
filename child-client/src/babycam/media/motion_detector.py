@@ -17,13 +17,23 @@ class MotionResult:
 
 class MotionDetector:
     def __init__(
-        self, threshold=18, ratio=0.005, duration=0.2, learning_rate=0.02,
-        roi=None, max_gap=0.35, warmup=2.0, temporal_window=0.5,
+        self,
+        threshold=18,
+        ratio=0.005,
+        duration=0.2,
+        learning_rate=0.02,
+        roi=None,
+        max_gap=0.35,
+        warmup=2.0,
+        temporal_window=0.5,
     ):
         if not (
-            0 < threshold <= 255 and 0 < ratio <= 1
-            and 0 <= duration < float("inf") and 0 < learning_rate <= 1
-            and 0 < max_gap < float("inf") and 0 <= warmup < float("inf")
+            0 < threshold <= 255
+            and 0 < ratio <= 1
+            and 0 <= duration < float("inf")
+            and 0 < learning_rate <= 1
+            and 0 < max_gap < float("inf")
+            and 0 <= warmup < float("inf")
             and duration < temporal_window < float("inf")
         ):
             raise ValueError("Ungültige Bewegungsparameter")
@@ -78,8 +88,7 @@ class MotionDetector:
         if temporal >= self.ratio:
             self._last_temporal = now
         recent = (
-            self._last_temporal is not None
-            and now - self._last_temporal < self.temporal_window
+            self._last_temporal is not None and now - self._last_temporal < self.temporal_window
         )
         # Hintergrundabweichung allein darf keinen dauerhaften Alarm erzeugen.
         candidate = temporal >= self.ratio or (recent and background >= self.ratio)
@@ -95,5 +104,8 @@ class MotionDetector:
         active = self._since is not None and now - self._since >= self.duration
         return MotionResult(
             max(temporal, background) if candidate else 0.0,
-            active, True, temporal, background,
+            active,
+            True,
+            temporal,
+            background,
         )
