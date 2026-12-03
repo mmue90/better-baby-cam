@@ -47,6 +47,9 @@ Keine Änderung an TLS, Wire-Vertrag oder Android-App.
    https://learn.microsoft.com/windows/security/operating-system-security/network-security/windows-firewall/hyper-v-firewall.
    UDP-Multicast im tatsächlichen WLAN testen; WSL kann je nach Windows-Version
    oder Netzwerkrichtlinie Einschränkungen haben.
+   Die konkrete, im Android-Labortest erfolgreich verwendete TCP-Freigabe
+   einschließlich PowerShell-Befehlen zur Einrichtung, Kontrolle und Entfernung
+   steht in [Hyper-V-Firewall für WSL](../README.md#hyper-v-firewall-für-wsl-temporäre-freigabe).
 
 ## Start von Windows
 
@@ -105,6 +108,8 @@ ordnungsgemäß neu provisioniert werden.
 Stoppt nur laufende Compose-Simulatorcontainer mit den reservierten Projektnamen
 (1–4). Keine Löschung, kein Prune, kein Stoppen des Docker-Daemons, kein
 wsl --shutdown. Container, Images und PKI bleiben für den nächsten Test erhalten.
+Die manuell angelegte Firewallregel bleibt bestehen und muss nach Testende
+[separat entfernt werden](../README.md#hyper-v-firewall-für-wsl-temporäre-freigabe).
 Docker Engine oder WSL bei Nichtbedarf separat beenden, nachdem andere laufende
 Arbeiten geprüft wurden. Native Docker Engine auf Debian startet üblicherweise
 beim Start der Distribution automatisch; falls ausschließlich für das Labor
