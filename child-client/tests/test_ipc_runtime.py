@@ -2,6 +2,7 @@
 
 import asyncio
 import stat
+from threading import Event
 from time import monotonic
 from types import SimpleNamespace
 
@@ -10,6 +11,7 @@ import pytest
 from babycam.common.ipc import encode_message, read_message
 from babycam.common.protocol import request, validate_request, validate_response
 from babycam.core.ipc_client import IpcClient
+from babycam.core.main import run_core
 from babycam.core.state_manager import StateManager
 from babycam.media.ipc_server import IpcServer, MediaBridge
 
@@ -233,3 +235,60 @@ def test_public_directory_rejected(tmp_path):
     finally:
         server.close()
     assert not path.exists()
+
+
+def test_idle_connection_timeout(tmp_path, monkeypatch):
+    monkeypatch.setattr("babycam.media.ipc_server.TIMEOUT", 0.2)
+    path = socket_path(tmp_path)
+    bridge = MediaBridge()
+    bridge.publish(sample(monotonic()))
+    server = IpcServer(path, bridge)
+    server.start()
+
+    async def run():
+        client = IpcClient(path)
+        try:
+            await client.connect()
+            await client.exchange()
+            await client.exchange(True)
+            assert bridge.desired()[1]
+            await wait_for(lambda: bridge.desired()[2] == "DISCONNECTED")
+            assert not bridge.desired()[1]
+        finally:
+            await client.close()
+
+    try:
+        asyncio.run(run())
+    finally:
+        server.close()
+
+
+def test_core_event_decision_over_real_socket(tmp_path):
+    path = socket_path(tmp_path)
+    bridge = MediaBridge()
+    bridge.publish(sample(monotonic(), motion=False))
+    server = IpcServer(path, bridge)
+    server.start()
+    stop = Event()
+
+    async def run():
+        task = asyncio.create_task(run_core(SimpleNamespace(hold_seconds=0.3), path, stop))
+        try:
+            await wait_for(lambda: bridge.desired()[2] == "CONNECTED")
+            assert not bridge.desired()[1]
+            last = monotonic()
+            bridge.publish(sample(last))
+            await wait_for(lambda: bridge.desired()[1])
+            quiet = sample(monotonic(), motion=False, encoder="ACTIVE")
+            quiet.last_motion_at = last
+            bridge.publish(quiet)
+            await wait_for(lambda: not bridge.desired()[1])
+            bridge.publish(sample(monotonic(), motion=False))
+        finally:
+            stop.set()
+            assert await asyncio.wait_for(task, 4) == 0
+
+    try:
+        asyncio.run(run())
+    finally:
+        server.close()
