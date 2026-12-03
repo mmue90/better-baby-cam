@@ -16,6 +16,15 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r simulator/requirements.txt
-      - run: python -m unittest discover -s tests -v
+      - name: Unit-Tests
+        run: python -m unittest discover -s tests -p 'test_protocol.py' -v
+        working-directory: simulator
+      - name: TLS- und WebSocket-Integrationstests
+        run: python -m unittest discover -s tests -p 'test_integration.py' -v
         working-directory: simulator
       - run: docker build -t babycam-lab-ci simulator
+      - name: Docker-Integration (mTLS, Hello, Status, HB/ACK)
+        run: python -m unittest discover -s tests -p 'test_integration.py' -k valid_mtls -v
+        working-directory: simulator
+        env:
+          LAB_TEST_IMAGE: babycam-lab-ci
