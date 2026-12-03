@@ -1,5 +1,11 @@
 # Änderungshistorie
 
+## CI-Korrektur – 03.12.2026
+
+- Android-CI und Release-Workflow installieren explizit SDK 35, Build-Tools 35.0.0 und platform-tools statt des nicht mehr verfügbaren Pakets tools.
+- Python-Einstiegspunkt formatiert; Versionstest verwendet installierte Paketversion statt veralteter Konstante.
+- Keine Änderung an Hardware, App-Version oder Wire-Protokoll; Build-/Gerätevalidierung und Release ausstehend.
+
 ## 0.2.2-dev -- 01.12.2026 (Android-Laborprototyp)
 
 - Android-App 0.1.0-alpha.1: lokale Simulation zweier Kameras, HB/ACK-Zeitlogik, Foreground Service, Alarmton/Vibration, Zeitgebermessung und Testoberfläche.
