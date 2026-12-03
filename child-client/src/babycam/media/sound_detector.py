@@ -2,7 +2,7 @@
 
 from collections import deque
 from dataclasses import dataclass
-from math import log10
+from math import isfinite, log10
 
 import numpy as np
 
@@ -19,7 +19,10 @@ class SoundResult:
 class SoundDetector:
     """20-ms-Blöcke bei 48 kHz, 100-ms-RMS und 200-ms-Bestätigung."""
 
-    def __init__(self):
+    def __init__(self, *, absolute_dbfs=-35.0):
+        if not isfinite(absolute_dbfs) or not -90 <= absolute_dbfs <= -10:
+            raise ValueError("Absolute Schwelle außerhalb des Laborbereichs")
+        self.absolute_dbfs = absolute_dbfs
         self._energy = deque(maxlen=5)
         self._noise = None
         self._blocks = 0
@@ -40,8 +43,8 @@ class SoundDetector:
         if self._blocks <= 100:
             # Warmup in ruhiger Szene; schnelle Anpassung der Baseline.
             self._noise += 0.05 * (level - self._noise)
-            return SoundResult(False, False, level, self._noise, max(-35, self._noise + 10))
-        threshold = max(-35.0, self._noise + 10)
+            return SoundResult(False, False, level, self._noise, max(self.absolute_dbfs, self._noise + 10))
+        threshold = max(self.absolute_dbfs, self._noise + 10)
         if self._active:
             self._active = level >= threshold - 5
             self._above = 0
