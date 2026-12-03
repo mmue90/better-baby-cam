@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Quellcodebereinigung, 03.12.2026
+
+- 13 Python-Dateien entsprechend den Ruff-Formatierungs-Diffs bereinigt; Lint und Formatprüfung unter Python 3.11/3.13 erfolgreich.
+- Drei veraltete CLI-Testerwartungen korrigiert; vollständiger erneuter CI-Lauf noch zu prüfen. Keine Änderung der Programmlogik oder Prüfregeln; kein Merge.
+
 ## 0.2.1-dev – Ereignissteuerung Hardwaretest, 03.12.2026
 
 - Beide lokalen Hardware-Kurztests bestanden: 0 Zyklen in Ruhe, 3 Bewegungsphasen/2 Zyklen mit Nachlaufverlängerung, 2118 H.264-Frames, max. Analyseabschlussabstand 213,0/174,5 ms, Exit 0.
