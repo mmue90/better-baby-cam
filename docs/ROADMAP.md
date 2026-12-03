@@ -17,3 +17,5 @@ Abhängigkeiten: Stromversorgung vor Akkutests; Protokoll und Rollen vor produkt
 A1: SDK/AAR/Codec/FGS-Spike und Simulator, A2: Discovery/Pairing/Protokoll, A3: Medien und Ereignisse, A4: Mehrkamera/Alarme/Hintergrund, A5: DIRECT/Relay, A6: Härtung und reale Gerätematrix. Gate je Schritt: zugehörige Tests dokumentiert; Freigabe erst nach T23–T35 sowie T37/T38 und relevanten Systemtests. A1 parallel zur Kinderclient-Entwicklung möglich, A2 abhängig von O05/O11. Siehe [Android-Testplan](ANDROID_TESTPLAN.md).
 
 A1/O21 teilweise umgesetzt: Android-Labor-Spike mit lokaler Simulation, Unit-Testcode, CI und GitHub-Prerelease-Workflow (D16). CI und erster manueller Android-Labortest erfolgreich; A1-Gate bleibt offen bis vollständige Geräteprüfung und WebRTC-Interop. D16-Release-Anleitung in [ANDROID_RELEASE.md](ANDROID_RELEASE.md).
+
+Alpha 2 (A1/A2, D19): zuerst gemeinsamer [Netzwerkvertrag](NETWORK_SECURITY_ALPHA2.md) und Review, dann externer Simulator und Android-mTLS/WSS-Transport getrennt entwickeln, Interop/Negativtests, echte WLAN- und Hintergrundtests. Produkt-QR-Pairing und WebRTC anschließend separat; kein produktiver Einsatz des Laborprofils.

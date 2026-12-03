@@ -20,3 +20,7 @@ Befehle: start_live, stop_live, get_status, get_config, set_config, set_motion_r
 ## Android-Integration (Vorschläge, keine Wire-Änderung)
 
 Android verwendet v1 gemeinsam mit Elternclient. O11 muss Busy/Viewer-Konflikt, vollständigen Status-Snapshot nach Reconnect, Event-Deduplizierung (boot_id/event_id), beidseitigen ACK-Fortschritt, Start-/Stop-Live und Lease-Erneuerung sowie Schema-/Rate-Grenzen spezifizieren. DIRECT-Kinderclient-AP benötigt Provisionierung; Relay-Rendezvous O06. Keine zusätzlichen Nachrichtentypen verbindlich eingeführt. Siehe [Android-Konzept](ANDROID_CLIENT.md).
+
+## Laborprofil Alpha 2 (D19, vorgeschlagen)
+
+[NETWORK_SECURITY_ALPHA2.md](NETWORK_SECURITY_ALPHA2.md) definiert den separaten WSS-/mTLS-Laborvertrag babycam.lab v1: Discovery, TLS-Identitäten, Hello, HB/ACK, Status, Limits, Wiederverbindung und Simulatoranforderungen. Kein Produkt-Wire-Format und kein Ersatz für das lokale IPC; bestehender WebRTC-Entwurf bleibt unverändert. Produkt-Pairing und signiertes Signaling benötigen weiterhin O05/O06/O11 und Review.

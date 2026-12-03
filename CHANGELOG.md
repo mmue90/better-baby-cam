@@ -1,5 +1,11 @@
 # Änderungshistorie
 
+## Netzwerk-Spezifikationsentwurf Alpha 2 – 03.12.2026
+
+- D19 vorgeschlagen: separates WSS-/TLS-1.3-mTLS-Laborprofil, Peer-Pins, DNS-SD/WLAN-Bindung, Wire-Vertrag, HB/ACK/Status, Limits und Wiederverbindung. T39–T44 ergänzt (offen).
+- Übergabe an separate Simulatorentwicklung dokumentiert; Produkt-Ed25519/QR/WebRTC-Entwurf bleibt bestehen. O05/O06/O11 und Sicherheitsreview weiterhin offen.
+- Keine Server-/App-Implementierung, kein Build, kein Release, keine Tests ausgeführt; keine Hardware-/IPC-Änderung.
+
 ## Wartung und Android-Testlauf – 03.12.2026
 
 - Alle sechs GitHub Actions auf verifizierte Node.js-24-Versionen aktualisiert und per Commit-SHA fixiert. SDK 35, Gradle 8.9, JDK 17, Kotlin und Python unverändert; CI-Neulauf noch zu prüfen.
