@@ -66,3 +66,7 @@ T36 (D16): GitHub-Prerelease und Installation teilweise nachgewiesen; unabhängi
 ## Alpha-2-Netzwerk-Labor T39–T44
 
 Siehe [Android-Testplan](ANDROID_TESTPLAN.md) und [Netzwerkspezifikation](NETWORK_SECURITY_ALPHA2.md). Alle offen; mTLS/Discovery, echte HB-/ACK-Verbindungen, Replay-/Schema-/Limit-Prüfungen, reale Hintergrundtests und Schlüsselablage. Keine Produktabnahme.
+
+## Externer Relay – Teiltests zu T03/T05/T06/T18
+
+Relay CI: Konfiguration, Authentifizierung, Routing, Spoofing, Credential-Ausgabe, Docker-Start, STUN-Binding, WSS/TLS und coturn-Prozessausfall. Ergebnisse im Aufgabenbranch; echte TURN-Allokation/Medienweiterleitung, ACL/Firewall-Negativtests, WLAN-Isolation, Peer-E2E, Dauerlauf und ARM64-Runtime bleiben offen. Keine Abnahme.

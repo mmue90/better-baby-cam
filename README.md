@@ -39,3 +39,7 @@ Die Einstiegspunkte melden ohne --version einen nicht implementierten Dienst und
 ## Raspberry Pi einrichten
 
 Verbindliche Auswahl: Raspberry Pi OS Lite (64 Bit). Nach Imager und SSH das [Installationsverfahren](docs/INSTALLATION.md) verwenden. Der Laborprototyp ist noch kein funktionsfähiges Babyfon.
+
+## Externer Relay
+
+Erster Implementierungsentwurf unter [server/](server/README.md) für WSS-Rendezvous und coturn, mit Docker Compose und manuellem GHCR-Workflow. Nicht produktionsfreigegeben; der lokale Simulator bleibt getrennt.

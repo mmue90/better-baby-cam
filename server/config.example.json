@@ -1,0 +1,6 @@
+{
+  "bind_ip": "192.0.2.10",
+  "public_ip": "203.0.113.10",
+  "hostname": "relay.example.invalid",
+  "devices": {}
+}
