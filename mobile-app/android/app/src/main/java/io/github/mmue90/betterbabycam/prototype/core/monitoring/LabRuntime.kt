@@ -12,6 +12,7 @@ internal data class LabRunState(
     val maxTickGapMs: Long = 0,
     val testAlarmActive: Boolean = false,
     val outputIssue: String? = null,
+    val vibrationStatus: String? = null,
     val log: List<String> = emptyList(),
     val message: String = "Simulation gestoppt. Keine Kameraüberwachung.",
 )

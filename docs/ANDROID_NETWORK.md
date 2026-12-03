@@ -40,3 +40,5 @@ Vorhandene 41 JVM-Testmethoden aus Abschnitt 1/2, plus 9 neue Methoden: vier Sen
 - WLAN ohne Internet, Mobilfunk parallel, VPN aktiv, öffentliche IP/manuelle fremde Subnetze, GrapheneOS-Netzrecht entziehen; Paketmitschnitt: nur lokaler WSS-Pfad, keine DNS-/Proxy-/Mobilfunkdaten. Verweigerung/OS-Prozesskill sichtbar dokumentieren; kein garantierter Alarm bei beendetem Prozess.
 - Ausfall nach mindestens 30 min per Simulator after 1800 disconnect vor Displaysperre planen, Alarmzeit, Ton/Vibration, Energiesparmodus und Doze separat prüfen. Kein unbeaufsichtigter Daueralarm. Stop entfernt Sitzungen und Benachrichtigung.
 - Abnahme erst nach dokumentierten Geräte-/Paketmitschnitt-/Sicherheits- und Dauerprüfungen. Kein neuer Release, App-Version bleibt alpha.1 bis integrierter Alpha-2-Veröffentlichung.
+
+Alarmvibration: USAGE_ALARM und getrennte Fehlerdiagnose für Ton/Vibration in Abschnitt 3 ergänzt. Systemvibrationseinstellungen werden respektiert; keine Umgehung von DND. Testschritte in [Android-Testplan](ANDROID_TESTPLAN.md) (T30/T38/T43). Erfolg der Anforderung ist kein Nachweis der Hardwareausgabe.

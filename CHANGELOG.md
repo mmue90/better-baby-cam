@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## Android Alpha 2 – Korrektur Alarmvibration
+
+- Alarmvibration explizit als USAGE_ALARM klassifiziert, VibratorManager ab API 31, AudioAttributes-Fallback unter API 33. Ton- und Vibrationsanforderung getrennt ausgewertet, Fehler/Anforderungsstatus in App und Testprotokoll sichtbar. Keine Umgehung von Systemeinstellungen; keine Bestätigung der physischen Ausgabe durch API-Rückkehr. Fünf neue JVM-Tests, erneuter Gerätetest nach Nutzermeldung fehlender Vibration offen. Kein Release.
+
 ## Android Alpha 2 – Abschnitt 3: Adressspeicherung
 
 - Android Alpha 2 Abschnitt 3: manuelle WSS-Testserveradressen lokal speichern und vorausfüllen; Zuordnung an Laboridentität und Peer-Pin, Löschen mit Laboridentität. Fünf zusätzliche JVM-Tests; Android-Persistenztest offen. Kein Release.

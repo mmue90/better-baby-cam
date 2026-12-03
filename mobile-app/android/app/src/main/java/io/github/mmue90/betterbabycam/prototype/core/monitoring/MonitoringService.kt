@@ -63,7 +63,7 @@ class MonitoringService : Service() {
     private lateinit var output: AlarmOutput
     private var lastPulse: Long? = null
     private var testUntil = 0L
-    private var toneFailed = false
+    private var lastOutput: AlarmPulseResult? = null
     private var previousAlarmKey = ""
     private var notificationKey = ""
     private val stateKeys = mutableMapOf<Int, String>()
@@ -243,9 +243,13 @@ class MonitoringService : Service() {
         if (active) {
             val pulseAt = lastPulse
             if (pulseAt == null || now - pulseAt >= 2_000 || key != previousAlarmKey) {
-                toneFailed = !output.pulse()
+                val result = output.pulse()
+                if (lastOutput?.toneStarted != result.toneStarted) {
+                    record(now, if (result.toneStarted) "Alarmton gestartet (Hörbarkeit prüfen)" else "Alarmton konnte nicht gestartet werden")
+                }
+                if (lastOutput?.vibration != result.vibration) record(now,result.vibration.description)
+                lastOutput = result
                 lastPulse = now
-                if (toneFailed) record(now, "Alarmton konnte nicht gestartet werden")
             }
         } else if (lastPulse != null) {
             output.silence()
@@ -255,8 +259,8 @@ class MonitoringService : Service() {
         val issue = listOfNotNull(
             AlarmChannels.blockingIssue(this),
             AlarmChannels.dndWarning(this),
-            if (toneFailed) "Letzter Tonstart fehlgeschlagen." else null,
-        ).joinToString(" ").ifBlank { null }
+            AlarmChannels.vibrationWarning(this),
+        ).plus(lastOutput?.issues.orEmpty()).distinct().joinToString(" ").ifBlank { null }
         val warnings = readings.count { it.heartbeat.state == LabState.WARNING }
         val status = when {
             key.isNotEmpty() -> "LABORALARM: $key"
@@ -278,6 +282,7 @@ class MonitoringService : Service() {
             maxTickGapMs = scheduler.maxGapMs,
             testAlarmActive = testing,
             outputIssue = issue,
+            vibrationStatus = lastOutput?.vibration?.description,
             log = events.toList(),
             message = status,
         ))
@@ -348,7 +353,7 @@ class MonitoringService : Service() {
         previousAlarmKey = ""
         notificationKey = ""
         testUntil = 0
-        toneFailed = false
+        lastOutput = null
     }
 
     private fun end(message: String) {

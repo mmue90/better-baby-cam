@@ -31,3 +31,7 @@ Vibration und mindestens 30 Minuten Hintergrundbetrieb prüfen; exakte GrapheneO
 ## Zuordnung nach ID-Migration
 
 T37: Verbindungswarnung, Verbindungsalarm, ACK-Ausfall und Wiederverbindung qualitativ bestanden; keine exakten Zeitmessungen. T38: Benachrichtigung und Ton bei gesperrtem Display, Energiesparmodus qualitativ bestanden; 30-min-Test, Doze-Messung und weitere Geräte offen. T28: Mehrkamera-Simulation bestanden. T34: simulierter Sensorfehler bestanden. T30: Ton bestätigt, Vibration und weitere Audio-/Berechtigungsfälle offen. T36: Release/Installation bestätigt, unabhängige Prüfsummen-/Updateprüfung offen. Stop des Dienstes bestanden; kein Nachweis für Prozesskill/Force-stop (T23).
+
+## Nachmeldung – Vibrationsalarm
+
+Der Nutzer meldet, dass bei einem Alarm aktuell keine Vibration wahrnehmbar ist (Pixel 9a/GrapheneOS; genauer Build und Betriebszustand nicht angegeben). Der ursprüngliche Alpha-1-Testlauf bleibt unverändert. T30/T38/T43: Vibrationsfunktion derzeit negativ gemeldet; Korrektur im Aufgabenbranch, Wiederholungstest offen. Keine bestätigte Ursache allein aus der Codeprüfung.

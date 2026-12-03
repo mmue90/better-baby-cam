@@ -55,3 +55,5 @@ Menü **Labor-Zertifikate verwalten** importiert und validiert die vom Simulator
 **WSS-Labortest starten (manuelle IP)** verbindet bis zu vier provisionierte externe Testserver über mTLS/TLS 1.3 im ausgewählten eindeutigen WLAN. Import vorher über Labor-Zertifikate verwalten. Keine Discovery/IPv6/Medien; interne Simulation separat. [WSS-Anleitung und Tests](../../docs/ANDROID_NETWORK.md). CI-Debug-APK hat separate .debug-ID. Kein neuer Release.
 
 Manuelle IP-Felder sind beim nächsten WSS-Test vorausgefüllt. Starten oder Speichern übernimmt die Auswahl, leere Felder löschen Einträge, Abbrechen lässt sie unverändert. Kein automatischer Start.
+
+Bei fehlender Vibration: Alarmvibration in den Android-Systemeinstellungen prüfen, interne Simulation starten und Testalarm (3 s) auslösen. Die App zeigt getrennt, ob die Vibrationsanforderung ohne Ausnahme ausgeführt wurde oder ein Fehler vorliegt. Spürbarkeit bei gesperrtem Display und WSS-Ausfall separat testen. USAGE_ALARM ab API 29, VibratorManager ab API 31, VibrationAttributes ab API 33.
