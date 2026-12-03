@@ -40,7 +40,8 @@ def validate_status(status, now):
         "samples", "max_gap", "encoder_state", "encoder_cycles", "encoder_frames",
     }:
         raise ValueError("Ungültiger IPC-Status")
-    if not _number(status["published_at"]) or not 0 <= now - status["published_at"] <= STATUS_MAX_AGE:
+    published = status["published_at"]
+    if not _number(published) or not 0 <= now - published <= STATUS_MAX_AGE:
         raise ValueError("IPC-Status veraltet")
     state = status["state"]
     motion = status["motion_active"]
