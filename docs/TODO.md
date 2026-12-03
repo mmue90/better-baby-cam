@@ -51,3 +51,5 @@ O03/O07: Kamera-/Encoder-Kurztests bestanden, adaptive Motion-Grundfunktion gete
 | O21 | Mittel | Android-Grundgerüst, Simulator, CI und Messprofil anlegen (T29/T32/T33) |
 
 O07/O11/O13: Lokaler Medienprozess mit YAML-Validierung, MediaHealth und Analyseworker implementiert. 22 gezielte Softwaretests laut bisherigem Testprotokoll bestanden; lokaler Monitoring-Hardware-Kurztest 03.12.2026 bestanden. Nächster Schritt: ereignisgesteuerte Encodersteuerung im expliziten lokalen Labormodus und Prüfung des neuen Workers während Encoderwechseln. Encodersteuerung, IPC, Watchdog und produktiver Dienst fehlen. Siehe CHILD_MEDIA_RUNTIME.md.
+
+O07/O11/O13: Ereignislogik und lokaler Encodercontroller mit Fortschrittsprüfung implementiert; 27 gezielte Softwaretests bestanden. Nächster Software-Hardwaretest: --lab-events, Ruhe, Nachlaufverlängerung, zweiter Encoderzyklus, kontinuierliche Analyse. IPC, Audio, manuelle Lease, autorisierte Empfänger und externer Watchdog offen. Siehe CHILD_EVENT_ENCODING.md.
