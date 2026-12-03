@@ -79,13 +79,24 @@ class MediaBridge:
     def desired(self):
         with self._lock:
             now = self._clock()
-            if now >= self._expires:
+            if not self._connected:
+                link = "DISCONNECTED"
+            elif not self._expires:
+                link = "SYNCING"
+            elif now >= self._expires:
+                link = "EXPIRED"
+            else:
+                link = "CONNECTED"
+            if link != "CONNECTED":
                 self._requested = False
-            return self._epoch, (
-                self._connected and self._requested and self._status is not None
+            requested = (
+                link == "CONNECTED"
+                and self._requested
+                and self._status is not None
                 and self._status["state"] == "MONITORING"
                 and now - self._status["published_at"] <= STATUS_MAX_AGE
             )
+            return self._epoch, requested, link
 
 
 class IpcServer:
@@ -165,6 +176,9 @@ class IpcServer:
                         self.path.unlink()
                 except FileNotFoundError:
                     pass
+                except OSError:
+                    self.failed.set()
+                    LOG.exception("IPC-Socket konnte nicht freigegeben werden")
             self._ready.set()
 
     def start(self):
@@ -175,9 +189,12 @@ class IpcServer:
         if not self._ready.wait(TIMEOUT) or self.failed.is_set():
             raise RuntimeError("IPC-Server nicht gestartet")
 
-    def close(self):
+    def revoke(self):
         self._stop.set()
         self.bridge.disconnect()
+
+    def close(self):
+        self.revoke()
         if self._thread is not None:
             self._thread.join(timeout=TIMEOUT)
             if self._thread.is_alive():
