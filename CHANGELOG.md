@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## Externer Relay – TURN-Protokollintegration (Entwicklungsstand)
+
+- Echte coturn-Integrationstests mit UDP-Relay über UDP/TCP/TLS, WSS-Credentials, Permissions, ChannelData, Refresh, Release, IP-Sperren, Benutzerquote und Relay-zu-Relay. Isoliertes Docker-Netz, synthetische Daten; zusätzliche CI-/GHCR-Prüfstufe. Keine Produktcodeänderung oder Abnahme; Ergebnisse siehe Actions.
+
 ## Externer Relay – 03.12.2026 (Entwicklungsstand)
 
 - Erster WSS-Rendezvous-/coturn-Container mit statischen Labor-Zulassungen, TURN-Credentials, Compose, CI und manuellem GHCR-Workflow. Keine Änderung an Clients oder Simulator. Tests vorgesehen, keine Produktfreigabe oder Veröffentlichung. O05/O06/O11/O12 offen bzw. teilweise umgesetzt.

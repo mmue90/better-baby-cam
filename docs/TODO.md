@@ -60,3 +60,5 @@ Android Alpha 2 Abschnitt 1: O20/O21 teilweise umgesetzt (Codec, Transportabstra
 Alpha 2 Abschnitt 2: O19 teilweise implementiert (Labor-PKI-Import, AndroidKeyStore-Container, TLS-Kontext und Verwaltungsoberfläche). T39/T44 Geräte-/Interop-Teilnachweise offen; produktive Identität/QR-Pairing O05 weiterhin offen. Nächster Schritt WSS/WLAN-Adapter (O18/O20/O21) mit verpflichtender Prüfung vor Upgrade.
 
 Externer Relay: O06/O12 teilweise implementiert (WSS-Rendezvous, coturn, Docker/GHCR-Workflow). Produkt-Wire und Clientadapter O05/O11, TURN-Integration, Härtung, Lastmessung und Veröffentlichung offen; siehe [Relay](../server/README.md).
+
+Externer Relay: automatisierte TURN-Protokollintegration als Teilnachweis zu O06/O12 ergänzt. Reale Netz- und WebRTC-Integration, Host-Härtung, Ressourcenmessung, ARM64 und Veröffentlichung weiterhin offen. [Testmatrix](../server/tests/README.md).
