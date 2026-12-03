@@ -48,10 +48,11 @@ class StreamController:
         try:
             self._encoder.start()
             self._started = True
-            self._consumer = Thread(
+            consumer = Thread(
                 target=self._consume, name="babycam-encoder-drain", daemon=True
             )
-            self._consumer.start()
+            consumer.start()
+            self._consumer = consumer
         except BaseException:
             self._broken = True
             self._health.fail("encoder_start_error")
@@ -72,6 +73,8 @@ class StreamController:
                 self._health.fail("encoder_output_error")
             self._health.encoder_stopping()
             self._encoder.stop()
+            if self._encoder.failed.is_set():
+                self._health.fail("encoder_output_error")
             self._health.encoder_stopped()
         except BaseException:
             self._broken = True
