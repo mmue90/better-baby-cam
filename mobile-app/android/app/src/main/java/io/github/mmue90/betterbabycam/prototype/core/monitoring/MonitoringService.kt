@@ -22,6 +22,8 @@ import java.util.Locale
 
 class MonitoringService : Service() {
     companion object {
+        private val labClientId = UUID.randomUUID().toString()
+        private val labBootId = UUID.randomUUID().toString()
         const val START = "lab.start"
         const val STOP = "lab.stop"
         const val MODE = "lab.mode"
@@ -122,7 +124,7 @@ class MonitoringService : Service() {
                 }
             startedAt = SystemClock.elapsedRealtime()
             scheduler = SchedulerWatch(startedAt)
-            cameras = (1..2).map { SimulatedCamera(it, UUID.randomUUID().toString(), startedAt) }
+            cameras = (1..2).map { SimulatedCamera(it, startedAt, labClientId, labBootId) }
             running = true
             events.clear()
             stateKeys.clear()

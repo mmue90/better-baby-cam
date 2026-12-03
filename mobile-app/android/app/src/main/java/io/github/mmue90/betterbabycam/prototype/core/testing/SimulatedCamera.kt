@@ -18,11 +18,12 @@ internal data class CameraReading(
 )
 // Bedienelemente der Alpha-1-Simulation bleiben erhalten; Nachrichten laufen jetzt
 // über dieselbe Codec-/Sitzungsschicht wie die spätere externe Transportquelle.
-internal class SimulatedCamera(val id: Int, session: String, startedAtMs: Long) {
+internal class SimulatedCamera(val id: Int, startedAtMs: Long, clientId: String = UUID.randomUUID().toString(),
+    clientBoot: String = UUID.randomUUID().toString()) {
     private val serverId = UUID.randomUUID().toString()
     private val transport = SimulationTransport(serverId,UUID.randomUUID().toString())
-    private val supervisor = SessionSupervisor(transport,UUID.randomUUID().toString(),
-        UUID.randomUUID().toString(),serverId,startedAtMs,{0L})
+    private val supervisor = SessionSupervisor(transport,clientId,
+        clientBoot,serverId,startedAtMs,{0L})
     private var lossAt: Long? = null
     private var reconnect = false
 

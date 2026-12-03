@@ -32,6 +32,7 @@ internal class SessionSupervisor(
     private var localAck: Long? = null
     private var peerSequence = 0L
     private var peerUptime = 0L
+    private var uptimeBoot: String? = null
     private var sentSequence = 0L
     private var ackSequence = 0L
     private var sentAt = 0L
@@ -73,7 +74,7 @@ internal class SessionSupervisor(
         localHb = null; localAck = null; disconnected = true
         blocked = auth
         phase = if (auth) Phase.BLOCKED else Phase.IDLE
-        if (auth || code == 1002 || code == 1007 || code == 1009 || code == 1011) {
+        if (auth || code == 1002 || code == 1007 || code == 1008 || code == 1009 || code == 1011) {
             if (linkFaultAt == null) linkFaultAt = now
         }
         val delay = listOf(1000L,2000L,4000L,8000L,15000L)[retryStep]
@@ -95,14 +96,15 @@ internal class SessionSupervisor(
     private fun heartbeat(now: Long) {
         if (sentSequence >= MAX_INTEGER) { fail(now,1000); return }
         val seq = sentSequence + 1
-        if (send(LabBody.Heartbeat(seq,now-startedAt,"monitoring",null),now)) {
+        if (send(LabBody.Heartbeat(seq,now,"monitoring",null),now)) {
             sentSequence = seq; sentAt = now; nextHb = now + HEARTBEAT_INTERVAL_MS
         }
     }
     private fun noteHealth(value: Health, now: Long, fromHeartbeat: Boolean) {
         if (fromHeartbeat) health = value
         if (!value.healthy) {
-            if (sensorFaultAt == null) { sensorFaultAt = now; recoverySnapshotAt = null }
+            if (sensorFaultAt == null || recoverySnapshotAt != null) sensorFaultAt = now
+            recoverySnapshotAt = null
         }
     }
     private fun handle(event: TransportEvent, now: Long) {
@@ -128,7 +130,8 @@ internal class SessionSupervisor(
                     if (b == null || b.targetId != clientId || b.nonce != nonce ||
                         e.sessionId == null || e.sessionId == previousSession) { fail(now,1002); return }
                     session = e.sessionId; peerBoot = e.bootId; phase = Phase.ACTIVE; openedAt = now
-                    peerSequence = 0; peerUptime = 0; sentSequence = 0; ackSequence = 0
+                    peerSequence = 0; sentSequence = 0; ackSequence = 0
+                    if (uptimeBoot != e.bootId) { peerUptime = 0; uptimeBoot = e.bootId }
                     nextHb = now; localHb = null; localAck = null
                     request(now)
                     return
@@ -139,7 +142,7 @@ internal class SessionSupervisor(
                 when (val b = msg.body) {
                     is LabBody.Heartbeat -> {
                         if (b.sequence <= peerSequence) return
-                        if (b.uptimeMs < peerUptime) { fail(now,1002); return }
+                        if ((peerSequence == 0L && b.sequence != 1L) || b.uptimeMs < peerUptime) { fail(now,1002); return }
                         peerSequence = b.sequence; peerUptime = b.uptimeMs
                         hbAt = now; localHb = now
                         noteHealth(requireNotNull(b.health),now,true)
@@ -152,11 +155,11 @@ internal class SessionSupervisor(
                     is LabBody.Status -> {
                         if (b.requestId != null && b.requestId != pending) return
                         if (b.requestId != null) {
-                            pending = null; snapshot = true
+                            pending = null; snapshot = true; statusFault = false
                             if (b.health.healthy) recoverySnapshotAt = now
                         }
                         noteHealth(b.health,now,false)
-                        status = b; statusAt = now; statusFault = false
+                        status = b; statusAt = now
                     }
                     is LabBody.Error -> fail(now,1011)
                     else -> fail(now,1002)

@@ -68,8 +68,8 @@ class HeartbeatMonitorTest {
     }
 
     @Test fun camerasAreIndependent() {
-        val a = SimulatedCamera(1, "a", 0)
-        val b = SimulatedCamera(2, "b", 0)
+        val a = SimulatedCamera(1, 0)
+        val b = SimulatedCamera(2, 0)
         for (now in 0L..8000L step 2000L) {
             if (now == 4000L) a.setMode(SimulationMode.LINK_LOSS)
             a.tick(now)
@@ -80,7 +80,7 @@ class HeartbeatMonitorTest {
     }
 
     @Test fun delayedLossAndRecovery() {
-        val camera = SimulatedCamera(1, "a", 0)
+        val camera = SimulatedCamera(1, 0)
         camera.scheduleLoss(0)
         for (now in 0L..14000L step 2000L) camera.tick(now)
         assertEquals(SimulationMode.LINK_LOSS, camera.tick(15000).mode)
@@ -102,7 +102,7 @@ class HeartbeatMonitorTest {
     }
 
     @Test fun lateTickDoesNotInventHistoricalHeartbeats() {
-        val camera = SimulatedCamera(1, "a", 0)
+        val camera = SimulatedCamera(1, 0)
         val late = camera.tick(10000)
         assertEquals(LabState.ALARM, late.heartbeat.state)
         assertEquals(0L, late.heartbeat.heartbeatAgeMs)

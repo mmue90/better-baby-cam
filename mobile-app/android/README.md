@@ -41,3 +41,7 @@ Alle Geräte- und Integrationstests offen. Kein Anspruch auf Echtzeitgarantie; D
 - [Testplan](../../docs/ANDROID_TESTPLAN.md)
 - [Protokoll](../../docs/PROTOCOL.md)
 - [Sicherheit](../../docs/SECURITY.md)
+
+## Alpha-2-Entwicklung – Abschnitt 1
+
+Interne Simulation nutzt nun den Lab-v1-Codec und transportneutrale SessionSupervisor-Logik. Die Oberfläche bleibt Alpha 1; Status/Alarm sowie verzögerte Störung wie bisher prüfen. Noch kein INTERNET, mTLS oder echter Netzwerkmodus. Der spätere Adapter muss die Sendefristen und begrenzte Warteschlangen des Protokolls einhalten. Siehe [Netzwerkvertrag](../../docs/NETWORK_SECURITY_ALPHA2.md). Versionsnummer wird erst für den integrierten Alpha-2-Release erhöht.

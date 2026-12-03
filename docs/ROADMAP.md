@@ -19,3 +19,5 @@ A1: SDK/AAR/Codec/FGS-Spike und Simulator, A2: Discovery/Pairing/Protokoll, A3: 
 A1/O21 teilweise umgesetzt: Android-Labor-Spike mit lokaler Simulation, Unit-Testcode, CI und GitHub-Prerelease-Workflow (D16). CI und erster manueller Android-Labortest erfolgreich; A1-Gate bleibt offen bis vollständige Geräteprüfung und WebRTC-Interop. D16-Release-Anleitung in [ANDROID_RELEASE.md](ANDROID_RELEASE.md).
 
 Alpha 2 (A1/A2, D19): zuerst gemeinsamer [Netzwerkvertrag](NETWORK_SECURITY_ALPHA2.md) und Review, dann externer Simulator und Android-mTLS/WSS-Transport getrennt entwickeln, Interop/Negativtests, echte WLAN- und Hintergrundtests. Produkt-QR-Pairing und WebRTC anschließend separat; kein produktiver Einsatz des Laborprofils.
+
+Android Alpha 2: Abschnitt 1 Codec/Transport/Sitzung im Aufgabenbranch implementiert; danach Abschnitt 2 Zertifikatsverwaltung, Abschnitt 3 WSS/WLAN, Abschnitt 4 Discovery/UI, Abschnitt 5 Interop und Geräteprüfung, Abschnitt 6 Release. Keine Releasefreigabe in Abschnitt 1.
