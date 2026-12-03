@@ -40,21 +40,21 @@ def test_bridge_lease_and_reconnect():
     bridge = MediaBridge(clock)
     bridge.publish(sample(clock.now))
     epoch = bridge.connect()
-    assert bridge.desired() == (epoch, False)
+    assert bridge.desired()[:2] == (epoch, False)
     bridge.exchange(epoch, True)
-    assert bridge.desired() == (epoch, True)
+    assert bridge.desired() == (epoch, True, "CONNECTED")
     clock.now += 3
     bridge.publish(sample(clock.now))
-    assert bridge.desired() == (epoch, False)
+    assert bridge.desired() == (epoch, False, "EXPIRED")
     with pytest.raises(ValueError, match="abgelaufen"):
         bridge.exchange(epoch, True)
     new = bridge.connect()
     assert new != epoch
     bridge.disconnect(epoch)
-    assert bridge.desired() == (new, False)
+    assert bridge.desired()[:2] == (new, False)
     bridge.exchange(new, True)
     bridge.disconnect(new)
-    assert bridge.desired() == (new, False)
+    assert bridge.desired() == (new, False, "DISCONNECTED")
 
 
 def test_stale_status_and_failed_health_revoke():
@@ -64,12 +64,12 @@ def test_stale_status_and_failed_health_revoke():
     epoch = bridge.connect()
     bridge.exchange(epoch, True)
     clock.now += 1.01
-    assert bridge.desired() == (epoch, False)
+    assert bridge.desired()[:2] == (epoch, False)
     with pytest.raises(ValueError, match="nicht aktuell"):
         bridge.exchange(epoch, True)
     bridge.publish(sample(clock.now, state="FAILED"))
     bridge.exchange(epoch, True)
-    assert bridge.desired() == (epoch, False)
+    assert bridge.desired()[:2] == (epoch, False)
 
 
 def test_state_manager_sync_and_stale():
