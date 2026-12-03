@@ -47,13 +47,13 @@ class ConfigTests(unittest.TestCase):
                 load_config(directory)
         config = turn_config(CFG, SECRET)
         self.assertIn("use-auth-secret", config)
-        self.assertIn("no-cli", config)
+        self.assertIn("cli=0", config)
+        self.assertIn("dtls=0", config)
+        self.assertIn("web-admin=0", config)
+        self.assertIn("allocation-default-address-family=ipv4", config)
         self.assertNotIn("no-auth", config)
         self.assertNotIn("denied-peer-ip=::-", config)
-        import ipaddress
-        for index in range(16):
-            minimum = ipaddress.IPv6Address(1 << (8 * index))
-            self.assertIn(f"denied-peer-ip={minimum}-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", config)
+        self.assertIn("denied-peer-ip=::1-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", config)
 
 
 class RelayTests(unittest.IsolatedAsyncioTestCase):

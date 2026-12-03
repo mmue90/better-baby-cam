@@ -33,6 +33,7 @@ for i in $(seq 1 30); do
   sleep 1
 done
 docker exec "$container" python3 /app/relay.py health
+docker exec "$container" turnserver --version 2>&1 | grep -Fx 4.19.2
 # Testcode nur im separaten, unprivilegierten Testcontainer.
 docker run --rm --network "$network" --ip 192.0.2.20 --read-only --cap-drop ALL \
   --security-opt no-new-privileges \
