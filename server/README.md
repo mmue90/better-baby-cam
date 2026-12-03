@@ -89,3 +89,7 @@ Relay CI baut AMD64, führt Unit-/WSS-Routingtests und Docker-Smoke aus. Relay G
 Compose-Startlimits: 1 CPU, 256 MiB, 64 PIDs; nicht gemessen. Keine garantierte Kapazität. Bei 3 Mbit/s Video + Audio etwa 3 Mbit/s eingehend und 3 Mbit/s ausgehend pro aktivem weitergeleitetem Stream, zuzüglich Protokolloverhead. Server-Health prüft HTTPS und coturn-Prozessstatus, nicht Ende-zu-Ende-TURN. Docker-Neustart bei Prozessende; unhealthy allein löst keinen Neustart aus. Keine Logs von Payloads oder Geheimnissen; coturn-Detail-Logs absichtlich deaktiviert, kontrollierte Diagnose im Labor separat planen. Kein Betrieb mit echten Kinderdaten bis zur dokumentierten Freigabe.
 
 Referenzen: https://manpages.debian.org/trixie/coturn/turnserver.1.en.html und https://docs.github.com/en/actions/tutorials/publish-packages/publish-docker-images.
+
+### TURN-Protokollintegration
+
+[Reproduzierbare Tests](tests/README.md) mit echtem coturn in isoliertem Docker-Netz: Allocate, Permissions, bidirektionale Send/Data Indications und ChannelData, Refresh/Release, Credential-Negativtests, Benutzerquote, Relay-zu-Relay und TLS-Hostname. CI und GHCR-Workflow enthalten diese zusätzliche Prüfstufe; Ergebnis siehe Actions. Keine Änderung des Produkt-Images und keine Abnahme.

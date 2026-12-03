@@ -30,3 +30,9 @@ Siehe [ANDROID_LAB_IDENTITY.md](ANDROID_LAB_IDENTITY.md). Implementiert sind dir
 ## Externer Relay (Implementierungsentwurf)
 
 Statische individuelle Labortokens (nur SHA-256-Hashes auf Server) und gegenseitige Peer-Allowlist begrenzen Signaling; keine Produkt-Peer-Authentifizierung. TURN-REST-Credentials, Quoten und IP-Sperren; ergänzende Host-Firewall und DoS-Grenzen erforderlich. Signaling-Inhalte bleiben sichtbar, E2E-Signaturen/Replay-Schutz nicht umgesetzt. Keine Internetfreigabe vor Review. [Details](../server/README.md).
+
+TURN-Integration: coturn 4.6.1 behandelt :: als Wildcard in IP-Bereichen; der bisherige IPv6-Sperrbereich blockierte auch IPv4. Nichtnull-Minima in 16 IPv6-Bereichen korrigieren dies, ohne die vorgesehenen Sperren aufzuheben. IPv6-Relay bleibt nicht unterstützt; IPv6-Allocation-Negativtest ergänzt. Host-Firewall und Prüfung aktueller Sicherheitsupdates bleiben Pflicht. Siehe [Testdokumentation](../server/tests/README.md).
+
+### Freigabeblocker: coturn-Paketversion
+
+Die CI verwendet Debian Trixie coturn 4.6.1-2. Der [Debian Security Tracker](https://security-tracker.debian.org/tracker/source-package/coturn) führt diese Version mit offenen Schwachstellen, darunter [CVE-2026-27624](https://security-tracker.debian.org/tracker/CVE-2026-27624). Die IPv6-Sperrkorrektur ist kein allgemeiner CVE-Fix. Vor öffentlicher Freigabe gepflegte, gepatchte coturn-Version auswählen, Abhängigkeiten prüfen und die vollständige Integration erneut testen. Keine Produktivfreigabe dieses Images.

@@ -14,6 +14,8 @@ jobs:
       - run: docker build -t babycam-relay-ci server
       - run: docker run --rm --entrypoint python3 -v "$PWD/server/tests:/tests:ro" -e PYTHONPATH=/app babycam-relay-ci -m unittest discover -s /tests -v
       - run: bash server/tests/smoke.sh
+      - name: TURN-Protokollintegration (isoliertes Netz)
+        run: bash server/tests/turn-integration.sh
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: GHCR-Anmeldung

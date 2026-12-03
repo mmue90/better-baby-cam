@@ -49,6 +49,11 @@ class ConfigTests(unittest.TestCase):
         self.assertIn("use-auth-secret", config)
         self.assertIn("no-cli", config)
         self.assertNotIn("no-auth", config)
+        self.assertNotIn("denied-peer-ip=::-", config)
+        import ipaddress
+        for index in range(16):
+            minimum = ipaddress.IPv6Address(1 << (8 * index))
+            self.assertIn(f"denied-peer-ip={minimum}-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", config)
 
 
 class RelayTests(unittest.IsolatedAsyncioTestCase):
