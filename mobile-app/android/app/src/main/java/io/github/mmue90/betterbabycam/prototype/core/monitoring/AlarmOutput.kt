@@ -9,6 +9,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
+import android.os.CombinedVibration
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -54,7 +55,7 @@ internal object AlarmChannels {
     fun vibrationWarning(context: Context): String? = try {
         when {
             context.checkSelfPermission(Manifest.permission.VIBRATE) != PackageManager.PERMISSION_GRANTED -> VibrationResult.NO_PERMISSION.issue
-            alarmVibrator(context)?.hasVibrator() != true -> VibrationResult.NO_VIBRATOR.issue
+            !alarmVibratorAvailable(context) -> VibrationResult.NO_VIBRATOR.issue
             else -> null
         }
     } catch (_: Exception) { VibrationResult.FAILED.issue }
@@ -75,6 +76,13 @@ private fun alarmVibrator(context: Context): Vibrator? =
         context.getSystemService(Vibrator::class.java)
     }
 
+private fun alarmVibratorAvailable(context: Context): Boolean =
+    if (Build.VERSION.SDK_INT >= 33) {
+        context.getSystemService(VibratorManager::class.java)?.vibratorIds?.isNotEmpty() == true
+    } else {
+        alarmVibrator(context)?.hasVibrator() == true
+    }
+
 internal class AlarmOutput(private val context: Context) {
     private var tone: ToneGenerator? = null
 
@@ -91,25 +99,37 @@ internal class AlarmOutput(private val context: Context) {
         if (context.checkSelfPermission(Manifest.permission.VIBRATE) != PackageManager.PERMISSION_GRANTED) {
             return VibrationResult.NO_PERMISSION
         }
+        val effect = VibrationEffect.createOneShot(350,VibrationEffect.DEFAULT_AMPLITUDE)
+        // Ab API 33 direkt über den Manager anfordern, nicht über defaultVibrator.
+        // Alarmklassifizierung beibehalten; keine Umgehung von Benutzereinstellungen.
+        if (Build.VERSION.SDK_INT >= 33) {
+            val manager = context.getSystemService(VibratorManager::class.java)
+                ?: return VibrationResult.NO_VIBRATOR
+            if (manager.vibratorIds.isEmpty()) return VibrationResult.NO_VIBRATOR
+            val combined = CombinedVibration.createParallel(effect)
+            val attributes = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM)
+            manager.vibrate(combined,attributes)
+            return VibrationResult.REQUESTED_MANAGER
+        }
+        // Kompatibler Pfad für Android 10 bis 12L.
         val vibrator = alarmVibrator(context)
         if (vibrator == null || !vibrator.hasVibrator()) return VibrationResult.NO_VIBRATOR
-        val effect = VibrationEffect.createOneShot(350,VibrationEffect.DEFAULT_AMPLITUDE)
-        // Alarmverwendung explizit setzen, damit Android auch im Hintergrund
-        // korrekt klassifiziert. Keine Umgehung von DND oder Benutzereinstellungen.
-        if (Build.VERSION.SDK_INT >= 33) {
-            vibrator.vibrate(effect,VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
-        } else {
-            vibrator.vibrate(effect,AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build())
-        }
+        vibrator.vibrate(effect,AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build())
         return VibrationResult.REQUESTED
     }
 
     fun silence() {
         runCatching { tone?.stopTone() }
-        runCatching { alarmVibrator(context)?.cancel() }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 33) {
+                context.getSystemService(VibratorManager::class.java)?.cancel()
+            } else {
+                alarmVibrator(context)?.cancel()
+            }
+        }
     }
 
     fun release() {

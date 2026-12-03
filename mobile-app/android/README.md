@@ -57,3 +57,5 @@ Menü **Labor-Zertifikate verwalten** importiert und validiert die vom Simulator
 Manuelle IP-Felder sind beim nächsten WSS-Test vorausgefüllt. Starten oder Speichern übernimmt die Auswahl, leere Felder löschen Einträge, Abbrechen lässt sie unverändert. Kein automatischer Start.
 
 Bei fehlender Vibration: Alarmvibration in den Android-Systemeinstellungen prüfen, interne Simulation starten und Testalarm (3 s) auslösen. Die App zeigt getrennt, ob die Vibrationsanforderung ohne Ausnahme ausgeführt wurde oder ein Fehler vorliegt. Spürbarkeit bei gesperrtem Display und WSS-Ausfall separat testen. USAGE_ALARM ab API 29, VibratorManager ab API 31, VibrationAttributes ab API 33.
+
+Ab Android 13 wird die Alarmvibration direkt über VibratorManager.vibrate mit CombinedVibration und USAGE_ALARM angefordert. Die neue Diagnose nennt ausdrücklich VibratorManager; bei fehlender spürbarer Ausgabe Systemdiagnose mit adb shell dumpsys vibrator_manager durchführen. Kein bestätigter Gerätefix.

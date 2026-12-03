@@ -1,5 +1,7 @@
 # Änderungshistorie
 
+- Android Alpha 2: zweiter Vibrations-Korrekturversuch nach weiterhin fehlender Ausgabe laut Nutzer. Direkter VibratorManager.vibrate-Aufruf mit CombinedVibration und USAGE_ALARM ab API 33, passender Cancel-Pfad und unterscheidbare Diagnose. Ein zusätzlicher JVM-Test für Diagnose; Android-Gerätetest offen. Kein Release.
+
 ## Android Alpha 2 – Korrektur Alarmvibration
 
 - Alarmvibration explizit als USAGE_ALARM klassifiziert, VibratorManager ab API 31, AudioAttributes-Fallback unter API 33. Ton- und Vibrationsanforderung getrennt ausgewertet, Fehler/Anforderungsstatus in App und Testprotokoll sichtbar. Keine Umgehung von Systemeinstellungen; keine Bestätigung der physischen Ausgabe durch API-Rückkehr. Fünf neue JVM-Tests, erneuter Gerätetest nach Nutzermeldung fehlender Vibration offen. Kein Release.

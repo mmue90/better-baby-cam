@@ -42,3 +42,5 @@ Vorhandene 41 JVM-Testmethoden aus Abschnitt 1/2, plus 9 neue Methoden: vier Sen
 - Abnahme erst nach dokumentierten Geräte-/Paketmitschnitt-/Sicherheits- und Dauerprüfungen. Kein neuer Release, App-Version bleibt alpha.1 bis integrierter Alpha-2-Veröffentlichung.
 
 Alarmvibration: USAGE_ALARM und getrennte Fehlerdiagnose für Ton/Vibration in Abschnitt 3 ergänzt. Systemvibrationseinstellungen werden respektiert; keine Umgehung von DND. Testschritte in [Android-Testplan](ANDROID_TESTPLAN.md) (T30/T38/T43). Erfolg der Anforderung ist kein Nachweis der Hardwareausgabe.
+
+Zweiter Vibrations-Korrekturversuch: ab API 33 direkter VibratorManager-Aufruf mit CombinedVibration und Alarmattributen; Diagnose unterscheidet Manager- und Kompatibilitätspfad. Physische Ausgabe weiterhin nicht bestätigt.

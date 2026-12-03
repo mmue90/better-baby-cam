@@ -11,6 +11,14 @@ class AlarmPulseResultTest {
         assertTrue(result.issues.isEmpty())
         assertTrue(result.vibration.description.contains("prüfen"))
     }
+    @Test fun managerRequestIsDistinguishableWithoutClaimingPhysicalOutput() {
+        val result = attemptAlarmPulse({ true }, { VibrationResult.REQUESTED_MANAGER })
+        assertTrue(result.issues.isEmpty())
+        assertTrue(result.vibration.description.contains("VibratorManager"))
+        assertTrue(result.vibration.description.contains("USAGE_ALARM"))
+        assertTrue(result.vibration.description.contains("prüfen"))
+        assertNotEquals(VibrationResult.REQUESTED,result.vibration)
+    }
     @Test fun toneFailureDoesNotPreventVibration() {
         var requested = false
         val result = attemptAlarmPulse({ throw IllegalStateException() }, {

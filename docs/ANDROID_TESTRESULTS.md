@@ -35,3 +35,7 @@ T37: Verbindungswarnung, Verbindungsalarm, ACK-Ausfall und Wiederverbindung qual
 ## Nachmeldung – Vibrationsalarm
 
 Der Nutzer meldet, dass bei einem Alarm aktuell keine Vibration wahrnehmbar ist (Pixel 9a/GrapheneOS; genauer Build und Betriebszustand nicht angegeben). Der ursprüngliche Alpha-1-Testlauf bleibt unverändert. T30/T38/T43: Vibrationsfunktion derzeit negativ gemeldet; Korrektur im Aufgabenbranch, Wiederholungstest offen. Keine bestätigte Ursache allein aus der Codeprüfung.
+
+### Erneute Nachmeldung – Alarmvibration weiterhin ohne Ausgabe
+
+Nutzer meldet auch nach der ersten Korrektur (Alarmattribute am Standardvibrator) weiterhin fehlende Vibration. Direkter Manager-Aufruf ab API 33 als nächster Diagnoseversuch; kein bestätigter Fix. Exakte APK-/OS-Buildnummer und Systemdiagnose fehlen. T30/T38/T43 bleiben offen bzw. negativ gemeldet; erneuter Gerätetest erforderlich.
