@@ -5,8 +5,11 @@ from babycam.core.event_manager import EventManager
 
 def decide(manager, now, last=None, active=False, healthy=True, permitted=True):
     return manager.decide(
-        now=now, last_event_at=last, event_active=active,
-        healthy=healthy, permitted=permitted,
+        now=now,
+        last_event_at=last,
+        event_active=active,
+        healthy=healthy,
+        permitted=permitted,
     )
 
 
@@ -41,7 +44,10 @@ def test_permission_and_health_override_hold():
     assert not decide(manager, 2, 2, True, permitted=False).encoding_requested
     assert not decide(manager, 3, 2, healthy=False).encoding_requested
     assert not manager.decide(
-        now=2, last_event_at=2, event_active=True, healthy=True,
+        now=2,
+        last_event_at=2,
+        event_active=True,
+        healthy=True,
     ).encoding_requested
 
 
