@@ -45,3 +45,7 @@ Alle Geräte- und Integrationstests offen. Kein Anspruch auf Echtzeitgarantie; D
 ## Alpha-2-Entwicklung – Abschnitt 1
 
 Interne Simulation nutzt nun den Lab-v1-Codec und transportneutrale SessionSupervisor-Logik. Die Oberfläche bleibt Alpha 1; Status/Alarm sowie verzögerte Störung wie bisher prüfen. Noch kein INTERNET, mTLS oder echter Netzwerkmodus. Der spätere Adapter muss die Sendefristen und begrenzte Warteschlangen des Protokolls einhalten. Siehe [Netzwerkvertrag](../../docs/NETWORK_SECURITY_ALPHA2.md). Versionsnummer wird erst für den integrierten Alpha-2-Release erhöht.
+
+## Alpha-2-Entwicklung – Abschnitt 2
+
+Menü **Labor-Zertifikate verwalten** importiert und validiert die vom Simulator erzeugten client.p12, ca.pem und peers.json, speichert nach unabhängigem Fingerprint-Abgleich verschlüsselt oder löscht die lokale Identität. Keine Netzwerkberechtigung, noch kein echter WSS-Betrieb. Anleitung: [ANDROID_LAB_IDENTITY.md](../../docs/ANDROID_LAB_IDENTITY.md). JVM-Tests erzeugen temporäre Zertifikate mit JDK-keytool; AndroidKeyStore und tatsächlicher Import auf dem Smartphone sind separat zu prüfen.

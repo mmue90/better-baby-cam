@@ -98,6 +98,9 @@ class MainActivity : Activity() {
         start = button("Testüberwachung starten") { startMonitoring() }
         stop = button("Testüberwachung stoppen") { confirmStop() }
         test = button("Testalarm (3 s)") { command(MonitoringService.TEST_ALARM) }
+        button("Labor-Zertifikate verwalten") {
+            startActivity(Intent(this, IdentityActivity::class.java))
+        }
         button("Benachrichtigungseinstellungen") {
             startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))

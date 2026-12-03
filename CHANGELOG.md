@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## Android Alpha 2 – Abschnitt 2 (Entwicklungsstand)
+
+- Labor-PKI-Import mit lokalem Fingerprint-Abgleich, AndroidKeyStore-AES-GCM-Container, Verwaltungsoberfläche, TLS-1.3-Kontext mit gepinnter Serverprüfung und Prüfung der Client-Authentifizierung implementiert. 12 neue JVM-Testmethoden; Abschnitt 1 laut Nutzer erfolgreich gemergt.
+- Keine Änderung am Simulator/Wire-Vertrag oder der App-Version; keine Netzwerkberechtigung und kein WSS-Adapter. Geräte-/Android-Provider-Interop und T39/T44-Abnahme offen. Kein Release.
+
 ## Android Alpha 2 – Abschnitt 1 (Entwicklungsstand)
 
 - Transportneutrale Sitzungsüberwachung und strikter Lab-v1-JSON-Codec implementiert; interne Simulation verwendet jetzt Hello, HB/ACK und Status über dieselbe Schicht. Gson 2.13.2 festgelegt; zusätzliche Codec-/Sitzungstests.
