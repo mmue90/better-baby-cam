@@ -49,3 +49,5 @@ Android-Laborprototyp: lokale Testquellen statt Netzwerk, 250-ms-Monitortick mit
 ### Alpha-2-Netzwerk-Labor (D19, vorgeschlagen)
 
 Android-MonitoringService erhält eine separate WSS-Transportquelle pro simuliertem Kinderclient, mTLS und WLAN-Bindung; externe Python-Simulatoren liegen unter simulator/. Keine Medien, keine Produkt-Identitäten, kein Relay. Interne Alpha-1-Simulation bleibt separat. Gemeinsame [Schnittstellenspezifikation](NETWORK_SECURITY_ALPHA2.md); erster Serverentwurf unter simulator/ mit einem asyncio-Prozess je Kamera, Docker-Hostnetz, expliziter LAN-Bindung und lokalem Unix-Socket; siehe simulator/README.md. Kein Produkt- oder Gerätefreigabenachweis.
+
+Alpha-2-Abschnitt 3: Android-RemoteCamera mit eigenem WebSocketTransport je Peer, TLS vor Upgrade, WLAN-Bindung, begrenzte Reader-/Writer-/Watchdog-Threads, bestätigter Sendefortschritt und Status an gemeinsamen MonitoringService. Interne Simulation getrennt, manuelle IPv4, mDNS folgt. Siehe [ANDROID_NETWORK.md](ANDROID_NETWORK.md); keine Produktfreigabe.

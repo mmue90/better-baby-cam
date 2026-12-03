@@ -58,3 +58,5 @@ Simulator Alpha 2: erster Implementierungsentwurf auf Aufgabenbranch; O21 teilwe
 Android Alpha 2 Abschnitt 1: O20/O21 teilweise umgesetzt (Codec, Transportabstraktion, Sitzungsüberwachung und lokale Simulation). O19 (Zertifikatsimport/TLS), O18 (WLAN/mDNS), realer WSS-Adapter, Export/konfigurierbare UI-Verzögerung und Interop offen; keine Abnahme.
 
 Alpha 2 Abschnitt 2: O19 teilweise implementiert (Labor-PKI-Import, AndroidKeyStore-Container, TLS-Kontext und Verwaltungsoberfläche). T39/T44 Geräte-/Interop-Teilnachweise offen; produktive Identität/QR-Pairing O05 weiterhin offen. Nächster Schritt WSS/WLAN-Adapter (O18/O20/O21) mit verpflichtender Prüfung vor Upgrade.
+
+Alpha 2 Abschnitt 3: O18/O20/O21 teilweise implementiert (WSS, lokale manuelle IPv4, WLAN-Bindung, Status und FGS). Discovery/IPv6/Netzauswahl/Diagnoseexport in Abschnitt 4, Gerätetest/Paketmitschnitt/Interop-Nachweis T39–T44 offen. Keine Servercode- oder Wire-Änderung.

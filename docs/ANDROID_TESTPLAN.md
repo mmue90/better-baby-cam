@@ -49,3 +49,7 @@ Bestehende 10 JUnit-Methoden plus 8 Codec- und 11 Sitzungs-Tests (T37/T41/T42/T4
 ## Alpha 2 – Abschnitt 2: Labor-PKI und TLS
 
 12 zusätzliche JVM-Testmethoden für T39/T44-Teilaspekte, temporäre keytool-PKI und echte Loopback-TLS-Handshakes (mTLS, TLS-1.2-Verweigerung, fehlende Client-Authentifizierung, falscher Pin). Import-/Manifest-/AES-GCM-/SAN- und Rollenprüfungen. Kein Nachweis für AndroidKeyStore, tatsächliche Python-PKI auf Android, WLAN oder WSS. Manuelle Schritte in [ANDROID_LAB_IDENTITY.md](ANDROID_LAB_IDENTITY.md), vollständige Tests offen. Abschnitt 1 CI laut Nutzer erfolgreich und nach main gemergt.
+
+## Alpha 2 – Abschnitt 3: WSS-Teiltests
+
+8 neue JVM-Testmethoden (T39/T41/T42/T44-Teilaspekte): tatsächlicher Sendefortschritt/frühe ACKs, fehlende Write-Bestätigung, alte gepufferte Frames, IPv4-Validierung, drei echte Python-WSS-Interop-Tests mit temporärer Python-PKI (Status und Recovery, falscher Pin, Widerruf). CI/Release-Workflow mit Simulator-venv; Gerätetests T39–T44 und Ressourcenprüfung bleiben offen. Manuelle Schritte in [ANDROID_NETWORK.md](ANDROID_NETWORK.md). Abschnitt 2 nach main gemergt; kein Nachweis echter Android-KeyStore-/TLS-Provider-Interop allein durch Merge.

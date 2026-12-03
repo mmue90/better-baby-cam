@@ -71,3 +71,7 @@ CameraTransport, MessageCodec, LabMessage, SessionSupervisor und SimulationTrans
 ## Alpha 2 – Abschnitt 2 (Implementierung im Aufgabenbranch)
 
 [Laboridentität und TLS](ANDROID_LAB_IDENTITY.md): Import der vorhandenen Simulator-Dateien client.p12, ca.pem, peers.json; expliziter Fingerprint-Abgleich, app-private AES-GCM-Ablage mit AndroidKeyStore, individuelle TLS-1.3-Clientidentität und gepinnte Serverprüfung. Lokale Verwaltungsoberfläche; kein WSS-Adapter/INTERNET, keine Änderung der internen Simulation. JVM-Tests und Gerätematrix getrennt; reale Android-Provider-/PKI-Interop noch offen. Abschnitt 3 bindet die authentifizierte Verbindung an WSS und WLAN.
+
+## Alpha 2 – Abschnitt 3 (Implementierung im Aufgabenbranch)
+
+[WSS-Netzwerkbetrieb](ANDROID_NETWORK.md): WebSocketTransport mit vorab authentifiziertem TLS-Socket, Java-WebSocket 1.6.0, WLAN-Bindung und manueller numerischer IPv4, unabhängige RemoteCamera-Sitzungen, bestätigter Sendefortschritt, Statusanzeige und connectedDevice-FGS. Interne Simulation separat. Discovery/komfortable Geräteverwaltung und Diagnoseexport folgen Abschnitt 4. Keine Medien, kein Release; JVM-/Android-Gerätetests getrennt.

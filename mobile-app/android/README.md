@@ -49,3 +49,7 @@ Interne Simulation nutzt nun den Lab-v1-Codec und transportneutrale SessionSuper
 ## Alpha-2-Entwicklung – Abschnitt 2
 
 Menü **Labor-Zertifikate verwalten** importiert und validiert die vom Simulator erzeugten client.p12, ca.pem und peers.json, speichert nach unabhängigem Fingerprint-Abgleich verschlüsselt oder löscht die lokale Identität. Keine Netzwerkberechtigung, noch kein echter WSS-Betrieb. Anleitung: [ANDROID_LAB_IDENTITY.md](../../docs/ANDROID_LAB_IDENTITY.md). JVM-Tests erzeugen temporäre Zertifikate mit JDK-keytool; AndroidKeyStore und tatsächlicher Import auf dem Smartphone sind separat zu prüfen.
+
+## Alpha-2-Entwicklung – Abschnitt 3
+
+**WSS-Labortest starten (manuelle IP)** verbindet bis zu vier provisionierte externe Testserver über mTLS/TLS 1.3 im ausgewählten eindeutigen WLAN. Import vorher über Labor-Zertifikate verwalten. Keine Discovery/IPv6/Medien; interne Simulation separat. [WSS-Anleitung und Tests](../../docs/ANDROID_NETWORK.md). CI-Debug-APK hat separate .debug-ID. Kein neuer Release.

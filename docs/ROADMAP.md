@@ -23,3 +23,5 @@ Alpha 2 (A1/A2, D19): zuerst gemeinsamer [Netzwerkvertrag](NETWORK_SECURITY_ALPH
 Android Alpha 2: Abschnitt 1 Codec/Transport/Sitzung im Aufgabenbranch implementiert; danach Abschnitt 2 Zertifikatsverwaltung, Abschnitt 3 WSS/WLAN, Abschnitt 4 Discovery/UI, Abschnitt 5 Interop und Geräteprüfung, Abschnitt 6 Release. Keine Releasefreigabe in Abschnitt 1.
 
 Android Alpha 2: Abschnitt 1 CI erfolgreich und gemergt laut Nutzer. Abschnitt 2 Laboridentität/TLS implementiert im Aufgabenbranch, Geräte-/Provider-Interop offen. Abschnitt 3: WSS/WLAN-Adapter, verbindliche Authentifizierung vor HTTP-Upgrade, Gesamtfristen und Sendepfad. Siehe [Laboridentität](ANDROID_LAB_IDENTITY.md).
+
+Android Alpha 2: Abschnitt 2 gemergt; Abschnitt 3 WSS/WLAN, Sendepfad und manuelle Serverauswahl im Aufgabenbranch implementiert. Nächster Abschnitt 4: mDNS, Geräteverwaltung, UI und Diagnoseexport; danach integrierte Geräteprüfung/Release. [WSS-Anleitung](ANDROID_NETWORK.md).

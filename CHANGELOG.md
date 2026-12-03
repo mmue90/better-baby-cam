@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## Android Alpha 2 – Abschnitt 3 (Entwicklungsstand)
+
+- WSS-Netzwerktransport auf authentifiziertem TLS-Socket, Java-WebSocket 1.6.0, WLAN-Bindung, Sendebestätigung/Queues/Fristen, unabhängige RemoteCamera-Sitzungen, connectedDevice-FGS und manuelle Serverauswahl. Simulierter Akku-/Ereignisstatus. 8 neue JVM-Testmethoden inkl. Python-Interop; CI/Release-Testumgebung ergänzt.
+- Keine Server-/Wire-Änderung, keine Medien oder Discovery, keine Versionsänderung/Release. Reale Android-/WLAN-/Hintergrundprüfung offen; siehe docs/ANDROID_NETWORK.md.
+
 ## Android Alpha 2 – Abschnitt 2 (Entwicklungsstand)
 
 - Labor-PKI-Import mit lokalem Fingerprint-Abgleich, AndroidKeyStore-AES-GCM-Container, Verwaltungsoberfläche, TLS-1.3-Kontext mit gepinnter Serverprüfung und Prüfung der Client-Authentifizierung implementiert. 12 neue JVM-Testmethoden; Abschnitt 1 laut Nutzer erfolgreich gemergt.

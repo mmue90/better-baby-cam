@@ -69,3 +69,5 @@ Alle anderen IDs bleiben unverändert; ältere Git-Commits, PRs und historische 
 ## D19 – 03.12.2026 (vorgeschlagen)
 
 Separates Alpha-2-Laborprofil über WSS/TLS 1.3 mit gegenseitiger Zertifikatsauthentifizierung, individueller Labor-PKI und Peer-Pins; lokale DNS-SD-Erkennung, kein Relay. Alternative: direkt vollständiges Ed25519-/WebRTC-Pairing, höhere Abhängigkeit von noch offenen Sicherheitsentscheidungen. Laborprofil ermöglicht frühe reale WLAN- und Alarmtests; PKI-/Android-Interop und TCP-Head-of-Line-Risiko prüfen. Keine Wiederverwendung des APK-Schlüssels und kein Ersatz für Produkt-Pairing. [Spezifikation](NETWORK_SECURITY_ALPHA2.md), T39–T44; nicht implementiert/getestet.
+
+D19 Teilimplementierung: Simulator und Android-Codec/Labor-PKI/WSS-Transport vorhanden; WLAN-Bindung mit manueller IPv4, Discovery und Produktidentitäten offen. Entwurfsstatus unverändert; T39–T44 keine vollständige Abnahme. [Android-WSS-Labor](ANDROID_NETWORK.md).
