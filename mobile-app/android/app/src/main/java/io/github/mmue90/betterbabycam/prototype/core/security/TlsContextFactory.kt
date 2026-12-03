@@ -36,7 +36,7 @@ internal class LabTlsContext internal constructor(
 ) {
     // Ausschließlich bereits verbundene, vom zukünftigen WLAN-Adapter ausgewählte Sockets.
     // Kein DNS, kein direkter Socket-Aufbau und keine HTTP-Nachricht in Abschnitt 2.
-    fun wrapConnectedSocket(socket: Socket): SSLSocket {
+    private fun wrapConnectedSocket(socket: Socket): SSLSocket {
         requireIdentity(socket.isConnected && !socket.isClosed)
         val tls = context.socketFactory.createSocket(socket,peer.dnsName,peer.port,true) as SSLSocket
         try {
@@ -57,6 +57,7 @@ internal class LabTlsContext internal constructor(
             requireIdentity(local != null && local == identity.leaf,"Server hat Client-Zertifikat nicht angefordert.")
         } catch (_: Exception) { throw CertificateException("mTLS-Sitzung nicht bestätigt.") }
     }
+    // Für jeden Verbindungsversuch neuen Kontext erzeugen; keine alten TLS-Sitzungen übernehmen.
     // Synchroner Handshake nur auf I/O-Thread; Abschnitt 3 muss zusätzlich die Gesamtfrist
     // per Socket-Abbruch durchsetzen und erst danach Open an SessionSupervisor melden.
     fun authenticate(socket: Socket): SSLSocket {
@@ -80,7 +81,8 @@ internal object TlsContextFactory {
             init(trustStore); trustManagers.filterIsInstance<X509TrustManager>().single()
         }
         val trust = PinnedTrustManager(delegate,validated.ca,peer)
-        val password = CharArray(32) { 'x' } // Nur flüchtiger In-Memory-KeyStore; keine Datei.
+        val random = SecureRandom()
+        val password = CharArray(32) { ('a'.code + random.nextInt(26)).toChar() } // Nur im RAM.
         try {
             val keys = KeyStore.getInstance("PKCS12").apply {
                 load(null,null)

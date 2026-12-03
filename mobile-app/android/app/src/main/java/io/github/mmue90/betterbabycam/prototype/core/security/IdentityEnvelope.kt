@@ -1,9 +1,8 @@
 package io.github.mmue90.betterbabycam.prototype.core.security
 
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
-import java.io.DataOutputStream
+import java.nio.ByteBuffer
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
@@ -16,15 +15,12 @@ internal object IdentityEnvelope {
         val privateBytes = identity.privateKey.encoded ?: throw IdentityException("Schlüssel kann nicht importiert werden.")
         var plain: ByteArray? = null
         try {
-            val buffer = ByteArrayOutputStream()
-            DataOutputStream(buffer).use { out ->
-                for (bytes in listOf(identity.ca.encoded,identity.leaf.encoded,privateBytes,identity.manifestBytes)) {
-                    requireIdentity(bytes.size in 1..MAX_IMPORT_BYTES)
-                    out.writeInt(bytes.size); out.write(bytes)
-                }
-            }
-            val payload = buffer.toByteArray()
+            val parts = listOf(identity.ca.encoded,identity.leaf.encoded,privateBytes,identity.manifestBytes)
+            parts.forEach { requireIdentity(it.size in 1..MAX_IMPORT_BYTES) }
+            val payload = ByteArray(parts.sumOf { it.size + 4 })
             plain = payload
+            val buffer = ByteBuffer.wrap(payload)
+            parts.forEach { buffer.putInt(it.size); buffer.put(it) }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE,key)
             requireIdentity(cipher.iv.size == 12)

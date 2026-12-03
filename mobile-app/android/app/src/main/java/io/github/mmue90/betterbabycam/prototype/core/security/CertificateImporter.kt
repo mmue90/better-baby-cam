@@ -18,10 +18,12 @@ import java.security.spec.ECGenParameterSpec
 import java.security.spec.ECParameterSpec
 import java.security.spec.PKCS8EncodedKeySpec
 
-internal data class LabIdentity(
+internal class LabIdentity(
     val ca: X509Certificate, val leaf: X509Certificate, val privateKey: PrivateKey,
     val manifest: PeerManifest, val manifestBytes: ByteArray,
-)
+) {
+    override fun toString() = "LabIdentity(redacted)"
+}
 internal object CertificateRules {
     private val factory get() = CertificateFactory.getInstance("X.509")
     private val curve: ECParameterSpec get() = AlgorithmParameters.getInstance("EC").run {
@@ -103,8 +105,11 @@ internal object CertificateImporter {
         return validate(CertificateRules.cert(ca),CertificateRules.cert(leaf),privateKey,
             PeerManifestCodec.decode(manifest),manifest)
     }
-    fun validate(identity: LabIdentity): LabIdentity =
-        validate(identity.ca,identity.leaf,identity.privateKey,identity.manifest,identity.manifestBytes)
+    fun validate(identity: LabIdentity): LabIdentity {
+        val manifest = PeerManifestCodec.decode(identity.manifestBytes)
+        requireIdentity(manifest == identity.manifest)
+        return validate(identity.ca,identity.leaf,identity.privateKey,manifest,identity.manifestBytes)
+    }
     private fun validate(root: X509Certificate, leaf: X509Certificate, key: PrivateKey,
         manifest: PeerManifest, manifestBytes: ByteArray): LabIdentity {
         requireIdentity(CertificateRules.samePin(CertificateRules.sha256(root.encoded),manifest.caFingerprint),

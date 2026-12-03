@@ -112,10 +112,21 @@ class LabIdentityTest {
         val i = identity()
         val cert = serverStore.getCertificate("server") as X509Certificate
         val good = TlsContextFactory.create(i,SERVER)
-        good.trustManager.checkServerTrusted(arrayOf(cert),"EC")
-        reject { good.trustManager.checkServerTrusted(arrayOf(i.leaf),"EC") }
+        good.trustManager.checkServerTrusted(arrayOf(cert),"ECDHE_ECDSA")
+        reject { good.trustManager.checkServerTrusted(arrayOf(i.leaf),"ECDHE_ECDSA") }
         val wrong = identity(manifest.decodeToString().replace(i.manifest.peer(SERVER).pin,"0".repeat(64)).toByteArray())
-        reject { TlsContextFactory.create(wrong,SERVER).trustManager.checkServerTrusted(arrayOf(cert),"EC") }
+        reject { TlsContextFactory.create(wrong,SERVER).trustManager.checkServerTrusted(arrayOf(cert),"ECDHE_ECDSA") }
+    }
+    @Test fun matchingPinDoesNotOverrideWrongSan() {
+        val i = identity()
+        val other = "33333333-3333-4333-8333-333333333333"
+        val wrong = identity(manifest.decodeToString().replace(SERVER,other).toByteArray())
+        val cert = serverStore.getCertificate("server") as X509Certificate
+        assertEquals(i.manifest.peer(SERVER).pin,wrong.manifest.peer(other).pin)
+        reject { TlsContextFactory.create(wrong,other).trustManager.checkServerTrusted(arrayOf(cert),"ECDHE_ECDSA") }
+    }
+    @Test fun matchingPinDoesNotOverrideWrongClientId() {
+        reject { identity(manifest.decodeToString().replace(CLIENT,"33333333-3333-4333-8333-333333333333").toByteArray()) }
     }
     private fun serverContext(): SSLContext {
         val km = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(serverStore,PASS.toCharArray()) }

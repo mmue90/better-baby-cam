@@ -45,3 +45,7 @@ Spezifikation [NETWORK_SECURITY_ALPHA2.md](NETWORK_SECURITY_ALPHA2.md). Vollstä
 ## Alpha 2 – Abschnitt 1: Softwareteiltests
 
 Bestehende 10 JUnit-Methoden plus 8 Codec- und 11 Sitzungs-Tests (T37/T41/T42/T44-Teilaspekte) im Aufgabenbranch: alle Nachrichtentypen, Duplikate inkl. Unicode-Escape, Rollen/Typen/IDs, Limits, Statuskorrelation, Nonce/boot_id, ACK/HB-Fortschritt, Recovery, Rate-Limit, alte Generation und Auth-Fehler. Keine echte mTLS-, WLAN- oder Gerätetestabnahme. CI-Ergebnis separat am Commit; bisherige Alpha-1-Gerätetests bleiben historische Nachweise.
+
+## Alpha 2 – Abschnitt 2: Labor-PKI und TLS
+
+12 zusätzliche JVM-Testmethoden für T39/T44-Teilaspekte, temporäre keytool-PKI und echte Loopback-TLS-Handshakes (mTLS, TLS-1.2-Verweigerung, fehlende Client-Authentifizierung, falscher Pin). Import-/Manifest-/AES-GCM-/SAN- und Rollenprüfungen. Kein Nachweis für AndroidKeyStore, tatsächliche Python-PKI auf Android, WLAN oder WSS. Manuelle Schritte in [ANDROID_LAB_IDENTITY.md](ANDROID_LAB_IDENTITY.md), vollständige Tests offen. Abschnitt 1 CI laut Nutzer erfolgreich und nach main gemergt.

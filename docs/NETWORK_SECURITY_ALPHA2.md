@@ -118,3 +118,7 @@ Android Network: https://developer.android.com/reference/android/net/Network
 Android NSD: https://developer.android.com/reference/android/net/nsd/NsdManager
 
 Keine Implementierung, kein Netzwerk- oder Sicherheitstest erfolgt. Vor Server-/App-Umsetzung D19 und Wire-Details reviewen; vor Einsatz mit echten Medien vollständiges Produktprotokoll und Sicherheitsreview. Tests T39–T44 ergänzen T26/T37/T38; keine Produktfreigabe.
+
+## Android-Implementierungsnotiz Abschnitt 2
+
+Der Import nutzt das bestehende lokale Generatorformat client.p12, ca.pem und peers.json, beschrieben in [ANDROID_LAB_IDENTITY.md](ANDROID_LAB_IDENTITY.md). Direkte P-256-Labor-CA ohne Zwischenstellen, unabhängiger Fingerprint-Abgleich und AES-GCM-Ablage. TLS-Authentifizierungsbaustein implementiert, WSS-/WLAN-Adapter und Android-Interop offen. Keine Änderung des Wire-Vertrags.

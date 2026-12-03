@@ -67,3 +67,7 @@ Siehe [sichere Netzwerkkommunikation](NETWORK_SECURITY_ALPHA2.md). Labormodus er
 ## Alpha 2 – Abschnitt 1 (Implementierung im Aufgabenbranch)
 
 CameraTransport, MessageCodec, LabMessage, SessionSupervisor und SimulationTransport implementiert. Die interne Simulation nutzt validierte Lab-v1-JSON-Nachrichten einschließlich Hello, Statusabgleich, unabhängigen HB/ACK-Zeitgebern und Reconnect mit Generationen. Der Foreground Service/Alarmweg bleibt unverändert. Kein reales Netzwerk, kein TLS-Nachweis, keine Zertifikatsablage. Gson 2.13.2 als strikter Streaming-Tokenizer, zusätzliche Feld-/Duplikat-/Größenprüfung. Vor WSS-Anbindung Sendefortschritt, Queue-Limits und Threading des Adapters prüfen; send() im aktuellen In-Process-Transport ist synchron und blockiert nicht. Abschnitt 2: Zertifikate und TLS. App-Version bleibt alpha.1 bis integrierter Alpha-2-Release; kein Release in diesem Branch.
+
+## Alpha 2 – Abschnitt 2 (Implementierung im Aufgabenbranch)
+
+[Laboridentität und TLS](ANDROID_LAB_IDENTITY.md): Import der vorhandenen Simulator-Dateien client.p12, ca.pem, peers.json; expliziter Fingerprint-Abgleich, app-private AES-GCM-Ablage mit AndroidKeyStore, individuelle TLS-1.3-Clientidentität und gepinnte Serverprüfung. Lokale Verwaltungsoberfläche; kein WSS-Adapter/INTERNET, keine Änderung der internen Simulation. JVM-Tests und Gerätematrix getrennt; reale Android-Provider-/PKI-Interop noch offen. Abschnitt 3 bindet die authentifizierte Verbindung an WSS und WLAN.
