@@ -68,6 +68,7 @@ def run_monitor(config, stop, duration=None, *, event_encoding=False, ipc_socket
                     epoch, requested = bridge.desired()
                     if epoch != last_epoch:
                         # Alte Sitzung immer beenden, auch bei schnellem Reconnect.
+                        LOG.info("ipc_epoch=%d; alte Encoderfreigabe widerrufen", epoch)
                         last_epoch = epoch
                         requested = False
                     event_state = "IPC_REQUESTED" if requested else "IPC_IDLE"
@@ -117,7 +118,8 @@ def run_monitor(config, stop, duration=None, *, event_encoding=False, ipc_socket
                         controller.close()
                         snapshot = health.snapshot()
                         LOG.info(
-                            "encoder_final=%s cycles=%d frames_last_cycle=%d max_gap_ms=%.1f reason=%s",
+                            "encoder_final=%s cycles=%d frames_last_cycle=%d "
+                            "max_gap_ms=%.1f reason=%s",
                             snapshot.encoder_state,
                             snapshot.encoder_cycles,
                             snapshot.encoder_frames,
@@ -183,8 +185,9 @@ def main(argv: list[str] | None = None) -> int:
             from babycam.common.protocol import DEFAULT_SOCKET
 
             LOG.info("IPC-Labormedienprozess; H.264 wird verworfen")
-            return run_monitor(config, stop, args.duration,
-                               ipc_socket=args.ipc_socket or DEFAULT_SOCKET)
+            return run_monitor(
+                config, stop, args.duration, ipc_socket=args.ipc_socket or DEFAULT_SOCKET
+            )
         return run_monitor(config, stop, args.duration, event_encoding=args.lab_events)
     except Exception:
         LOG.exception("Medienprozess fehlgeschlagen")
