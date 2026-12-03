@@ -68,3 +68,7 @@ Kamera-/Encoder- und Motion-Kurztests einschließlich Detach-Integration auf Zie
 ## Medienprozess – Teilprüfungen zu T07/T17/T22
 
 22 gezielte Softwaretests für YAML, MediaHealth, AnalysisWorker und CLI bestanden (lokal, Git-Blob-SHA-Abgleich, kein vollständiger CI-Lauf). Labormonitor auf Zielhardware am 03.12.2026 bestanden: einmalige Initialisierung, ca. 10 Hz, max. Analyseabschlussabstand 170,3 ms, zwei Motion-Phasen, geordnete Kamerafreigabe, Exit 0. Encoderwechsel im neuen Worker, gezielte Fehlerpfade, Audio, Ressourcen und vollständige Abnahme weiterhin offen. Keine Freigabe und keine neue Test-ID. Details: [Medienprozess](CHILD_MEDIA_RUNTIME.md).
+
+## Ereignisgesteuertes Encoding – Teilprüfungen T07/T08/T17/T22
+
+27 gezielte Softwaretests für EventManager, StreamController, MediaHealth und CLI bestanden (lokal, Blob-SHA-Abgleich, kein vollständiger CI-Lauf). Zielhardwaretest des expliziten --lab-events-Modus offen: Ruhe ohne Encoderaktivität, erneute Bewegung verlängert Nachlauf, Ablauf stoppt Encoder, neue Bewegung startet zweiten Zyklus, keine Analyselücke >350 ms, gültige H.264-Ausgabe. Keine Netzwerkübertragung oder Aufnahme. Exit 0 allein ist kein positiver Ereignisnachweis. Details: [Ereignissteuerung](CHILD_EVENT_ENCODING.md). Keine neue Test-ID oder Freigabe.
