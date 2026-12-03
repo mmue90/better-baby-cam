@@ -60,6 +60,7 @@ async def run_core(config, path, stop, duration=None):
                         break
                     await asyncio.sleep(0.05)
                 retry = min(2.0, retry * 2)
+        state.decision(monotonic())  # Gültigkeit auch am Laufzeitende prüfen.
         return 0 if state.status is not None and state.status["state"] == "MONITORING" else 1
     finally:
         # EOF widerruft die Freigabe auch bei SIGTERM; kein erneuter Startauftrag.
