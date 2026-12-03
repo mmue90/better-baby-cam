@@ -14,10 +14,20 @@ def test_media_ipc_cli(tmp_path, monkeypatch):
         return 0
 
     monkeypatch.setattr("babycam.media.main.run_monitor", fake_run)
-    assert media_main([
-        "--lab-ipc", "--config", str(config), "--ipc-socket", "/tmp/test.sock",
-        "--duration", "10",
-    ]) == 0
+    assert (
+        media_main(
+            [
+                "--lab-ipc",
+                "--config",
+                str(config),
+                "--ipc-socket",
+                "/tmp/test.sock",
+                "--duration",
+                "10",
+            ]
+        )
+        == 0
+    )
     assert calls == [(10, "/tmp/test.sock")]
 
 
@@ -31,8 +41,18 @@ def test_core_ipc_cli(tmp_path, monkeypatch):
         return 0
 
     monkeypatch.setattr("babycam.core.main.run_core", fake_run)
-    assert core_main([
-        "--lab-ipc", "--config", str(config), "--ipc-socket", "/tmp/test.sock",
-        "--duration", "10",
-    ]) == 0
+    assert (
+        core_main(
+            [
+                "--lab-ipc",
+                "--config",
+                str(config),
+                "--ipc-socket",
+                "/tmp/test.sock",
+                "--duration",
+                "10",
+            ]
+        )
+        == 0
+    )
     assert calls == [("/tmp/test.sock", 10, 30)]
