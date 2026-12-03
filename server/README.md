@@ -97,3 +97,7 @@ Referenzen: https://manpages.debian.org/trixie/coturn/turnserver.1.en.html und h
 ### Coturn aktualisieren
 
 [Build- und Versionshinweise](turn/README.md). Der Quellbuild ist mehrstufig; keine Compiler oder Git im Laufzeitimage. SQLite bleibt als lokale Option, externe Datenbanktreiber und Prometheus entfallen. Unveränderte Ports, REST-Credentials, Quoten und Client-Schnittstellen. CI prüft die tatsächliche Binary-Version, TURN-Datenpfade und IP-Sperren. Sicherheitsprüfung aller übrigen Abhängigkeiten sowie ARM64-Runtime und Ressourcenmessung bleiben offen.
+
+### Ressourcenbenchmark
+
+[Benchmark-Suite](benchmarks/README.md) für GitHub Actions und lokale Linux-Docker-Hosts (cgroup v2). Synthetische Full-HD-Nutzdaten, UDP/TCP/TLS, einfache und doppelte Relay-Pfade, RAM/CPU/Netz/Verlust/RTT, CSV/JSON/Markdown/SVG. Keine Änderung am Runtime-Image, keine Produktabnahme.
