@@ -1,5 +1,11 @@
 # Änderungshistorie
 
+## 0.2.1-dev – IPC-Laborintegration, 03.12.2026
+
+- Unix-Socket-Protokoll v1, Core-Client/StateManager, Media-Server/Bridge, explizite --lab-ipc-Modi, 3-s-Laborfreigabe mit Reconnect und kontinuierlicher lokaler Analyse implementiert.
+- CI-Lauf 47034231942: Ruff-Lint/Formatierung erfolgreich, 40 Dateien korrekt formatiert, je 81/81 Tests unter Python 3.11/3.13. Zwei-Prozess-Hardwaretest offen.
+- Keine Medienübertragung, kein READY, keine Dienstaktivierung, keine Betriebsfreigabe. Details: docs/CHILD_IPC.md.
+
 ## 0.2.1-dev – Quellcodebereinigung, 03.12.2026
 
 - 13 Python-Dateien entsprechend den Ruff-Formatierungs-Diffs bereinigt; Lint und Formatprüfung unter Python 3.11/3.13 erfolgreich.
