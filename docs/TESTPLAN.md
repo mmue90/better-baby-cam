@@ -1,6 +1,6 @@
 # Testplan
 
-Alle Tests nicht ausgeführt. Zielwerte sind vorgeschlagen, soweit nicht verbindlich in REQUIREMENTS.md.
+Vollständige Abnahmetests offen; Teilnachweise siehe Laborprotokolle. Zielwerte sind vorgeschlagen, soweit nicht verbindlich in REQUIREMENTS.md.
 
   -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
   ID                Bezug             Test                                               Erwartung
@@ -57,8 +57,8 @@ Offen auf Zielhardware: leere SD-Karte mit Imager vorbereiten; arm64/Trixie prü
 ## T22 – Ressourcenreserve arm64 (D11/O03)
 
 Offen: MemAvailable, PSS, CPU, Temperatur, Swap und Energie im Leerlauf, bei lokaler Erkennung, Full-HD-WebRTC und TURN sowie im 72-h-Dauerlauf messen. Vorläufiges Ziel: mindestens 80 MiB MemAvailable unter regulärer Maximallast; kein OOM oder latenzerhöhendes Swapping. 32 Bit nur bei Bedarf unter identischen Bedingungen vergleichen.
-## Android-Erweiterung T21–T35
+## Android-Erweiterung T23–T38
 
-Siehe [Android-Testplan](ANDROID_TESTPLAN.md). Alle offen; konkretisiert T14 sowie Netzwerk-, Sicherheits-, Medien- und Dauertests. Kein Android-Test ausgeführt.
+Siehe [Android-Testplan](ANDROID_TESTPLAN.md). Vollständige Abnahmetests offen; konkretisiert T14 sowie Netzwerk-, Sicherheits-, Medien- und Dauertests. Erster manueller Laborlauf auf Pixel 9a: siehe [Android-Testresultate](ANDROID_TESTRESULTS.md). T37/T38 ersetzen ausschließlich die früher kollidierenden Android-IDs T21/T22.
 
-T36 (D16): GitHub-Prerelease, Signatur/Prüfsumme, Installation und Updatepfad – siehe [Android-Testplan](ANDROID_TESTPLAN.md); offen.
+T36 (D16): GitHub-Prerelease und Installation teilweise nachgewiesen; unabhängige Prüfsummen- und Updateprüfung offen.

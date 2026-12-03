@@ -8,7 +8,7 @@ Ziel: sicheres, kostengünstiges WLAN-Babyfon mit Kinderclient, dediziertem Elte
 
 -   docs/REQUIREMENTS.md: verbindliche Anforderungen
 -   docs/ARCHITECTURE.md: System- und Softwareentwurf
--   [Android-Konzept](docs/ANDROID_CLIENT.md) / [Android-Testplan](docs/ANDROID_TESTPLAN.md) / [Laborprototyp](mobile-app/android/README.md) / [GitHub-APK-Verteilung](docs/ANDROID_RELEASE.md)
+-   [Android-Konzept](docs/ANDROID_CLIENT.md) / [Android-Testplan](docs/ANDROID_TESTPLAN.md) / [Android-Testresultate](docs/ANDROID_TESTRESULTS.md) / [Laborprototyp](mobile-app/android/README.md) / [GitHub-APK-Verteilung](docs/ANDROID_RELEASE.md)
 -   docs/hardware/BOM_KINDERCLIENT.csv / docs/hardware/BOM_ELTERNCLIENT.csv: Stücklisten
 -   docs/GPIO_MAPPING.md: vorgeschlagene Pinbelegung
 -   docs/PROTOCOL.md / docs/SECURITY.md: Schnittstellen und Sicherheitsentwurf
@@ -17,7 +17,7 @@ Ziel: sicheres, kostengünstiges WLAN-Babyfon mit Kinderclient, dediziertem Elte
 -   docs/TESTPLAN.md: Abnahmekriterien
 -   CHANGELOG.md: Versionshistorie
 
-Status: Anforderungen verbindlich; D02 (USV und Direktmontage), D11 (arm64) und D12 (Imager + Bash) beschlossen, mechanische und elektrische Validierung offen; übrige technische Lösungen vorgeschlagen; Grundinstallationsskript implementiert, Zielhardwaretests offen. Bei Widersprüchen gelten die Anforderungen vor dem Entwurf. Änderungen an Schnittstellen in allen betroffenen Dateien nachführen. IDs nicht wiederverwenden. Preise sind Schätzwerte, keine aktuellen Angebote.
+Status: Anforderungen verbindlich; D02 (USV und Direktmontage), D11 (arm64) und D12 (Imager + Bash) und D16 (GitHub-APK-Verteilung) beschlossen, mechanische und elektrische Validierung offen; übrige technische Lösungen vorgeschlagen; Grundinstallationsskript implementiert, Zielhardwaretests offen. Bei Widersprüchen gelten die Anforderungen vor dem Entwurf. Änderungen an Schnittstellen in allen betroffenen Dateien nachführen. IDs nicht wiederverwenden. Preise sind Schätzwerte, keine aktuellen Angebote.
 
 ## Entwicklung
 

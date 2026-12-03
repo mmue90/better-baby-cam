@@ -39,7 +39,7 @@ Labor-Skript test_camera.py (Chat-Entwurf, nicht versioniert): Main 1920×1080 Y
 
 Throttling 0x0. Skript erfolgreich beendet. Analysefrequenz und Encoderumschaltung im Kurztest bestätigt; keine Aussage über lückenlose Übergänge oder wiederholte Umschaltung. PTS-Auswertung siehe unten. Keine Aufnahme gespeichert. T22 teilweise bestanden: 207,4 MiB minimale beobachtete Reserve, 127,4 MiB oberhalb vorläufiger 80-MiB-Grenze. Keine PSS-, Gesamt-CPU-, Leistungsaufnahme-, Audio-, WebRTC-, TURN- oder Langzeitmessung. Motion-Werte sind Lastsimulation, kein Nachweis zuverlässiger Erkennung. Nächster Schritt: wiederholte Encoderzyklen und Kameramodul entwickeln. I²S, USV und IR bleiben unvalidiert.
 
-Hinweis: T21/T22 sind hier die Kinderclient-Tests, nicht die gleichnamigen Android-Tests. Die kollidierenden Test- und Entscheidungsnummern sind projektweit zu bereinigen, bevor weitere IDs vergeben werden.
+Hinweis: T21/T22 und D11/D12 bleiben den Kinderclient-Einträgen zugeordnet. Die früher gleichnamigen Android-Einträge wurden auf T37/T38 und D17/D18 umnummeriert; siehe ID-Migration in DECISIONS.md.
 
 ## Ergänzung: PTS-Auswertung Picamera2
 

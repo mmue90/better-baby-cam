@@ -1,6 +1,6 @@
 # Android-Verteilung über GitHub Releases
 
-Stand 01.12.2026. Nutzerentscheidung D16: APK direkt über GitHub Releases, kein Google Play erforderlich. Die technische Umsetzung ist ein Workflow-Entwurf im Aufgabenbranch, nicht veröffentlicht.
+Stand 01.12.2026. Nutzerentscheidung D16: APK direkt über GitHub Releases, kein Google Play erforderlich. Der erste Labor-Prerelease android-v0.1.0-alpha.1 wurde veröffentlicht. Signier-Secrets sind laut Nutzer eingerichtet.
 
 ## Einmalige Vorbereitung
 
@@ -32,9 +32,9 @@ Secrets nur im Release-Build-Schritt auf main, temporäre Datei unter RUNNER_TEM
 ## Erster Release und Updates
 
 1. Aufgabenbranch prüfen und PR nach main übernehmen (Nutzerfreigabe).
-2. Android-CI prüfen. Mit dem Debug-Artefakt reale Geräte-Tests durchführen; kein Gerät als zuverlässig freigeben, solange T22/T30 offen sind.
+2. Android-CI prüfen. Mit dem Debug-Artefakt reale Geräte-Tests durchführen; kein Gerät als zuverlässig freigeben, solange T38/T30 offen sind.
 3. Secrets konfigurieren. Actions → Android GitHub prerelease → Run workflow auf main. Nur manuelle Ausführung, kein automatisches Release aus PRs.
-4. Workflow führt Unit-Tests/Lint aus, baut signierte Release-APK, prüft APK-Signatur mit apksigner und erstellt SHA-256-Datei. Bei Fehler keine Veröffentlichung. Erst dann entsteht das GitHub-Prerelease android-v0.1.0-alpha.1 mit APK und Prüfsumme.
+4. Workflow führt Unit-Tests/Lint aus, baut signierte Release-APK, prüft APK-Signatur mit apksigner und erstellt SHA-256-Datei. Bei Fehler keine Veröffentlichung. Erst dann entsteht ein neues GitHub-Prerelease mit APK und Prüfsumme; alpha.1 ist bereits veröffentlicht.
 5. Für Updates prototypeVersion und prototypeVersionCode in mobile-app/android/gradle.properties erhöhen; gleicher Schlüssel und App-ID. Keine bestehenden Tags/Releases überschreiben. APK-Signatur identisch; Debug-Variante ist separat installierbar.
 
 Die APK liegt direkt unter https://github.com/mmue90/better-baby-cam/releases (nach Veröffentlichung). Privates Repository bedeutet Zugriff nur für berechtigte GitHub-Nutzer. APK auf dem Smartphone herunterladen und öffnen; Android fragt ggf. nach Erlaubnis zur Installation unbekannter Apps für den Browser/Dateimanager. Diese Erlaubnis nach Installation wieder entziehen. Kein In-App-Updater, keine Netzwerkberechtigung, keine Play-Dienste. Prüfsumme auf vertrauenswürdigem Weg kontrollieren, z. B. sha256sum -c oder PowerShell Get-FileHash -Algorithm SHA256. SHA-256 ergänzt, ersetzt aber nicht die APK-Signatur.
