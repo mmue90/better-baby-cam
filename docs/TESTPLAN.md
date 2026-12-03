@@ -79,4 +79,4 @@ Software-CI 47034231942 bestanden: Python 3.11/3.13, 40 korrekt formatierte Date
 
 ## Audio-Labor – Teilprüfungen T07/T17/T22
 
-Synthetische Tests für PCM-Kanalwahl, VOX, Hysterese, Timeout, konstanten Kanal und Prozessbereinigung ergänzt; Zielhardwareprüfung (ALSA-Format, Ruhe/Geräusch, Ausfall, Pegel) offen. Keine vollständige Abnahme. Siehe CHILD_AUDIO.md.
+Zehn neue synthetische Tests für PCM-Kanalwahl, VOX, Hysterese, Timeout, konstanten Kanal und Prozessbereinigung; CI 47046083093 je 91/91 unter Python 3.11/3.13, Ruff erfolgreich; Zielhardwareprüfung (ALSA-Format, Ruhe/Geräusch, Ausfall, Pegel) offen. Keine vollständige Abnahme. Siehe CHILD_AUDIO.md.
