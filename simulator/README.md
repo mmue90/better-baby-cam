@@ -6,6 +6,81 @@ Erster Implementierungsentwurf für [babycam.lab v1](../docs/NETWORK_SECURITY_AL
 
 Für den temporären Testbetrieb: [Windows-/WSL-Start- und Stoppanleitung](windows/README.md). Native Docker Engine in Debian, Mirrored Networking, standardmäßig zwei Simulatoren. Keine Änderung der Labor-PKI oder des Wire-Vertrags.
 
+### Hyper-V-Firewall für WSL (temporäre Freigabe)
+
+Bei Mirrored Networking kann die Hyper-V-Firewall eingehende WSS-Verbindungen
+blockieren, obwohl die Simulatorcontainer gesund sind und ihre TCP-Listener
+laufen. Die folgende gezielte Freigabe hat laut manuellem Test vom 03.12.2026
+den Android-Verbindungsaufbau ermöglicht. Die Launcher ändern keine Firewallregeln.
+
+In **Windows PowerShell als Administrator** zunächst die aktive Richtlinie
+und die vorhandenen WSL-Regeln prüfen:
+
+```powershell
+$wslId = '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}'
+Get-NetFirewallHyperVVMSetting -PolicyStore ActiveStore -Name $wslId
+Get-NetFirewallHyperVRule -VMCreatorId $wslId |
+    Format-Table Name, Direction, Action, Protocol, LocalPorts
+```
+
+Die folgenden Beispieladressen durch die tatsächliche, in WSL sichtbare
+LAN-IPv4-Adresse (bind_address in server-N/config.json) und das vorgesehene
+lokale Testsubnetz mit korrektem CIDR-Präfix ersetzen. Bei zwei Simulatoren
+nur TCP 8443 und 8444 freigeben; bei anderer Anzahl die Liste auf die tatsächlich
+benutzten Ports anpassen (z. B. 8443–8446 bei vier Instanzen).
+
+```powershell
+$lanAddress = "192.168.1.50"
+$testSubnet = "192.168.1.0/24"
+
+New-NetFirewallHyperVRule `
+    -Name "BetterBabyCam-WSS" `
+    -DisplayName "Better Baby Cam - WSS" `
+    -Direction Inbound `
+    -VMCreatorId $wslId `
+    -Protocol TCP `
+    -LocalAddresses $lanAddress `
+    -LocalPorts 8443,8444 `
+    -RemoteAddresses $testSubnet `
+    -Action Allow
+```
+
+Bei einer bereits vorhandenen gleichnamigen Regel deren Einstellungen prüfen;
+bei geänderter LAN-IP oder geändertem Subnetz die eigene Regel entfernen und
+mit den neuen Werten erstellen. Keine globale Inbound-Allow-Regel, keine
+Firewallabschaltung und keine WAN-Freigabe. Weitere Windows-/Linux-Firewall-
+oder WLAN-Richtlinien können den Zugriff ebenfalls einschränken.
+Vorhandene WSL-mDNS-Freigaben (UDP 5353) nicht duplizieren; zusätzliche
+Multicastfreigaben nur bei Bedarf und auf das Testnetz begrenzt einrichten.
+Manuelle WSS-IP-Eingabe benötigt kein mDNS.
+
+Danach Android-WSS-Labortest mit der tatsächlichen LAN-IP starten. Ein
+Neustart der Simulatoren ist dafür normalerweise nicht nötig. Bei Problemen
+in Debian `sudo ss -ltnp` und optional
+`sudo tcpdump -ni any 'tcp port 8443 or tcp port 8444'` prüfen.
+Ein lokaler TCP-Listener allein beweist weder WLAN-Erreichbarkeit noch mTLS.
+
+Nach Beendigung der Tests zuerst die Android-Überwachung und die Simulatoren
+stoppen. Anschließend die selbst angelegte Firewallregel in einer administrativen
+Windows PowerShell entfernen:
+
+```powershell
+Remove-NetFirewallHyperVRule -Name "BetterBabyCam-WSS"
+```
+
+Kontrolle (keine Ausgabe, wenn die Regel nicht mehr vorhanden ist):
+
+```powershell
+Get-NetFirewallHyperVRule -Name "BetterBabyCam-WSS" -ErrorAction SilentlyContinue
+```
+
+Die Regel bleibt sonst auch nach dem Stoppen der Simulatoren bestehen.
+Andere Firewallregeln, insbesondere systemseitige WSL-Regeln, nicht löschen.
+Beim nächsten Test die benötigte Freigabe erneut anlegen.
+
+Microsoft-Referenzen: [WSL-Netzwerk](https://learn.microsoft.com/windows/wsl/networking)
+und [Hyper-V-Firewall](https://learn.microsoft.com/windows/security/operating-system-security/network-security/windows-firewall/hyper-v-firewall).
+
 ## Installation (Linux-Docker-Host)
 
 Docker Engine mit Compose v2 und Python 3.11+ auf dem vertrauenswürdigen PKI-Rechner. Aus dem Repository:
