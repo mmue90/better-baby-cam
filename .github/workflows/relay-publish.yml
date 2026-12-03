@@ -1,0 +1,31 @@
+name: Relay GHCR
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: docker build -t babycam-relay-ci server
+      - run: docker run --rm --entrypoint python3 -v "$PWD/server/tests:/tests:ro" -e PYTHONPATH=/app babycam-relay-ci -m unittest discover -s /tests -v
+      - run: bash server/tests/smoke.sh
+      - name: TURN-Protokollintegration (isoliertes Netz)
+        run: bash server/tests/turn-integration.sh
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: GHCR-Anmeldung
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Multiarch-Image veröffentlichen
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-relay"
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$image:edge" --tag "$image:sha-$GITHUB_SHA" --push server

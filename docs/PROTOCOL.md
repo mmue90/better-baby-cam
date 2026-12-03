@@ -24,3 +24,7 @@ Android verwendet v1 gemeinsam mit Elternclient. O11 muss Busy/Viewer-Konflikt, 
 ## Laborprofil Alpha 2 (D19, vorgeschlagen)
 
 [NETWORK_SECURITY_ALPHA2.md](NETWORK_SECURITY_ALPHA2.md) definiert den separaten WSS-/mTLS-Laborvertrag babycam.lab v1: Discovery, TLS-Identitäten, Hello, HB/ACK, Status, Limits, Wiederverbindung und Simulatoranforderungen. Kein Produkt-Wire-Format und kein Ersatz für das lokale IPC; bestehender WebRTC-Entwurf bleibt unverändert. Produkt-Pairing und signiertes Signaling benötigen weiterhin O05/O06/O11 und Review.
+
+## Externer Relay (vorgeschlagen)
+
+Separater Transportadapter /relay/v1 für Rendezvous und TURN-Credentials; noch kein Produkt-Wire-Vertrag. [Details](../server/README.md). Peer-Signaturen und Replay-Schutz weiterhin O05/O11. Lab-v1 bleibt unverändert.

@@ -66,3 +66,15 @@ T36 (D16): GitHub-Prerelease und Installation teilweise nachgewiesen; unabhängi
 ## Alpha-2-Netzwerk-Labor T39–T44
 
 Siehe [Android-Testplan](ANDROID_TESTPLAN.md) und [Netzwerkspezifikation](NETWORK_SECURITY_ALPHA2.md). Alle offen; mTLS/Discovery, echte HB-/ACK-Verbindungen, Replay-/Schema-/Limit-Prüfungen, reale Hintergrundtests und Schlüsselablage. Keine Produktabnahme.
+
+## Externer Relay – Teiltests zu T03/T05/T06/T18
+
+Relay CI: Konfiguration, Authentifizierung, Routing, Spoofing, Credential-Ausgabe, Docker-Start, STUN-Binding, WSS/TLS und coturn-Prozessausfall. Ergebnisse im Aufgabenbranch; echte TURN-Allokation/Medienweiterleitung, ACL/Firewall-Negativtests, WLAN-Isolation, Peer-E2E, Dauerlauf und ARM64-Runtime bleiben offen. Keine Abnahme.
+
+TURN-Protokollintegration (T03/T05/T06): [Testmatrix und Ausführung](../server/tests/README.md). Echte UDP-Allocations über UDP/TCP/TLS, Permission/ChannelBind, bidirektionale Daten, Refresh/Release, falsche/abgelaufene Credentials, IP-Sperren, Benutzerquote und Relay-zu-Relay im isolierten Docker-Netz. CI-Ergebnis separat; reale WLAN-Isolation, NAT/Firewall und WebRTC-E2E bleiben offen.
+
+Coturn-Versionswechsel: sämtliche TURN-Integrationstests als Regression, tatsächliche Binary-Version und geschlossene administrative Ports zusätzlich prüfen. [Testmatrix](../server/tests/README.md). AMD64-CI getrennt vom ARM64-Laufzeitnachweis; keine Abnahme.
+
+Ressourcenbenchmark des externen Relays (Teilnachweis T03/T18/T19, R17): [Benchmark-Suite](../server/benchmarks/README.md), CPU/RAM/Durchsatz/RTT/Verlust über synthetische Nutzdaten, Leerlauf und 1/2/4/8 Streams, UDP/TCP/TLS und einfache/doppelte Relay-Pfade. CI-Ergebnisse getrennt von Zielhardwaremessung; keine Abnahme.
+
+Erste CI-Messreferenz: [RELAY_BENCHMARK.md](RELAY_BENCHMARK.md). 27 messbare Profile erfolgreich, drei 8-Dual-Profile durch Allocation-Quote abgewiesen. Keine Abnahme; Zielhardware und Langzeittest offen.

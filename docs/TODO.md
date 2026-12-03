@@ -60,3 +60,15 @@ Android Alpha 2 Abschnitt 1: O20/O21 teilweise umgesetzt (Codec, Transportabstra
 Alpha 2 Abschnitt 2: O19 teilweise implementiert (Labor-PKI-Import, AndroidKeyStore-Container, TLS-Kontext und Verwaltungsoberfläche). T39/T44 Geräte-/Interop-Teilnachweise offen; produktive Identität/QR-Pairing O05 weiterhin offen. Nächster Schritt WSS/WLAN-Adapter (O18/O20/O21) mit verpflichtender Prüfung vor Upgrade.
 
 Alpha 2 Abschnitt 3: O18/O20/O21 teilweise implementiert (WSS, lokale manuelle IPv4, WLAN-Bindung, Status und FGS). Discovery/IPv6/Netzauswahl/Diagnoseexport in Abschnitt 4, Gerätetest/Paketmitschnitt/Interop-Nachweis T39–T44 offen. Keine Servercode- oder Wire-Änderung.
+
+Externer Relay: O06/O12 teilweise implementiert (WSS-Rendezvous, coturn, Docker/GHCR-Workflow). Produkt-Wire und Clientadapter O05/O11, TURN-Integration, Härtung, Lastmessung und Veröffentlichung offen; siehe [Relay](../server/README.md).
+
+Externer Relay: automatisierte TURN-Protokollintegration als Teilnachweis zu O06/O12 ergänzt. Reale Netz- und WebRTC-Integration, Host-Härtung, Ressourcenmessung, ARM64 und Veröffentlichung weiterhin offen. [Testmatrix](../server/tests/README.md).
+
+O12 (hoch vor Internetfreigabe): coturn-Paketversion auf Sicherheitsupdates prüfen/wechseln (Debian Security Tracker, siehe SECURITY.md), Regressionstests einschließlich IPv4-/IPv6-ACL und Wiederverbindung wiederholen. Aufräumfristen fehlgeschlagener Allokationen und Wiederverwendung von 5-Tupeln separat messen.
+
+O12: Aktualisierung auf coturn 4.19.2 aus festem Upstream-Commit implementiert. Regression in Relay CI, ARM64-Runtime, SBOM/CVE-Prüfung und Ressourcenmessung offen. Der alte Paketversionsblocker ist adressiert, keine Produktfreigabe. [Builddetails](../server/turn/README.md).
+
+O12: automatisierte Relay-Ressourcenmessung implementiert (GitHub Actions und Linux-Docker-Host). CI-Ergebnisse und Zielserver-Wiederholungen auswerten, coturn-Quoten anhand des Zielprofils bewerten, Ressourcenlimits erst nach Messung ändern. [Benchmark](../server/benchmarks/README.md).
+
+O12: erste CI-Benchmark-Messreferenz erfolgreich ([Ergebnisse](RELAY_BENCHMARK.md)); acht Single- oder vier Dual-Streams für kurze synthetische Last nachgewiesen. Weitere Dual-Allokationen abgewiesen. Quotenentscheidung, Wiederholung auf Zielhardware, Dauerlauf und Sicherheitsprüfung offen.
