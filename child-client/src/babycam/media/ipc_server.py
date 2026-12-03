@@ -123,9 +123,16 @@ class IpcServer:
                 message = await read_message(reader, TIMEOUT)
                 requested = validate_request(message, sequence)
                 status = self.bridge.exchange(epoch, requested)
-                writer.write(encode_message({
-                    "version": VERSION, "type": "status", "request_id": sequence, "status": status,
-                }))
+                writer.write(
+                    encode_message(
+                        {
+                            "version": VERSION,
+                            "type": "status",
+                            "request_id": sequence,
+                            "status": status,
+                        }
+                    )
+                )
                 await asyncio.wait_for(writer.drain(), TIMEOUT)
                 sequence += 1
                 await asyncio.sleep(0.02)
