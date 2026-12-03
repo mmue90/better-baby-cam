@@ -1,4 +1,5 @@
 """Lokaler Labortest ohne Netzwerk und ohne Speicherung von Medien."""
+
 from queue import Empty
 from threading import Event, Thread
 from time import monotonic, sleep
@@ -36,11 +37,11 @@ def main():
                     if active:
                         transition_start = monotonic()
                         encoder.start()
-                        print(f"encoder_start_ms={(monotonic() - transition_start)*1000:.1f}",
-                              flush=True)
-                        worker = Thread(
-                            target=consume, args=(stop, counts, errors), daemon=True
+                        print(
+                            f"encoder_start_ms={(monotonic() - transition_start) * 1000:.1f}",
+                            flush=True,
                         )
+                        worker = Thread(target=consume, args=(stop, counts, errors), daemon=True)
                         worker.start()
                     start = monotonic()
                     deadline = start
@@ -60,8 +61,9 @@ def main():
                             if gap > detector.max_gap:
                                 gap_count += 1
                                 print(
-                                    f"analysis_gap_ms={gap*1000:.1f} "
-                                    f"cycle={cycle + 1} encoding={active}", flush=True,
+                                    f"analysis_gap_ms={gap * 1000:.1f} "
+                                    f"cycle={cycle + 1} encoding={active}",
+                                    flush=True,
                                 )
                         last_sample = now
                         result = detector.update(frame.pixels, now)
@@ -69,8 +71,9 @@ def main():
                         if state != last_state:
                             print(
                                 f"cycle={cycle + 1} encoding={active} "
-                                f"t={monotonic()-start:.3f}s "
-                                f"initialized={state[0]} active={state[1]}", flush=True,
+                                f"t={monotonic() - start:.3f}s "
+                                f"initialized={state[0]} active={state[1]}",
+                                flush=True,
                             )
                             last_state = state
                         samples += 1
@@ -87,7 +90,7 @@ def main():
                         f"samples={samples} valid={valid} motion_active={events} "
                         f"temporal_max={temporal_max:.5f} "
                         f"background_max={background_max:.5f} "
-                        f"analysis_gap_max_ms={max_analysis_gap*1000:.1f} "
+                        f"analysis_gap_max_ms={max_analysis_gap * 1000:.1f} "
                         f"analysis_gaps={gap_count}",
                         flush=True,
                     )
@@ -102,15 +105,13 @@ def main():
                         encoder.stop()
                         print(
                             f"consumer_join_ms={join_ms:.1f} "
-                            f"encoder_stop_ms={(monotonic()-transition_start)*1000:.1f}",
+                            f"encoder_stop_ms={(monotonic() - transition_start) * 1000:.1f}",
                             flush=True,
                         )
                 if active:
                     if errors or not counts or not counts[0][1]:
                         raise RuntimeError("Ausgabe fehlt oder beginnt nicht mit Keyframe")
-                    gaps = [
-                        b[0] - a[0] for a, b in zip(counts, counts[1:], strict=False)
-                    ]
+                    gaps = [b[0] - a[0] for a, b in zip(counts, counts[1:], strict=False)]
                     if not gaps or min(gaps) <= 0 or max(gaps) > 60000:
                         raise RuntimeError("Unregelmäßige Encoder-Zeitstempel")
                     fps = 1_000_000 * len(gaps) / sum(gaps)
