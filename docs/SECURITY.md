@@ -18,3 +18,7 @@ Ed25519-Kompatibilität bewahren; Keystore-Ed25519 nur bei nachgewiesener Unters
 ## Android-Laborverteilung (D16)
 
 Kein INTERNET und keine Medienberechtigungen im Spike. Signierworkflow nur manuell auf main; eigener Labor-PKCS12-Schlüssel, Secrets statt Repository-Inhalt, APK-Signaturprüfung und SHA-256, keine Wiederverwendung des Labor-Schlüssels für Produktfreigabe ohne Review. Siehe [ANDROID_RELEASE.md](ANDROID_RELEASE.md). Kein echtes Pairing oder Medienzugriff implementiert.
+
+## Netzwerk-Labor Alpha 2 (D19, vorgeschlagen)
+
+[Netzwerkspezifikation](NETWORK_SECURITY_ALPHA2.md): TLS 1.3 mTLS mit eigener offline verwalteter Labor-CA, individuellen Leaf-Zertifikaten, PKIX-/Hostname-/EKU-Prüfung und beidseitiger SPKI-Allowlist. Kein 0-RTT, kein Trust-all, keine Klartextverbindung. Labor-PKI getrennt von APK-Signatur und produktiven Ed25519-Identitäten. Manuelle Provisionierung nur im Labor, kein Ersatz für QR-Pairing. Produkt-Transcript, Relay-Rendezvous und Sicherheitsreview weiterhin offen. Keine Implementierung oder Freigabe.

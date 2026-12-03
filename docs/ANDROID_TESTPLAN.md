@@ -28,3 +28,16 @@ Matrix: Emulator für Logik/UI; mindestens drei reale Geräte unterschiedlicher 
 ## Manueller Testlauf 03.12.2026
 
 Siehe [Android-Testresultate](ANDROID_TESTRESULTS.md): 10 von 12 qualitativen Laborteiltests auf Google Pixel 9a mit GrapheneOS laut Nutzer bestanden, Vibration und 30-min-Hintergrundtest offen. T37/T38/T28/T30/T34 teilweise nachgewiesen; T36 Release/Installation teilweise nachgewiesen. Keine vollständige Abnahme, keine verifizierten Alarmzeitmessungen oder Doze-Dauerprüfung.
+
+## Alpha 2 – sichere Netzwerkkommunikation (T39–T44, alle offen)
+
+| ID | Bezug | Prüfung und Erwartung |
+|---|---|---|
+| T39 | R06/R07 | Gültige mTLS-Peers verbinden; fehlende/falsche CA, falscher Pin, SAN/EKU, abgelaufenes Zertifikat, fehlendes Clientzertifikat, widerrufener Peer, TLS 1.2/0-RTT und Klartext ablehnen. Keine Anwendungsdaten vor Prüfung. |
+| T40 | R03/R05 | DNS-SD-Fälschung, manuelle IP, WLAN ohne Internet, Mobilfunk parallel, GrapheneOS-Netzrecht entziehen, Netzwechsel; nur erlaubte WLAN-Sockets, kein externes DNS/Proxy/Fallback. Paketmitschnitt; Alpha 2 nur LAN, DIRECT gesondert T25. |
+| T41 | R08/R15 | Reale zwei WSS-Simulatoren, HB/ACK separat, Linkverlust/ACK-Verlust, Serverneustart, Statusabgleich, Busy; Warnung/Alarm 4/6 s ab letztem gültigem Fortschritt, gemessene Zeiten und unabhängige Zustände. |
+| T42 | R06/R08 | Falsche Session/ID/boot_id, doppelte/alte Sequenz, alte ACKs, verspätete Callbacks, unkorrelierter Status, JSON-Duplikate/Übergröße/Rate/Timeout; kein falsches OK, begrenzte Ressourcen und sicherer Close. |
+| T43 | R08/R16 | Pixel 9a/GrapheneOS sowie weitere Android-Geräte: reale WLAN-Unterbrechung bei Sperre, 30 min+ und Doze, Energiesparmodus, Netzrecht/FGS, Ton/Vibration, gemessene Fristen. Kein Schluss aus rein lokaler Simulation. |
+| T44 | R14/R18 | Simulierte Batterie-/Ereigniswerte, ungültige/veraltete Statusdaten, sichere Schlüsselablage/Import/Backup, keine Geheimnisse in Logs/Assets; unbekannt statt 0, kein echtes READY. |
+
+Spezifikation [NETWORK_SECURITY_ALPHA2.md](NETWORK_SECURITY_ALPHA2.md). Vollständige Abnahmetests bleiben offen.

@@ -65,3 +65,7 @@ Die bereits beschlossenen Kinderclient-IDs D11 (arm64/Trixie), D12 (Imager/Bash)
 | T22 | T38 | Android-Hintergrundalarmierung/Doze |
 
 Alle anderen IDs bleiben unverändert; ältere Git-Commits, PRs und historische Changelog-Einträge sind im jeweiligen Kontext zu lesen. Neue IDs projektweit im Register und Testplan prüfen, auch bei parallelen Aufgabenbranches. Keine Änderung des Entscheidungsstatus durch Umnummerierung.
+
+## D19 – 03.12.2026 (vorgeschlagen)
+
+Separates Alpha-2-Laborprofil über WSS/TLS 1.3 mit gegenseitiger Zertifikatsauthentifizierung, individueller Labor-PKI und Peer-Pins; lokale DNS-SD-Erkennung, kein Relay. Alternative: direkt vollständiges Ed25519-/WebRTC-Pairing, höhere Abhängigkeit von noch offenen Sicherheitsentscheidungen. Laborprofil ermöglicht frühe reale WLAN- und Alarmtests; PKI-/Android-Interop und TCP-Head-of-Line-Risiko prüfen. Keine Wiederverwendung des APK-Schlüssels und kein Ersatz für Produkt-Pairing. [Spezifikation](NETWORK_SECURITY_ALPHA2.md), T39–T44; nicht implementiert/getestet.

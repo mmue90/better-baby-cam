@@ -59,3 +59,7 @@ Siehe ANDROID_TESTPLAN.md. Erst Simulator/Unit-Tests, dann Android-Interop mit K
 ## Implementierungsstand 01.12.2026
 
 Laborprototyp 0.1.0-alpha.1 im Aufgabenbranch: Kotlin, API 29–35 (target 35), lokale Simulation, 2-s-Takt/4-s-Warnung/6-s-Alarm, unabhängige Kameras, specialUse-FGS mit WakeLock, Alarmton/Vibration und verzögerter Ausfall. Android-Views statt Compose und flüchtige Snapshots statt vollständiger MVVM-Module für diesen Spike. Kein echter Netzwerk-/Medienpfad, kein sicherheitskritischer Wire-Ersatz. Produktarchitektur bleibt vorgeschlagen. Zeitgeberlücken werden im Testlauf festgehalten; Prozesskill kann Alarm verhindern. Siehe [Labor-App](../mobile-app/android/README.md) und [GitHub-Verteilung](ANDROID_RELEASE.md). CI und erster manueller Laborlauf erfolgreich (siehe [Testergebnisse](ANDROID_TESTRESULTS.md)); keine vollständige Abnahme.
+
+## Alpha-2-Schnittstellenentwurf (D19)
+
+Siehe [sichere Netzwerkkommunikation](NETWORK_SECURITY_ALPHA2.md). Labormodus erhält manuell provisionierte mTLS-Identitäten, WSS, getrenntes DNS-SD und WLAN-gebundene Sockets, unabhängige HB/ACK-Sitzungen, Statusabgleich und Alarm bei realem Netzverlust. GrapheneOS-Netzberechtigung und FGS-Typ connectedDevice für Netzbetrieb prüfen. Interne Simulation bleibt erhalten. Keine echte Medienübertragung und kein Produkt-QR-Pairing in Alpha 2; keine Implementierung in diesem Schritt.

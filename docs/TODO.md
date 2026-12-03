@@ -48,3 +48,7 @@ O13: Grundinstallationsskript vorhanden; Zielhardwaretest, Dienstimplementierung
 | O20 | Hoch | Mehrkamera-Zustände, Audioauswahl, Sensorfehler und ACK/Lease mit O07/O11 spezifizieren (T28/T34) |
 | O21 | Mittel | Android-Grundgerüst, lokale Simulation, CI und Messprofil teilweise umgesetzt; CI und erster manueller Laborlauf erfolgreich; externer Simulator und vollständige Geräteprüfung offen (T29/T32/T33) |
 | O22 | Hoch | Teilweise erledigt: Schlüssel/Secrets laut Nutzer eingerichtet; erster GitHub-Prerelease veröffentlicht und installiert; unabhängige Prüfsummen-/Updateprüfung offen (D16/T36) |
+
+## Alpha-2-Netzwerk (D19, vorgeschlagen)
+
+O05/O11/O19/O20: gemeinsamer Labor-Wire- und TLS-Entwurf dokumentiert; Review, Zertifikatsprovisionierung und Implementierung offen. Produkt-Pairing/Signaling bleiben offen. O18: WLAN-Routing/Discovery und Berechtigungen im Labor prüfen. O21: externer Python-Simulator im separaten Entwicklungschat, Android-Transport danach/parallel; T39–T44 offen. Keine neuen Aufgaben-IDs erforderlich.

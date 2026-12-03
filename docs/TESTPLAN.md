@@ -62,3 +62,7 @@ Offen: MemAvailable, PSS, CPU, Temperatur, Swap und Energie im Leerlauf, bei lok
 Siehe [Android-Testplan](ANDROID_TESTPLAN.md). Vollständige Abnahmetests offen; konkretisiert T14 sowie Netzwerk-, Sicherheits-, Medien- und Dauertests. Erster manueller Laborlauf auf Pixel 9a: siehe [Android-Testresultate](ANDROID_TESTRESULTS.md). T37/T38 ersetzen ausschließlich die früher kollidierenden Android-IDs T21/T22.
 
 T36 (D16): GitHub-Prerelease und Installation teilweise nachgewiesen; unabhängige Prüfsummen- und Updateprüfung offen.
+
+## Alpha-2-Netzwerk-Labor T39–T44
+
+Siehe [Android-Testplan](ANDROID_TESTPLAN.md) und [Netzwerkspezifikation](NETWORK_SECURITY_ALPHA2.md). Alle offen; mTLS/Discovery, echte HB-/ACK-Verbindungen, Replay-/Schema-/Limit-Prüfungen, reale Hintergrundtests und Schlüsselablage. Keine Produktabnahme.
