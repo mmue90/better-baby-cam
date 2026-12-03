@@ -15,6 +15,13 @@ class HealthSnapshot:
     motion_active: bool | None
     samples: int
     max_gap: float
+    last_motion_at: float | None = None
+    encoder_state: str = "OFF"
+    encoder_frames: int = 0
+    encoder_age: float | None = None
+    encoder_first_frame_ms: float | None = None
+    encoder_max_gap_ms: float = 0.0
+    encoder_cycles: int = 0
 
 
 class MediaHealth:
@@ -35,6 +42,18 @@ class MediaHealth:
         self._fault = None
         self._samples = 0
         self._max_gap = 0.0
+        self._last_motion = None
+        self._encoder_state = "OFF"
+        self._encoder_started_at = None
+        self._encoder_received = None
+        self._encoder_pts = None
+        self._encoder_frames = 0
+        self._encoder_first_ms = None
+        self._encoder_max_gap_ms = 0.0
+        self._encoder_cycles = 0
+        # Vorläufige Laborgrenzen, nicht die Ende-zu-Ende-Latenz.
+        self._encoder_timeout = 1.0
+        self._encoder_pts_limit_us = 120_000
 
     def fail(self, reason):
         with self._lock:
@@ -68,7 +87,57 @@ class MediaHealth:
             self._initialized = result.initialized
             self._ever_initialized |= result.initialized
             self._active = result.active
+            if result.initialized and result.active and self._fault is None:
+                self._last_motion = completed
             self._samples += 1
+
+    def encoder_starting(self):
+        with self._lock:
+            if self._encoder_state != "OFF" or self._fault is not None:
+                raise RuntimeError("Encoderstart nicht zulässig")
+            self._encoder_state = "STARTING"
+            self._encoder_started_at = self._clock()
+            self._encoder_received = None
+            self._encoder_pts = None
+            self._encoder_frames = 0
+            self._encoder_first_ms = None
+            self._encoder_max_gap_ms = 0.0
+            self._encoder_cycles += 1
+
+    def encoder_frame(self, timestamp_us, keyframe, size, received):
+        with self._lock:
+            if self._encoder_state not in ("STARTING", "ACTIVE"):
+                self._fault = self._fault or "unexpected_encoder_frame"
+                return
+            if type(timestamp_us) is not int or timestamp_us < 0 or size <= 0:
+                self._fault = self._fault or "encoder_frame_invalid"
+                return
+            previous = self._encoder_received
+            reference = self._encoder_started_at if previous is None else previous
+            if received - reference > self._encoder_timeout or received < reference:
+                self._fault = self._fault or "encoder_timeout"
+            if self._encoder_pts is None:
+                if not keyframe:
+                    self._fault = self._fault or "encoder_first_keyframe"
+                self._encoder_first_ms = (received - self._encoder_started_at) * 1000
+            else:
+                gap = timestamp_us - self._encoder_pts
+                if gap <= 0 or gap > self._encoder_pts_limit_us:
+                    self._fault = self._fault or "encoder_pts_gap"
+                self._encoder_max_gap_ms = max(self._encoder_max_gap_ms, gap / 1000)
+            self._encoder_pts = timestamp_us
+            self._encoder_received = received
+            self._encoder_frames += 1
+            if self._fault is None:
+                self._encoder_state = "ACTIVE"
+
+    def encoder_stopping(self):
+        with self._lock:
+            self._encoder_state = "STOPPING"
+
+    def encoder_stopped(self):
+        with self._lock:
+            self._encoder_state = "OFF"
 
     def snapshot(self):
         with self._lock:
@@ -85,6 +154,12 @@ class MediaHealth:
                     reason = "analysis_stale"
                 elif not self._ever_initialized and now - self._start > self._startup_timeout:
                     reason = "startup_timeout"
+            if reason is None and self._encoder_state in ("STARTING", "ACTIVE"):
+                reference = self._encoder_received
+                if reference is None:
+                    reference = self._encoder_started_at
+                if now - reference > self._encoder_timeout:
+                    reason = "encoder_timeout"
             if reason is not None:
                 self._fault = reason
                 state = "FAILED"
@@ -96,4 +171,8 @@ class MediaHealth:
                 state, reason, camera_age, analysis_age, self._initialized,
                 self._active if state == "MONITORING" else None,
                 self._samples, self._max_gap,
+                self._last_motion if state == "MONITORING" else None,
+                self._encoder_state, self._encoder_frames,
+                None if self._encoder_received is None else now - self._encoder_received,
+                self._encoder_first_ms, self._encoder_max_gap_ms, self._encoder_cycles,
             )
