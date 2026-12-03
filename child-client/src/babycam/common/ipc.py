@@ -39,11 +39,7 @@ def validate_socket_parent(path):
     if not path.is_absolute():
         raise ValueError("Absoluter IPC-Pfad erforderlich")
     parent = path.parent.lstat()
-    if (
-        not stat.S_ISDIR(parent.st_mode)
-        or parent.st_uid != os.getuid()
-        or parent.st_mode & 0o077
-    ):
+    if not stat.S_ISDIR(parent.st_mode) or parent.st_uid != os.getuid() or parent.st_mode & 0o077:
         raise PermissionError("IPC-Verzeichnis muss privat und im eigenen Besitz sein")
 
 
