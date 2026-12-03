@@ -33,6 +33,10 @@ Statische individuelle Labortokens (nur SHA-256-Hashes auf Server) und gegenseit
 
 TURN-Integration: coturn 4.6.1 behandelt :: als Wildcard in IP-Bereichen; der bisherige IPv6-Sperrbereich blockierte auch IPv4. Nichtnull-Minima in 16 IPv6-Bereichen korrigieren dies, ohne die vorgesehenen Sperren aufzuheben. IPv6-Relay bleibt nicht unterstützt; IPv6-Allocation-Negativtest ergänzt. Host-Firewall und Prüfung aktueller Sicherheitsupdates bleiben Pflicht. Siehe [Testdokumentation](../server/tests/README.md).
 
-### Freigabeblocker: coturn-Paketversion
+### Historischer Freigabeblocker: coturn-Paketversion (4.6.1-2)
 
-Die CI verwendet Debian Trixie coturn 4.6.1-2. Der [Debian Security Tracker](https://security-tracker.debian.org/tracker/source-package/coturn) führt diese Version mit offenen Schwachstellen, darunter [CVE-2026-27624](https://security-tracker.debian.org/tracker/CVE-2026-27624). Die IPv6-Sperrkorrektur ist kein allgemeiner CVE-Fix. Vor öffentlicher Freigabe gepflegte, gepatchte coturn-Version auswählen, Abhängigkeiten prüfen und die vollständige Integration erneut testen. Keine Produktivfreigabe dieses Images.
+Vor dem Update verwendete die CI Debian Trixie coturn 4.6.1-2. Der [Debian Security Tracker](https://security-tracker.debian.org/tracker/source-package/coturn) führt diese Version mit offenen Schwachstellen, darunter [CVE-2026-27624](https://security-tracker.debian.org/tracker/CVE-2026-27624). Die IPv6-Sperrkorrektur ist kein allgemeiner CVE-Fix. Vor öffentlicher Freigabe gepflegte, gepatchte coturn-Version auswählen, Abhängigkeiten prüfen und die vollständige Integration erneut testen. Keine Produktivfreigabe dieses Images.
+
+### Aktualisierung coturn 4.19.2 (03.12.2026)
+
+Festgelegter Upstream-Commit ersetzt das veraltete Debian-Paket. Upstream enthält die Korrekturen zur IPv4-in-IPv6-Adressprüfung und lexikografischen IPv6-Bereichsprüfung; ein Nichtnull-IPv6-Sperrbereich ersetzt die 16 Altregeln. CLI, DTLS-Listener und Web-Admin explizit deaktiviert; keine neuen Ports, keine externen DB-Treiber. Siehe [Builddetails](../server/turn/README.md). Der konkrete Versionsblocker ist damit adressiert, vollständige Regression und Abhängigkeits-/CVE-Prüfung bleiben Voraussetzung zur Freigabe. Kein Nachweis genereller Schwachstellenfreiheit; keine Internetfreigabe.

@@ -72,3 +72,5 @@ Siehe [Android-Testplan](ANDROID_TESTPLAN.md) und [Netzwerkspezifikation](NETWOR
 Relay CI: Konfiguration, Authentifizierung, Routing, Spoofing, Credential-Ausgabe, Docker-Start, STUN-Binding, WSS/TLS und coturn-Prozessausfall. Ergebnisse im Aufgabenbranch; echte TURN-Allokation/Medienweiterleitung, ACL/Firewall-Negativtests, WLAN-Isolation, Peer-E2E, Dauerlauf und ARM64-Runtime bleiben offen. Keine Abnahme.
 
 TURN-Protokollintegration (T03/T05/T06): [Testmatrix und Ausführung](../server/tests/README.md). Echte UDP-Allocations über UDP/TCP/TLS, Permission/ChannelBind, bidirektionale Daten, Refresh/Release, falsche/abgelaufene Credentials, IP-Sperren, Benutzerquote und Relay-zu-Relay im isolierten Docker-Netz. CI-Ergebnis separat; reale WLAN-Isolation, NAT/Firewall und WebRTC-E2E bleiben offen.
+
+Coturn-Versionswechsel: sämtliche TURN-Integrationstests als Regression, tatsächliche Binary-Version und geschlossene administrative Ports zusätzlich prüfen. [Testmatrix](../server/tests/README.md). AMD64-CI getrennt vom ARM64-Laufzeitnachweis; keine Abnahme.

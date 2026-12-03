@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## Externer Relay – coturn 4.19.2 (Entwicklungsstand)
+
+- Debian-coturn 4.6.1-2 durch festgelegten Upstream-Quellbuild 4.19.2 ersetzt. Multi-Stage, optimierter Build, keine externen DB-Treiber. Konfiguration an aktuelle CLI/DTLS-Optionen und IPv6-Bereichsprüfung angepasst; bestehende Ports, Zugangsdaten und Quoten unverändert.
+- Versionsprüfung und administrative Port-Negativtests ergänzt. CI-Regression siehe Actions; ARM64-Runtime, vollständige CVE-Prüfung, Ressourcenmessung und Produktfreigabe offen.
+
 ## Externer Relay – TURN-Protokollintegration (Entwicklungsstand)
 
 - Echte coturn-Integrationstests mit UDP-Relay über UDP/TCP/TLS, WSS-Credentials, Permissions, ChannelData, Refresh, Release, IP-Sperren, Benutzerquote und Relay-zu-Relay. Isoliertes Docker-Netz, synthetische Daten; zusätzliche CI-/GHCR-Prüfstufe. Erster CI-Lauf deckte fehlerhafte IPv6-Sperrregel auf (auch erlaubte IPv4-Peers blockiert). Korrektur der coturn-Bereichsdefinitionen unter Erhalt der IPv6-Sperre; Tests berücksichtigen coturn-Löschtimer. Keine Abnahme; Ergebnisse siehe Actions.

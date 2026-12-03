@@ -4,7 +4,7 @@ Stand 03.12.2026. Nur Laborbetrieb mit künstlichen Daten. R03/R04/R06/R08/R18, 
 
 ## Architektur
 
-Ein Debian-Trixie-Slim-Image enthält einen asyncio/aiohttp-WSS-Dienst und coturn. Python startet und überwacht coturn; Docker init sammelt Kindprozesse ein. Fällt coturn aus, endet der Container mit Fehler und die Restart-Policy startet ihn neu. Keine Transcodierung, kein Datenbankserver, keine Medienaufzeichnung. Coturn kann eine temporäre SQLite-Datei in /tmp anlegen. Rendezvous-Zustand ist flüchtig, keine Offline-Queue. Maximal 64 Geräte, ein Socket je ID. Keine automatische Kopplung, keine produktive Identität, keine Signaturprüfung am Relay. Endgeräte müssen vor WebRTC die gegenseitige signierte Identität einschließlich SDP/DTLS-Fingerprint, ICE und Replay-Schutz prüfen (O05). Signaling-Inhalte können für den Server sichtbar sein. Relay-Anmeldung ist kein Nachweis gesunder Sensoren oder einer funktionierenden E2E-Verbindung.
+Ein Debian-Trixie-Slim-Image enthält einen asyncio/aiohttp-WSS-Dienst und coturn 4.19.2 aus einem festgelegten Upstream-Commit (kein Debian-coturn-Paket). Python startet und überwacht coturn; Docker init sammelt Kindprozesse ein. Fällt coturn aus, endet der Container mit Fehler und die Restart-Policy startet ihn neu. Keine Transcodierung, kein Datenbankserver, keine Medienaufzeichnung. Coturn kann eine temporäre SQLite-Datei in /tmp anlegen. Rendezvous-Zustand ist flüchtig, keine Offline-Queue. Maximal 64 Geräte, ein Socket je ID. Keine automatische Kopplung, keine produktive Identität, keine Signaturprüfung am Relay. Endgeräte müssen vor WebRTC die gegenseitige signierte Identität einschließlich SDP/DTLS-Fingerprint, ICE und Replay-Schutz prüfen (O05). Signaling-Inhalte können für den Server sichtbar sein. Relay-Anmeldung ist kein Nachweis gesunder Sensoren oder einer funktionierenden E2E-Verbindung.
 
 ## Provisionierung auf Linux (zunächst abgeschottetes Testnetz)
 
@@ -84,7 +84,7 @@ TURN-REST-Credentials (HMAC-SHA1 nach coturn), 3600 s gültig; höchstens einmal
 
 ## CI, Ressourcen und Tests
 
-Relay CI baut AMD64, führt Unit-/WSS-Routingtests und Docker-Smoke aus. Relay GHCR ist bewusst manuell nur auf main, nach erfolgreichen Tests; veröffentlicht edge und sha-Commit für AMD64/ARM64. Kein automatischer Merge, kein Release oder Host-Rollout. Paket privat belassen, Zugriff prüfen. Basis und Debian-Pakete noch nicht digest-/versionsgepinnt, Docker-Setup-Actions noch nicht SHA-gepinnt; vor Freigabe nachziehen. ARM64-Runtime-Test, Abhängigkeits-/CVE-Prüfung, echtes TURN Allocate/Refresh/Permission/ChannelData, blockierte private Ziele, Client Isolation, Relay-zu-Relay, TLS-Interop, Ende-zu-Ende-Peer-Authentifizierung, Ausfall-/Wiederverbindung, 72-h-Dauerlauf und Lasttests offen.
+Relay CI baut AMD64, führt Unit-/WSS-Routingtests und Docker-Smoke aus. Relay GHCR ist bewusst manuell nur auf main, nach erfolgreichen Tests; veröffentlicht edge und sha-Commit für AMD64/ARM64. Kein automatischer Merge, kein Release oder Host-Rollout. Paket privat belassen, Zugriff prüfen. Coturn-Quellcommit und Version festgelegt; Basis und übrige Debian-Pakete noch nicht digest-/versionsgepinnt, Docker-Setup-Actions noch nicht SHA-gepinnt; vor Freigabe nachziehen. ARM64-Runtime-Test, Abhängigkeits-/CVE-Prüfung, echtes TURN Allocate/Refresh/Permission/ChannelData, blockierte private Ziele, Client Isolation, Relay-zu-Relay, TLS-Interop, Ende-zu-Ende-Peer-Authentifizierung, Ausfall-/Wiederverbindung, 72-h-Dauerlauf und Lasttests offen.
 
 Compose-Startlimits: 1 CPU, 256 MiB, 64 PIDs; nicht gemessen. Keine garantierte Kapazität. Bei 3 Mbit/s Video + Audio etwa 3 Mbit/s eingehend und 3 Mbit/s ausgehend pro aktivem weitergeleitetem Stream, zuzüglich Protokolloverhead. Server-Health prüft HTTPS und coturn-Prozessstatus, nicht Ende-zu-Ende-TURN. Docker-Neustart bei Prozessende; unhealthy allein löst keinen Neustart aus. Keine Logs von Payloads oder Geheimnissen; coturn-Detail-Logs absichtlich deaktiviert, kontrollierte Diagnose im Labor separat planen. Kein Betrieb mit echten Kinderdaten bis zur dokumentierten Freigabe.
 
@@ -93,3 +93,7 @@ Referenzen: https://manpages.debian.org/trixie/coturn/turnserver.1.en.html und h
 ### TURN-Protokollintegration
 
 [Reproduzierbare Tests](tests/README.md) mit echtem coturn in isoliertem Docker-Netz: Allocate, Permissions, bidirektionale Send/Data Indications und ChannelData, Refresh/Release, Credential-Negativtests, Benutzerquote, Relay-zu-Relay und TLS-Hostname. CI und GHCR-Workflow enthalten diese zusätzliche Prüfstufe; Ergebnis siehe Actions. Keine Änderung des Produkt-Images und keine Abnahme.
+
+### Coturn aktualisieren
+
+[Build- und Versionshinweise](turn/README.md). Der Quellbuild ist mehrstufig; keine Compiler oder Git im Laufzeitimage. SQLite bleibt als lokale Option, externe Datenbanktreiber und Prometheus entfallen. Unveränderte Ports, REST-Credentials, Quoten und Client-Schnittstellen. CI prüft die tatsächliche Binary-Version, TURN-Datenpfade und IP-Sperren. Sicherheitsprüfung aller übrigen Abhängigkeiten sowie ARM64-Runtime und Ressourcenmessung bleiben offen.

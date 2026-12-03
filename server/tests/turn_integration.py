@@ -233,7 +233,7 @@ class Turn:
     def release(self):
         self.refresh(0)
         self.address = None
-        # Coturn 4.6.1 setzt bei Refresh(0) einen 1-s-Löschtimer.
+        # Freigabe und Aufräumen können zeitversetzt erfolgen.
         time.sleep(1.5)
 
 
@@ -253,6 +253,13 @@ class Integration(unittest.TestCase):
                     turn.allocate(expected_error=401)
                 with Turn(mode, expired_credentials()) as turn:
                     turn.allocate(expected_error=401)
+
+    def test_admin_ports_closed(self):
+        for port in (5766, 8080):
+            with self.subTest(port=port):
+                with self.assertRaises((ConnectionRefusedError, TimeoutError)):
+                    with socket.create_connection((SERVER, port), timeout=1):
+                        self.fail("unexpected administration listener")
 
     def test_tls_wrong_hostname(self):
         with socket.create_connection((SERVER, 5349), timeout=3) as raw:
