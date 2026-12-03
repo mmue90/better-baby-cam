@@ -51,7 +51,7 @@ def main():
             raise RuntimeError("Keine gültige Geräuscherkennung")
         print(
             f"blocks={health.blocks} valid={valid} active={active} "
-            f"max_gap_ms={health.max_gap*1000:.1f} clipped={health.clipped_samples}",
+            f"max_gap_ms={health.max_gap * 1000:.1f} clipped={health.clipped_samples}",
             flush=True,
         )
     print("Audio-Labortest abgeschlossen; keine Betriebsfreigabe.")
