@@ -48,9 +48,7 @@ class StreamController:
         try:
             self._encoder.start()
             self._started = True
-            consumer = Thread(
-                target=self._consume, name="babycam-encoder-drain", daemon=True
-            )
+            consumer = Thread(target=self._consume, name="babycam-encoder-drain", daemon=True)
             consumer.start()
             self._consumer = consumer
         except BaseException:
