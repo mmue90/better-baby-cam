@@ -13,7 +13,7 @@ internal data class RemoteEndpoint(val serverId: String, val address: String)
 
 // Je zugelassener Kamera eine getrennte Sitzung und ein eigener Transport.
 internal class RemoteCamera(
-    val id: Int, identity: LabIdentity, peer: LabPeer, endpoint: RemoteEndpoint,
+    val id: Int, identity: LabIdentity, private val peer: LabPeer, endpoint: RemoteEndpoint,
     selector: NetworkSelector, bootId: String, startedAt: Long,
 ) {
     private val address = LocalAddress.parse(endpoint.address)

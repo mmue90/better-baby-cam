@@ -21,7 +21,7 @@ class WssInteropTest {
     private lateinit var simulator: File
     private var server: Process? = null
     private var supervisor: SessionSupervisor? = null
-    private val address = InetAddress.getLoopbackAddress()
+    private val address = InetAddress.getByAddress(byteArrayOf(127,0,0,1))
     private val boot = UUID.randomUUID().toString()
     private val password = "temporary-fixture-password"
     private val clock = { System.nanoTime()/1_000_000 }
@@ -111,6 +111,9 @@ class WssInteropTest {
         assertEquals("Authentifizierung fehlgeschlagen",result.reason)
         assertNull(s.status)
     }
+}
+
+class LocalAddressTest {
     @Test fun localAddressesWithoutDns() {
         assertEquals("192.168.1.50",LocalAddress.parse("192.168.1.50").hostAddress)
         for (invalid in listOf("localhost","8.8.8.8","127.0.0.1","0.0.0.0","224.0.0.1","192.168.01.1","192.168.1.256","::1")) {

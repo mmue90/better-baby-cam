@@ -3,11 +3,13 @@ on:
   push:
     paths:
       - 'mobile-app/android/**'
+      - 'simulator/**'
       - '.github/workflows/android-ci.yml'
       - '.github/workflows/android-release.yml'
   pull_request:
     paths:
       - 'mobile-app/android/**'
+      - 'simulator/**'
       - '.github/workflows/android-ci.yml'
       - '.github/workflows/android-release.yml'
   workflow_dispatch:

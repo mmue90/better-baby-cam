@@ -135,7 +135,8 @@ class MonitoringService : Service() {
                 startForeground(STATUS_ID, notification, if (networkMode)
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
             } else {
-                startForeground(STATUS_ID, notification)
+                startForeground(STATUS_ID, notification, if (networkMode)
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0)
             }
             wakeLock = getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BetterBabyCam:LabMonitoring")
