@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Audio-Laborstufe 1
+
+Audio-Laborstufe 1 (03.12.2026): PCM-Aufnahme, adaptive Geräuscherkennung und Fortschrittsprüfung implementiert; Hardwaretest offen. Keine Änderung der bestehenden IPC-/Kameralogik, keine Aufzeichnung oder Übertragung. Details: docs/CHILD_AUDIO.md.
+
 ## 0.2.1-dev – IPC-Hardware-Kurztest, 03.12.2026
 
 - Beobachtete Zwei-Prozess-Funktionen erfolgreich: 4 Encoderzyklen, 2003 Frames, 2 IPC-Verluste mit OFF nach 500/483 ms, Reconnect mit Restnachlauf, max. Analyseabschlussabstand 229,3 ms.
