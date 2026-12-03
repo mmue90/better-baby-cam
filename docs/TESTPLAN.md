@@ -72,3 +72,7 @@ Kamera-/Encoder- und Motion-Kurztests einschließlich Detach-Integration auf Zie
 ## Ereignisgesteuertes Encoding – Teilprüfungen T07/T08/T17/T22
 
 27 gezielte Softwaretests für EventManager, StreamController, MediaHealth und CLI bestanden (lokal, Blob-SHA-Abgleich, kein vollständiger CI-Lauf). Zielhardware-Kurztests des expliziten --lab-events-Modus am 03.12.2026 bestanden: Ruhe 0 Zyklen, Bewegung 3 Phasen und 2 Zyklen, Nachlaufverlängerung und regulärer Stopp, max. Analyseabschlussabstand 213,0/174,5 ms, 2118 Encoderframes, beide Exit 0. Vollständige Abnahme einschließlich Audio, Netzbetrieb, Fehler-Injektion und Ressourcenmessung offen. GitHub CI nach Formatierungs- und CLI-Testkorrektur erfolgreich: Lauf 47033027527, Python 3.11/3.13, jeweils 63/63 Tests; keine Änderung der Programmlogik. Keine Netzwerkübertragung oder Aufnahme. Exit 0 allein ist kein positiver Ereignisnachweis. Details: [Ereignissteuerung](CHILD_EVENT_ENCODING.md). Keine neue Test-ID oder Freigabe.
+
+## IPC-Integration – Teilprüfungen T07/T08/T17/T22
+
+Software-CI 47034231942 bestanden: Python 3.11/3.13, 40 korrekt formatierte Dateien und jeweils 81 Tests. 18 neue Tests für IPC/CLI, echte lokale Unix-Sockets mit simuliertem Medienstatus, Schema, Timeout, Freigabe und Reconnect. Zwei-Prozess-Hardwaretest noch offen: Bewegung/Nachlauf, Core-Abbruch und SIGSTOP, Stopp der Encoderausgabe, kontinuierliche Analyse, Wiederverbindung, Medienausfall ohne falschen READY. Keine vollständige Abnahme, keine neue Test-ID. Siehe [CHILD_IPC.md](CHILD_IPC.md).
