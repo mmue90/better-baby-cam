@@ -18,7 +18,7 @@ python3 - "$tmp" <<'PY'
 import hashlib, json, pathlib, sys
 p = pathlib.Path(sys.argv[1])
 devices = {k: {"token_sha256": hashlib.sha256((v*64).encode()).hexdigest(), "peers": [peer]}
-           for k,v,peer in [("child","a","parent"),("parent","b","child")]}
+           for k,v,peer in [("child","a","parent"),("parent","b","child"),("quota","c","quota-peer"),("quota-peer","d","quota")]}
 (p/"config.json").write_text(json.dumps(dict(bind_ip="192.0.2.10", public_ip="192.0.2.10", hostname="relay.test", devices=devices)))
 (p/"turn.secret").write_text("e"*64)
 PY

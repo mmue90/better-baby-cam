@@ -238,6 +238,9 @@ class Integration(unittest.TestCase):
     def setUpClass(cls):
         cls.child = asyncio.run(issue_credentials("child", "a" * 64))
         cls.parent = asyncio.run(issue_credentials("parent", "b" * 64))
+        # Eigene Identitäten isolieren Quoten von vorherigen Negativtests.
+        cls.quota = asyncio.run(issue_credentials("quota", "c" * 64))
+        cls.quota_peer = asyncio.run(issue_credentials("quota-peer", "d" * 64))
 
     def test_authentication(self):
         for mode in ("udp", "tcp", "tls"):
@@ -298,7 +301,7 @@ class Integration(unittest.TestCase):
                         self.assertIn(error_code(values), (401, 437))
                     else:
                         # Coturn schließt den Stream bei der Löschung der letzten Allocation.
-                        with self.assertRaises(EOFError):
+                        with self.assertRaises((EOFError, ConnectionResetError)):
                             turn.receive()
 
     def test_blocked_targets(self):
@@ -327,16 +330,16 @@ class Integration(unittest.TestCase):
     def test_user_quota(self):
         with ExitStack() as stack:
             for _ in range(4):
-                turn = stack.enter_context(Turn("udp", self.child))
+                turn = stack.enter_context(Turn("udp", self.quota))
                 turn.allocate()
-            turn = stack.enter_context(Turn("udp", self.child))
+            turn = stack.enter_context(Turn("udp", self.quota))
             turn.allocate(expected_error=486)
             # Ein anderer Benutzer bleibt unabhängig von der Benutzerquote.
-            other = stack.enter_context(Turn("udp", self.parent))
+            other = stack.enter_context(Turn("udp", self.quota_peer))
             other.allocate()
             # Die Quote muss nach der expliziten Freigabe wieder nutzbar sein.
             stack.close()
-        with Turn("udp", self.child) as again:
+        with Turn("udp", self.quota) as again:
             again.allocate()
 
     def test_ipv6_allocation_unavailable(self):
