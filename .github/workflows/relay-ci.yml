@@ -1,0 +1,17 @@
+name: Relay CI
+on:
+  push:
+    paths: ['server/**', '.github/workflows/relay-ci.yml', '.github/workflows/relay-publish.yml']
+  pull_request:
+    paths: ['server/**', '.github/workflows/relay-ci.yml', '.github/workflows/relay-publish.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: docker build -t babycam-relay-ci server
+      - run: docker run --rm --entrypoint python3 -v "$PWD/server/tests:/tests:ro" -e PYTHONPATH=/app babycam-relay-ci -m unittest discover -s /tests -v
+      - run: bash server/tests/smoke.sh
