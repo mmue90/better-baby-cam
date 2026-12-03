@@ -3,7 +3,12 @@
 import asyncio
 from time import monotonic
 
-from babycam.common.ipc import encode_message, read_message
+from babycam.common.ipc import (
+    encode_message,
+    read_message,
+    require_same_uid,
+    validate_socket_parent,
+)
 from babycam.common.protocol import TIMEOUT, request, validate_response
 
 
@@ -17,8 +22,14 @@ class IpcClient:
     async def connect(self):
         if self.writer is not None:
             raise RuntimeError("IPC bereits verbunden")
+        validate_socket_parent(self.path)
         async with asyncio.timeout(TIMEOUT):
             self.reader, self.writer = await asyncio.open_unix_connection(self.path)
+        try:
+            require_same_uid(self.writer.get_extra_info("socket"))
+        except BaseException:
+            await self.close()
+            raise
         self.sequence = 0
 
     async def exchange(self, requested=False):
