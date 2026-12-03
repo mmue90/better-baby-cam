@@ -102,7 +102,14 @@ def turn_config(cfg, secret, root=ROOT):
                   "192.168.0.0/16", "198.18.0.0/15", "224.0.0.0/4", "240.0.0.0/4"):
         net = ipaddress.IPv4Network(block)
         lines.append(f"denied-peer-ip={net.network_address}-{net.broadcast_address}")
-    lines.append("denied-peer-ip=::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff")
+    # Coturn 4.6.1 behandelt :: als familienübergreifenden Wildcard-Minimalwert.
+    # Seine IPv6-Bereichsprüfung vergleicht außerdem einzelne Bytes.
+    # 16 Bereiche mit jeweils einem gesetzten Byte decken jede Nichtnull-IPv6-
+    # Adresse ab, ohne IPv4 zu sperren. :: wird von coturn selbst abgewiesen.
+    ipv6_max = ipaddress.IPv6Address((1 << 128) - 1)
+    for index in range(16):
+        ipv6_min = ipaddress.IPv6Address(1 << (8 * index))
+        lines.append(f"denied-peer-ip={ipv6_min}-{ipv6_max}")
     return "\n".join(lines) + "\n"
 
 

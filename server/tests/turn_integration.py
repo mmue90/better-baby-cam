@@ -192,7 +192,7 @@ class Turn:
         if forbidden:
             assert kind == PERMISSION | 0x0110 and error_code(values) == 403
         else:
-            assert kind == PERMISSION | 0x0100
+            assert kind == PERMISSION | 0x0100, f"permission failed: {error_code(values) if ERROR in values else kind}"
 
     def bind(self, address, channel=0x4001, forbidden=False):
         attrs = attr(CHANNEL, struct.pack("!HH", channel, 0)) + attr(PEER, xor_address(address))
@@ -200,7 +200,7 @@ class Turn:
         if forbidden:
             assert kind == CHANNEL_BIND | 0x0110 and error_code(values) == 403
         else:
-            assert kind == CHANNEL_BIND | 0x0100
+            assert kind == CHANNEL_BIND | 0x0100, f"channel bind failed: {error_code(values) if ERROR in values else kind}"
 
     def send_data(self, address, payload):
         attrs = attr(PEER, xor_address(address)) + attr(DATA, payload)
@@ -229,6 +229,8 @@ class Turn:
     def release(self):
         self.refresh(0)
         self.address = None
+        # Coturn 4.6.1 setzt bei Refresh(0) einen 1-s-Löschtimer.
+        time.sleep(1.5)
 
 
 class Integration(unittest.TestCase):
@@ -282,10 +284,22 @@ class Integration(unittest.TestCase):
                     peer.sendto(reply, turn.address)
                     turn.receive_channel(reply)
                     turn.refresh(1200)
+                    old_address = turn.address
                     turn.release()
-                    kind, values = turn.request(REFRESH, attr(LIFETIME, struct.pack("!I", 60)))
-                    self.assertEqual(kind, REFRESH | 0x0110)
-                    self.assertEqual(error_code(values), 437)
+                    peer.sendto(b"released-allocation", old_address)
+                    turn.socket.settimeout(0.5)
+                    if mode == "udp":
+                        with self.assertRaises((socket.timeout, ConnectionRefusedError)):
+                            turn.receive()
+                        turn.socket.settimeout(3)
+                        # Ohne vorherige Allocation darf Refresh nicht erfolgreich sein.
+                        kind, values = turn.request(REFRESH, attr(LIFETIME, struct.pack("!I", 60)), False)
+                        self.assertEqual(kind, REFRESH | 0x0110)
+                        self.assertIn(error_code(values), (401, 437))
+                    else:
+                        # Coturn schließt den Stream bei der Löschung der letzten Allocation.
+                        with self.assertRaises(EOFError):
+                            turn.receive()
 
     def test_blocked_targets(self):
         with Turn("udp", self.child) as turn:
@@ -320,6 +334,18 @@ class Integration(unittest.TestCase):
             # Ein anderer Benutzer bleibt unabhängig von der Benutzerquote.
             other = stack.enter_context(Turn("udp", self.parent))
             other.allocate()
+            # Die Quote muss nach der expliziten Freigabe wieder nutzbar sein.
+            stack.close()
+        with Turn("udp", self.child) as again:
+            again.allocate()
+
+    def test_ipv6_allocation_unavailable(self):
+        with Turn("udp", self.child) as turn:
+            turn.challenge()
+            attrs = attr(TRANSPORT, b"\x11\x00\x00\x00") + attr(0x0017, b"\x02\x00\x00\x00")
+            kind, values = turn.request(ALLOCATE, attrs)
+            self.assertEqual(kind, ALLOCATE | 0x0110)
+            self.assertIn(error_code(values), (440, 508))
 
 
 if __name__ == "__main__":

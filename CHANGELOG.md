@@ -2,7 +2,7 @@
 
 ## Externer Relay – TURN-Protokollintegration (Entwicklungsstand)
 
-- Echte coturn-Integrationstests mit UDP-Relay über UDP/TCP/TLS, WSS-Credentials, Permissions, ChannelData, Refresh, Release, IP-Sperren, Benutzerquote und Relay-zu-Relay. Isoliertes Docker-Netz, synthetische Daten; zusätzliche CI-/GHCR-Prüfstufe. Keine Produktcodeänderung oder Abnahme; Ergebnisse siehe Actions.
+- Echte coturn-Integrationstests mit UDP-Relay über UDP/TCP/TLS, WSS-Credentials, Permissions, ChannelData, Refresh, Release, IP-Sperren, Benutzerquote und Relay-zu-Relay. Isoliertes Docker-Netz, synthetische Daten; zusätzliche CI-/GHCR-Prüfstufe. Erster CI-Lauf deckte fehlerhafte IPv6-Sperrregel auf (auch erlaubte IPv4-Peers blockiert). Korrektur der coturn-Bereichsdefinitionen unter Erhalt der IPv6-Sperre; Tests berücksichtigen coturn-Löschtimer. Keine Abnahme; Ergebnisse siehe Actions.
 
 ## Externer Relay – 03.12.2026 (Entwicklungsstand)
 
