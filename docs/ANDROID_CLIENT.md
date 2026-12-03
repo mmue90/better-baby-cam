@@ -1,6 +1,6 @@
 # Android-Client – Architektur und Funktionskonzept
 
-Stand 30.11.2026, Konzept 0.2.1-dev. D11–D15 vorgeschlagen, nicht implementiert oder getestet. Anforderungen R01–R19 bleiben unverändert.
+Stand 30.11.2026, Konzept 0.2.1-dev. D13–D15, D17/D18 vorgeschlagen; Teilimplementierung und Tests siehe Implementierungsstand. Anforderungen R01–R19 bleiben unverändert.
 
 ## Ziel und Abgrenzung
 Native Empfänger-App als Alternative zum dedizierten Elternclient. Kein Cloud-Konto, keine Aufzeichnung, keine lokale Bewegungserkennung, kein Gegensprechen im MVP. Mindestens zwei Kameras unabhängig überwachen; eine aktive Zuschauer-Sitzung je Kamera gemäß D08, kein stilles Verdrängen eines anderen Elternclients. Smartphone-Akku und alle ausgewählten Kinderclients anzeigen. R12/R13 beim Smartphone geräteabhängig prüfen.
@@ -58,4 +58,4 @@ Siehe ANDROID_TESTPLAN.md. Erst Simulator/Unit-Tests, dann Android-Interop mit K
 
 ## Implementierungsstand 01.12.2026
 
-Laborprototyp 0.1.0-alpha.1 im Aufgabenbranch: Kotlin, API 29–35 (target 35), lokale Simulation, 2-s-Takt/4-s-Warnung/6-s-Alarm, unabhängige Kameras, specialUse-FGS mit WakeLock, Alarmton/Vibration und verzögerter Ausfall. Android-Views statt Compose und flüchtige Snapshots statt vollständiger MVVM-Module für diesen Spike. Kein echter Netzwerk-/Medienpfad, kein sicherheitskritischer Wire-Ersatz. Produktarchitektur bleibt vorgeschlagen. Zeitgeberlücken werden im Testlauf festgehalten; Prozesskill kann Alarm verhindern. Siehe [Labor-App](../mobile-app/android/README.md) und [GitHub-Verteilung](ANDROID_RELEASE.md). Keine ausgeführten Android-Tests bestätigt.
+Laborprototyp 0.1.0-alpha.1 im Aufgabenbranch: Kotlin, API 29–35 (target 35), lokale Simulation, 2-s-Takt/4-s-Warnung/6-s-Alarm, unabhängige Kameras, specialUse-FGS mit WakeLock, Alarmton/Vibration und verzögerter Ausfall. Android-Views statt Compose und flüchtige Snapshots statt vollständiger MVVM-Module für diesen Spike. Kein echter Netzwerk-/Medienpfad, kein sicherheitskritischer Wire-Ersatz. Produktarchitektur bleibt vorgeschlagen. Zeitgeberlücken werden im Testlauf festgehalten; Prozesskill kann Alarm verhindern. Siehe [Labor-App](../mobile-app/android/README.md) und [GitHub-Verteilung](ANDROID_RELEASE.md). CI und erster manueller Laborlauf erfolgreich (siehe [Testergebnisse](ANDROID_TESTRESULTS.md)); keine vollständige Abnahme.

@@ -42,9 +42,9 @@ O13: Grundinstallationsskript vorhanden; Zielhardwaretest, Dienstimplementierung
 | ID | Priorität | Aufgabe |
 |---|---|---|
 | O16 | Hoch | SDK/AAR/ABI/Lizenz und H.264/Opus-Interop-Spike (T27/T35) |
-| O17 | Hoch | FGS, Doze, OEM, Alarmkanäle und Gerätematrix validieren (T21–T23/T30) |
+| O17 | Hoch | FGS, Doze, OEM, Alarmkanäle und Gerätematrix validieren (T37/T38/T23/T30) |
 | O18 | Hoch | DIRECT-AP-Rolle, Provisionierung, WLAN/ICE-Routing und Rechte prüfen (T24/T25/T35) |
 | O19 | Hoch | Android-Identität, TLS, Backup/Widerruf mit O05 spezifizieren (T26/T31) |
 | O20 | Hoch | Mehrkamera-Zustände, Audioauswahl, Sensorfehler und ACK/Lease mit O07/O11 spezifizieren (T28/T34) |
-| O21 | Mittel | Android-Grundgerüst, lokale Simulation, CI und Messprofil teilweise im Aufgabenbranch umgesetzt; echter Simulator, Build- und Geräteprüfung offen (T29/T32/T33) |
-| O22 | Hoch | Labor-Signierschlüssel offline erzeugen/sichern, Actions-Secrets konfigurieren, PR-Freigabe, ersten GitHub-Prerelease nach CI-/Gerätetest prüfen (D16) |
+| O21 | Mittel | Android-Grundgerüst, lokale Simulation, CI und Messprofil teilweise umgesetzt; CI und erster manueller Laborlauf erfolgreich; externer Simulator und vollständige Geräteprüfung offen (T29/T32/T33) |
+| O22 | Hoch | Teilweise erledigt: Schlüssel/Secrets laut Nutzer eingerichtet; erster GitHub-Prerelease veröffentlicht und installiert; unabhängige Prüfsummen-/Updateprüfung offen (D16/T36) |

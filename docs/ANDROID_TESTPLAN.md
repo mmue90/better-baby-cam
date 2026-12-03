@@ -1,10 +1,10 @@
 # Android-Testplan
-Stand 30.11.2026. Alle Tests offen; Ziele vorgeschlagen. T21–T35 ergänzen T01–T20, keine Abnahme.
+Stand 30.11.2026. Vollständige Abnahmetests offen; Ziele vorgeschlagen. Android-Tests T23–T38 ergänzen T01–T22; Teilnachweise siehe Testergebnisse. T37/T38 ersetzen die früher kollidierenden Android-IDs T21/T22.
 
 | ID | Bezug | Aufbau und Erwartung |
 |---|---|---|
-| T21 | R08/R16 | FakeClock/Transport: Heartbeat 2 s, Warnung 4 s, Alarm 6 s; Replay, alte Sitzung, einseitiger ACK-Ausfall, boot_id-Wechsel; kein falsches READY. |
-| T22 | R08/R16 | Display aus, App im Hintergrund, Doze erzwungen und natürlich, Akkuoptimierung/OEM; tatsächliche akustische/optische Alarmzeit messen, bei Überschreitung nicht freigeben. |
+| T37 | R08/R16 | FakeClock/Transport: Heartbeat 2 s, Warnung 4 s, Alarm 6 s; Replay, alte Sitzung, einseitiger ACK-Ausfall, boot_id-Wechsel; kein falsches READY. |
+| T38 | R08/R16 | Display aus, App im Hintergrund, Doze erzwungen und natürlich, Akkuoptimierung/OEM; tatsächliche akustische/optische Alarmzeit messen, bei Überschreitung nicht freigeben. |
 | T23 | R08/R16 | Prozesskill, Force-stop, Task-Manager, Neustart; Ausfallgrenzen dokumentieren; nach Wiederstart kein READY ohne frische Sitzung; Kinderclient meldet ACK-Verlust. |
 | T24 | R03/R04 | LAN ohne Internet, Client Isolation, Relay-Ausfall, mDNS blockiert; Paketmitschnitt: LOCAL_ONLY keinerlei externe App-Verbindungen; AUTO nur autorisierte Route. |
 | T25 | R05 | Smartphone Station am Kinderclient-AP, optional Android-Hotspot; mehrere Kameras, kein Internet, Mobilfunk parallel, AP-Verlust; keine unerlaubte Route. |
@@ -23,4 +23,8 @@ Matrix: Emulator für Logik/UI; mindestens drei reale Geräte unterschiedlicher 
 
 ## Laborprototyp 0.1.0-alpha.1 (01.12.2026)
 
-10 Unit-Testmethoden für T21/T28-Teilaspekte: Grenzwerte, Start ohne Kontakt, einseitiger ACK-Ausfall, Duplikate/fremde Sitzung, frische Wiederverbindung, Sensorfehler, Kameraisolation, verzögerter Ausfall, persistente Zeitgeberlücke und keine rückdatierten Heartbeats. Keine echte Wire-Authentifizierung/boot_id-Validierung; T21 bleibt offen. CI führt Tests und Lint aus; Geräteprüfung T22/T23/T29/T30/T32/T33/T35 offen. Messanleitung in [Labor-App](../mobile-app/android/README.md). Neue T36 (D16): APK-Signatur und SHA-256 prüfen, GitHub-Installation, Update mit gleicher Signatur und erhöhtem versionCode, keine Geheimnisse in Logs/Assets; offen. Keine Freigabe allein aufgrund der Unit-Tests.
+10 Unit-Testmethoden für T37/T28-Teilaspekte: Grenzwerte, Start ohne Kontakt, einseitiger ACK-Ausfall, Duplikate/fremde Sitzung, frische Wiederverbindung, Sensorfehler, Kameraisolation, verzögerter Ausfall, persistente Zeitgeberlücke und keine rückdatierten Heartbeats. Keine echte Wire-Authentifizierung/boot_id-Validierung; T37 bleibt offen. CI führt Tests und Lint aus; Geräteprüfung T38/T23/T29/T30/T32/T33/T35 offen. Messanleitung in [Labor-App](../mobile-app/android/README.md). Neue T36 (D16): APK-Signatur und SHA-256 prüfen, GitHub-Installation, Update mit gleicher Signatur und erhöhtem versionCode, keine Geheimnisse in Logs/Assets; offen. Keine Freigabe allein aufgrund der Unit-Tests.
+
+## Manueller Testlauf 03.12.2026
+
+Siehe [Android-Testresultate](ANDROID_TESTRESULTS.md): 10 von 12 qualitativen Laborteiltests auf Google Pixel 9a mit GrapheneOS laut Nutzer bestanden, Vibration und 30-min-Hintergrundtest offen. T37/T38/T28/T30/T34 teilweise nachgewiesen; T36 Release/Installation teilweise nachgewiesen. Keine vollständige Abnahme, keine verifizierten Alarmzeitmessungen oder Doze-Dauerprüfung.

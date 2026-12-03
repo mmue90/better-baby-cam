@@ -1,5 +1,12 @@
 # Änderungshistorie
 
+## Wartung und Android-Testlauf – 03.12.2026
+
+- Alle sechs GitHub Actions auf verifizierte Node.js-24-Versionen aktualisiert und per Commit-SHA fixiert. SDK 35, Gradle 8.9, JDK 17, Kotlin und Python unverändert; CI-Neulauf noch zu prüfen.
+- ID-Kollisionen bereinigt: Android D11→D17, D12→D18, T21→T37, T22→T38. Kinderclient-IDs bleiben unverändert; historische Einträge bleiben erhalten.
+- Android 0.1.0-alpha.1 veröffentlicht; CI erfolgreich vor Wartungsänderung. Manueller Laborlauf auf Google Pixel 9a mit GrapheneOS (laut Nutzer aktuell): 10/12 qualitative Teiltests bestanden; genaue OS-Buildnummer, Vibration und Langzeittest offen. Siehe docs/ANDROID_TESTRESULTS.md.
+- Keine App-Code- oder Versionsänderung, kein neuer Release, keine Produktfreigabe.
+
 ## CI-Korrektur – 03.12.2026
 
 - Android-CI und Release-Workflow installieren explizit SDK 35, Build-Tools 35.0.0 und platform-tools statt des nicht mehr verfügbaren Pakets tools.
