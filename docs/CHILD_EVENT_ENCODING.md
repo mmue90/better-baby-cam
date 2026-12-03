@@ -1,6 +1,6 @@
 # Kinderclient – Ereignisgesteuertes Encoding, 03.12.2026
 
-Status: implementiert; 27 gezielte Softwaretests bestanden; Zielhardwaretest dieser Integration offen. Baut auf feature/child-media-runtime auf (lokaler Monitoring-Kurztest bestanden). Kein READY, keine Betriebsfreigabe, keine Dienstaktivierung, kein Einsatz am Kind.
+Status: implementiert; 27 gezielte Softwaretests bestanden; beide lokalen Zielhardware-Kurztests dieser Integration bestanden. Baut auf feature/child-media-runtime auf (lokaler Monitoring-Kurztest bestanden). Kein READY, keine Betriebsfreigabe, keine Dienstaktivierung, kein Einsatz am Kind.
 
 ## Zuständigkeiten und Grenzen
 
@@ -36,3 +36,9 @@ Zielhardwareintegration einschließlich Ressourcenmessung und wiederholter Über
 ## CI-Nachprüfung, 03.12.2026
 
 PR #7: CI-Lauf 47027712164 scheiterte in Python 3.11 an drei B905-Befunden (absichtlich ungleich lange Paare in älteren Laborskripten) und einem E501-Befund im Einstiegspunkt; Formatprüfung und pytest wurden dort übersprungen, Python 3.13 abgebrochen. Die drei zip-Aufrufe verwenden nun explizit strict=False, die Bedingung im Einstiegspunkt ist umgebrochen. Keine Änderung der Ereignis-/Encoderlogik. Erneut 27 gezielte lokale Tests bestanden (0,27 s, pytest 9.0.2; Git-Blob-SHA des korrigierten Einstiegspunkts 3dca90ae13e2af73699fa5e7dfaffa18cdeb6c00 abgeglichen). Nachprüfung im CI-Lauf 47029650545 zum Codecommit d4f3d1b9907c6c9cd11c39c32fff965d34064211 zum Zeitpunkt der Dokumentation noch laufend. Vollständige CI-Freigabe weiterhin nicht bestätigt.
+
+## Zielhardwaretests 03.12.2026
+
+Nutzerprotokoll: --check-config erfolgreich, hold_seconds=30.00. Test A (20 s): einmalige Initialisierung 2,470 s ab STARTING, durchgehend IDLE/OFF nach Warmup, 0 Encoderzyklen/Frames, kein gemeldeter Fehler, max. Analyseabschlussabstand 213,0 ms einschließlich Warmup, geordnete Kamerafreigabe, Exit 0. Test B (120 s): einmalige Initialisierung 2,422 s, drei gemeldete Bewegungsphasen, zwei Encoderzyklen, kein Fehler und keine Neuinitialisierung, max. Analyseabschlussabstand 174,5 ms einschließlich Warmup. 1197 Proben bis letzter Bericht; 1176 weitere nach erster MONITORING-Meldung in 117,621 s (~10 Hz). Zweite Bewegung während HOLD verlängert Nachlauf bei unverändertem cycle=1. Nach letzter HOLD-Meldung je Zyklus: Rest 29,85/29,84 s, IDLE nach 29,884/29,857 s; OFF weitere 482/491 ms später (Logabstände inklusive Steuerung/Threadbereinigung, keine isolierte Hardwarestoppmessung). Erste Encoderausgabe 179,621/113,006 ms ab Startanforderung, 1234/884 verbrauchte Frames, insgesamt 2118; max. PTS-Abstand 40,010/40,007 ms. Zwischen regulären Berichten ca. 25 Frames/s, keine größeren PTS-Lücken gemeldet. Beide OFF vor Testende, Kamera geordnet geschlossen, Exit 0. Keine unabhängige Messung des Bewegungsbeginns, keine Bitstream-/Empfängerprüfung, keine erneute FD- oder Leistungsmessung. Lokale Ereignis-/Encoderintegration bestanden; T07/T08/T17/T22 insgesamt offen. Keine Netzwerkübertragung, kein Audio, kein READY, keine Betriebsfreigabe.
+
+CI-Nachprüfung für bisherigen Head 3cc8ffb: Run 47029707782, Ruff-Lint erfolgreich, Formatprüfung fehlgeschlagen, pytest in CI übersprungen (3.13 fehlgeschlagen, 3.11 abgebrochen). Vollständiger CI-Lauf bleibt offen; vor Merge bereinigen. Nächster Schritt: IPC-Implementierung mit gesicherter lokaler Socket-Schnittstelle, Zustandsabgleich und Verbindungsverlustbehandlung; keine Änderung des Programmcodes in diesem Dokumentationsschritt.
