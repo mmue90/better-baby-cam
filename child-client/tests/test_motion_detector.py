@@ -40,6 +40,7 @@ def test_roi_and_reset():
     detector.reset()
     assert not detector.update(moved, 0.2).initialized
 
+
 def test_static_scene_change_expires():
     detector = MotionDetector(warmup=0)
     base = np.full((180, 320), 80, dtype=np.uint8)
@@ -70,6 +71,6 @@ def test_continuous_motion():
     detector.update(base, 0)
     for i in range(1, 21):
         frame = base.copy()
-        frame[20:40, i * 8:i * 8 + 30] = 160
+        frame[20:40, i * 8 : i * 8 + 30] = 160
         result = detector.update(frame, i / 10)
     assert result.active
