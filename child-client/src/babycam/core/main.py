@@ -35,15 +35,24 @@ async def run_core(config, path, stop, duration=None):
                 state.update(status)
                 retry = 0.5
                 decision = state.decision(monotonic())
-                current = (status["state"], status["reason"], status["motion_active"],
-                           decision.state, status["encoder_state"], status["encoder_cycles"])
+                current = (
+                    status["state"],
+                    status["reason"],
+                    status["motion_active"],
+                    decision.state,
+                    status["encoder_state"],
+                    status["encoder_cycles"],
+                )
                 now = monotonic()
                 if current != previous or now >= next_report:
                     LOG.info(
                         "ipc=CONNECTED media=%s reason=%s motion=%s event=%s encoder=%s "
                         "cycle=%d samples=%d hold_remaining=%.2f frames=%d max_gap_ms=%.1f",
-                        *current, status["samples"], decision.hold_remaining,
-                        status["encoder_frames"], status["max_gap"] * 1000,
+                        *current,
+                        status["samples"],
+                        decision.hold_remaining,
+                        status["encoder_frames"],
+                        status["max_gap"] * 1000,
                     )
                     previous = current
                     next_report = now + 5
