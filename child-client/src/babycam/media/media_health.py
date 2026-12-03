@@ -173,6 +173,7 @@ class MediaHealth:
                 self._samples, self._max_gap,
                 self._last_motion if state == "MONITORING" else None,
                 self._encoder_state, self._encoder_frames,
-                None if self._encoder_received is None else now - self._encoder_received,
+                None if self._encoder_state == "OFF" or self._encoder_received is None
+                else now - self._encoder_received,
                 self._encoder_first_ms, self._encoder_max_gap_ms, self._encoder_cycles,
             )
