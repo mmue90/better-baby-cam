@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Medienprozess-Hardwaretest, 03.12.2026
+
+- Lokaler 60-s-Monitoring-Kurztest bestanden: ca. 10 Hz, max. Analyseabschlussabstand 170,3 ms, zwei Bewegungsphasen, keine gemeldeten Medienfehler, Exit 0.
+- Nur Dokumentation nachgeführt; Encodersteuerung im neuen Medienprozess, gezielte Fehlerprüfungen, Audio, IPC, Watchdog und vollständige Abnahme offen. Kein Release.
+
 ## 0.2.1-dev – Lokaler Medienprozess, 02.12.2026
 
 - O07/O11/O13 teilweise: YAML-Validierung, MediaHealth, AnalysisWorker und expliziter Labormonitor implementiert. Bestehende Kamera-/Encoder-/Motion-Module unverändert.
