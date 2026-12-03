@@ -25,8 +25,9 @@ class HealthSnapshot:
 
 
 class MediaHealth:
-    def __init__(self, *, startup_timeout=8.0, camera_timeout=2.0,
-                 analysis_timeout=0.35, clock=monotonic):
+    def __init__(
+        self, *, startup_timeout=8.0, camera_timeout=2.0, analysis_timeout=0.35, clock=monotonic
+    ):
         self._clock = clock
         self._start = clock()
         self._startup_timeout = startup_timeout
@@ -168,12 +169,21 @@ class MediaHealth:
             else:
                 state = "MONITORING"
             return HealthSnapshot(
-                state, reason, camera_age, analysis_age, self._initialized,
+                state,
+                reason,
+                camera_age,
+                analysis_age,
+                self._initialized,
                 self._active if state == "MONITORING" else None,
-                self._samples, self._max_gap,
+                self._samples,
+                self._max_gap,
                 self._last_motion if state == "MONITORING" else None,
-                self._encoder_state, self._encoder_frames,
-                None if self._encoder_state == "OFF" or self._encoder_received is None
+                self._encoder_state,
+                self._encoder_frames,
+                None
+                if self._encoder_state == "OFF" or self._encoder_received is None
                 else now - self._encoder_received,
-                self._encoder_first_ms, self._encoder_max_gap_ms, self._encoder_cycles,
+                self._encoder_first_ms,
+                self._encoder_max_gap_ms,
+                self._encoder_cycles,
             )
