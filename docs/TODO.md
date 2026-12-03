@@ -52,3 +52,5 @@ O13: Grundinstallationsskript vorhanden; Zielhardwaretest, Dienstimplementierung
 ## Alpha-2-Netzwerk (D19, vorgeschlagen)
 
 O05/O11/O19/O20: gemeinsamer Labor-Wire- und TLS-Entwurf dokumentiert; Review, Zertifikatsprovisionierung und Implementierung offen. Produkt-Pairing/Signaling bleiben offen. O18: WLAN-Routing/Discovery und Berechtigungen im Labor prüfen. O21: externer Python-Simulator im separaten Entwicklungschat, Android-Transport danach/parallel; T39–T44 offen. Keine neuen Aufgaben-IDs erforderlich.
+
+Simulator Alpha 2: erster Implementierungsentwurf auf Aufgabenbranch; O21 teilweise umgesetzt. T39–T44, Empfängerprüfung von request_id-Eindeutigkeit und Ressourcenmessung offen. Produktaufgaben unverändert.

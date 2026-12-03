@@ -2,7 +2,6 @@
 import argparse
 import asyncio
 import contextlib
-import ipaddress
 import json
 import logging
 import socket
@@ -11,7 +10,8 @@ import uuid
 from http import HTTPStatus
 from pathlib import Path
 
-from websockets.asyncio.server import serve, ServerConnection
+from websockets.asyncio.server import ServerConnection, Server
+from websockets.server import ServerProtocol
 from websockets.exceptions import ConnectionClosed
 from .protocol import (Bucket, Progress, ProtocolError, decode, validate, envelope,
                        PATH, SUBPROTOCOL, LIMIT, MAX_INT, require, integer)
@@ -82,7 +82,6 @@ class Session:
         self.queue = asyncio.Queue(maxsize=8)
         self.progress = None
         self.sequence = 0
-        self.requests = set()
         self.severity = None
 
     def check_time(self):
@@ -110,9 +109,10 @@ class Session:
     async def send(self, kind, fields):
         self.outgoing.take(time.monotonic())
         message = envelope(kind, self.app.config["server_id"], BOOT, self.session, **fields)
-        await asyncio.wait_for(self.ws.send(json.dumps(message, separators=(",", ":"), allow_nan=False)), 2)
-        if kind == "heartbeat":
-            self.progress.sent(fields["sequence"], time.monotonic())
+        async with asyncio.timeout(2):
+            await self.ws.send(json.dumps(message, separators=(",", ":"), allow_nan=False))
+            if kind == "heartbeat":
+                self.progress.sent(fields["sequence"], time.monotonic())
 
     async def writer(self):
         while True:
@@ -133,11 +133,6 @@ class Session:
                 self.progress.ack(msg["sequence"], now)
             else:
                 request = msg["request_id"]
-                # Begrenzte Historie: nach 4096 Anfragen neue Sitzung erzwingen.
-                require(request not in self.requests)
-                if len(self.requests) >= 4096:
-                    raise ProtocolError(1008)
-                self.requests.add(request)
                 if self.app.state.mode != "mute":
                     self.enqueue("status", request_id=request, **self.app.state.snapshot())
 
@@ -200,7 +195,6 @@ class App:
         self.active = None
         self.reserved = None
         self.delayed = None
-        self.attempts = set()
 
     def process_request(self, connection, request):
         try:
@@ -280,21 +274,51 @@ class App:
             with contextlib.suppress(Exception):
                 await writer.wait_closed()
 
-    def connection_class(self):
+    async def accept_tls(self, listener, context, server):
+        """Maximal vier akzeptierte Sockets vor TLS/Upgrade; keine eigenen Protokollstacks."""
+        loop = asyncio.get_running_loop()
+        slots = asyncio.Semaphore(4)
+        pending = set()
         app = self
+
         class LimitedConnection(ServerConnection):
-            def connection_made(self, transport):
-                super().connection_made(transport)
-                if len(app.attempts) >= 4:
-                    transport.abort()
-                else:
-                    app.attempts.add(self)
             def connection_lost(self, exc):
-                app.attempts.discard(self)
                 if app.reserved is self:
                     app.reserved = None
                 super().connection_lost(exc)
-        return LimitedConnection
+
+        async def handle(sock):
+            try:
+                def factory():
+                    protocol = ServerProtocol(subprotocols=[SUBPROTOCOL], max_size=LIMIT)
+                    return LimitedConnection(protocol, server, ping_interval=None,
+                                             close_timeout=2, max_queue=8, write_limit=16384)
+                _, connection = await loop.connect_accepted_socket(factory, sock, ssl=context,
+                                            ssl_handshake_timeout=5, ssl_shutdown_timeout=2)
+                task = server.handlers.get(connection)
+                if task:
+                    await task
+            except (OSError, asyncio.TimeoutError):
+                pass
+            finally:
+                sock.close()
+                slots.release()
+
+        try:
+            while True:
+                await slots.acquire()
+                try:
+                    sock, _ = await loop.sock_accept(listener)
+                except BaseException:
+                    slots.release()
+                    raise
+                task = asyncio.create_task(handle(sock))
+                pending.add(task)
+                task.add_done_callback(pending.discard)
+        finally:
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
 
     async def run(self):
         context = tls_context(self.config)
@@ -304,12 +328,21 @@ class App:
         admin = await asyncio.start_unix_server(self.command, path=self.control, limit=1024)
         self.control.chmod(0o600)
         zeroconf = info = None
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.setblocking(False)
+        accept_task = None
         try:
-            async with admin, serve(self.handler, self.config["bind_address"], self.config["port"],
-                    ssl=context, ssl_handshake_timeout=5, open_timeout=5, close_timeout=2,
-                    subprotocols=[SUBPROTOCOL], compression=None, ping_interval=None,
-                    max_size=LIMIT, max_queue=8, write_limit=16384,
-                    process_request=self.process_request, create_connection=self.connection_class()):
+            listener.bind((self.config["bind_address"], self.config["port"]))
+            listener.listen(4)
+            server = Server(self.handler, process_request=self.process_request, open_timeout=5)
+            # Der WebSocket-Server benötigt den Listenerstatus für das Upgrade.
+            class ListenerState:
+                def is_serving(self):
+                    return listener.fileno() >= 0
+            server.server = ListenerState()
+            accept_task = asyncio.create_task(self.accept_tls(listener, context, server))
+            async with admin:
                 if self.config["mdns"]:
                     from zeroconf import IPVersion
                     from zeroconf.asyncio import AsyncZeroconf, AsyncServiceInfo
@@ -323,8 +356,12 @@ class App:
                     zeroconf = AsyncZeroconf(interfaces=[address], ip_version=IPVersion.V4Only)
                     await zeroconf.async_register_service(info)
                 LOG.info("simulator_listening")
-                await asyncio.Future()
+                await accept_task
         finally:
+            if accept_task:
+                accept_task.cancel()
+                await asyncio.gather(accept_task, return_exceptions=True)
+            listener.close()
             if self.delayed:
                 self.delayed.cancel()
             if zeroconf:
