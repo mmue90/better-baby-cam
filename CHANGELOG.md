@@ -1,5 +1,11 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Ereignisgesteuertes Encoding, 03.12.2026
+
+- Ereignislogik mit 30-s-Nachlauf, lokaler Encodercontroller, Encoderfortschritt und expliziter --lab-events-Modus implementiert; vorhandene Kamera-/Encoder-/Motion-Module unverändert.
+- 27 gezielte Softwaretests bestanden (lokal, Blob-SHA-Abgleich), Hardwareintegration und vollständiger CI-Lauf offen.
+- Keine Empfängersimulation, keine Netzwerkübertragung oder Medienaufzeichnung. Keine Dienstaktivierung oder Betriebsfreigabe. Details: docs/CHILD_EVENT_ENCODING.md.
+
 ## 0.2.1-dev – Medienprozess-Hardwaretest, 03.12.2026
 
 - Lokaler 60-s-Monitoring-Kurztest bestanden: ca. 10 Hz, max. Analyseabschlussabstand 170,3 ms, zwei Bewegungsphasen, keine gemeldeten Medienfehler, Exit 0.
