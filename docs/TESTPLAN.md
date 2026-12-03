@@ -76,3 +76,7 @@ Kamera-/Encoder- und Motion-Kurztests einschließlich Detach-Integration auf Zie
 ## IPC-Integration – Teilprüfungen T07/T08/T17/T22
 
 Software-CI 47034231942 bestanden: Python 3.11/3.13, 40 korrekt formatierte Dateien und jeweils 81 Tests. 18 neue Tests für IPC/CLI, echte lokale Unix-Sockets mit simuliertem Medienstatus, Schema, Timeout, Freigabe und Reconnect. Zwei-Prozess-Hardware-Kurztest 03.12.2026 in beobachteten Funktionen bestanden: Bewegung/Nachlauf, zweimal IPC-Verlust mit OFF nach 500/483 ms, Reconnect mit Restnachlauf, kontinuierliche Analyse (229,3 ms maximal). Signalzeitpunkte/Exitcodes nicht protokolliert. Medienausfall bei laufendem Core, Bewegung ohne Core, neuer Core nach endgültigem Ende und erneute Bewegung innerhalb HOLD im IPC-Modus nicht separat belegt. Keine vollständige Abnahme, keine neue Test-ID. Siehe [CHILD_IPC.md](CHILD_IPC.md).
+
+## Audio-Labor – Teilprüfungen T07/T17/T22
+
+Synthetische Tests für PCM-Kanalwahl, VOX, Hysterese, Timeout, konstanten Kanal und Prozessbereinigung ergänzt; Zielhardwareprüfung (ALSA-Format, Ruhe/Geräusch, Ausfall, Pegel) offen. Keine vollständige Abnahme. Siehe CHILD_AUDIO.md.
