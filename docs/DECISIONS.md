@@ -69,3 +69,7 @@ Alle anderen IDs bleiben unverändert; ältere Git-Commits, PRs und historische 
 ## D19 – 03.12.2026 (vorgeschlagen)
 
 Separates Alpha-2-Laborprofil über WSS/TLS 1.3 mit gegenseitiger Zertifikatsauthentifizierung, individueller Labor-PKI und Peer-Pins; lokale DNS-SD-Erkennung, kein Relay. Alternative: direkt vollständiges Ed25519-/WebRTC-Pairing, höhere Abhängigkeit von noch offenen Sicherheitsentscheidungen. Laborprofil ermöglicht frühe reale WLAN- und Alarmtests; PKI-/Android-Interop und TCP-Head-of-Line-Risiko prüfen. Keine Wiederverwendung des APK-Schlüssels und kein Ersatz für Produkt-Pairing. [Spezifikation](NETWORK_SECURITY_ALPHA2.md), T39–T44; nicht implementiert/getestet.
+
+## Externer Relay – Implementierungsvorschlag (03.12.2026)
+
+Zu D07/O06/O12: ein gemeinsames Image (Debian Slim, aiohttp und coturn) statt zweier Container, statische Labor-ACL und flüchtige Sitzungen. Host-Netz für TURN als Vorschlag, dedizierte VM/Firewall nötig. GHCR-Workflow manuell. Keine neue verbindliche Sicherheitsentscheidung; Produkt-Pairing, Wire-Vertrag und Testfreigabe offen. [Details](../server/README.md).

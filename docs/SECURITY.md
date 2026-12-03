@@ -26,3 +26,7 @@ Kein INTERNET und keine Medienberechtigungen im Spike. Signierworkflow nur manue
 ## Android-Laboridentität – Abschnitt 2
 
 Siehe [ANDROID_LAB_IDENTITY.md](ANDROID_LAB_IDENTITY.md). Implementiert sind direktes Labor-PKI-Importprofil, explizite Peer-Pins, AES-GCM-Container (AndroidKeyStore), TLS-1.3-Kontext mit Peerprüfung im TrustManager und nach Handshake. Importierter privater Leaf-Schlüssel ist im Prozessspeicher nutzbar; kein Nachweis eines hardwaregebundenen Leaf-Schlüssels. Kein produktiver Ed25519-Schlüssel, kein WSS-Adapter, keine Netzfreigabe. T39/T44 bleiben offen bis Geräte- und Interop-Nachweis.
+
+## Externer Relay (Implementierungsentwurf)
+
+Statische individuelle Labortokens (nur SHA-256-Hashes auf Server) und gegenseitige Peer-Allowlist begrenzen Signaling; keine Produkt-Peer-Authentifizierung. TURN-REST-Credentials, Quoten und IP-Sperren; ergänzende Host-Firewall und DoS-Grenzen erforderlich. Signaling-Inhalte bleiben sichtbar, E2E-Signaturen/Replay-Schutz nicht umgesetzt. Keine Internetfreigabe vor Review. [Details](../server/README.md).

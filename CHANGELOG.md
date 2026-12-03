@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## Externer Relay – 03.12.2026 (Entwicklungsstand)
+
+- Erster WSS-Rendezvous-/coturn-Container mit statischen Labor-Zulassungen, TURN-Credentials, Compose, CI und manuellem GHCR-Workflow. Keine Änderung an Clients oder Simulator. Tests vorgesehen, keine Produktfreigabe oder Veröffentlichung. O05/O06/O11/O12 offen bzw. teilweise umgesetzt.
+
 ## Android Alpha 2 – Abschnitt 2 (Entwicklungsstand)
 
 - Labor-PKI-Import mit lokalem Fingerprint-Abgleich, AndroidKeyStore-AES-GCM-Container, Verwaltungsoberfläche, TLS-1.3-Kontext mit gepinnter Serverprüfung und Prüfung der Client-Authentifizierung implementiert. 12 neue JVM-Testmethoden; Abschnitt 1 laut Nutzer erfolgreich gemergt.
