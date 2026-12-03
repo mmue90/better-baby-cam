@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## Android-Testlauf – 03.12.2026
+
+- CI erfolgreich, Android 0.1.0-alpha.1 als GitHub-Prerelease veröffentlicht. Nutzer meldet 10 von 12 manuellen Simulationstests bestanden, zwei offen; keine Abnahme.
+- Ergebnisse in docs/ANDROID_TESTRESULTS.md; Gerätemodell, Android-Version, Messdaten und Langzeittest fehlen. Keine App-Code- oder Versionsänderung.
+
 ## CI-Korrektur – 03.12.2026
 
 - Android-CI und Release-Workflow installieren explizit SDK 35, Build-Tools 35.0.0 und platform-tools statt des nicht mehr verfügbaren Pakets tools.

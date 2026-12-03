@@ -24,3 +24,7 @@ Matrix: Emulator für Logik/UI; mindestens drei reale Geräte unterschiedlicher 
 ## Laborprototyp 0.1.0-alpha.1 (01.12.2026)
 
 10 Unit-Testmethoden für T21/T28-Teilaspekte: Grenzwerte, Start ohne Kontakt, einseitiger ACK-Ausfall, Duplikate/fremde Sitzung, frische Wiederverbindung, Sensorfehler, Kameraisolation, verzögerter Ausfall, persistente Zeitgeberlücke und keine rückdatierten Heartbeats. Keine echte Wire-Authentifizierung/boot_id-Validierung; T21 bleibt offen. CI führt Tests und Lint aus; Geräteprüfung T22/T23/T29/T30/T32/T33/T35 offen. Messanleitung in [Labor-App](../mobile-app/android/README.md). Neue T36 (D16): APK-Signatur und SHA-256 prüfen, GitHub-Installation, Update mit gleicher Signatur und erhöhtem versionCode, keine Geheimnisse in Logs/Assets; offen. Keine Freigabe allein aufgrund der Unit-Tests.
+
+## Manueller Testlauf 03.12.2026
+
+Siehe [Android-Testresultate](ANDROID_TESTRESULTS.md). 10 von 12 qualitativen Laborteiltests laut Nutzer bestanden, Vibration und 30-min-Hintergrundtest offen. Alle vollständigen Abnahmetests bleiben offen. Die Android-Testnummern T21/T22 kollidieren mit Kinderclient-IDs; bis zur Konsolidierung sind Verweise im Android-Testplan kontextbezogen zu lesen.
