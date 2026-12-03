@@ -1,4 +1,5 @@
 """H.264-Hardwareencoder mit begrenzter Ausgabequeue im RAM."""
+
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
 from queue import Empty, Full, Queue
@@ -60,9 +61,7 @@ class VideoEncoder:
         owner = self
 
         class QueueOutput(Output):
-            def outputframe(
-                self, frame, keyframe=True, timestamp=None, packet=None, audio=False
-            ):
+            def outputframe(self, frame, keyframe=True, timestamp=None, packet=None, audio=False):
                 # Callback niemals blockieren; Überlauf ist ein Sitzungsfehler.
                 if not self.recording or not owner._accepting.is_set() or owner.failed.is_set():
                     return
@@ -75,9 +74,7 @@ class VideoEncoder:
                 except (Full, ValueError, TypeError):
                     owner.failed.set()
 
-        encoder = H264Encoder(
-            bitrate=3000000, repeat=True, iperiod=25, profile="baseline"
-        )
+        encoder = H264Encoder(bitrate=3000000, repeat=True, iperiod=25, profile="baseline")
         self._encoder = encoder
         self._accepting.set()
         try:
