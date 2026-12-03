@@ -36,6 +36,8 @@ internal class SessionSupervisor(
     private var sentSequence = 0L
     private var ackSequence = 0L
     private var sentAt = 0L
+    private var confirmed = false
+    private var earlyAck: Long? = null
     private var nextHb = startedAt
     private var pending: String? = null
     private var requestedAt = 0L
@@ -98,6 +100,7 @@ internal class SessionSupervisor(
         val seq = sentSequence + 1
         if (send(LabBody.Heartbeat(seq,now,"monitoring",null),now)) {
             sentSequence = seq; sentAt = now; nextHb = now + HEARTBEAT_INTERVAL_MS
+            confirmed = !transport.confirmsWrites; earlyAck = null
         }
     }
     private fun noteHealth(value: Health, now: Long, fromHeartbeat: Boolean) {
@@ -110,7 +113,14 @@ internal class SessionSupervisor(
     private fun handle(event: TransportEvent, now: Long) {
         if (event.generation != generation || phase in setOf(Phase.IDLE,Phase.BLOCKED,Phase.STOPPED)) return
         when (event) {
-            is TransportEvent.Closed -> fail(now,1000)
+            is TransportEvent.Closed -> fail(now,event.code)
+            is TransportEvent.Sent -> if (phase == Phase.ACTIVE && event.sequence == sentSequence && !confirmed) {
+                if (event.finishedAt < event.startedAt || event.finishedAt > now || now-event.finishedAt >= WARNING_MS) {
+                    fail(now,1011); return
+                }
+                sentAt = event.startedAt; confirmed = true
+                earlyAck?.let { acceptAck(event.sequence,it) }; earlyAck = null
+            }
             is TransportEvent.AuthFailure -> fail(now,1008,true)
             is TransportEvent.Open -> {
                 if (phase != Phase.CONNECTING) { fail(now,1002); return }
@@ -119,6 +129,8 @@ internal class SessionSupervisor(
                 send(LabBody.HelloRequest(serverId,nonce),now)
             }
             is TransportEvent.Frame -> {
+                val received = event.receivedAt ?: now
+                if (received > now || now-received >= WARNING_MS) { fail(now,1011); return }
                 tokens = (tokens + (now-tokenAt)*0.008).coerceAtMost(16.0); tokenAt = now
                 if (tokens < 1.0) { fail(now,1008); return }; tokens -= 1
                 val msg = try { MessageCodec.decode(event.bytes,LabRole.SIMULATOR) }
@@ -130,7 +142,7 @@ internal class SessionSupervisor(
                     if (b == null || b.targetId != clientId || b.nonce != nonce ||
                         e.sessionId == null || e.sessionId == previousSession) { fail(now,1002); return }
                     session = e.sessionId; peerBoot = e.bootId; phase = Phase.ACTIVE; openedAt = now
-                    peerSequence = 0; sentSequence = 0; ackSequence = 0
+                    peerSequence = 0; sentSequence = 0; ackSequence = 0; confirmed = false; earlyAck = null
                     if (uptimeBoot != e.bootId) { peerUptime = 0; uptimeBoot = e.bootId }
                     nextHb = now; localHb = null; localAck = null
                     request(now)
@@ -144,13 +156,13 @@ internal class SessionSupervisor(
                         if (b.sequence <= peerSequence) return
                         if ((peerSequence == 0L && b.sequence != 1L) || b.uptimeMs < peerUptime) { fail(now,1002); return }
                         peerSequence = b.sequence; peerUptime = b.uptimeMs
-                        hbAt = now; localHb = now
+                        hbAt = received; localHb = received
                         noteHealth(requireNotNull(b.health),now,true)
                         send(LabBody.Ack(b.sequence),now)
                     }
-                    is LabBody.Ack -> if (sentSequence > 0 && b.sequence == sentSequence &&
-                        b.sequence > ackSequence && now-sentAt < WARNING_MS) {
-                        ackSequence = b.sequence; ackAt = now; localAck = now
+                    is LabBody.Ack -> if (sentSequence > 0 && b.sequence == sentSequence && b.sequence > ackSequence) {
+                        if (confirmed) acceptAck(b.sequence,received)
+                        else if (earlyAck == null) earlyAck = received
                     }
                     is LabBody.Status -> {
                         if (b.requestId != null && b.requestId != pending) return
@@ -159,12 +171,17 @@ internal class SessionSupervisor(
                             if (b.health.healthy) recoverySnapshotAt = now
                         }
                         noteHealth(b.health,now,false)
-                        status = b; statusAt = now
+                        status = b; statusAt = received
                     }
                     is LabBody.Error -> fail(now,1011)
                     else -> fail(now,1002)
                 }
             }
+        }
+    }
+    private fun acceptAck(sequence: Long, received: Long) {
+        if (received-sentAt in 0 until WARNING_MS && sequence > ackSequence) {
+            ackSequence = sequence; ackAt = received; localAck = received
         }
     }
     private fun drain(now: Long) {
@@ -196,7 +213,10 @@ internal class SessionSupervisor(
         }
         if (phase == Phase.IDLE && now >= retryAt) begin(now)
         drain(now)
-        if (phase == Phase.ACTIVE && now >= nextHb) heartbeat(now)
+        if (phase == Phase.ACTIVE && now >= nextHb) {
+            if (transport.confirmsWrites && sentSequence > 0 && !confirmed) fail(now,1011)
+            else heartbeat(now)
+        }
         drain(now)
         if (phase == Phase.ACTIVE && sensorFaultAt != null && health?.healthy == true &&
             (recoverySnapshotAt ?: -1) <= sensorFaultAt!!) {
