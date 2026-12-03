@@ -2,7 +2,7 @@
 
 ## Externer Relay – Ressourcenbenchmark (Entwicklungsstand)
 
-- Separater synthetischer TURN-Benchmark für GitHub Actions und Linux-Docker-Hosts, cgroup-v2-Messung, Leerlauf und 1/2/4/8 Streams mit UDP/TCP/TLS sowie einfacher/doppelter Relay-Strecke. CSV/JSON/Markdown/SVG, keine Änderung am Runtime-Image oder Ressourcenlimits. Keine Produktabnahme; Zielhardwaremessung offen.
+- Separater synthetischer TURN-Benchmark für GitHub Actions und Linux-Docker-Hosts, cgroup-v2-Messung, Leerlauf und 1/2/4/8 Streams mit UDP/TCP/TLS sowie einfacher/doppelter Relay-Strecke. CSV/JSON/Markdown/SVG, keine Änderung am Runtime-Image oder Ressourcenlimits. Erste CI-Messreferenz: 27 gemessene Profile erfolgreich, drei 8-Dual-Profile wegen TURN-486 nicht messbar. Siehe docs/RELAY_BENCHMARK.md. Keine Produktabnahme; Zielhardwaremessung offen.
 
 ## Externer Relay – coturn 4.19.2 (Entwicklungsstand)
 

@@ -68,3 +68,5 @@ O12 (hoch vor Internetfreigabe): coturn-Paketversion auf Sicherheitsupdates prü
 O12: Aktualisierung auf coturn 4.19.2 aus festem Upstream-Commit implementiert. Regression in Relay CI, ARM64-Runtime, SBOM/CVE-Prüfung und Ressourcenmessung offen. Der alte Paketversionsblocker ist adressiert, keine Produktfreigabe. [Builddetails](../server/turn/README.md).
 
 O12: automatisierte Relay-Ressourcenmessung implementiert (GitHub Actions und Linux-Docker-Host). CI-Ergebnisse und Zielserver-Wiederholungen auswerten, coturn-Quoten anhand des Zielprofils bewerten, Ressourcenlimits erst nach Messung ändern. [Benchmark](../server/benchmarks/README.md).
+
+O12: erste CI-Benchmark-Messreferenz erfolgreich ([Ergebnisse](RELAY_BENCHMARK.md)); acht Single- oder vier Dual-Streams für kurze synthetische Last nachgewiesen. Weitere Dual-Allokationen abgewiesen. Quotenentscheidung, Wiederholung auf Zielhardware, Dauerlauf und Sicherheitsprüfung offen.
