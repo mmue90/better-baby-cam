@@ -109,7 +109,7 @@ def main():
                     if errors or not counts or not counts[0][1]:
                         raise RuntimeError("Ausgabe fehlt oder beginnt nicht mit Keyframe")
                     gaps = [
-                        b[0] - a[0] for a, b in zip(counts, counts[1:])
+                        b[0] - a[0] for a, b in zip(counts, counts[1:], strict=False)
                     ]
                     if not gaps or min(gaps) <= 0 or max(gaps) > 60000:
                         raise RuntimeError("Unregelmäßige Encoder-Zeitstempel")
