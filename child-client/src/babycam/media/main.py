@@ -12,11 +12,15 @@ from time import monotonic
 LOG = logging.getLogger("babycam.media")
 
 
-def run_monitor(config, stop, duration=None):
+def run_monitor(config, stop, duration=None, *, event_encoding=False):
     from babycam.media.analysis_worker import AnalysisWorker
     from babycam.media.camera import Camera
     from babycam.media.media_health import MediaHealth
     from babycam.media.motion_detector import MotionDetector
+
+    from babycam.core.event_manager import EventManager
+    from babycam.media.stream_controller import StreamController
+    from babycam.media.video_encoder import VideoEncoder
 
     detector = MotionDetector(**asdict(config.motion))
     with Camera() as camera:
@@ -26,6 +30,8 @@ def run_monitor(config, stop, duration=None):
             analysis_timeout=config.motion.max_gap,
         )
         worker = AnalysisWorker(camera, detector, health)
+        controller = StreamController(VideoEncoder(camera), health) if event_encoding else None
+        events = EventManager(config.hold_seconds)
         try:
             worker.start()
             deadline = None if duration is None else monotonic() + duration
@@ -33,14 +39,30 @@ def run_monitor(config, stop, duration=None):
             next_report = 0.0
             while not stop.is_set():
                 snapshot = health.snapshot()
-                state = (snapshot.state, snapshot.reason, snapshot.motion_active)
                 now = monotonic()
+                # Auch während der Encoderübergänge erfasste Ereignisse bleiben
+                # über last_motion_at erhalten. Kein Autorisierungsstatus im Labor.
+                decision = events.decide(
+                    now=now, last_event_at=snapshot.last_motion_at,
+                    event_active=snapshot.motion_active is True,
+                    healthy=snapshot.state == "MONITORING",
+                    permitted=event_encoding,
+                )
+                state = (
+                    snapshot.state, snapshot.reason, snapshot.motion_active,
+                    decision.state, snapshot.encoder_state, snapshot.encoder_cycles,
+                )
                 if state != last or now >= next_report:
                     LOG.info(
                         "state=%s reason=%s motion=%s samples=%d max_gap_ms=%.1f "
-                        "camera_age=%s analysis_age=%s",
-                        *state, snapshot.samples, snapshot.max_gap * 1000,
-                        snapshot.camera_age, snapshot.analysis_age,
+                        "camera_age=%s analysis_age=%s event=%s encoder=%s "
+                        "cycle=%d hold_remaining=%.2f frames=%d first_frame_ms=%s "
+                        "encoder_max_gap_ms=%.3f encoder_age=%s",
+                        *state[:3], snapshot.samples, snapshot.max_gap * 1000,
+                        snapshot.camera_age, snapshot.analysis_age, *state[3:],
+                        decision.hold_remaining, snapshot.encoder_frames,
+                        snapshot.encoder_first_frame_ms, snapshot.encoder_max_gap_ms,
+                        snapshot.encoder_age,
                     )
                     last = state
                     next_report = now + 5
@@ -48,28 +70,43 @@ def run_monitor(config, stop, duration=None):
                     return 1
                 if deadline is not None and now >= deadline:
                     return 0 if snapshot.state == "MONITORING" else 1
+                if controller is not None:
+                    controller.reconcile(decision.encoding_requested)
                 stop.wait(0.05)
             return 0 if health.snapshot().state != "FAILED" else 1
         finally:
-            worker.close()
+            try:
+                if controller is not None:
+                    controller.close()
+                    snapshot = health.snapshot()
+                    LOG.info(
+                        "encoder_final=%s cycles=%d frames_last_cycle=%d "
+                        "max_gap_ms=%.1f reason=%s",
+                        snapshot.encoder_state, snapshot.encoder_cycles,
+                        snapshot.encoder_frames, snapshot.max_gap * 1000, snapshot.reason,
+                    )
+                    if snapshot.state == "FAILED":
+                        raise RuntimeError("Medienfehler beim Beenden")
+            finally:
+                worker.close()
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="babycam-media")
     parser.add_argument("--version", action="version", version=version("better-baby-cam-child"))
-    parser.add_argument("--check-config", action="store_true")
-    parser.add_argument("--lab-monitor", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check-config", action="store_true")
+    mode.add_argument("--lab-monitor", action="store_true")
+    mode.add_argument("--lab-events", action="store_true")
     parser.add_argument("--config", default="/etc/babycam/config.yaml")
     parser.add_argument("--duration", type=float)
     args = parser.parse_args(argv)
-    if not args.check_config and not args.lab_monitor:
+    if not (args.check_config or args.lab_monitor or args.lab_events):
         parser.print_usage()
         print("babycam-media: Kein produktiver Dienst verfügbar; Labormodus wählen.")
         return 1
-    if args.check_config and args.lab_monitor:
-        parser.error("Genau einen Labormodus wählen")
     if args.duration is not None and (
-        not args.lab_monitor or not isfinite(args.duration) or args.duration <= 0
+        not (args.lab_monitor or args.lab_events) or not isfinite(args.duration) or args.duration <= 0
     ):
         parser.error("--duration nur für positiven, endlichen Labormonitor")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -93,7 +130,10 @@ def main(argv: list[str] | None = None) -> int:
         for sig in (signal.SIGINT, signal.SIGTERM):
             previous[sig] = signal.signal(sig, request_stop)
         LOG.info("Lokaler Labormonitor; kein READY, keine Übertragung")
-        return run_monitor(config, stop, args.duration)
+        if args.lab_events:
+            LOG.info("Lokaler Ereignistest; H.264 wird verworfen; hold_seconds=%.2f",
+                     config.hold_seconds)
+        return run_monitor(config, stop, args.duration, event_encoding=args.lab_events)
     except Exception:
         LOG.exception("Medienprozess fehlgeschlagen")
         return 1
