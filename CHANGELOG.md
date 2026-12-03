@@ -2,7 +2,7 @@
 
 ## 0.2.1-dev – Audio-Laborstufe 1
 
-Audio-Laborstufe 1 (03.12.2026): PCM-Aufnahme, adaptive Geräuscherkennung und Fortschrittsprüfung implementiert; Hardwaretest offen. Keine Änderung der bestehenden IPC-/Kameralogik, keine Aufzeichnung oder Übertragung. Details: docs/CHILD_AUDIO.md.
+Audio-Laborstufe 1 (03.12.2026): PCM-Aufnahme, adaptive Geräuscherkennung und Fortschrittsprüfung implementiert; CI 47046083093 je 91/91 Tests unter Python 3.11/3.13, 45 Dateien korrekt formatiert; Hardwaretest offen. Keine Änderung der bestehenden IPC-/Kameralogik, keine Aufzeichnung oder Übertragung. Details: docs/CHILD_AUDIO.md.
 
 ## 0.2.1-dev – IPC-Hardware-Kurztest, 03.12.2026
 
