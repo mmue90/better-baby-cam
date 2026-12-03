@@ -2,6 +2,8 @@
 
 ## Simulator Alpha 2 – temporärer Windows-/WSL-Betrieb
 
+- Dokumentation der im manuellen Android-Labortest am 03.12.2026 erfolgreichen, auf LAN-IP/Testsubnetz und TCP-Ports beschränkten Hyper-V-Firewallfreigabe sowie ihres manuellen Rückbaus. Keine Änderung der Launcher oder Firewallautomatisierung.
+
 - PowerShell-Start-/Stoppskripte und WSL-Launcher für 1–4 Simulatoren; bestehende Labor-PKI wird wiederverwendet, Initialisierung nur explizit, Vorprüfung von LAN-Adresse, Serververzeichnissen, IDs/Ports und Docker Engine. Stoppen auf reservierte Simulatorprojekte begrenzt. Keine Änderung am Wire-Vertrag, keine dauerhafte Dienstkonfiguration, kein Deployment.
 - Automatisierte Vorprüfungs-/Syntax-Tests ergänzt; reale Windows-/WSL-/WLAN- und Android-Validierung offen. Anleitung: simulator/windows/README.md.
 
