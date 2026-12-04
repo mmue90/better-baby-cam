@@ -14,6 +14,7 @@ internal data class LabRunState(
     val outputIssue: String? = null,
     val vibrationStatus: String? = null,
     val log: List<String> = emptyList(),
+    val droppedEvents: Long = 0,
     val message: String = "Simulation gestoppt. Keine Kameraüberwachung.",
 )
 

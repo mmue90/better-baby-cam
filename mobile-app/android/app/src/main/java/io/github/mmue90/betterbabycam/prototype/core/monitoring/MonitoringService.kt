@@ -39,6 +39,7 @@ class MonitoringService : Service() {
         const val MODE = "lab.mode"
         const val SCHEDULE = "lab.schedule"
         const val TEST_ALARM = "lab.test_alarm"
+        const val DELAY_MS = "delay_ms"
         const val CAMERA_ID = "camera_id"
         const val SIM_MODE = "simulation_mode"
         const val CONFIRM_STOP = "lab.confirm_stop"
@@ -69,7 +70,8 @@ class MonitoringService : Service() {
     private val batteryKeys = mutableMapOf<Int,BatteryLevel>()
     private var notificationKey = ""
     private val stateKeys = mutableMapOf<Int, String>()
-    private val events = ArrayDeque<String>()
+    private val events = DiagnosticJournal()
+    private var lastSample = 0L
 
     private val tickTask = object : Runnable {
         override fun run() {
@@ -113,8 +115,9 @@ class MonitoringService : Service() {
             SCHEDULE -> if (running) {
                 val now = SystemClock.elapsedRealtime()
                 cameras.find { it.id == intent.getIntExtra(CAMERA_ID, -1) }?.let {
-                    it.scheduleLoss(now)
-                    record(now, "Kamera ${it.id}: Ausfall in 15 s geplant")
+                    val delay = intent.getLongExtra(DELAY_MS,15000L).coerceIn(15000L,86400000L)
+                    it.scheduleLoss(now,delay)
+                    record(now, "Kamera ${it.id}: Ausfall in ${delay/1000} s geplant")
                 }
             } else stopSelf()
             TEST_ALARM -> if (running) {
@@ -157,8 +160,10 @@ class MonitoringService : Service() {
             if (endpoints == null) cameras = (1..2).map { SimulatedCamera(it, startedAt, labClientId, labBootId) }
             running = true
             events.clear()
+            lastSample = startedAt
             stateKeys.clear()
             batteryKeys.clear()
+            record(startedAt,"Ausgabekategorie: ${AlarmSettings(this).category().label}")
             record(startedAt, if (networkMode) "WSS-Labortest gestartet" else "Testlauf gestartet – interne Simulation")
             LabRuntime.publish(LabRunState(running = true, networkMode = networkMode, initializing = initializing,
                 message = "Test startet – keine echte Überwachung"))
@@ -216,8 +221,7 @@ class MonitoringService : Service() {
 
     private fun record(now: Long, message: String) {
         val seconds = (now - startedAt).coerceAtLeast(0) / 1000.0
-        events.addLast(String.format(Locale.GERMANY, "%6.1f s  %s", seconds, message))
-        while (events.size > 30) events.removeFirst()
+        events.add(String.format(Locale.GERMANY, "%9.3f s  %s", seconds, message))
     }
 
     private fun tick() {
@@ -234,6 +238,17 @@ class MonitoringService : Service() {
             if (stateKeys.put(it.id, key) != key) {
                 record(now, "Kamera ${it.id}: ${hb.state} / ${hb.reason} " +
                     "(HB ${hb.heartbeatAgeMs} ms, ACK ${hb.ackAgeMs} ms)")
+            }
+        }
+        if (now-lastSample >= 60000) {
+            lastSample = now
+            val phone = getSystemService(android.os.BatteryManager::class.java)
+            val capacity = phone.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            val mem = android.os.Debug.getNativeHeapAllocatedSize()/1024
+            record(now,"Stichprobe: Telefonakku ${if(capacity in 0..100) "$capacity %" else "unbekannt"}; " +
+                "Native Heap ${mem} KiB; Prozess-CPU ${android.os.Process.getElapsedCpuTime()} ms; max Tick-Lücke ${scheduler.maxGapMs} ms")
+            readings.forEach { camera ->
+                record(now,"Kamera ${camera.id}: HB ${camera.heartbeat.heartbeatAgeMs} ms, ACK ${camera.heartbeat.ackAgeMs} ms, ${camera.heartbeat.state}")
             }
         }
         val alarmLabels = readings.filter { it.heartbeat.state == LabState.ALARM }
@@ -300,7 +315,8 @@ class MonitoringService : Service() {
             testAlarmActive = testing,
             outputIssue = issue,
             vibrationStatus = lastOutput?.vibration?.description,
-            log = events.toList(),
+            log = events.snapshot(),
+            droppedEvents = events.dropped,
             message = visibleStatus,
         ))
     }
@@ -346,7 +362,7 @@ class MonitoringService : Service() {
                 .setContentTitle(if (alarm.isNotEmpty()) "LABOR – Testalarm / Fehler" else "LABOR – Akkuwarnung")
                 .setContentText(detail)
                 .setStyle(Notification.BigTextStyle().bigText(detail))
-                .setCategory(if (alarm.isNotEmpty()) Notification.CATEGORY_ALARM else Notification.CATEGORY_STATUS)
+                .setCategory(if (alarm.isNotEmpty() && AlarmSettings(this).category() == AlarmCategory.ALARM) Notification.CATEGORY_ALARM else Notification.CATEGORY_STATUS)
                 .setContentIntent(openApp())
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -377,17 +393,20 @@ class MonitoringService : Service() {
     }
 
     private fun end(message: String) {
-        val finalLog = events.toList()
+        val finalState = LabRuntime.state
+        val finalLog = events.snapshot()
         cleanup()
-        LabRuntime.publish(LabRunState(message = message, log = finalLog))
+        LabRuntime.publish(finalState.copy(running = false, initializing = false, cameras = emptyList(), testAlarmActive = false,
+            message = message, log = finalLog, droppedEvents = events.dropped))
         stopSelf()
     }
 
     override fun onDestroy() {
         val wasRunning = running
+        val finalState = LabRuntime.state
         cleanup()
         if (wasRunning) {
-            LabRuntime.publish(LabRunState(
+            LabRuntime.publish(finalState.copy(running = false, initializing = false, cameras = emptyList(), testAlarmActive = false,
                 message = "Testdienst beendet. Keine Kameraüberwachung.",
                 log = events.toList(),
             ))
