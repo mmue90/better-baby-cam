@@ -16,13 +16,16 @@ def run_resilient(
     stop,
     duration=None,
     *,
+    fail_video_after=None,
     video_factory=VideoDomain,
     audio_factory=AudioWorker,
 ):
     video = video_factory(config)
     audio_health = AudioDomain(startup_timeout=config.startup_timeout)
     audio = audio_factory(config.sound, audio_health)
-    deadline = None if duration is None else monotonic() + duration
+    started = monotonic()
+    deadline = None if duration is None else started + duration
+    inject_at = None if fail_video_after is None else started + fail_video_after
     previous = None
     next_report = 0.0
     failed = False
@@ -32,6 +35,10 @@ def run_resilient(
         audio.start()
         video.start()
         while not stop.is_set():
+            if inject_at is not None and monotonic() >= inject_at:
+                LOG.warning("LABOR-FEHLERINJEKTION: Video-Domäne wird als defekt markiert")
+                video.health.fail("lab_injected_video_fault")
+                inject_at = None
             v = video.health.snapshot()
             a = audio_health.snapshot()
             now = monotonic()
