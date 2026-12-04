@@ -163,10 +163,16 @@ def test_background_rise_limited():
 def test_near_threshold_not_learned():
     detector = SoundDetector(absolute_dbfs=-60)
     warm(detector, -70)
+    # Das 100-ms-Fenster enthält beim Pegelsprung zunächst noch Ruheblöcke.
+    for _ in range(5):
+        result = detector.update(tone(-63))
+        assert not result.active
+    baseline = result.noise_dbfs
+    assert baseline <= -70 + 0.05 + 0.001
     for _ in range(500):
         result = detector.update(tone(-63))
         assert not result.active
-    assert result.noise_dbfs == pytest.approx(-70, abs=0.01)
+    assert result.noise_dbfs == baseline
 
 
 def test_repeated_events_freeze_upward_learning():
