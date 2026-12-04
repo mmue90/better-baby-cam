@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – IPC-v3-Hardwareteilprüfung, 04.12.2026
+
+- Test 1: normaler Nachlauf, Audio-EOF mit 1906 weiteren Frames im selben Encoderzyklus, IPC-Disconnect/OFF und Reconnect mit neuem Zyklus bestätigt. Exakte Signalzeiten fehlen.
+- Test 2: unerwarteter ALSA-Overrun beim Start, Audio-Startfehler und Totalausfall korrekt behandelt. Isolierter Videoausfalltest zu wiederholen; Ursache des Xruns offen. Nur Dokumentation, keine Codeänderung oder Betriebsfreigabe.
+
 ## 0.2.1-dev – IPC v3, 04.12.2026
 
 - Explizite IPC-v3-Labormodi, getrennte Medienstatus und Freigaben, Core-Rückfallentscheidung, Pfadfrische, 3-s-Lease und Video-OFF-Abgleich je Verbindung.
