@@ -3,6 +3,7 @@
 from math import isfinite
 
 VERSION = 1
+AV_VERSION = 2
 TIMEOUT = 3.0
 POLL_INTERVAL = 0.1
 STATUS_MAX_AGE = 1.0
@@ -13,20 +14,20 @@ def _number(value):
     return type(value) in (int, float) and 0 <= value <= 1e15 and isfinite(value)
 
 
-def request(sequence, encoding):
+def request(sequence, encoding, *, version=VERSION):
     return {
-        "version": VERSION,
+        "version": version,
         "type": "exchange",
         "request_id": sequence,
         "encoding_requested": encoding,
     }
 
 
-def validate_request(message, expected):
+def validate_request(message, expected, *, version=VERSION):
     if (
         set(message) != {"version", "type", "request_id", "encoding_requested"}
         or type(message["version"]) is not int
-        or message["version"] != VERSION
+        or message["version"] != version
         or message["type"] != "exchange"
         or type(message["request_id"]) is not int
         or message["request_id"] != expected
@@ -38,8 +39,8 @@ def validate_request(message, expected):
     return message["encoding_requested"]
 
 
-def validate_status(status, now):
-    if not isinstance(status, dict) or set(status) != {
+def validate_status(status, now, *, version=VERSION):
+    keys = {
         "published_at",
         "state",
         "reason",
@@ -50,7 +51,11 @@ def validate_status(status, now):
         "encoder_state",
         "encoder_cycles",
         "encoder_frames",
-    }:
+    }
+    if version == AV_VERSION:
+        keys.update(("audio_initialized", "sound_active", "last_sound_at", "audio_age",
+                     "audio_blocks", "audio_max_gap", "audio_clipped"))
+    if not isinstance(status, dict) or set(status) != keys:
         raise ValueError("Ungültiger IPC-Status")
     published = status["published_at"]
     if not _number(published) or not 0 <= now - published <= STATUS_MAX_AGE:
@@ -75,17 +80,41 @@ def validate_status(status, now):
         raise ValueError("Ungültiger Ereigniszeitpunkt")
     if motion is True and last is None:
         raise ValueError("Aktives Ereignis ohne Zeitstempel")
+    if version == AV_VERSION:
+        sound = status["sound_active"]
+        initialized = status["audio_initialized"]
+        age = status["audio_age"]
+        last_sound = status["last_sound_at"]
+        if (
+            type(initialized) is not bool
+            or (state == "MONITORING" and (
+                not initialized or type(sound) is not bool or not _number(age) or age > 1
+            ))
+            or (state != "MONITORING" and (sound is not None or last_sound is not None))
+            or (age is not None and not _number(age))
+            or (last_sound is not None and (
+                not _number(last_sound) or last_sound > published
+            ))
+            or (sound is True and last_sound is None)
+            or not _number(status["audio_max_gap"])
+        ):
+            raise ValueError("Ungültiger Audiozustand")
+        for key in ("audio_blocks", "audio_clipped"):
+            if type(status[key]) is not int or not 0 <= status[key] < 2**53:
+                raise ValueError("Ungültiger Audiozähler")
+        if state == "MONITORING" and status["audio_blocks"] < 101:
+            raise ValueError("Audioanalyse nicht initialisiert")
     return status
 
 
-def validate_response(message, sequence, now):
+def validate_response(message, sequence, now, *, version=VERSION):
     if (
         set(message) != {"version", "type", "request_id", "status"}
         or type(message["version"]) is not int
-        or message["version"] != VERSION
+        or message["version"] != version
         or message["type"] != "status"
         or type(message["request_id"]) is not int
         or message["request_id"] != sequence
     ):
         raise ValueError("Ungültige IPC-Antwort")
-    return validate_status(message["status"], now)
+    return validate_status(message["status"], now, version=version)
