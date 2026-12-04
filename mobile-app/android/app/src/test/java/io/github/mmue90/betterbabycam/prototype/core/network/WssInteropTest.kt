@@ -21,6 +21,8 @@ class WssInteropTest {
     private lateinit var simulator: File
     private var server: Process? = null
     private var supervisor: SessionSupervisor? = null
+    private var secondServer: Process? = null
+    private var secondSupervisor: SessionSupervisor? = null
     private val address = InetAddress.getByAddress(byteArrayOf(127,0,0,1))
     private val boot = UUID.randomUUID().toString()
     private val password = "temporary-fixture-password"
@@ -38,8 +40,13 @@ class WssInteropTest {
         Assume.assumeTrue("Python-Interop lokal optional; CI setzt beide Variablen",py != null && dir != null)
         python = requireNotNull(py); simulator = File(requireNotNull(dir))
         directory = Files.createTempDirectory("bc-wss-").toFile()
-        val port = ServerSocket(0,1,address).use { it.localPort }
-        run("-c","from lab.pki import generate; import sys; generate(sys.argv[1], '127.0.0.1', int(sys.argv[2]), 1, [b'temporary-fixture-password'], b'temporary-fixture-password', False)",
+        val port = (1..20).firstNotNullOfOrNull {
+            ServerSocket(0,1,address).use { first ->
+                val candidate = first.localPort
+                if (candidate == 65535) null else runCatching { ServerSocket(candidate+1,1,address).use { candidate } }.getOrNull()
+            }
+        } ?: error("Kein freies Portpaar")
+        run("-c","from lab.pki import generate; import sys; generate(sys.argv[1], '127.0.0.1', int(sys.argv[2]), 2, [b'temporary-fixture-password'], b'temporary-fixture-password', False)",
             File(directory,"pki").path,port.toString())
         val client = File(directory,"pki/client-1")
         identity = CertificateImporter.import(File(client,"client.p12").readBytes(),password.toCharArray(),
@@ -55,20 +62,21 @@ class WssInteropTest {
         fail("Simulator startet nicht")
     }
     @After fun cleanup() {
-        supervisor?.stop()
+        supervisor?.stop(); secondSupervisor?.stop()
+        secondServer?.let { it.destroy(); if (!it.waitFor(5,TimeUnit.SECONDS)) it.destroyForcibly().waitFor(5,TimeUnit.SECONDS) }
         server?.let { it.destroy(); if (!it.waitFor(5,TimeUnit.SECONDS)) it.destroyForcibly().waitFor(5,TimeUnit.SECONDS) }
         if (::directory.isInitialized) directory.deleteRecursively()
     }
     private fun command(vararg args: String) = run("-m","lab.ctl","--socket",File(directory,"ctl.sock").path,*args)
-    private fun connect(i: LabIdentity = identity): SessionSupervisor {
-        val peer = i.manifest.peers.single()
+    private fun connect(i: LabIdentity = identity, index: Int = 0, routeValid: () -> Boolean = { true }): SessionSupervisor {
+        val peer = i.manifest.peers[index]
         val route = object : LocalRoute {
             override fun socket() = Socket()
-            override fun stillValid() = true
+            override fun stillValid() = routeValid()
         }
         val transport = WebSocketTransport(i,peer,address,{route},clock)
         return SessionSupervisor(transport,i.manifest.clientId,boot,peer.id,clock(),{0L})
-            .also { supervisor = it }
+            .also { if(index == 0) supervisor = it else secondSupervisor = it }
     }
     private fun awaitState(s: SessionSupervisor, target: LabState, timeout: Long = 12000): HeartbeatReading {
         val end = clock()+timeout
@@ -123,9 +131,46 @@ class WssInteropTest {
         awaitBattery(BatteryLevel.NORMAL,null,null,80)
         assertEquals(LabState.SIMULATED_OK,s.tick(clock()).state)
     }
+    @Test fun twoIndependentPythonServersWithOnePeerFailure() {
+        val log = File(directory,"server2.log")
+        secondServer = proc("-m","lab.server","--config",File(directory,"pki/server-2/config.json").path,
+            "--control",File(directory,"ctl2.sock").path).redirectOutput(log).start()
+        val readyBy = clock()+10000
+        while (clock()<readyBy && secondServer?.isAlive==true &&
+            !(File(directory,"ctl2.sock").exists() && log.readText().contains("simulator_listening"))) Thread.sleep(50)
+        assertTrue(secondServer?.isAlive == true && File(directory,"ctl2.sock").exists())
+        val first = connect()
+        val second = connect(index=1)
+        fun waitBoth(failed: Boolean, timeout: Long = 20000) {
+            val end = clock()+timeout
+            do {
+                val a = first.tick(clock()); val b = second.tick(clock())
+                if (a.state == (if(failed) LabState.ALARM else LabState.SIMULATED_OK) &&
+                    b.state == LabState.SIMULATED_OK) return
+                Thread.sleep(50)
+            } while (clock()<end)
+            fail("Unabhängige Sitzungen nicht im Sollzustand")
+        }
+        waitBoth(false)
+        command("no-ack")
+        waitBoth(true)
+        assertEquals(76L,second.confirmedStatus?.battery?.percent)
+        command("normal")
+        waitBoth(false)
+    }
+    @Test fun changedRouteClosesSessionAndRecovers() {
+        val valid = java.util.concurrent.atomic.AtomicBoolean(true)
+        val s = connect(routeValid = { valid.get() })
+        awaitState(s,LabState.SIMULATED_OK)
+        valid.set(false)
+        awaitState(s,LabState.ALARM)
+        assertNull(s.confirmedStatus)
+        valid.set(true)
+        awaitState(s,LabState.SIMULATED_OK,20000)
+    }
     @Test fun rejectsWrongServerPinBeforeUpgrade() {
         val client = File(directory,"pki/client-1")
-        val wrong = identity.manifestBytes.decodeToString().replace(identity.manifest.peers.single().pin,"0".repeat(64))
+        val wrong = identity.manifestBytes.decodeToString().replace(identity.manifest.peers.first().pin,"0".repeat(64))
         val i = CertificateImporter.import(File(client,"client.p12").readBytes(),password.toCharArray(),
             File(client,"ca.pem").readBytes(),wrong.toByteArray())
         val s = connect(i)

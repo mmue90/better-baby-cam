@@ -394,6 +394,7 @@ class MonitoringService : Service() {
 
     private fun end(message: String) {
         val finalState = LabRuntime.state
+        if (running) record(SystemClock.elapsedRealtime(),message)
         val finalLog = events.snapshot()
         cleanup()
         LabRuntime.publish(finalState.copy(running = false, initializing = false, cameras = emptyList(), testAlarmActive = false,
@@ -403,6 +404,7 @@ class MonitoringService : Service() {
 
     override fun onDestroy() {
         val wasRunning = running
+        if (wasRunning) record(SystemClock.elapsedRealtime(),"Testdienst beendet")
         val finalState = LabRuntime.state
         cleanup()
         if (wasRunning) {
