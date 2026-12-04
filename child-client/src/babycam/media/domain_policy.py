@@ -21,7 +21,9 @@ def decide_domains(video, audio, *, now, hold_seconds, permitted):
     if video.state == audio.state == "FAILED":
         return DomainDecision("FAILED", "UNAVAILABLE", False, False)
     if failed and (video_ok or audio_ok):
-        return DomainDecision("DEGRADED", "FALLBACK", permitted and video_ok, permitted and audio_ok)
+        return DomainDecision(
+            "DEGRADED", "FALLBACK", permitted and video_ok, permitted and audio_ok
+        )
     if not (video_ok and audio_ok):
         return DomainDecision("STARTING", "UNAVAILABLE", False, False)
     events = (video.last_motion_at, audio.last_event)
