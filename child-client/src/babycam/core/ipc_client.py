@@ -9,12 +9,13 @@ from babycam.common.ipc import (
     require_same_uid,
     validate_socket_parent,
 )
-from babycam.common.protocol import TIMEOUT, request, validate_response
+from babycam.common.protocol import TIMEOUT, VERSION, request, validate_response
 
 
 class IpcClient:
-    def __init__(self, path):
+    def __init__(self, path, *, version=VERSION):
         self.path = str(path)
+        self.version = version
         self.reader = None
         self.writer = None
         self.sequence = 0
@@ -37,10 +38,10 @@ class IpcClient:
             raise RuntimeError("IPC nicht verbunden")
         self.sequence += 1
         async with asyncio.timeout(TIMEOUT):
-            self.writer.write(encode_message(request(self.sequence, requested)))
+            self.writer.write(encode_message(request(self.sequence, requested, version=self.version)))
             await self.writer.drain()
             message = await read_message(self.reader, TIMEOUT)
-        return validate_response(message, self.sequence, monotonic())
+        return validate_response(message, self.sequence, monotonic(), version=self.version)
 
     async def close(self):
         writer = self.writer
