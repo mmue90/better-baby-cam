@@ -79,4 +79,4 @@ Software-CI 47034231942 bestanden: Python 3.11/3.13, 40 korrekt formatierte Date
 
 ## Audio-Labor – Teilprüfungen T07/T17/T22
 
-Zehn neue synthetische Tests für PCM-Kanalwahl, VOX, Hysterese, Timeout, konstanten Kanal und Prozessbereinigung; CI 47046083093 je 91/91 unter Python 3.11/3.13, Ruff erfolgreich; ALSA-Format-Teilprüfung am 04.12.2026 bestanden (S32_LE Stereo, 48 kHz, 2 s, Exit 0); akustische Funktion, kleine Perioden/Puffer, Ruhe/Geräusch, Ausfall und Pegel offen. Keine vollständige Abnahme. Siehe CHILD_AUDIO.md.
+Zehn neue synthetische Tests für PCM-Kanalwahl, VOX, Hysterese, Timeout, konstanten Kanal und Prozessbereinigung; CI 47046083093 je 91/91 unter Python 3.11/3.13, Ruff erfolgreich; ALSA-Format-Teilprüfung am 04.12.2026 bestanden (S32_LE Stereo, 48 kHz, 2 s, Exit 0); kleine Perioden/Puffer (960/3840 Frames) und 60-s-Audioaufnahme am 04.12.2026 bestanden (3000 Blöcke, 2900 gültig, max. Abstand 20,2 ms, kein Clipping laut Diagnose, Exit 0). VOX bei -35 dBFS ohne Auslösung, Kalibrierung mit -60 dBFS vorgeschlagen; Mikrofon-Ausfall, kombinierte Last und vollständige Abnahme offen. Keine vollständige Abnahme. Siehe CHILD_AUDIO.md.
