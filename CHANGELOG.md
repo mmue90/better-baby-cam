@@ -1,5 +1,11 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Gemeinsame AV-Laborintegration, 04.12.2026
+
+- AudioWorker, gemeinsame MediaHealth, explizite --lab-av-Modi und IPC v2 mit Geräusch-/Audiozuständen; gemeinsame ODER-Entscheidung und Nachlauf.
+- Optionaler YAML-Abschnitt sound_detection mit -60 dBFS Laborstandard. Kein Downgrade; Kamera-Labormodus v1 bleibt erhalten.
+- Hardwaretest offen, kein Opus/Netzbetrieb, keine Aufzeichnung, keine Freigabe. Details: docs/CHILD_AV.md.
+
 ## 0.2.1-dev – VOX-V2-Hardware-Kurztest, 04.12.2026
 
 - V2 bei -60 dBFS: 2998 Blöcke, 2898 gültig, 982 aktiv, 5 Aktivierungen, max. Abstand 66,7 ms in Startphase, Exit 0; protokollierte Auslöseschwelle nach Einschwingen konstant -60 dBFS.
