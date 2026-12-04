@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Fehlertoleranter Medienbetrieb, 04.12.2026 (Entwurf)
+
+- R20 auf Nutzerwunsch ergänzt: gesunden Medienpfad bei isoliertem Ausfall erhalten, Teilausfall melden.
+- Getrennte Fehlerdomänen, DEGRADED, kontinuierlicher Rückfallstream und IPC v3 vorgeschlagen; vor Opus/WebRTC umsetzen und testen. Nur Dokumentation; bisheriges AV-v2-Verhalten unverändert, keine Freigabe.
+
 ## 0.2.1-dev – AV-Audio-Ausfalltest, 04.12.2026
 
 - Gezielter SIGTERM an arecord erfolgreich: FAILED nach ca. 46 ms, Core UNKNOWN nach 100 ms, Encoder OFF nach 487 ms, Kamera geschlossen nach 940 ms relativ zur Zeitreferenz vor kill. Media Exit 1; Core manuell beendet (130). T17-Teilprüfung bestanden, weitere Fehlerarten/Elternclientalarm offen.
