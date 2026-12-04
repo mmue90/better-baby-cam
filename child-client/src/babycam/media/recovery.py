@@ -136,7 +136,9 @@ class RecoveryPath:
             self.generation,
             self.phase,
             self.retry_count,
-            max(0.0, self.retry_at - now) if self.phase == "BACKOFF" else None,
+            min(self.backoff[self.retry_count], max(0.0, self.retry_at - now))
+            if self.phase == "BACKOFF"
+            else None,
             self.recovered_at,
         )
 

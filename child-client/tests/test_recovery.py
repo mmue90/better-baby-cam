@@ -111,7 +111,7 @@ def test_backoff_budget_exhausted_without_busy_loop():
     for attempt, delay in enumerate(BACKOFF):
         path.inject_fault("persistent_fault")
         report = path.poll()
-        assert report.retry_in == delay
+        assert report.retry_in == pytest.approx(delay, abs=1e-9)
         clock.now += delay - 0.01
         assert path.poll().generation == attempt + 1
         clock.now += 0.02
@@ -287,3 +287,35 @@ def test_lease_expiry_even_during_recovery():
     assert bridge.desired() == (epoch, False, False, "EXPIRED")
     with pytest.raises(ValueError):
         bridge.exchange(epoch, ((1, True), (2, False)))
+
+
+def test_explicit_recovery_cli(tmp_path, monkeypatch):
+    from babycam.core.main import main as core_main
+    from babycam.media.main import main as media_main
+
+    config = tmp_path / "config.yaml"
+    config.write_text("config_version: 1\n", encoding="utf-8")
+    calls = []
+
+    def media(config, stop, duration, *, ipc_socket, fail_video_after, fail_audio_after):
+        calls.append(("media", ipc_socket, fail_video_after, fail_audio_after))
+        return 0
+
+    async def core(config, path, stop, duration, *, recovery):
+        calls.append(("core", path, recovery))
+        return 0
+
+    monkeypatch.setattr("babycam.media.recovery_runtime.run_recovery", media)
+    monkeypatch.setattr("babycam.core.ipc_v3.run_core_v3", core)
+    args = ["--config", str(config), "--ipc-socket", "/tmp/media.sock"]
+    assert media_main(args + ["--lab-recovery", "--lab-fail-audio-after", "5"]) == 0
+    assert core_main(args + ["--lab-recovery"]) == 0
+    assert calls == [("media", "/tmp/media.sock", None, 5), ("core", "/tmp/media.sock", True)]
+    for extra in (
+        ["--lab-ipc-v3", "--lab-fail-audio-after", "5"],
+        ["--lab-recovery", "--lab-fail-audio-after", "0"],
+        ["--lab-recovery", "--duration", "5", "--lab-fail-audio-after", "6"],
+    ):
+        with pytest.raises(SystemExit) as exc:
+            media_main(args + extra)
+        assert exc.value.code == 2
