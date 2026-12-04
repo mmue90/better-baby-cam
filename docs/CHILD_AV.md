@@ -1,6 +1,6 @@
 # Gemeinsame Kamera- und Audiointegration – Labor (04.12.2026)
 
-Status: implementiert, Zielhardwaretest offen. Aufbau auf feature/child-audio (isolierte Audioaufnahme und VOX V2 getestet). Kein produktiver Dienst, keine Netzwerkverbindung, keine Aufzeichnung, kein READY, kein Opus. H.264 wird lokal encodiert und sofort verworfen, PCM kontinuierlich analysiert und verworfen.
+Status: implementiert, vollständige Software-CI bestanden, Zielhardwaretest offen. Aufbau auf feature/child-audio (isolierte Audioaufnahme und VOX V2 getestet). Kein produktiver Dienst, keine Netzwerkverbindung, keine Aufzeichnung, kein READY, kein Opus. H.264 wird lokal encodiert und sofort verworfen, PCM kontinuierlich analysiert und verworfen.
 
 ## Architektur und Konfiguration
 
@@ -57,3 +57,7 @@ Testzeiten ab gültigem MONITORING beider Prozesse:
 Separater Audio-Ausfalltest: neuen privaten Socket, neue Logs, beide Prozesse im AV-Modus. Bei aktivem Encoder eindeutigen arecord-Prozess des Labors per ps -o pid,ppid,args -C arecord identifizieren (PPID des Medienprozesses prüfen); gezielt kill -TERM <ARECORD_PID> als babycam, kein pkill/keine Hardware unter Spannung trennen. Signalzeitpunkt mit date -Ins protokollieren. Media muss Audiofehler melden, Freigabe widerrufen, Encoder/Kamera bereinigen und mit Fehler enden; Core muss FAILED oder nach Socketverlust UNKNOWN melden, kein gültiger Überwachungszustand. Ziel T17 <=3 s Fehlererkennung, tatsächliche Zeit messen, kein garantierter Hardwarestopp. Kein automatischer Neustart bis zur systemd-Integration. Nach beiden Prozessenden nur leeres IPC-Verzeichnis rmdir; vorhandenen Socket nicht blind löschen.
 
 Weitere Teiltests: Core-Ausfall/SIGSTOP im AV-Modus, fehlende Audioquelle, Ressourcen/CPU/RAM/Temperatur bei gleichzeitiger Analyse und Encoding, leise Geräusche, Dauergeräusch, vollständige PCM-Bitprüfung. Opus/GStreamer, gemeinsame Medienzeitbasis, Netzbetrieb, Authentifizierung, Dauerlauf und Betriebsfreigabe offen. T07/T08/T17/T22 und O03/O07/O11 bleiben offen. Keine neuen IDs.
+
+## Software-CI
+
+Run 47320049694 zum Codecommit 3e39a1a: Python 3.11 und 3.13, Ruff-Lint bestanden, 47/47 Python-Dateien formatiert, jeweils 114/114 pytest-Tests bestanden (3,13/3,10 s). 18 zusätzliche AV-Tests gegenüber Audio-V2 (96 Tests); synthetische PCM-/Kamerazustände und echte lokale Unix-Sockets, keine Kamera/Mikrofon/Encoderhardware. Initiale Lint-/Formatbefunde behoben, Prüfregeln unverändert. PR #25 Entwurf gegen feature/child-audio. Kein Merge oder Deployment. Zielhardwareprüfung einschließlich kombinierter Last, Audiofehler und Reconnect weiterhin offen.
