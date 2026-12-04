@@ -3,7 +3,7 @@
 ## 0.2.1-dev – VOX-Kalibrierung und Hintergrundmodell V2, 04.12.2026
 
 - -60-dBFS-Hardwaretest: 19 Aktivierungen, 352 aktive Blöcke, max. Abstand 20,3 ms, Exit 0; unerwünschte Hintergrunddrift beobachtet.
-- V2: Warmup-Median, Aufwärtslernen max. 0,5 dB/s und zweisekündige Lernpause nach Ereignis/Schwellenüberschreitung, fünf neue Regressionstests. V2-Hardwaretest und CI offen, keine Freigabe.
+- V2: Warmup-Median, Aufwärtslernen max. 0,5 dB/s und zweisekündige Lernpause nach Ereignis/Schwellenüberschreitung, fünf neue Regressionstests. CI 47317031633 vollständig erfolgreich (je 96/96 Tests, Ruff); V2-Hardwaretest offen, keine Freigabe.
 
 ## 0.2.1-dev – Audioaufnahme-Kurztest, 04.12.2026
 
