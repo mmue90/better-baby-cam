@@ -37,6 +37,8 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            // Nur der manuelle Signierworkflow baut ohne temporären AGP-Debugschlüssel.
+            if (providers.gradleProperty("labUnsignedDebug").orNull == "true") signingConfig = null
         }
         release {
             isMinifyEnabled = false
