@@ -53,8 +53,17 @@ def validate_status(status, now, *, version=VERSION):
         "encoder_frames",
     }
     if version == AV_VERSION:
-        keys.update(("audio_initialized", "sound_active", "last_sound_at", "audio_age",
-                     "audio_blocks", "audio_max_gap", "audio_clipped"))
+        keys.update(
+            (
+                "audio_initialized",
+                "sound_active",
+                "last_sound_at",
+                "audio_age",
+                "audio_blocks",
+                "audio_max_gap",
+                "audio_clipped",
+            )
+        )
     if not isinstance(status, dict) or set(status) != keys:
         raise ValueError("Ungültiger IPC-Status")
     published = status["published_at"]
@@ -87,14 +96,18 @@ def validate_status(status, now, *, version=VERSION):
         last_sound = status["last_sound_at"]
         if (
             type(initialized) is not bool
-            or (state == "MONITORING" and (
-                not initialized or type(sound) is not bool or not _number(age) or age + now - published > 1
-            ))
+            or (
+                state == "MONITORING"
+                and (
+                    not initialized
+                    or type(sound) is not bool
+                    or not _number(age)
+                    or age + now - published > 1
+                )
+            )
             or (state != "MONITORING" and (sound is not None or last_sound is not None))
             or (age is not None and not _number(age))
-            or (last_sound is not None and (
-                not _number(last_sound) or last_sound > published
-            ))
+            or (last_sound is not None and (not _number(last_sound) or last_sound > published))
             or (sound is True and last_sound is None)
             or not _number(status["audio_max_gap"])
         ):
