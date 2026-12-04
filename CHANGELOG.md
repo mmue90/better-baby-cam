@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – IPC v3, 04.12.2026
+
+- Explizite IPC-v3-Labormodi, getrennte Medienstatus und Freigaben, Core-Rückfallentscheidung, Pfadfrische, 3-s-Lease und Video-OFF-Abgleich je Verbindung.
+- Softwaretests mit echten Unix-Sockets und simulierten Quellen; Zielhardwareprüfung offen. Alte Modi unverändert, kein Opus/Netz/READY, keine Freigabe. Details docs/CHILD_IPC_V3.md.
+
 ## 0.2.1-dev – Integrationsmeilenstein, 04.12.2026 (Entwurf)
 
 - Kinderclient bis R20-Stufe 1 und aktueller Android-/Simulator-/Relay-Stand zusammengeführt. B/D mit -55 dBFS vom Nutzer bestätigt. Software-CI des zusammengeführten Stands noch offen; keine Betriebsfreigabe.

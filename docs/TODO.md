@@ -94,3 +94,5 @@ R20/O07 Stufe 1: getrennte lokale Audio-/Video-Fehlerdomänen und DEGRADED-Labor
 VOX: -55-dBFS-Kurztest unterdrückt ruhiges Atmen und simuliertes Bettdeckenrascheln, normale Sprache erkannt, leise Sprache nicht. B/D nach Empfehlung -55 erfolgreich wiederholt; spätere Kalibrierung -57 und ggf. zusätzliche Merkmale/Diagnostik, Einstellbarkeit am Elternclient vorsehen. Keine pauschale Anhebung auf -50 oder endgültige Schwellenentscheidung.
 
 Integrationsmeilenstein: A–D mit dokumentiertem lokalen Testumfang bestanden, -55 dBFS für B/D vom Nutzer bestätigt (vorläufige VOX-Einstellung). Nach erfolgreicher gemeinsamer CI und Freigabe des Integrations-PR folgt IPC v3. Keine Betriebsfreigabe.
+
+R20/O07/O11 Stufe 2: IPC v3 mit getrennten Freigaben und Video-OFF-Abgleich implementiert (PR #28). Nächster Schritt kombinierter Zwei-Prozess-Hardwaretest inkl. Lease-Verlust/Recovery der IPC-Verbindung bei Teilausfall. Feinere Fehlerklassifikation, tatsächliche Medien-Recovery, Opus und Elternclientalarm offen. Siehe CHILD_IPC_V3.md.

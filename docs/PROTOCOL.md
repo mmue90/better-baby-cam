@@ -37,6 +37,8 @@ Separat vom Netzwerk-Wire-Protokoll. Version 1, 4-Byte-Längenpräfix, maximal 6
 
 Nur explizit beidseitig --lab-av. Gleicher Transport/Framing und request_id wie v1, version=2, zusätzliche Statusfelder audio_initialized, sound_active, last_sound_at, audio_age, audio_blocks, audio_max_gap, audio_clipped. Beide Analysen müssen initialisiert und frisch sein, Audioalter inkl. Statusalter max. 1 s, ODER-Ereignis mit jüngstem Ereigniszeitpunkt. Kein Downgrade, v1-Kameramodus bleibt separat. Keine Änderung des Netzwerkprotokolls. Schema und Testablauf: [CHILD_AV.md](CHILD_AV.md).
 
-## Fehlertolerantes lokales IPC v3 (Vorschlag, nicht implementiert)
+## Fehlertolerantes lokales IPC v3 (lokale Laborimplementierung)
 
-R20 erfordert separate Audio-/Videozustände, Fortschrittsalter, Fehlerursachen, Wiederanlaufgenerationen und unabhängige Freigaben. DEGRADED nicht als global ungesund oder READY interpretieren; gesunder Pfad darf mit aktueller Freigabe weiterlaufen, alter Status eines Pfads berechtigt diesen nicht zur Übertragung. Gemeinsame Lease/Authentifizierung bleiben unverändert fail-closed. Kein stiller Versionsrückfall. Netzwerkstatus und Empfangsfortschritt ebenfalls pfadweise, vollständiger Abgleich nach Reconnect; konkrete Wire-Version und Schema offen. Siehe CHILD_MEDIA_RESILIENCE.md.
+R20 erfordert separate Audio-/Videozustände, Fortschrittsalter, Fehlerursachen, Wiederanlaufgenerationen und unabhängige Freigaben. DEGRADED nicht als global ungesund oder READY interpretieren; gesunder Pfad darf mit aktueller Freigabe weiterlaufen, alter Status eines Pfads berechtigt diesen nicht zur Übertragung. Gemeinsame Lease/Authentifizierung bleiben unverändert fail-closed. Kein stiller Versionsrückfall. Netzwerkstatus und Empfangsfortschritt ebenfalls pfadweise, vollständiger Abgleich nach Reconnect; Produkt-Wire-Version und Schema offen. Siehe CHILD_MEDIA_RESILIENCE.md.
+
+Lokaler Modus --lab-ipc-v3 auf beiden Prozessen implementiert. Exaktes Schema, individuelle Altersprüfung, 3-s-Lease, OFF-Quittierung je neuer Epoch und Testanleitung siehe [CHILD_IPC_V3.md](CHILD_IPC_V3.md). Generation fest 1 bis Recovery; kein Opus/Netz/READY. Hardwaretest offen.
