@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – VOX-Kalibrierung -55 dBFS, 04.12.2026
+
+- Nutzerziel R09/R10 präzisiert: normales Atmen und leichtes Bettdeckenrascheln ohne akustische Auslösung. 150-s-Kurztest: 0 Aktivierungen in Ruhe/Rascheln, 12 in normaler Sprachphase, keine in leiser Sprachphase. -55 als lokaler B/D-Testwert, -57 als späterer Vergleich vorgeschlagen.
+- Nur Dokumentation; Code/Default unverändert, weitere Kalibrierung und Abnahme offen.
+
 ## 0.2.1-dev – Fehlerdomänen-Hardwaretests und VOX-Kalibrierbedarf, 04.12.2026
 
 - A: Audioausfall, 1279 weitere H.264-Frames im selben Zyklus; C: injizierter Videoausfall, 1999 weitere Audioblöcke. Beide Fehlerisolationstests bestanden.
