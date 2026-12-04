@@ -51,3 +51,5 @@ Version 0.1.0 -- verbindlich gemäß Projektanweisungen.
 ## Ergänzung 04.12.2026 (durch Nutzer bestätigt)
 
 **R20 – Fehlertolerante Medienüberwachung:** Bei einem isolierten Ausfall des Audio- oder Videopfads bleibt der jeweils funktionsfähige Medienpfad zur Überwachung verfügbar und wird bei autorisierter Verbindung weiter übertragen. Ein isolierter Medienfehler darf keine gemeinsame Abschaltung erzwingen. Eingeschränkte Überwachung muss eindeutig angezeigt und gemeldet werden; R06/R07/R08/R18/R19 gelten unverändert. Kontinuierliche Übertragung des verbliebenen Mediums als Rückfallstrategie zu R10 vorgeschlagen. Technische Umsetzung und Abnahme offen; siehe CHILD_MEDIA_RESILIENCE.md.
+
+Ergänzung zu R09/R10 (Nutzerwunsch, 04.12.2026): Normales Atmen und leichtes Bettdeckenrascheln sollen keine akustische Ereignisauslösung verursachen. Relevante Geräusche sollen auch bei niedriger Lautstärke erkannt werden. Kalibrierung bei vorgesehenem Mikrofonabstand erforderlich; keine medizinische Atemüberwachung. Geräusch- und Bewegungserkennung bleiben getrennte Auslöser, Fehleralarme unverändert. Abnahme offen.
