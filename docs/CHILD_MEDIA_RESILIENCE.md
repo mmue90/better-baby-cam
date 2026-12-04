@@ -1,6 +1,6 @@
 # Fehlertoleranter Medienbetrieb – Architekturänderung (04.12.2026)
 
-Status: Nutzeranforderung bestätigt (R20); technischer Entwurf; lokale Fehlerdomänen Stufe 1 implementiert, Software-CI und Zielhardwaretest noch offen. Grundlage feature/child-av. Der bisherige Audio-EOF-Test belegt die Erkennung und Gesamtabschaltung in IPC v2, nicht das neue Verhalten. Vor Opus/WebRTC umsetzen und erneut testen.
+Status: Nutzeranforderung bestätigt (R20); technischer Entwurf; lokale Fehlerdomänen Stufe 1 implementiert, Software-CI bestanden, Zielhardwaretest noch offen. Grundlage feature/child-av. Der bisherige Audio-EOF-Test belegt die Erkennung und Gesamtabschaltung in IPC v2, nicht das neue Verhalten. Vor Opus/WebRTC umsetzen und erneut testen.
 
 ## Ziel und Grenzen
 
@@ -58,3 +58,7 @@ Test C (kontrollierte Video-Fehlerinjektion während laufender Audioanalyse, kei
     echo "Media Exit-Code: $?"
 
 Zwischen 10–15 s Encoder mit Sprache/Bewegung aktivieren. Nach 20 s explizite LABOR-FEHLERINJEKTION; video_reason=lab_injected_video_fault, video=FAILED, audio=MONITORING, video_requested=False, audio_requested=True. Encoder OFF, Kamera geschlossen, Audio-Blöcke weiter ca. 50/s, neue Geräusche nach Fehler erkennbar. Exit 1. Kein Nachweis physischer Kamerafehler oder tatsächlicher Opus-Übertragung. Test D ohne Fehler, gleiche Laufzeit, normale ODER-Steuerung und Exit 0. Weitere Tests: fehlende Kamera beim Start (nur stromlos Hardware ändern), Audio-Timeout, gleichzeitiger Ausfall, Ressourcen/Zeiten. IPC v3, Wiederanlauf, getrennte Analyse-/Encoderfehler und Elternclientalarm folgen. Keine Betriebsfreigabe.
+
+## Software-CI Stufe 1
+
+CI 47326439216 zum Code-/Testcommit 55ed2103: je 130/130 Tests unter Python 3.11 und 3.13 (8,45/8,62 s), Ruff-Lint bestanden, 52/52 Dateien korrekt formatiert. 16 zusätzliche Tests gegenüber AV-Basis (114). Synthetische Quellen, echte Worker-Threads, bestehender StreamController mit simuliertem Encoder: gesunden Videozyklus bei Audiofehler erhalten, Start aus OFF im Rückfall, Kamera-Startfehler und Audiofortschritt, Video-Fehlerinjektion während Encoding, Totalausfall, Zustandsentscheidung, Audio-Stale/Reset, CLI und Cleanup. Initiale Lint-/Formatbefunde behoben; Prüfregeln unverändert. Keine Zielhardware/echte Audio- oder Videokodierung in diesen neuen Tests nachgewiesen. PR #26 weiterhin Entwurf; kein Merge/Deployment. Zielhardwaretest und R20-Gesamtabnahme offen.
