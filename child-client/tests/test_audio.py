@@ -137,3 +137,61 @@ def test_capture_timeout(monkeypatch):
 def test_capture_rejects_implicit_device():
     with pytest.raises(ValueError):
         AlsaCapture("default")
+
+
+def test_warmup_ignores_start_transient():
+    detector = SoundDetector(absolute_dbfs=-60)
+    for _ in range(10):
+        assert not detector.update(tone(-10)).initialized
+    for _ in range(90):
+        assert not detector.update(tone(-70)).initialized
+    result = detector.update(tone(-70))
+    assert result.initialized and not result.active
+    assert result.noise_dbfs == pytest.approx(-70, abs=0.01)
+    assert result.threshold_dbfs == pytest.approx(-60, abs=0.01)
+
+
+def test_background_rise_limited():
+    detector = SoundDetector(absolute_dbfs=-60)
+    warm(detector, -75)
+    for _ in range(500):
+        result = detector.update(tone(-67))
+        assert not result.active
+    assert -75 < result.noise_dbfs <= -70 + 0.01
+
+
+def test_near_threshold_not_learned():
+    detector = SoundDetector(absolute_dbfs=-60)
+    warm(detector, -70)
+    for _ in range(500):
+        result = detector.update(tone(-63))
+        assert not result.active
+    assert result.noise_dbfs == pytest.approx(-70, abs=0.01)
+
+
+def test_repeated_events_freeze_upward_learning():
+    detector = SoundDetector(absolute_dbfs=-60)
+    warm(detector, -70)
+    for _ in range(10):
+        for _ in range(25):
+            result = detector.update(tone(-50))
+        assert result.active
+        for _ in range(60):
+            result = detector.update(tone(-66))
+        assert not result.active
+        assert result.noise_dbfs == pytest.approx(-70, abs=0.01)
+
+
+def test_learning_resumes_and_background_can_fall():
+    detector = SoundDetector(absolute_dbfs=-60)
+    warm(detector, -70)
+    for _ in range(25):
+        result = detector.update(tone(-50))
+    assert result.active
+    for _ in range(250):
+        result = detector.update(tone(-67))
+    assert not result.active
+    assert result.noise_dbfs > -69.5
+    for _ in range(250):
+        result = detector.update(tone(-75))
+    assert result.noise_dbfs < -74
