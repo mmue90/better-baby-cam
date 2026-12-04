@@ -72,6 +72,19 @@ class MediaBridge:
                 self._requested = False
                 self._expires = 0.0
 
+    def _healthy(self, status, now):
+        return (
+            status["state"] == "MONITORING"
+            and (
+                self.version != AV_VERSION
+                or (
+                    status["audio_initialized"]
+                    and status["audio_age"] is not None
+                    and status["audio_age"] + now - status["published_at"] <= 1
+                )
+            )
+        )
+
     def exchange(self, epoch, requested):
         with self._lock:
             now = self._clock()
@@ -85,7 +98,7 @@ class MediaBridge:
             if self._expires and now >= self._expires:
                 self._requested = False
                 raise ValueError("IPC-Freigabe abgelaufen")
-            self._requested = requested and status["state"] == "MONITORING"
+            self._requested = requested and self._healthy(status, now)
             self._expires = now + TIMEOUT
             return dict(status)
 
@@ -106,7 +119,7 @@ class MediaBridge:
                 link == "CONNECTED"
                 and self._requested
                 and self._status is not None
-                and self._status["state"] == "MONITORING"
+                and self._healthy(self._status, now)
                 and now - self._status["published_at"] <= STATUS_MAX_AGE
             )
             return self._epoch, requested, link
