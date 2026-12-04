@@ -156,6 +156,14 @@ def run_monitor(config, stop, duration=None, *, event_encoding=False, ipc_socket
                 try:
                     if audio is not None:
                         audio.close()
+                        snapshot = health.snapshot()
+                        LOG.info(
+                            "audio_final blocks=%d max_gap_ms=%.1f clipped=%d reason=%s",
+                            snapshot.audio_blocks,
+                            snapshot.audio_max_gap * 1000,
+                            snapshot.audio_clipped,
+                            snapshot.reason,
+                        )
                 finally:
                     worker.close()
 
