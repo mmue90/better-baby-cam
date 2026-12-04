@@ -89,6 +89,40 @@ class WssInteropTest {
         awaitState(s,LabState.SIMULATED_OK,20000)
         assertEquals(76L,s.status?.battery?.percent)
     }
+    @Test fun pythonBatteryAndPowerUpdatesDriveIndependentWarnings() {
+        val s = connect()
+        val monitor = BatteryMonitor(clock())
+        awaitState(s,LabState.SIMULATED_OK)
+        fun awaitBattery(expected: BatteryLevel, power: Boolean?, charging: Boolean?, percent: Long?): BatteryReading {
+            val end = clock()+5000
+            var value: BatteryReading
+            do {
+                s.tick(clock())
+                value = monitor.observe(s.confirmedStatus?.battery,clock())
+                if (value.level == expected && value.externalPower == power &&
+                    value.charging == charging && value.percent == percent) return value
+                Thread.sleep(50)
+            } while (clock()<end)
+            fail("Akkustatus nicht angekommen: $value")
+            return value
+        }
+        awaitBattery(BatteryLevel.NORMAL,false,false,76)
+        command("battery","20")
+        awaitBattery(BatteryLevel.LOW,false,false,20)
+        command("power","charging")
+        awaitBattery(BatteryLevel.LOW,true,true,20)
+        command("battery","10")
+        awaitBattery(BatteryLevel.CRITICAL,true,true,10)
+        command("power","external")
+        awaitBattery(BatteryLevel.CRITICAL,true,false,10)
+        command("battery","unknown")
+        awaitBattery(BatteryLevel.UNKNOWN,true,false,null)
+        command("power","unknown")
+        awaitBattery(BatteryLevel.UNKNOWN,null,null,null)
+        command("battery","80")
+        awaitBattery(BatteryLevel.NORMAL,null,null,80)
+        assertEquals(LabState.SIMULATED_OK,s.tick(clock()).state)
+    }
     @Test fun rejectsWrongServerPinBeforeUpgrade() {
         val client = File(directory,"pki/client-1")
         val wrong = identity.manifestBytes.decodeToString().replace(identity.manifest.peers.single().pin,"0".repeat(64))

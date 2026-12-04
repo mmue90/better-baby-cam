@@ -44,3 +44,22 @@ Vorhandene 41 JVM-Testmethoden aus Abschnitt 1/2, plus 9 neue Methoden: vier Sen
 Alarmvibration: USAGE_ALARM und getrennte Fehlerdiagnose für Ton/Vibration in Abschnitt 3 ergänzt. Systemvibrationseinstellungen werden respektiert; keine Umgehung von DND. Testschritte in [Android-Testplan](ANDROID_TESTPLAN.md) (T30/T38/T43). Erfolg der Anforderung ist kein Nachweis der Hardwareausgabe.
 
 Zweiter Vibrations-Korrekturversuch: ab API 33 direkter VibratorManager-Aufruf mit CombinedVibration und Alarmattributen; Diagnose unterscheidet Manager- und Kompatibilitätspfad. Physische Ausgabe weiterhin nicht bestätigt.
+
+## Akkuwarnung und externe Stromversorgung
+
+Jede externe WSS-Testkamera zeigt Prozentwert (simuliert), externe Stromversorgung und Laden getrennt (ja/nein/unbekannt). Grenzwerte im Labor: <=20 % niedrig, <=10 % kritisch, >20 % keine Warnung. Auch bei Ladebetrieb gilt die Warnung. Ein ausdrücklich unbekannter Wert warnt sofort, erstmalig fehlender Status nach 6 s, Verlust eines bereits vorhandenen Status sofort; bei 30 s Statusalter werden Werte durch die Sitzungslogik verworfen. Keine 0 % als Ersatz und kein alter Ladestatus nach Disconnect. Akkuwarnung in Kameraübersicht, Testprotokoll und Benachrichtigung; Ton-/Vibrationsanforderung beim Warnstufenwechsel und alle 30 s, Verbindungs-/Sensoralarme weiterhin alle 2 s und mit Vorrang. Schwellen und Wiederholungszeit sind Labor-Entwurfswerte, keine validierte Hardware-Restlaufzeit. Interne Simulation bleibt unverändert ohne Akkumessung.
+
+Manuelle Tests mit laufendem WSS-Labortest (Beispiel Docker-Projekt babycam1; aus Simulator-Verzeichnis):
+
+```sh
+docker compose -p babycam1 exec simulator python -m lab.ctl battery 20
+docker compose -p babycam1 exec simulator python -m lab.ctl power charging
+docker compose -p babycam1 exec simulator python -m lab.ctl battery 10
+docker compose -p babycam1 exec simulator python -m lab.ctl power external
+docker compose -p babycam1 exec simulator python -m lab.ctl battery unknown
+docker compose -p babycam1 exec simulator python -m lab.ctl power unknown
+docker compose -p babycam1 exec simulator python -m lab.ctl battery 80
+docker compose -p babycam1 exec simulator python -m lab.ctl power battery
+```
+
+Nach jeder Änderung Anzeige und Warnung kontrollieren; Wiederholung bei gesperrtem Display, zwei Kameras und gleichzeitigem Linkalarm. Nach 80 % Akkuwarnung aus; Lade-/Netzstatus bleiben eigenständig. Disconnect muss Werte unbekannt zeigen. Vibration auf Pixel 9a weiterhin negativ gemeldet; keine erfolgreiche physische Ausgabe unterstellen, Ton und Anzeige separat testen.

@@ -280,9 +280,9 @@ class MonitoringService : Service() {
         val status = when {
             key.isNotEmpty() -> "LABORALARM: $key"
             testing -> "Testalarm aktiv"
-            batteryKey.isNotEmpty() -> "AKKUWARNUNG: $batteryKey"
             scheduler.state == TimingState.WARNING -> "Warnung: Zeitgeberlücke"
             warnings > 0 -> "$warnings Verbindungswarnung(en) – Labor"
+            batteryKey.isNotEmpty() -> "AKKUWARNUNG: $batteryKey"
             initializing -> "Laboridentität wird geprüft …"
             readings.any { it.heartbeat.state == LabState.WAITING } -> "Warte auf Testverbindung(en)"
             else -> "${readings.size} Testkameras – keine reale Überwachung"

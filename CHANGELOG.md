@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## Android Alpha 2 – Akkuwarnung (04.12.2026)
+
+- Je WSS-Kinderclient Akkuwarnung <=20 %, kritisch <=10 % und unbekannt; 6-s-Erststatusfrist, keine veralteten Werte, separate Anzeige externer Versorgung/Laden. Warnung in UI/Benachrichtigung/Log, 30-s-Wiederholung mit Vorrang für 2-s-Link-/Sensoralarm. Labor-Grenzwerte, kein Wire-/Simulator-Umbau. 10 zusätzliche JVM-Testmethoden inkl. Python-Interop; CI-/Gerätetest separat.
+- Vibration nach direktem VibratorManager weiterhin negativ gemeldet; keine erneute API-Änderung, Systemdiagnose offen. Kein Release.
+
 - Android Alpha 2: zweiter Vibrations-Korrekturversuch nach weiterhin fehlender Ausgabe laut Nutzer. Direkter VibratorManager.vibrate-Aufruf mit CombinedVibration und USAGE_ALARM ab API 33, passender Cancel-Pfad und unterscheidbare Diagnose. Ein zusätzlicher JVM-Test für Diagnose; Android-Gerätetest offen. Kein Release.
 
 ## Android Alpha 2 – Korrektur Alarmvibration

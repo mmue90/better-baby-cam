@@ -59,6 +59,16 @@ class SessionSupervisorTest {
         push(status())
         assertEquals(LabState.SIMULATED_OK,s.tick(4).state)
     }
+    @Test fun confirmedBatteryStatusRequiresSnapshotAndIsClearedOnDisconnect() {
+        hello(0); push(hb(1)); push(LabBody.Ack(ping())); push(status(null))
+        s.tick(2)
+        assertNull(s.confirmedStatus)
+        push(status()); s.tick(3)
+        assertEquals(76L,s.confirmedStatus?.battery?.percent)
+        f.incoming.add(TransportEvent.Closed(f.generation))
+        s.tick(4)
+        assertNull(s.confirmedStatus)
+    }
     @Test fun wrongNonceClosesBeforeProgress() {
         s.tick(0); push(LabBody.HelloResponse(parent,"00".repeat(32)))
         assertEquals(LabState.ALARM,s.tick(1).state)

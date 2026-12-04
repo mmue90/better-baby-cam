@@ -39,3 +39,7 @@ Der Nutzer meldet, dass bei einem Alarm aktuell keine Vibration wahrnehmbar ist 
 ### Erneute Nachmeldung – Alarmvibration weiterhin ohne Ausgabe
 
 Nutzer meldet auch nach der ersten Korrektur (Alarmattribute am Standardvibrator) weiterhin fehlende Vibration. Direkter Manager-Aufruf ab API 33 als nächster Diagnoseversuch; kein bestätigter Fix. Exakte APK-/OS-Buildnummer und Systemdiagnose fehlen. T30/T38/T43 bleiben offen bzw. negativ gemeldet; erneuter Gerätetest erforderlich.
+
+### Weitere Nachmeldung – direkter VibratorManager ohne spürbare Ausgabe
+
+Nutzer meldet auch nach dem direkten Manager-Aufruf weiterhin keine Vibration. Ursache nicht bestätigt. Keine weitere Vibrationsänderung in diesem Akkufunktionsschritt; Android-Systemdiagnose nach Testalarm (adb shell dumpsys vibrator_manager), konkrete OS-/APK-Buildnummer und Einstellungen fehlen. T30/T38/T43 bleiben offen bzw. negativ gemeldet. Auch neue Akkuwarnungen können auf diesem Gerät derzeit nicht als tatsächlich vibrierend bestätigt werden.
