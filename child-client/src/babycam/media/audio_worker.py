@@ -1,0 +1,54 @@
+"""Unabhängige Audioanalyse; keine PCM-Weitergabe oder Speicherung."""
+
+import logging
+from threading import Event, Thread
+from time import monotonic
+
+from babycam.media.audio import AlsaCapture
+from babycam.media.audio_health import AudioHealth
+from babycam.media.sound_detector import SoundDetector
+
+LOG = logging.getLogger(__name__)
+
+
+class AudioWorker:
+    def __init__(self, config, health, *, source_factory=AlsaCapture):
+        self._source_factory = source_factory
+        self._config = config
+        self._health = health
+        self._stop = Event()
+        self._thread = None
+
+    def _run(self):
+        try:
+            detector = SoundDetector(absolute_dbfs=self._config.absolute_dbfs)
+            with self._source_factory(self._config.device, self._config.channel) as source:
+                capture = AudioHealth()
+                while not self._stop.is_set():
+                    samples = source.read()
+                    if self._stop.is_set():
+                        break
+                    capture.observe(samples)
+                    capture.check()
+                    result = detector.update(samples)
+                    self._health.audio_analysis(
+                        result, capture.last, monotonic(), capture.clipped_samples
+                    )
+                    del samples
+        except Exception:
+            self._health.fail("audio_worker_error")
+            LOG.exception("Audioaufnahme oder Analyse fehlgeschlagen")
+
+    def start(self):
+        if self._thread is not None:
+            raise RuntimeError("Audio-Worker nicht erneut startbar")
+        self._thread = Thread(target=self._run, name="babycam-audio", daemon=True)
+        self._thread.start()
+
+    def close(self):
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=6)
+            if self._thread.is_alive():
+                self._health.fail("audio_shutdown_timeout")
+                raise RuntimeError("Audio-Worker konnte nicht beendet werden")
