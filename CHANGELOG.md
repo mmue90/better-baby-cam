@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Fehlerdomänen-Hardwaretests und VOX-Kalibrierbedarf, 04.12.2026
+
+- A: Audioausfall, 1279 weitere H.264-Frames im selben Zyklus; C: injizierter Videoausfall, 1999 weitere Audioblöcke. Beide Fehlerisolationstests bestanden.
+- D ohne Medienfehler, Nachlaufende nicht erreicht; B wegen zu empfindlicher Geräuscherkennung nicht durchführbar. Kalibrierung mit -55 dBFS, ggf. -50 vorgeschlagen; bestehende YAML-Konfiguration, keine Default-/Codeänderung. Nur Dokumentation, keine Betriebsfreigabe.
+
 ## 0.2.1-dev – Getrennte Medienfehlerdomänen, Stufe 1
 
 - --lab-resilience: getrennte Video-/Audio-Gesundheit und Steuerthreads, lokale DEGRADED-Rückfallentscheidung, unabhängiger Cleanup, Video-Fehlerinjektion für Labortest. H.264/PCM werden verworfen. Keine Änderung an IPC v1/v2.
