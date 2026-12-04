@@ -83,3 +83,5 @@ Implementiert: getrennte lokale Medienstatus und Freigaben im expliziten --lab-i
 ## Unabhängige Medien-Recovery – R20 Stufe 3
 
 Implementiert im expliziten --lab-recovery-Modus (lokales IPC v4). Je Pfad neue Hardware-/Analyseinstanz und monotone Generation nach bestätigtem Cleanup, nicht blockierende Wiederanlaufkoordination, maximal fünf Versuche mit 1/2/4/8/16 s Backoff, Budgetreset nach 60 s stabiler Analyse. Gesunder Pfad bleibt während RECOVERING verfügbar, 30-s-Recovery-Hold. Genauer Protokollstand, Sicherheitsgrenzen und Hardwaretests siehe [CHILD_RECOVERY.md](CHILD_RECOVERY.md). Historische Labormodi bleiben verfügbar, keine Produktfreigabe.
+
+Recovery-Hardwareteilprüfung 04.12.2026: realer Start-Xrun automatisch behoben, gezielter ALSA-EOF bei ACTIVE nach 4,185 s bis gesunder Analyse ab SIGTERM, Video gen 1/cycle 1 erhalten, IPC epoch 1 erhalten. Video-Recovery aus OFF nach 3,604 s bis gesunder Analyse, H.264 ACTIVE nach 3,912 s, Audio gen 1 und IPC erhalten. Rückkehr zu IDLE und neue Ereignisaktivierung nachgewiesen. Video-Recovery aus ACTIVE und weitere Randfälle offen. CHILD_RECOVERY.md.

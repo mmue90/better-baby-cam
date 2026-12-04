@@ -1,5 +1,11 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Recovery-Hardwareteilprüfung, 04.12.2026
+
+- Echter Startup-Xrun und gezielter Audio-EOF automatisch behoben; Audio gen 1→2→3, Videoencoder unverändert, gesunde Analyse 4,185 s ab SIGTERM.
+- Video-Recovery aus Standby bestanden, frische Analyse nach 3,604 s, H.264 ACTIVE nach 3,912 s; Audio und IPC erhalten. Recovery-Hold und Ereignisbetrieb erprobt.
+- Ergänzung aus ACTIVE und Start-Xrun-Diagnose offen. PR #29 in IPC-v3-Branch gemergt, Integration nach main erforderlich. Nur Dokumentation, keine Betriebsfreigabe.
+
 ## 0.2.1-dev – Unabhängige Medien-Recovery, 04.12.2026
 
 - --lab-recovery (lokales IPC v4): unabhängige Mediengenerationen, fünf begrenzte Wiederanlaufversuche, Cleanup-Barriere, frische Freigaben und Recovery-Hold. Gesunder Pfad bleibt während Teilausfall verfügbar.
