@@ -3,7 +3,7 @@
 ## 0.2.1-dev – IPC v3, 04.12.2026
 
 - Explizite IPC-v3-Labormodi, getrennte Medienstatus und Freigaben, Core-Rückfallentscheidung, Pfadfrische, 3-s-Lease und Video-OFF-Abgleich je Verbindung.
-- Softwaretests mit echten Unix-Sockets und simulierten Quellen; Zielhardwareprüfung offen. Alte Modi unverändert, kein Opus/Netz/READY, keine Freigabe. Details docs/CHILD_IPC_V3.md.
+- CI 47337072221: je 165/165 Tests unter Python 3.11/3.13, 35 neue Tests mit u.a. echten Unix-Sockets und simulierten Quellen; Ruff-Lint und Formatierung von 56 Dateien bestanden. Zielhardwareprüfung offen. Alte Modi unverändert, kein Opus/Netz/READY, keine Freigabe. Details docs/CHILD_IPC_V3.md.
 
 ## 0.2.1-dev – Integrationsmeilenstein, 04.12.2026 (Entwurf)
 
