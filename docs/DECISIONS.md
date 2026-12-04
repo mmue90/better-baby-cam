@@ -81,3 +81,5 @@ Zu D07/O06/O12: ein gemeinsames Image (Debian Slim, aiohttp und coturn) statt zw
 Bestätigtes Ziel: gesunden Audio-/Videopfad bei isoliertem Ausfall des anderen Pfads nicht abschalten. Technische Vorschläge (noch nicht beschlossen): DEGRADED, kontinuierlicher Rückfallstream, getrennte IPC-v3-Freigaben, unabhängige Recovery mit Backoff. Alternative nur ereignisgesteuerter Restpfad birgt Überwachungslücken bei Verlust der anderen Erkennung. D05/D06/D09 betroffen, keine Änderung der bisherigen ID-Vergabe. Details CHILD_MEDIA_RESILIENCE.md. Nicht implementiert/getestet.
 
 Implementierungsstand: lokale R20-Stufe 1 implementiert und in den definierten Hardware-Kurztests A–D getestet. Kontinuierlicher lokaler Rückfall erprobt, IPC v3 und produktive Freigabe offen. Vorschlagsstatus der übrigen technischen Entscheidungen unverändert.
+
+R20-Stufe 2: lokale IPC-v3-Implementierung mit 165 Softwaretests je Python-Version und Hardware-Kernprüfungen in beiden Ausfallrichtungen erprobt, einschließlich Totalausfallstatus und IPC-Reconnect. Keine Änderung des Vorschlagsstatus der technischen Entscheidungen; unabhängige Medien-Recovery und produktive Freigabe offen.
