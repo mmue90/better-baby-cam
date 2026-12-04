@@ -45,8 +45,9 @@ class StateManager:
         return self.events.decide(
             now=now,
             last_event_at=last_event,
-            event_active=status is not None and (
-                status["motion_active"] is True or status.get("sound_active") is True
+            event_active=(
+                status is not None
+                and (status["motion_active"] is True or status.get("sound_active") is True)
             ),
             healthy=status is not None and status["state"] == "MONITORING",
             permitted=self.synced,
