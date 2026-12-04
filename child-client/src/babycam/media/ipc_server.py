@@ -17,6 +17,8 @@ from babycam.common.ipc import (
 from babycam.common.protocol import AV_VERSION, STATUS_MAX_AGE, TIMEOUT, VERSION, validate_request
 from babycam.common.protocol_v3 import VERSION as RESILIENT_VERSION
 from babycam.common.protocol_v3 import validate_request as validate_v3_request
+from babycam.common.protocol_v4 import VERSION as RECOVERY_VERSION
+from babycam.common.protocol_v4 import validate_request as validate_v4_request
 
 LOG = logging.getLogger(__name__)
 
@@ -146,7 +148,9 @@ class IpcServer:
             sequence = 1
             while not self._stop.is_set():
                 message = await read_message(reader, TIMEOUT)
-                if self.bridge.version == RESILIENT_VERSION:
+                if self.bridge.version == RECOVERY_VERSION:
+                    requested = validate_v4_request(message, sequence)
+                elif self.bridge.version == RESILIENT_VERSION:
                     requested = validate_v3_request(message, sequence)
                 else:
                     requested = validate_request(message, sequence, version=self.bridge.version)

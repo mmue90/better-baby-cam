@@ -18,7 +18,18 @@ class AudioWorker:
         self._health = health
         self._stop = Event()
         self.failed = Event()
+        self.cleanup_safe = Event()
         self._thread = None
+
+    @property
+    def finished(self):
+        return self._thread is not None and not self._thread.is_alive()
+
+    def _record_failure(self, capture):
+        reason = capture.reason if capture and capture.reason else "audio_worker_error"
+        self._health.fail(reason)
+        self.failed.set()
+        LOG.exception("Audioaufnahme oder Analyse fehlgeschlagen")
 
     def _run(self):
         capture = None
@@ -26,22 +37,24 @@ class AudioWorker:
             detector = SoundDetector(absolute_dbfs=self._config.absolute_dbfs)
             with self._source_factory(self._config.device, self._config.channel) as source:
                 capture = AudioHealth()
-                while not self._stop.is_set():
-                    samples = source.read()
-                    if self._stop.is_set():
-                        break
-                    capture.observe(samples)
-                    capture.check()
-                    result = detector.update(samples)
-                    self._health.audio_analysis(
-                        result, capture.last, monotonic(), capture.clipped_samples
-                    )
-                    del samples
+                try:
+                    while not self._stop.is_set():
+                        samples = source.read()
+                        if self._stop.is_set():
+                            break
+                        capture.observe(samples)
+                        capture.check()
+                        result = detector.update(samples)
+                        self._health.audio_analysis(
+                            result, capture.last, monotonic(), capture.clipped_samples
+                        )
+                        del samples
+                except Exception:
+                    self._record_failure(capture)
+            # Erst nach erfolgreichem __exit__ ist die Quelle freigegeben.
+            self.cleanup_safe.set()
         except Exception:
-            reason = capture.reason if capture and capture.reason else "audio_worker_error"
-            self._health.fail(reason)
-            self.failed.set()
-            LOG.exception("Audioaufnahme oder Analyse fehlgeschlagen")
+            self._record_failure(capture)
 
     def start(self):
         if self._thread is not None:

@@ -16,6 +16,7 @@ class Camera:
         self._factory = factory
         self._camera = None
         self._last_sensor_ns = -1
+        self.cleanup_safe = True
 
     def start(self):
         if self._camera is not None:
@@ -25,6 +26,7 @@ class Camera:
             from picamera2 import Picamera2
 
             factory = Picamera2
+        self.cleanup_safe = False
         camera = factory()
         try:
             config = camera.create_video_configuration(
@@ -38,6 +40,7 @@ class Camera:
             camera.start()
         except BaseException:
             camera.close()
+            self.cleanup_safe = True
             raise
         self._camera = camera
         self._last_sensor_ns = -1
@@ -71,6 +74,7 @@ class Camera:
                 camera.stop()
             finally:
                 camera.close()
+            self.cleanup_safe = True
 
     def __enter__(self):
         self.start()

@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Unabhängige Medien-Recovery, 04.12.2026
+
+- --lab-recovery (lokales IPC v4): unabhängige Mediengenerationen, fünf begrenzte Wiederanlaufversuche, Cleanup-Barriere, frische Freigaben und Recovery-Hold. Gesunder Pfad bleibt während Teilausfall verfügbar.
+- V1–v3 und lokaler Resilience-Modus getrennt erhalten; gemeinsame Worker um Cleanup-Nachweise ergänzt. CI 47345077195: je 191/191 Tests Python 3.11/3.13, 26 neue Tests, Ruff und 63 formatierte Dateien. Hardwaretest offen, siehe CHILD_RECOVERY.md; keine Netzübertragung oder Freigabe.
+
 ## 0.2.1-dev – IPC-v3-Ergänzungstest, 04.12.2026
 
 - Videoausfall aus ACTIVE: DEGRADED im Core nach 23 ms, Encoder OFF nach 459 ms, 3000 weitere Audioblöcke und drei neue Geräuschaktivierungen auch im Core. Keine weiteren Xruns, Clipping 0.

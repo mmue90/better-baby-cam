@@ -83,3 +83,5 @@ Bestätigtes Ziel: gesunden Audio-/Videopfad bei isoliertem Ausfall des anderen 
 Implementierungsstand: lokale R20-Stufe 1 implementiert und in den definierten Hardware-Kurztests A–D getestet. Kontinuierlicher lokaler Rückfall erprobt, IPC v3 und produktive Freigabe offen. Vorschlagsstatus der übrigen technischen Entscheidungen unverändert.
 
 R20-Stufe 2: lokale IPC-v3-Implementierung mit 165 Softwaretests je Python-Version und Hardware-Kernprüfungen in beiden Ausfallrichtungen erprobt, einschließlich Totalausfallstatus und IPC-Reconnect. Keine Änderung des Vorschlagsstatus der technischen Entscheidungen; unabhängige Medien-Recovery und produktive Freigabe offen.
+
+R20-Stufe 3, Umsetzungsvorschlag: Recovery-Labor mit explizitem IPC v4 statt inkompatibler Änderung an v3; generationsgebundene Freigabe, fünf Versuche 1/2/4/8/16 s, Budgetreset nach 60 s, BLOCKED bei unsicherer Freigabe, Recovery-Hold gemäß hold_seconds. Implementiert auf Aufgabenbranch; technische Laborparameter weiterhin vorgeschlagen, Zielhardwaretests offen. Keine neue verbindliche ID oder Produktfreigabe. CHILD_RECOVERY.md.
