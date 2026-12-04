@@ -96,3 +96,5 @@ VOX: -55-dBFS-Kurztest unterdrückt ruhiges Atmen und simuliertes Bettdeckenrasc
 Integrationsmeilenstein: A–D mit dokumentiertem lokalen Testumfang bestanden, -55 dBFS für B/D vom Nutzer bestätigt (vorläufige VOX-Einstellung). Nach erfolgreicher gemeinsamer CI und Freigabe des Integrations-PR folgt IPC v3. Keine Betriebsfreigabe.
 
 R20/O07/O11 Stufe 2: IPC v3 mit getrennten Freigaben und Video-OFF-Abgleich implementiert (PR #28), CI 47337072221 bestanden (165/165 je Python-Version). Nächster Schritt kombinierter Zwei-Prozess-Hardwaretest inkl. Lease-Verlust/Recovery der IPC-Verbindung bei Teilausfall. Feinere Fehlerklassifikation, tatsächliche Medien-Recovery, Opus und Elternclientalarm offen. Siehe CHILD_IPC_V3.md.
+
+IPC v3 Hardware: Test 1 in beobachteten Funktionen bestanden; Test 2 unerwarteter ALSA-Overrun in Startphase, Audio-Startfehler und Totalausfall korrekt behandelt. Nächster Schritt unveränderte Wiederholung Test 2 bei beiden MONITORING, bei wiederholtem Xrun Startlast/Puffer untersuchen; keine stillschweigende Xrun-Unterdrückung. Signalzeitpunkte Test 1 nachreichen falls vorhanden. Recovery/Opus/Netz/Elternclientalarm offen. CHILD_IPC_V3.md.
