@@ -92,9 +92,7 @@ def run_resilient(
                 break
             stop.wait(0.05)
         else:
-            result = (
-                0 if previous is not None and previous[0] == "MONITORING" and not failed else 1
-            )
+            result = 0 if previous is not None and previous[0] == "MONITORING" and not failed else 1
     finally:
         # Beide Stopps zuerst anfordern; Aufräumen eines Pfads darf nicht den
         # Stopp des anderen Pfads verhindern. Bekannte Fehler nicht erneut werfen.
