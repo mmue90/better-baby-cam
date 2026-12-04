@@ -12,9 +12,11 @@ from time import monotonic
 LOG = logging.getLogger("babycam.media")
 
 
-def run_monitor(config, stop, duration=None, *, event_encoding=False, ipc_socket=None):
+def run_monitor(config, stop, duration=None, *, event_encoding=False, ipc_socket=None, av=False):
+    from babycam.common.protocol import AV_VERSION, VERSION
     from babycam.core.event_manager import EventManager
     from babycam.media.analysis_worker import AnalysisWorker
+    from babycam.media.audio_worker import AudioWorker
     from babycam.media.camera import Camera
     from babycam.media.ipc_server import IpcServer, MediaBridge
     from babycam.media.media_health import MediaHealth
@@ -28,19 +30,25 @@ def run_monitor(config, stop, duration=None, *, event_encoding=False, ipc_socket
             startup_timeout=config.startup_timeout,
             camera_timeout=config.camera_timeout,
             analysis_timeout=config.motion.max_gap,
+            audio_required=av,
         )
         worker = AnalysisWorker(camera, detector, health)
+        audio = AudioWorker(config.sound, health) if av else None
         controller = (
             StreamController(VideoEncoder(camera), health)
             if event_encoding or ipc_socket is not None
             else None
         )
-        bridge = MediaBridge() if ipc_socket is not None else None
+        bridge = (
+            MediaBridge(version=AV_VERSION if av else VERSION) if ipc_socket is not None else None
+        )
         server = IpcServer(ipc_socket, bridge) if bridge is not None else None
         last_epoch = 0
         events = EventManager(config.hold_seconds)
         try:
             worker.start()
+            if audio is not None:
+                audio.start()
             if server is not None:
                 bridge.publish(health.snapshot())
                 server.start()
@@ -81,6 +89,7 @@ def run_monitor(config, stop, duration=None, *, event_encoding=False, ipc_socket
                     snapshot.encoder_state,
                     snapshot.encoder_cycles,
                     ipc_link,
+                    snapshot.sound_active,
                 )
                 if state != last or now >= next_report:
                     LOG.info(
@@ -93,13 +102,24 @@ def run_monitor(config, stop, duration=None, *, event_encoding=False, ipc_socket
                         snapshot.max_gap * 1000,
                         snapshot.camera_age,
                         snapshot.analysis_age,
-                        *state[3:],
+                        *state[3:7],
                         decision.hold_remaining,
                         snapshot.encoder_frames,
                         snapshot.encoder_first_frame_ms,
                         snapshot.encoder_max_gap_ms,
                         snapshot.encoder_age,
                     )
+                    if av:
+                        LOG.info(
+                            "audio_initialized=%s sound=%s audio_blocks=%d audio_age=%s "
+                            "audio_max_gap_ms=%.1f clipped=%d rms_dbfs=%s noise_dbfs=%s "
+                            "threshold_dbfs=%s last_sound_at=%s",
+                            snapshot.audio_initialized, snapshot.sound_active,
+                            snapshot.audio_blocks, snapshot.audio_age,
+                            snapshot.audio_max_gap * 1000, snapshot.audio_clipped,
+                            snapshot.rms_dbfs, snapshot.noise_dbfs, snapshot.threshold_dbfs,
+                            snapshot.last_sound_at,
+                        )
                     last = state
                     next_report = now + 5
                 if snapshot.state == "FAILED":
@@ -133,7 +153,11 @@ def run_monitor(config, stop, duration=None, *, event_encoding=False, ipc_socket
                     if server is not None:
                         server.close()
             finally:
-                worker.close()
+                try:
+                    if audio is not None:
+                        audio.close()
+                finally:
+                    worker.close()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -144,22 +168,23 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--lab-monitor", action="store_true")
     mode.add_argument("--lab-events", action="store_true")
     mode.add_argument("--lab-ipc", action="store_true")
+    mode.add_argument("--lab-av", action="store_true")
     parser.add_argument("--ipc-socket", default=None)
     parser.add_argument("--config", default="/etc/babycam/config.yaml")
     parser.add_argument("--duration", type=float)
     args = parser.parse_args(argv)
-    if not (args.check_config or args.lab_monitor or args.lab_events or args.lab_ipc):
+    if not (args.check_config or args.lab_monitor or args.lab_events or args.lab_ipc or args.lab_av):
         parser.print_usage()
         print("babycam-media: Kein produktiver Dienst verfügbar; Labormodus wählen.")
         return 1
     if args.duration is not None and (
-        not (args.lab_monitor or args.lab_events or args.lab_ipc)
+        not (args.lab_monitor or args.lab_events or args.lab_ipc or args.lab_av)
         or not isfinite(args.duration)
         or args.duration <= 0
     ):
         parser.error("--duration nur für positiven, endlichen Labormonitor")
-    if args.ipc_socket is not None and not args.lab_ipc:
-        parser.error("--ipc-socket nur mit --lab-ipc")
+    if args.ipc_socket is not None and not (args.lab_ipc or args.lab_av):
+        parser.error("--ipc-socket nur mit --lab-ipc oder --lab-av")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     from babycam.common.config import ConfigError, load_config
 
@@ -184,6 +209,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.lab_events:
             LOG.info(
                 "Lokaler Ereignistest; H.264 wird verworfen; hold_seconds=%.2f", config.hold_seconds
+            )
+        if args.lab_av:
+            from babycam.common.protocol import DEFAULT_SOCKET
+
+            LOG.info("AV-Labor: PCM und H.264 werden verworfen; kein Opus")
+            return run_monitor(
+                config, stop, args.duration, ipc_socket=args.ipc_socket or DEFAULT_SOCKET, av=True
             )
         if args.lab_ipc:
             from babycam.common.protocol import DEFAULT_SOCKET
