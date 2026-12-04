@@ -10,16 +10,16 @@ from math import isfinite
 from threading import Event
 from time import monotonic
 
-from babycam.common.protocol import DEFAULT_SOCKET, POLL_INTERVAL
+from babycam.common.protocol import AV_VERSION, DEFAULT_SOCKET, POLL_INTERVAL, VERSION
 from babycam.core.ipc_client import IpcClient
 from babycam.core.state_manager import StateManager
 
 LOG = logging.getLogger("babycam.core")
 
 
-async def run_core(config, path, stop, duration=None):
+async def run_core(config, path, stop, duration=None, *, av=False):
     state = StateManager(config.hold_seconds)
-    client = IpcClient(path)
+    client = IpcClient(path, version=AV_VERSION if av else VERSION)
     deadline = None if duration is None else monotonic() + duration
     previous = None
     next_report = 0.0
@@ -42,18 +42,27 @@ async def run_core(config, path, stop, duration=None):
                     decision.state,
                     status["encoder_state"],
                     status["encoder_cycles"],
+                    status.get("sound_active"),
                 )
                 now = monotonic()
                 if current != previous or now >= next_report:
                     LOG.info(
                         "ipc=CONNECTED media=%s reason=%s motion=%s event=%s encoder=%s "
-                        "cycle=%d samples=%d hold_remaining=%.2f frames=%d max_gap_ms=%.1f",
+                        "cycle=%d sound=%s samples=%d hold_remaining=%.2f frames=%d max_gap_ms=%.1f",
                         *current,
                         status["samples"],
                         decision.hold_remaining,
                         status["encoder_frames"],
                         status["max_gap"] * 1000,
                     )
+                    if av:
+                        LOG.info(
+                            "audio_initialized=%s audio_blocks=%d audio_age=%s "
+                            "audio_max_gap_ms=%.1f clipped=%d last_sound_at=%s",
+                            status["audio_initialized"], status["audio_blocks"],
+                            status["audio_age"], status["audio_max_gap"] * 1000,
+                            status["audio_clipped"], status["last_sound_at"],
+                        )
                     previous = current
                     next_report = now + 5
                 await asyncio.sleep(POLL_INTERVAL)
@@ -61,7 +70,7 @@ async def run_core(config, path, stop, duration=None):
                 state.reset()
                 await client.close()
                 if previous != ("DISCONNECTED",):
-                    LOG.warning("ipc=DISCONNECTED media=UNKNOWN motion=None; keine Freigabe")
+                    LOG.warning("ipc=DISCONNECTED media=UNKNOWN motion=None sound=None; keine Freigabe")
                     previous = ("DISCONNECTED",)
                 until = monotonic() + retry
                 while not stop.is_set() and monotonic() < until:
@@ -80,12 +89,14 @@ async def run_core(config, path, stop, duration=None):
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="babycam-core")
     parser.add_argument("--version", action="version", version=version("better-baby-cam-child"))
-    parser.add_argument("--lab-ipc", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--lab-ipc", action="store_true")
+    mode.add_argument("--lab-av", action="store_true")
     parser.add_argument("--ipc-socket", default=DEFAULT_SOCKET)
     parser.add_argument("--config", default="/etc/babycam/config.yaml")
     parser.add_argument("--duration", type=float)
     args = parser.parse_args(argv)
-    if not args.lab_ipc:
+    if not (args.lab_ipc or args.lab_av):
         print("babycam-core: Produktiver Dienst noch nicht implementiert.", file=sys.stderr)
         return 1
     if args.duration is not None and (not isfinite(args.duration) or args.duration <= 0):
@@ -108,6 +119,8 @@ def main(argv: list[str] | None = None) -> int:
         for sig in (signal.SIGINT, signal.SIGTERM):
             previous[sig] = signal.signal(sig, request_stop)
         LOG.info("IPC-Laborsteuerung; kein autorisierter Empfänger, kein READY")
+        if args.lab_av:
+            return asyncio.run(run_core(config, args.ipc_socket, stop, args.duration, av=True))
         return asyncio.run(run_core(config, args.ipc_socket, stop, args.duration))
     except Exception:
         LOG.exception("Core-Laborprozess fehlgeschlagen")
