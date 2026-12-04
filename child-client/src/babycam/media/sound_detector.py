@@ -19,6 +19,10 @@ class SoundResult:
 class SoundDetector:
     """20-ms-Blöcke bei 48 kHz, 100-ms-RMS und 200-ms-Bestätigung."""
 
+    # Laborparameter: 50 Blöcke/s, maximal 0,5 dB/s Aufwärtsanpassung.
+    _MAX_RISE_PER_BLOCK = 0.01
+    _LEARNING_PAUSE_BLOCKS = 100
+
     def __init__(self, *, absolute_dbfs=-35.0):
         if not isfinite(absolute_dbfs) or not -90 <= absolute_dbfs <= -10:
             raise ValueError("Absolute Schwelle außerhalb des Laborbereichs")
@@ -26,6 +30,8 @@ class SoundDetector:
         self._energy = deque(maxlen=5)
         self._noise = None
         self._blocks = 0
+        self._warmup_levels = []
+        self._learning_pause = 0
         self._above = 0
         self._active = False
 
@@ -38,22 +44,36 @@ class SoundDetector:
         self._energy.append(float(np.mean(values * values)))
         level = 10 * log10(max(sum(self._energy) / len(self._energy), 1e-12))
         self._blocks += 1
-        if self._noise is None:
-            self._noise = level
         if self._blocks <= 100:
-            # Warmup in ruhiger Szene; schnelle Anpassung der Baseline.
-            self._noise += 0.05 * (level - self._noise)
+            # Erste 200 ms aus der Hintergrundschätzung auslassen.
+            # Median statt Mittelwert: kurze Starttransienten nicht einlernen.
+            if self._blocks > 10:
+                self._warmup_levels.append(level)
+            self._noise = (
+                float(np.median(self._warmup_levels)) if self._warmup_levels else level
+            )
+            if self._blocks == 100:
+                self._warmup_levels.clear()
             threshold = max(self.absolute_dbfs, self._noise + 10)
             return SoundResult(False, False, level, self._noise, threshold)
         threshold = max(self.absolute_dbfs, self._noise + 10)
         if self._active:
             self._active = level >= threshold - 5
             self._above = 0
+            self._learning_pause = self._LEARNING_PAUSE_BLOCKS
         elif level >= threshold:
             self._above += 1
             self._active = self._above >= 10
+            self._learning_pause = self._LEARNING_PAUSE_BLOCKS
         else:
             self._above = 0
-            # Langsames Lernen nur unterhalb der Auslöseschwelle.
-            self._noise += 0.01 * (level - self._noise)
+            delta = level - self._noise
+            # Abwärts weiter nachführen; aufwärts nur fern der Auslöseschwelle
+            # und nach zwei Sekunden ohne aktives Ereignis/Schwellenüberschreitung.
+            if delta < 0:
+                self._noise += 0.01 * delta
+            elif self._learning_pause == 0 and level < threshold - 5:
+                self._noise += min(0.01 * delta, self._MAX_RISE_PER_BLOCK)
+            if self._learning_pause:
+                self._learning_pause -= 1
         return SoundResult(True, self._active, level, self._noise, threshold)
