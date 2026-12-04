@@ -28,7 +28,14 @@ class StateManager:
 
     def decision(self, now):
         status = self.status
-        if status is not None and not 0 <= now - status["published_at"] <= STATUS_MAX_AGE:
+        if status is not None and (
+            not 0 <= now - status["published_at"] <= STATUS_MAX_AGE
+            or (
+                status.get("audio_age") is not None
+                and status["state"] == "MONITORING"
+                and status["audio_age"] + now - status["published_at"] > 1
+            )
+        ):
             self.reset()
             status = None
         last_event = None
