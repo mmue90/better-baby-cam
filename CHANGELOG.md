@@ -4,7 +4,7 @@
 
 - AudioWorker, gemeinsame MediaHealth, explizite --lab-av-Modi und IPC v2 mit Geräusch-/Audiozuständen; gemeinsame ODER-Entscheidung und Nachlauf.
 - Optionaler YAML-Abschnitt sound_detection mit -60 dBFS Laborstandard. Kein Downgrade; Kamera-Labormodus v1 bleibt erhalten.
-- Hardwaretest offen, kein Opus/Netzbetrieb, keine Aufzeichnung, keine Freigabe. Details: docs/CHILD_AV.md.
+- CI 47320049694: je 114/114 Tests unter Python 3.11/3.13, 47 Dateien korrekt formatiert, Lint bestanden. Hardwaretest offen, kein Opus/Netzbetrieb, keine Aufzeichnung, keine Freigabe. Details: docs/CHILD_AV.md.
 
 ## 0.2.1-dev – VOX-V2-Hardware-Kurztest, 04.12.2026
 
