@@ -349,12 +349,14 @@ def test_both_fail_no_encoding(caplog):
     assert "video_requested=False audio_requested=False" in caplog.text
 
 
-def test_v3_runtime_fault_and_reconnect(tmp_path, caplog):
+@pytest.mark.parametrize("active_before_failure", [False, True])
+def test_v3_runtime_fault_and_reconnect(tmp_path, caplog, active_before_failure):
     directory = tmp_path / "ipc"
     directory.mkdir(mode=0o700)
     path = directory / "media.sock"
     stop = Event()
     fail_audio = Event()
+    sound = Event()
     instances = []
     outcomes = []
 
@@ -371,6 +373,8 @@ def test_v3_runtime_fault_and_reconnect(tmp_path, caplog):
     class Source:
         def __init__(self, *args):
             self.data = np.arange(960, dtype="<i4") * 1000
+            phase = np.sin(np.arange(960) * (2 * np.pi * 20 / 960))
+            self.loud = (phase * np.sqrt(2) * 0.01 * 2**31).astype("<i4")
 
         def __enter__(self):
             return self
@@ -379,7 +383,7 @@ def test_v3_runtime_fault_and_reconnect(tmp_path, caplog):
             sleep(0.003)
             if fail_audio.is_set():
                 raise RuntimeError("simulierter ALSA-EOF")
-            return self.data.copy()
+            return (self.loud if sound.is_set() else self.data).copy()
 
         def __exit__(self, *exc):
             pass
@@ -424,10 +428,24 @@ def test_v3_runtime_fault_and_reconnect(tmp_path, caplog):
             pytest.fail("IPC-v3-Zielzustand nicht erreicht")
 
         await until(path.exists)
-        await client.connect()
+        deadline = monotonic() + 1
+        while True:
+            try:
+                await client.connect()
+                break
+            except OSError:
+                if monotonic() >= deadline:
+                    raise
+                await asyncio.sleep(0.02)
         try:
             await exchange_until(lambda d: d.state == "MONITORING")
             assert instances[0].health.snapshot().encoder_state == "OFF"
+            if active_before_failure:
+                sound.set()
+                await exchange_until(
+                    lambda d: instances[0].health.snapshot().encoder_state == "ACTIVE"
+                )
+            before_fault = instances[0].health.snapshot()
             fail_audio.set()
             await exchange_until(
                 lambda d: (
@@ -437,6 +455,9 @@ def test_v3_runtime_fault_and_reconnect(tmp_path, caplog):
             )
             before = instances[0].health.snapshot()
             assert before.encoder_cycles == 1
+            if active_before_failure:
+                assert before_fault.encoder_cycles == before.encoder_cycles
+                assert before.encoder_frames >= before_fault.encoder_frames
             await exchange_until(
                 lambda d: (
                     d.video_requested

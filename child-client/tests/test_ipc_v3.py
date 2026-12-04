@@ -321,3 +321,38 @@ def test_explicit_v3_cli(tmp_path, monkeypatch):
     assert media_main(args) == 0
     assert core_main(args) == 0
     assert calls == [("media", "/tmp/media.sock", None), ("core", "/tmp/media.sock")]
+
+
+def test_lease_expires_despite_continuously_fresh_status():
+    clock = SimpleNamespace(now=10.0)
+    bridge = ResilientBridge(lambda: clock.now)
+    bridge.publish(video(), audio(), 10, 10)
+    epoch = bridge.connect()
+    bridge.exchange(epoch, (False, False))
+    bridge.ack_video_off(epoch)
+    bridge.exchange(epoch, (True, True))
+    for step in range(1, 30):
+        clock.now = 10 + step / 10
+        bridge.publish(video(), audio(), clock.now, clock.now)
+        assert bridge.desired() == (epoch, True, True, "CONNECTED")
+    clock.now = 13
+    bridge.publish(video(), audio(), 13, 13)
+    assert bridge.desired() == (epoch, False, False, "EXPIRED")
+
+
+def test_core_video_fault_audio_only_and_normal_events():
+    state = ResilientState(30)
+    for v, a in (
+        (replace(video(), motion_active=True, last_motion_at=10), audio()),
+        (video(), replace(audio(), active=True, last_event=10)),
+    ):
+        state.reset()
+        state.update(pack_status(v, a, 10, 10, 10))
+        decision = state.decision(10)
+        assert decision.event == "ACTIVE"
+        assert decision.video_requested and decision.audio_requested
+    state.reset()
+    state.update(pack_status(failed(video()), audio(), 10, 10, 10))
+    decision = state.decision(10)
+    assert decision.state == "DEGRADED"
+    assert not decision.video_requested and decision.audio_requested
