@@ -22,11 +22,23 @@ class HealthSnapshot:
     encoder_first_frame_ms: float | None = None
     encoder_max_gap_ms: float = 0.0
     encoder_cycles: int = 0
+    audio_required: bool = False
+    audio_initialized: bool = False
+    sound_active: bool | None = None
+    last_sound_at: float | None = None
+    audio_age: float | None = None
+    audio_blocks: int = 0
+    audio_max_gap: float = 0.0
+    audio_clipped: int = 0
+    rms_dbfs: float | None = None
+    noise_dbfs: float | None = None
+    threshold_dbfs: float | None = None
 
 
 class MediaHealth:
     def __init__(
-        self, *, startup_timeout=8.0, camera_timeout=2.0, analysis_timeout=0.35, clock=monotonic
+        self, *, startup_timeout=8.0, camera_timeout=2.0, analysis_timeout=0.35,
+        audio_required=False, clock=monotonic
     ):
         self._clock = clock
         self._start = clock()
@@ -44,6 +56,16 @@ class MediaHealth:
         self._samples = 0
         self._max_gap = 0.0
         self._last_motion = None
+        self._audio_required = audio_required
+        self._audio_received = None
+        self._audio_completed = None
+        self._audio_initialized = False
+        self._sound_active = False
+        self._last_sound = None
+        self._audio_blocks = 0
+        self._audio_max_gap = 0.0
+        self._audio_clipped = 0
+        self._audio_result = None
         self._encoder_state = "OFF"
         self._encoder_started_at = None
         self._encoder_received = None
@@ -91,6 +113,31 @@ class MediaHealth:
             if result.initialized and result.active and self._fault is None:
                 self._last_motion = completed
             self._samples += 1
+
+    def audio_analysis(self, result, received, completed, clipped=0):
+        with self._lock:
+            if not self._audio_required:
+                self._fault = self._fault or "unexpected_audio"
+                return
+            reference = self._start if self._audio_completed is None else self._audio_completed
+            if completed - reference > 1 or completed < reference or completed - received > 1:
+                self._fault = self._fault or "audio_analysis_gap"
+            if self._audio_received is not None:
+                gap = received - self._audio_received
+                self._audio_max_gap = max(self._audio_max_gap, gap)
+                if gap <= 0 or gap > 1:
+                    self._fault = self._fault or "audio_receive_gap"
+            if self._audio_initialized and not result.initialized:
+                self._fault = self._fault or "audio_analysis_reset"
+            self._audio_received = received
+            self._audio_completed = completed
+            self._audio_initialized = result.initialized
+            self._sound_active = result.active
+            self._audio_blocks += 1
+            self._audio_clipped = clipped
+            self._audio_result = result
+            if result.initialized and result.active and self._fault is None:
+                self._last_sound = completed
 
     def encoder_starting(self):
         with self._lock:
@@ -155,6 +202,16 @@ class MediaHealth:
                     reason = "analysis_stale"
                 elif not self._ever_initialized and now - self._start > self._startup_timeout:
                     reason = "startup_timeout"
+            audio_age = (
+                None if self._audio_completed is None else now - self._audio_completed
+            )
+            if reason is None and self._audio_required:
+                if now - (
+                    self._start if self._audio_completed is None else self._audio_completed
+                ) > 1:
+                    reason = "audio_stale"
+                elif not self._audio_initialized and now - self._start > self._startup_timeout:
+                    reason = "audio_startup_timeout"
             if reason is None and self._encoder_state in ("STARTING", "ACTIVE"):
                 reference = self._encoder_received
                 if reference is None:
@@ -164,7 +221,7 @@ class MediaHealth:
             if reason is not None:
                 self._fault = reason
                 state = "FAILED"
-            elif not self._initialized:
+            elif not self._initialized or (self._audio_required and not self._audio_initialized):
                 state = "STARTING"
             else:
                 state = "MONITORING"
@@ -186,4 +243,15 @@ class MediaHealth:
                 self._encoder_first_ms,
                 self._encoder_max_gap_ms,
                 self._encoder_cycles,
+                self._audio_required,
+                self._audio_initialized,
+                self._sound_active if self._audio_required and state == "MONITORING" else None,
+                self._last_sound if state == "MONITORING" else None,
+                audio_age,
+                self._audio_blocks,
+                self._audio_max_gap,
+                self._audio_clipped,
+                None if self._audio_result is None else self._audio_result.rms_dbfs,
+                None if self._audio_result is None else self._audio_result.noise_dbfs,
+                None if self._audio_result is None else self._audio_result.threshold_dbfs,
             )
