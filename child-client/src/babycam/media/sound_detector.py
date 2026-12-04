@@ -49,9 +49,7 @@ class SoundDetector:
             # Median statt Mittelwert: kurze Starttransienten nicht einlernen.
             if self._blocks > 10:
                 self._warmup_levels.append(level)
-            self._noise = (
-                float(np.median(self._warmup_levels)) if self._warmup_levels else level
-            )
+            self._noise = float(np.median(self._warmup_levels)) if self._warmup_levels else level
             if self._blocks == 100:
                 self._warmup_levels.clear()
             threshold = max(self.absolute_dbfs, self._noise + 10)
