@@ -30,4 +30,4 @@ internal sealed interface LabBody {
     data class Error(val code: String, val requestId: String?) : LabBody
 }
 internal data class LabMessage(val envelope: Envelope, val body: LabBody)
-internal class ProtocolException(val closeCode: Int = 1002) : IllegalArgumentException("Ungültige Labornachricht")
+internal class ProtocolException(val closeCode: Int = 1002, val incompatible: Boolean = false) : IllegalArgumentException("Ungültige Labornachricht")

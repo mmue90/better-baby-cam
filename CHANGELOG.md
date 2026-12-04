@@ -1,5 +1,25 @@
 # Änderungshistorie
 
+## Android Alpha 2 – Akkuwarnung (04.12.2026)
+
+- Je WSS-Kinderclient Akkuwarnung <=20 %, kritisch <=10 % und unbekannt; 6-s-Erststatusfrist, keine veralteten Werte, separate Anzeige externer Versorgung/Laden. Warnung in UI/Benachrichtigung/Log, 30-s-Wiederholung mit Vorrang für 2-s-Link-/Sensoralarm. Labor-Grenzwerte, kein Wire-/Simulator-Umbau. 10 zusätzliche JVM-Testmethoden inkl. Python-Interop; CI-/Gerätetest separat.
+- Vibration nach direktem VibratorManager weiterhin negativ gemeldet; keine erneute API-Änderung, Systemdiagnose offen. Kein Release.
+
+- Android Alpha 2: zweiter Vibrations-Korrekturversuch nach weiterhin fehlender Ausgabe laut Nutzer. Direkter VibratorManager.vibrate-Aufruf mit CombinedVibration und USAGE_ALARM ab API 33, passender Cancel-Pfad und unterscheidbare Diagnose. Ein zusätzlicher JVM-Test für Diagnose; Android-Gerätetest offen. Kein Release.
+
+## Android Alpha 2 – Korrektur Alarmvibration
+
+- Alarmvibration explizit als USAGE_ALARM klassifiziert, VibratorManager ab API 31, AudioAttributes-Fallback unter API 33. Ton- und Vibrationsanforderung getrennt ausgewertet, Fehler/Anforderungsstatus in App und Testprotokoll sichtbar. Keine Umgehung von Systemeinstellungen; keine Bestätigung der physischen Ausgabe durch API-Rückkehr. Fünf neue JVM-Tests, erneuter Gerätetest nach Nutzermeldung fehlender Vibration offen. Kein Release.
+
+## Android Alpha 2 – Abschnitt 3: Adressspeicherung
+
+- Android Alpha 2 Abschnitt 3: manuelle WSS-Testserveradressen lokal speichern und vorausfüllen; Zuordnung an Laboridentität und Peer-Pin, Löschen mit Laboridentität. Fünf zusätzliche JVM-Tests; Android-Persistenztest offen. Kein Release.
+
+## Android Alpha 2 – Abschnitt 3 (Entwicklungsstand)
+
+- WSS-Netzwerktransport auf authentifiziertem TLS-Socket, Java-WebSocket 1.6.0, WLAN-Bindung, Sendebestätigung/Queues/Fristen, unabhängige RemoteCamera-Sitzungen, connectedDevice-FGS und manuelle Serverauswahl. Simulierter Akku-/Ereignisstatus. 9 neue JVM-Testmethoden inkl. Python-Interop; CI/Release-Testumgebung ergänzt.
+- Keine Server-/Wire-Änderung, keine Medien oder Discovery, keine Versionsänderung/Release. Reale Android-/WLAN-/Hintergrundprüfung offen; siehe docs/ANDROID_NETWORK.md.
+
 ## Simulator Alpha 2 – temporärer Windows-/WSL-Betrieb
 
 - Dokumentation der im manuellen Android-Labortest am 03.12.2026 erfolgreichen, auf LAN-IP/Testsubnetz und TCP-Ports beschränkten Hyper-V-Firewallfreigabe sowie ihres manuellen Rückbaus. Keine Änderung der Launcher oder Firewallautomatisierung.

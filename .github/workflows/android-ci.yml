@@ -3,11 +3,13 @@ on:
   push:
     paths:
       - 'mobile-app/android/**'
+      - 'simulator/**'
       - '.github/workflows/android-ci.yml'
       - '.github/workflows/android-release.yml'
   pull_request:
     paths:
       - 'mobile-app/android/**'
+      - 'simulator/**'
       - '.github/workflows/android-ci.yml'
       - '.github/workflows/android-release.yml'
   workflow_dispatch:
@@ -35,6 +37,14 @@ jobs:
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Python-Simulator für WSS-Interop vorbereiten
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/babycam-wss-venv"
+          "$RUNNER_TEMP/babycam-wss-venv/bin/python" -m pip install -r ../../simulator/requirements.txt
+          echo "BABYCAM_TEST_PYTHON=$RUNNER_TEMP/babycam-wss-venv/bin/python" >> "$GITHUB_ENV"
+          echo "BABYCAM_TEST_SIMULATOR=$GITHUB_WORKSPACE/simulator" >> "$GITHUB_ENV"
       - name: Unit-Tests, Lint und Debug-APK
         run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

@@ -10,6 +10,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
 internal class IdentityStore(context: Context) {
+    private val context = context.applicationContext
     companion object {
         private const val ALIAS = "babycam.lab.identity.aes.v1"
         private val lock = Any()
@@ -47,6 +48,7 @@ internal class IdentityStore(context: Context) {
             saved.ca == validated.ca,"Speichern konnte nicht bestätigt werden.")
     }
     fun clear() = synchronized(lock) {
+        io.github.mmue90.betterbabycam.prototype.core.storage.ServerAddressStore(context).clear()
         keystore().deleteEntry(ALIAS)
         file.delete()
         requireIdentity(!file.baseFile.exists() && !File(file.baseFile.path+".bak").exists(),

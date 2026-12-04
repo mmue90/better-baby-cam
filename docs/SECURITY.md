@@ -27,6 +27,12 @@ Kein INTERNET und keine Medienberechtigungen im Spike. Signierworkflow nur manue
 
 Siehe [ANDROID_LAB_IDENTITY.md](ANDROID_LAB_IDENTITY.md). Implementiert sind direktes Labor-PKI-Importprofil, explizite Peer-Pins, AES-GCM-Container (AndroidKeyStore), TLS-1.3-Kontext mit Peerprüfung im TrustManager und nach Handshake. Importierter privater Leaf-Schlüssel ist im Prozessspeicher nutzbar; kein Nachweis eines hardwaregebundenen Leaf-Schlüssels. Kein produktiver Ed25519-Schlüssel, kein WSS-Adapter, keine Netzfreigabe. T39/T44 bleiben offen bis Geräte- und Interop-Nachweis.
 
+## Android-WSS-Labor – Abschnitt 3
+
+[ANDROID_NETWORK.md](ANDROID_NETWORK.md): vor WebSocket-Upgrade vollständig authentifizierter TLS-1.3-Socket, fest provisionierte Pins/Identitäten, exakte Protokollwahl, lokales WLAN mit numerischer IPv4 und on-link-Prüfung, keine Proxy-/Mobilfunk-/VPN-Ausweichroute. Begrenzte Nachrichten/Warteschlangen und bestätigter Write/Flush, alte Generationen verwerfen. Server-403/Auth-/Versionsfehler blockieren; keine Produktfreigabe. T39–T44 Geräte-/Paketmitschnittprüfung offen.
+
+Manuelle Labor-IP-Hinweise app-privat, Backup deaktiviert; Zuordnung an CA/Client/Server-Identität und SPKI-Pins. Kein Vertrauensnachweis durch gespeicherte IP, keine Änderung der mTLS-/Routingprüfungen; Löschung mit Laboridentität.
+
 ## Externer Relay (Implementierungsentwurf)
 
 Statische individuelle Labortokens (nur SHA-256-Hashes auf Server) und gegenseitige Peer-Allowlist begrenzen Signaling; keine Produkt-Peer-Authentifizierung. TURN-REST-Credentials, Quoten und IP-Sperren; ergänzende Host-Firewall und DoS-Grenzen erforderlich. Signaling-Inhalte bleiben sichtbar, E2E-Signaturen/Replay-Schutz nicht umgesetzt. Keine Internetfreigabe vor Review. [Details](../server/README.md).

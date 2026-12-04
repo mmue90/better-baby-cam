@@ -50,6 +50,8 @@ kotlin {
 }
 
 dependencies {
+    implementation("org.java-websocket:Java-WebSocket:1.6.0")
+    runtimeOnly("org.slf4j:slf4j-nop:2.0.16")
     implementation("com.google.code.gson:gson:2.13.2")
     testImplementation("junit:junit:4.13.2")
 }

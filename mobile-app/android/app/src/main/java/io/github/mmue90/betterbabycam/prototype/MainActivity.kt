@@ -14,6 +14,11 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.WindowInsets
 import android.widget.Button
+import android.widget.EditText
+import android.text.InputType
+import io.github.mmue90.betterbabycam.prototype.core.security.IdentityStore
+import io.github.mmue90.betterbabycam.prototype.core.network.LocalAddress
+import io.github.mmue90.betterbabycam.prototype.core.storage.ServerAddressStore
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -36,6 +41,11 @@ class MainActivity : Activity() {
     private lateinit var timing: TextView
     private lateinit var history: TextView
     private lateinit var start: Button
+    private lateinit var startNetwork: Button
+    private lateinit var identityButton: Button
+    private var setupLoading = false
+    private var lifecycleActive = false
+    private val cameraTitles = mutableListOf<TextView>()
     private lateinit var stop: Button
     private lateinit var test: Button
     private val cameraStatus = mutableListOf<TextView>()
@@ -95,19 +105,21 @@ class MainActivity : Activity() {
         summary = label("", 18f)
         preflight = label("", 15f)
         phoneBattery = label("", 15f)
-        start = button("Testüberwachung starten") { startMonitoring() }
+        start = button("Interne Simulation starten") { startMonitoring() }
+        startNetwork = button("WSS-Labortest starten (manuelle IP)") { networkSetup() }
         stop = button("Testüberwachung stoppen") { confirmStop() }
         test = button("Testalarm (3 s)") { command(MonitoringService.TEST_ALARM) }
-        button("Labor-Zertifikate verwalten") {
+        identityButton = button("Labor-Zertifikate verwalten") {
             startActivity(Intent(this, IdentityActivity::class.java))
         }
         button("Benachrichtigungseinstellungen") {
             startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
         }
-        for (id in 1..2) {
-            label("Simulierte Kamera $id", 21f)
+        for (id in 1..4) {
+            cameraTitles.add(label("Testkamera $id", 21f))
             cameraStatus.add(label("", 16f))
+            if (id > 2) continue
             testControls += button("Verbindung $id trennen") { mode(id, SimulationMode.LINK_LOSS) }
             testControls += button("ACK $id unterdrücken") { mode(id, SimulationMode.ACK_LOSS) }
             testControls += button("Sensorfehler $id auslösen") { mode(id, SimulationMode.SENSOR_FAULT) }
@@ -120,7 +132,7 @@ class MainActivity : Activity() {
         timing = label("", 15f)
         history = label("", 14f)
         label("Alarmton und Vibration sind Testsignale. Doze, DND, Audioausgabe und OEM-Verhalten " +
-            "müssen am realen Gerät geprüft werden. Keine Aufzeichnung, kein Netzwerk.", 14f)
+            "müssen am realen Gerät geprüft werden. Keine Aufzeichnung. WSS nur im Labormodus.", 14f)
         render()
     }
 
@@ -138,7 +150,7 @@ class MainActivity : Activity() {
         content.addView(this)
     }
 
-    private fun startMonitoring() {
+    private fun startMonitoring(ids: ArrayList<String>? = null, ips: ArrayList<String>? = null) {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
@@ -150,10 +162,109 @@ class MainActivity : Activity() {
             return
         }
         try {
-            startForegroundService(Intent(this, MonitoringService::class.java).setAction(MonitoringService.START))
+            val intent = Intent(this, MonitoringService::class.java).setAction(
+                if (ids == null) MonitoringService.START else MonitoringService.START_NETWORK)
+            if (ids != null) {
+                intent.putStringArrayListExtra(MonitoringService.PEER_IDS,ids)
+                intent.putStringArrayListExtra(MonitoringService.PEER_ADDRESSES,ips)
+            }
+            startForegroundService(intent)
         } catch (error: Exception) {
             Toast.makeText(this, "Start fehlgeschlagen: ${error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun networkSetup() {
+        if (setupLoading || LabRuntime.state.running) return
+        setupLoading = true; render()
+        Thread({
+            val result = runCatching {
+                val manifest = IdentityStore(applicationContext).load()?.manifest
+                    ?: error("Keine Laboridentität.")
+                manifest to ServerAddressStore(applicationContext).load(manifest)
+            }
+            runOnUiThread {
+                setupLoading = false
+                if (isFinishing || isDestroyed || LabRuntime.state.running) return@runOnUiThread
+                render()
+                val (manifest,savedAddresses) = result.getOrElse {
+                    Toast.makeText(this,"Labor-Zertifikate oder gespeicherte Adressen nicht lesbar.",Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val panel = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; setPadding(dp(20),dp(8),dp(20),dp(8))
+                }
+                panel.addView(TextView(this).apply {
+                    text = "Verbinde das Smartphone mit dem vorgesehenen WLAN. Nur numerische lokale IPv4-Adressen. Adressen werden beim Starten oder Speichern lokal gemerkt. Leere Felder werden nicht überwacht und beim Speichern entfernt; Ports stammen aus peers.json."
+                })
+                val entries = manifest.peers.mapIndexed { index, peer ->
+                    panel.addView(TextView(this).apply { text = "Server ${index+1}: ${peer.id}\nPort ${peer.port}" })
+                    EditText(this).apply {
+                        hint = "z. B. 192.168.1.50"
+                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                        isSingleLine = true
+                        filters = arrayOf(android.text.InputFilter.LengthFilter(15))
+                        setText(savedAddresses[peer.id].orEmpty())
+                        panel.addView(this)
+                    }
+                }
+                val dialog = AlertDialog.Builder(this).setTitle("WSS-Labortest konfigurieren")
+                    .setView(ScrollView(this).apply { addView(panel) })
+                    .setNegativeButton("Abbrechen",null).setNeutralButton("Speichern",null)
+                    .setPositiveButton("Starten",null).create()
+                dialog.setOnShowListener {
+                    fun saveSelection(startTest: Boolean) {
+                        if (setupLoading || LabRuntime.state.running) return
+                        val addresses = linkedMapOf<String,String>()
+                        for ((index, field) in entries.withIndex()) {
+                            val value = field.text.toString().trim()
+                            if (value.isEmpty()) continue
+                            if (runCatching { LocalAddress.parse(value) }.isFailure) {
+                                field.error = "Ungültige lokale IPv4-Adresse"; return
+                            }
+                            addresses[manifest.peers[index].id] = value
+                        }
+                        if (startTest && addresses.isEmpty()) {
+                            Toast.makeText(this,"Mindestens einen Server auswählen.",Toast.LENGTH_SHORT).show()
+                            return
+                        }
+                        setupLoading = true; render()
+                        dialog.setCancelable(false)
+                        val buttons = listOf(AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL)
+                        buttons.forEach { dialog.getButton(it).isEnabled = false }
+                        entries.forEach { it.isEnabled = false }
+                        Thread({
+                            val saved = runCatching {
+                                val current = IdentityStore(applicationContext).load()?.manifest
+                                check(current == manifest)
+                                ServerAddressStore(applicationContext).save(manifest,addresses)
+                            }
+                            runOnUiThread {
+                                setupLoading = false
+                                if (isFinishing || isDestroyed) return@runOnUiThread
+                                render()
+                                if (saved.isFailure) {
+                                    Toast.makeText(this,"Adressen konnten nicht gespeichert werden. Bitte erneut versuchen.",Toast.LENGTH_LONG).show()
+                                    dialog.setCancelable(true)
+                                    buttons.forEach { dialog.getButton(it).isEnabled = true }
+                                    entries.forEach { it.isEnabled = true }
+                                    return@runOnUiThread
+                                }
+                                dialog.dismiss()
+                                if (startTest && !LabRuntime.state.running && lifecycleActive) {
+                                    startMonitoring(ArrayList(addresses.keys),ArrayList(addresses.values))
+                                } else {
+                                    Toast.makeText(this,"Serveradressen gespeichert.",Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },"babycam-address-save").apply { isDaemon = true; start() }
+                    }
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { saveSelection(true) }
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { saveSelection(false) }
+                }
+                dialog.show()
+            }
+        },"babycam-peer-load").apply { isDaemon = true; start() }
     }
 
     private fun command(action: String, id: Int = -1, mode: SimulationMode? = null) {
@@ -173,7 +284,7 @@ class MainActivity : Activity() {
         if (!LabRuntime.state.running) return
         AlertDialog.Builder(this)
             .setTitle("Testüberwachung beenden?")
-            .setMessage("Alle simulierten Sitzungen, Töne und der Hintergrunddienst werden gestoppt.")
+            .setMessage("Alle Laborsitzungen, Töne und der Hintergrunddienst werden gestoppt.")
             .setNegativeButton("Abbrechen", null)
             .setPositiveButton("Beenden") { _, _ -> command(MonitoringService.STOP) }
             .show()
@@ -186,7 +297,7 @@ class MainActivity : Activity() {
         summary.text = state.message
         val alarm = state.cameras.any { it.heartbeat.state == LabState.ALARM } ||
             state.schedulerState == TimingState.ALARM
-        val warning = state.cameras.any { it.heartbeat.state == LabState.WARNING } ||
+        val warning = state.cameras.any { it.heartbeat.state == LabState.WARNING || it.battery?.warning != null } ||
             state.schedulerState == TimingState.WARNING
         summary.setTextColor(when {
             alarm -> Color.rgb(255, 120, 120)
@@ -194,20 +305,27 @@ class MainActivity : Activity() {
             else -> Color.WHITE
         })
         preflight.text = listOfNotNull(AlarmChannels.blockingIssue(this),
-            AlarmChannels.dndWarning(this), state.outputIssue).distinct().joinToString("\n").ifBlank {
+            AlarmChannels.dndWarning(this), AlarmChannels.vibrationWarning(this), state.outputIssue).distinct().joinToString("\n").ifBlank {
             "Vorprüfung: Kanäle aktiv, Alarm-Lautstärke > 0. Hörbarkeit mit Testalarm prüfen."
         }
+        preflight.append("\n" + (state.vibrationStatus ?: "Alarmvibration: noch nicht getestet."))
         val battery = getSystemService(BatteryManager::class.java)
         val capacity = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
         phoneBattery.text = "Smartphone-Akku: " +
             (if (capacity in 0..100) "$capacity %" else "unbekannt") +
             if (battery.isCharging) " · Laden" else ""
-        start.isEnabled = !state.running
+        start.isEnabled = !state.running && !setupLoading
+        startNetwork.isEnabled = !state.running && !setupLoading
+        identityButton.isEnabled = !state.running && !setupLoading
         stop.isEnabled = state.running
         test.isEnabled = state.running
-        testControls.forEach { it.isEnabled = state.running }
+        testControls.forEach { it.isEnabled = state.running && !state.networkMode; it.visibility = if(state.networkMode) android.view.View.GONE else android.view.View.VISIBLE }
         cameraStatus.forEachIndexed { index, view ->
             val camera = state.cameras.getOrNull(index)
+            val visible = if (state.networkMode) camera != null else index < 2
+            view.visibility = if (visible) android.view.View.VISIBLE else android.view.View.GONE
+            cameraTitles[index].visibility = view.visibility
+            cameraTitles[index].text = if (state.networkMode) "WSS-Testserver ${index+1}" else "Simulierte Kamera ${index+1}"
             if (camera == null) {
                 view.text = "Gestoppt – keine Kameraüberwachung"
                 view.setTextColor(Color.WHITE)
@@ -220,14 +338,21 @@ class MainActivity : Activity() {
                     LabState.ALARM -> "SIMULIERTER ALARM"
                 }
                 val scheduled = camera.scheduledLossInMs?.let { "\nAusfall in ${seconds(it)}" } ?: ""
-                view.text = "$name\n${camera.mode.label} · ${hb.reason}\n" +
+                val source = if (camera.remote) "WSS · ${camera.endpoint}" else camera.mode.label
+                val battery = camera.battery
+                val batteryText = if (battery == null) "nicht gemessen" else
+                    battery.capacityText + "\nExterne Stromversorgung: " + battery.externalPowerText +
+                        "\nAkku wird geladen: " + battery.chargingText +
+                        (battery.warning?.let { "\nAKKUWARNUNG: $it" } ?: "")
+                val eventText = camera.status?.event?.let { "\nBewegung: ${if(it.motion) "ja" else "nein"} · Geräusch: ${if(it.sound) "ja" else "nein"}" } ?: ""
+                view.text = "$name\n$source · ${hb.reason}\n" +
                     "HB: ${seconds(hb.heartbeatAgeMs)}${if (hb.heartbeatSeen) "" else " (seit Start)"} · " +
                     "ACK: ${seconds(hb.ackAgeMs)}${if (hb.ackSeen) "" else " (seit Start)"}" +
-                    "\nKamera-Akku: nicht gemessen$scheduled"
+                    "\nKamera-Akku: $batteryText$eventText$scheduled"
                 view.setTextColor(when (hb.state) {
                     LabState.ALARM -> Color.rgb(255, 120, 120)
                     LabState.WARNING -> Color.rgb(255, 202, 105)
-                    else -> Color.WHITE
+                    else -> if (battery?.warning != null) Color.rgb(255, 202, 105) else Color.WHITE
                 })
             }
         }
@@ -240,10 +365,12 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        lifecycleActive = true
         handler.post(refresh)
     }
 
     override fun onStop() {
+        lifecycleActive = false
         handler.removeCallbacks(refresh)
         super.onStop()
     }

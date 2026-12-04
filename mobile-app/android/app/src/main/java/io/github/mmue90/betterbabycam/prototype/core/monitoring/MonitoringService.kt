@@ -13,10 +13,17 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import io.github.mmue90.betterbabycam.prototype.MainActivity
 import io.github.mmue90.betterbabycam.prototype.R
 import io.github.mmue90.betterbabycam.prototype.core.testing.SimulatedCamera
 import io.github.mmue90.betterbabycam.prototype.core.testing.SimulationMode
+import io.github.mmue90.betterbabycam.prototype.core.security.IdentityStore
+import io.github.mmue90.betterbabycam.prototype.core.network.NetworkSelector
+import io.github.mmue90.betterbabycam.prototype.core.network.LocalAddress
 import java.util.UUID
 import java.util.Locale
 
@@ -25,6 +32,9 @@ class MonitoringService : Service() {
         private val labClientId = UUID.randomUUID().toString()
         private val labBootId = UUID.randomUUID().toString()
         const val START = "lab.start"
+        const val START_NETWORK = "lab.start_network"
+        const val PEER_IDS = "peer_ids"
+        const val PEER_ADDRESSES = "peer_addresses"
         const val STOP = "lab.stop"
         const val MODE = "lab.mode"
         const val SCHEDULE = "lab.schedule"
@@ -36,19 +46,27 @@ class MonitoringService : Service() {
         private const val ALARM_ID = 102
     }
 
-    // Der Spike hat weder Netzwerk noch blockierende Medienarbeit.
+    // Sitzungslogik auf dem Service-Looper; Socket-I/O und Identitätsladen auf Worker-Threads.
     // Alle Testbefehle und Ticks werden auf demselben Looper serialisiert.
     private val handler = Handler(Looper.getMainLooper())
     private var running = false
     private var startedAt = 0L
     private var wakeLock: PowerManager.WakeLock? = null
     private var cameras = emptyList<SimulatedCamera>()
+    private var remoteCameras = emptyList<RemoteCamera>()
+    private var networkMode = false
+    private var initializing = false
+    private var loadFailed = false
+    private var runGeneration = 0L
+    private var wifiCallback: ConnectivityManager.NetworkCallback? = null
     private lateinit var scheduler: SchedulerWatch
     private lateinit var output: AlarmOutput
     private var lastPulse: Long? = null
     private var testUntil = 0L
-    private var toneFailed = false
+    private var lastOutput: AlarmPulseResult? = null
     private var previousAlarmKey = ""
+    private var previousPriority = AlarmPriority.NONE
+    private val batteryKeys = mutableMapOf<Int,BatteryLevel>()
     private var notificationKey = ""
     private val stateKeys = mutableMapOf<Int, String>()
     private val events = ArrayDeque<String>()
@@ -75,8 +93,15 @@ class MonitoringService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            START -> if (!running) begin()
-            STOP -> end("Simulation durch Nutzer gestoppt. Keine Kameraüberwachung.")
+            START -> if (!running) begin(null)
+            START_NETWORK -> if (!running) {
+                val ids = intent.getStringArrayListExtra(PEER_IDS).orEmpty()
+                val addresses = intent.getStringArrayListExtra(PEER_ADDRESSES).orEmpty()
+                if (ids.size != addresses.size || ids.size !in 1..4 || ids.distinct().size != ids.size) {
+                    end("Start abgelehnt: Ungültige Serverauswahl.")
+                } else begin(ids.zip(addresses).map { RemoteEndpoint(it.first,it.second) })
+            }
+            STOP -> end("Labortest durch Nutzer gestoppt. Keine Kameraüberwachung.")
             MODE -> if (running) {
                 val camera = cameras.find { it.id == intent.getIntExtra(CAMERA_ID, -1) }
                 val mode = SimulationMode.entries.find { it.name == intent.getStringExtra(SIM_MODE) }
@@ -102,18 +127,23 @@ class MonitoringService : Service() {
     }
 
     @SuppressLint("WakelockTimeout")
-    private fun begin() {
+    private fun begin(endpoints: List<RemoteEndpoint>?) {
         val blocker = AlarmChannels.blockingIssue(this)
         if (blocker != null) {
             end("Start abgelehnt: $blocker")
             return
         }
         try {
+            networkMode = endpoints != null
+            initializing = networkMode
+            loadFailed = false
             val notification = statusNotification("Test startet – keine echten Kameras")
             if (Build.VERSION.SDK_INT >= 34) {
-                startForeground(STATUS_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                startForeground(STATUS_ID, notification, if (networkMode)
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
             } else {
-                startForeground(STATUS_ID, notification)
+                startForeground(STATUS_ID, notification, if (networkMode)
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0)
             }
             wakeLock = getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BetterBabyCam:LabMonitoring")
@@ -124,15 +154,64 @@ class MonitoringService : Service() {
                 }
             startedAt = SystemClock.elapsedRealtime()
             scheduler = SchedulerWatch(startedAt)
-            cameras = (1..2).map { SimulatedCamera(it, startedAt, labClientId, labBootId) }
+            if (endpoints == null) cameras = (1..2).map { SimulatedCamera(it, startedAt, labClientId, labBootId) }
             running = true
             events.clear()
             stateKeys.clear()
-            record(startedAt, "Testlauf gestartet – nur Simulation")
+            batteryKeys.clear()
+            record(startedAt, if (networkMode) "WSS-Labortest gestartet" else "Testlauf gestartet – interne Simulation")
+            LabRuntime.publish(LabRunState(running = true, networkMode = networkMode, initializing = initializing,
+                message = "Test startet – keine echte Überwachung"))
+            if (endpoints != null) {
+                watchWifi()
+                loadRemote(endpoints,++runGeneration,startedAt)
+            }
             handler.post(tickTask)
         } catch (error: Exception) {
             end("Start fehlgeschlagen: ${error.javaClass.simpleName}")
         }
+    }
+
+    private fun watchWifi() {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val generation = runGeneration + 1
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                handler.post {
+                    if (running && networkMode && generation == runGeneration) {
+                        val now = SystemClock.elapsedRealtime()
+                        remoteCameras.forEach { it.retryNow(now) }
+                    }
+                }
+            }
+        }
+        // Callback beschleunigt den Reconnect, erlaubt aber keinen neuen Default-Socket.
+        cm.registerNetworkCallback(NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(),callback)
+        wifiCallback = callback
+    }
+
+    private fun loadRemote(endpoints: List<RemoteEndpoint>, generation: Long, start: Long) {
+        Thread({
+            val result = runCatching {
+                val identity = IdentityStore(applicationContext).load() ?: error("Keine Laboridentität.")
+                val selector = NetworkSelector(applicationContext)
+                endpoints.mapIndexed { index, endpoint ->
+                    LocalAddress.parse(endpoint.address)
+                    val peer = identity.manifest.peer(endpoint.serverId)
+                    RemoteCamera(index+1,identity,peer,endpoint,selector,labBootId,start)
+                }
+            }
+            handler.post {
+                if (running && runGeneration == generation) {
+                    initializing = false
+                    result.onSuccess { remoteCameras = it }.onFailure {
+                        loadFailed = true
+                        record(SystemClock.elapsedRealtime(),"Laboridentität oder Serverauswahl ungültig")
+                    }
+                }
+            }
+        },"babycam-identity-load").apply { isDaemon = true; start() }
     }
 
     private fun record(now: Long, message: String) {
@@ -148,7 +227,7 @@ class MonitoringService : Service() {
         if (scheduler.state != previousTiming) {
             record(now, "Zeitgeberlücke: ${scheduler.maxGapMs} ms (${scheduler.state})")
         }
-        val readings = cameras.map { it.tick(now) }
+        val readings = if (networkMode) remoteCameras.map { it.tick(now) } else cameras.map { it.tick(now) }
         readings.forEach {
             val hb = it.heartbeat
             val key = "${hb.state}:${hb.reason}"
@@ -159,46 +238,70 @@ class MonitoringService : Service() {
         }
         val alarmLabels = readings.filter { it.heartbeat.state == LabState.ALARM }
             .map { "Kamera ${it.id}: ${it.heartbeat.reason}" }.toMutableList()
+        if (loadFailed || initializing && now-startedAt >= ALARM_MS) alarmLabels.add("Laboridentität / Netzwerkstart fehlgeschlagen")
         if (scheduler.state == TimingState.ALARM) alarmLabels.add("Zeitgeberlücke – Test unzuverlässig")
+        val batteryLabels = readings.mapNotNull { camera ->
+            val battery = camera.battery ?: return@mapNotNull null
+            val previous = batteryKeys.put(camera.id,battery.level)
+            if (previous != battery.level) {
+                val text = battery.warning ?: if (battery.level == BatteryLevel.WAITING)
+                    "Warte auf Akkustatus" else "Akkustand wieder normal"
+                record(now,"Kamera ${camera.id}: $text")
+            }
+            battery.warning?.let { "Kamera ${camera.id}: $it" }
+        }
         val key = alarmLabels.joinToString(" | ")
+        val batteryKey = batteryLabels.joinToString(" | ")
         val testing = now < testUntil
-        val active = key.isNotEmpty() || testing
-        if (active) {
-            val pulseAt = lastPulse
-            if (pulseAt == null || now - pulseAt >= 2_000 || key != previousAlarmKey) {
-                toneFailed = !output.pulse()
+        val priority = alarmPriority(key.isNotEmpty(),testing,batteryKey.isNotEmpty())
+        val pulseKey = if (priority == AlarmPriority.ALARM) key else batteryKey
+        if (priority != AlarmPriority.NONE) {
+            if (pulseDue(now,lastPulse,priority,priority != previousPriority || pulseKey != previousAlarmKey)) {
+                val result = output.pulse()
+                if (lastOutput?.toneStarted != result.toneStarted) {
+                    record(now, if (result.toneStarted) "Alarmton gestartet (Hörbarkeit prüfen)" else "Alarmton konnte nicht gestartet werden")
+                }
+                if (lastOutput?.vibration != result.vibration) record(now,result.vibration.description)
+                lastOutput = result
                 lastPulse = now
-                if (toneFailed) record(now, "Alarmton konnte nicht gestartet werden")
             }
         } else if (lastPulse != null) {
             output.silence()
             lastPulse = null
         }
-        previousAlarmKey = key
+        previousAlarmKey = pulseKey
+        previousPriority = priority
         val issue = listOfNotNull(
             AlarmChannels.blockingIssue(this),
             AlarmChannels.dndWarning(this),
-            if (toneFailed) "Letzter Tonstart fehlgeschlagen." else null,
-        ).joinToString(" ").ifBlank { null }
+            AlarmChannels.vibrationWarning(this),
+        ).plus(lastOutput?.issues.orEmpty()).distinct().joinToString(" ").ifBlank { null }
         val warnings = readings.count { it.heartbeat.state == LabState.WARNING }
         val status = when {
             key.isNotEmpty() -> "LABORALARM: $key"
             testing -> "Testalarm aktiv"
             scheduler.state == TimingState.WARNING -> "Warnung: Zeitgeberlücke"
-            warnings > 0 -> "$warnings simulierte Verbindungswarnung(en)"
-            else -> "2 Testkameras – keine reale Überwachung"
+            warnings > 0 -> "$warnings Verbindungswarnung(en) – Labor"
+            batteryKey.isNotEmpty() -> "AKKUWARNUNG: $batteryKey"
+            initializing -> "Laboridentität wird geprüft …"
+            readings.any { it.heartbeat.state == LabState.WAITING } -> "Warte auf Testverbindung(en)"
+            else -> "${readings.size} Testkameras – keine reale Überwachung"
         }
-        updateNotifications(status, key, issue)
+        val visibleStatus = if (batteryKey.isNotEmpty() && !status.startsWith("AKKUWARNUNG:")) "$status – AKKUWARNUNG: $batteryKey" else status
+        updateNotifications(visibleStatus, key, batteryKey, issue)
         LabRuntime.publish(LabRunState(
             running = true,
+            networkMode = networkMode,
+            initializing = initializing,
             elapsedMs = now - startedAt,
             cameras = readings,
             schedulerState = scheduler.state,
             maxTickGapMs = scheduler.maxGapMs,
             testAlarmActive = testing,
             outputIssue = issue,
+            vibrationStatus = lastOutput?.vibration?.description,
             log = events.toList(),
-            message = status,
+            message = visibleStatus,
         ))
     }
 
@@ -214,7 +317,7 @@ class MonitoringService : Service() {
     private fun statusNotification(message: String): Notification =
         Notification.Builder(this, AlarmChannels.STATUS)
             .setSmallIcon(R.drawable.ic_monitor)
-            .setContentTitle("Better Baby Cam – nur Simulation")
+            .setContentTitle(if (networkMode) "Better Baby Cam – WSS-Labor" else "Better Baby Cam – interne Simulation")
             .setContentText(message)
             .setStyle(Notification.BigTextStyle().bigText(message))
             .setContentIntent(openApp())
@@ -224,25 +327,26 @@ class MonitoringService : Service() {
             .build()
 
     @SuppressLint("MissingPermission")
-    private fun updateNotifications(status: String, alarm: String, issue: String?) {
+    private fun updateNotifications(status: String, alarm: String, batteryWarning: String, issue: String?) {
         val manager = getSystemService(NotificationManager::class.java)
         if (!AlarmChannels.notificationsAllowed(this)) {
             notificationKey = ""
             return
         }
         val text = listOfNotNull(status, issue).joinToString(" – ")
-        val key = "$text|$alarm"
+        val key = "$text|$alarm|$batteryWarning"
         if (key == notificationKey) return
         notificationKey = key
         manager.notify(STATUS_ID, statusNotification(text))
-        if (alarm.isEmpty()) manager.cancel(ALARM_ID)
+        val detail = listOf(alarm,batteryWarning).filter { it.isNotBlank() }.joinToString(" – ")
+        if (detail.isEmpty()) manager.cancel(ALARM_ID)
         else manager.notify(ALARM_ID,
             Notification.Builder(this, AlarmChannels.ALARM)
                 .setSmallIcon(R.drawable.ic_monitor)
-                .setContentTitle("LABOR – simulierter Alarm")
-                .setContentText(alarm)
-                .setStyle(Notification.BigTextStyle().bigText(alarm))
-                .setCategory(Notification.CATEGORY_ALARM)
+                .setContentTitle(if (alarm.isNotEmpty()) "LABOR – Testalarm / Fehler" else "LABOR – Akkuwarnung")
+                .setContentText(detail)
+                .setStyle(Notification.BigTextStyle().bigText(detail))
+                .setCategory(if (alarm.isNotEmpty()) Notification.CATEGORY_ALARM else Notification.CATEGORY_STATUS)
                 .setContentIntent(openApp())
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -259,11 +363,17 @@ class MonitoringService : Service() {
         stopForeground(STOP_FOREGROUND_REMOVE)
         cameras.forEach { it.stop() }
         cameras = emptyList()
+        wifiCallback?.let { callback -> runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(callback) } }
+        wifiCallback = null
+        remoteCameras.forEach { it.stop() }; remoteCameras = emptyList()
+        networkMode = false; initializing = false; loadFailed = false; runGeneration++
         lastPulse = null
         previousAlarmKey = ""
+        previousPriority = AlarmPriority.NONE
+        batteryKeys.clear()
         notificationKey = ""
         testUntil = 0
-        toneFailed = false
+        lastOutput = null
     }
 
     private fun end(message: String) {

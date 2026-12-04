@@ -122,3 +122,7 @@ Keine Implementierung, kein Netzwerk- oder Sicherheitstest erfolgt. Vor Server-/
 ## Android-Implementierungsnotiz Abschnitt 2
 
 Der Import nutzt das bestehende lokale Generatorformat client.p12, ca.pem und peers.json, beschrieben in [ANDROID_LAB_IDENTITY.md](ANDROID_LAB_IDENTITY.md). Direkte P-256-Labor-CA ohne Zwischenstellen, unabhängiger Fingerprint-Abgleich und AES-GCM-Ablage. TLS-Authentifizierungsbaustein implementiert, WSS-/WLAN-Adapter und Android-Interop offen. Keine Änderung des Wire-Vertrags.
+
+## Android-Implementierungsnotiz Abschnitt 3
+
+[ANDROID_NETWORK.md](ANDROID_NETWORK.md): direkte WSS-Verbindung über zuvor authentifizierten TLS-Socket und Java-WebSocket, manuelle lokale IPv4 mit provisioniertem Port/Peer, WLAN-Network-Bindung, keine DNS-Auflösung, gemeinsame 5-s-TCP/TLS/Upgrade-Frist als strengere Laborgrenze. Discovery/IPv6 noch offen. Keine Wire-Änderung; Geräte- und Sicherheitsabnahme offen.
