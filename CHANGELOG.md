@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – VOX-V2-Hardware-Kurztest, 04.12.2026
+
+- V2 bei -60 dBFS: 2998 Blöcke, 2898 gültig, 982 aktiv, 5 Aktivierungen, max. Abstand 66,7 ms in Startphase, Exit 0; protokollierte Auslöseschwelle nach Einschwingen konstant -60 dBFS.
+- Grundfunktion und Hintergrundstabilität im Kurztest bestanden; längere Kalibrierung und Ausfall-/Integrationstests offen. Nur Dokumentation; kein Merge oder Freigabe.
+
 ## 0.2.1-dev – VOX-Kalibrierung und Hintergrundmodell V2, 04.12.2026
 
 - -60-dBFS-Hardwaretest: 19 Aktivierungen, 352 aktive Blöcke, max. Abstand 20,3 ms, Exit 0; unerwünschte Hintergrunddrift beobachtet.
