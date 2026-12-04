@@ -186,6 +186,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ipc-socket", default=None)
     parser.add_argument("--config", default="/etc/babycam/config.yaml")
     parser.add_argument("--duration", type=float)
+    parser.add_argument("--lab-fail-video-after", type=float)
     args = parser.parse_args(argv)
     lab_mode = (
         args.lab_monitor or args.lab_events or args.lab_ipc or args.lab_av or args.lab_resilience
@@ -200,6 +201,13 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--duration nur für positiven, endlichen Labormonitor")
     if args.ipc_socket is not None and not (args.lab_ipc or args.lab_av):
         parser.error("--ipc-socket nur mit --lab-ipc oder --lab-av")
+    if args.lab_fail_video_after is not None and (
+        not args.lab_resilience
+        or not isfinite(args.lab_fail_video_after)
+        or args.lab_fail_video_after <= 0
+        or (args.duration is not None and args.lab_fail_video_after >= args.duration)
+    ):
+        parser.error("--lab-fail-video-after nur im R20-Labor und innerhalb der Laufzeit")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     from babycam.common.config import ConfigError, load_config
 
@@ -229,7 +237,9 @@ def main(argv: list[str] | None = None) -> int:
             from babycam.media.resilient_runtime import run_resilient
 
             LOG.info("R20-Labor: lokale Fehlerisolation, kein IPC, kein Opus, keine Übertragung")
-            return run_resilient(config, stop, args.duration)
+            return run_resilient(
+                config, stop, args.duration, fail_video_after=args.lab_fail_video_after
+            )
         if args.lab_av:
             from babycam.common.protocol import DEFAULT_SOCKET
 
