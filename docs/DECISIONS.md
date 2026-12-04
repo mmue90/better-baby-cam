@@ -75,3 +75,9 @@ D19 Teilimplementierung: Simulator und Android-Codec/Labor-PKI/WSS-Transport vor
 ## Externer Relay – Implementierungsvorschlag (03.12.2026)
 
 Zu D07/O06/O12: ein gemeinsames Image (Debian Slim, aiohttp und coturn) statt zweier Container, statische Labor-ACL und flüchtige Sitzungen. Host-Netz für TURN als Vorschlag, dedizierte VM/Firewall nötig. GHCR-Workflow manuell. Keine neue verbindliche Sicherheitsentscheidung; Produkt-Pairing, Wire-Vertrag und Testfreigabe offen. [Details](../server/README.md).
+
+## Ergänzung 04.12.2026 – R20 (Nutzeranforderung)
+
+Bestätigtes Ziel: gesunden Audio-/Videopfad bei isoliertem Ausfall des anderen Pfads nicht abschalten. Technische Vorschläge (noch nicht beschlossen): DEGRADED, kontinuierlicher Rückfallstream, getrennte IPC-v3-Freigaben, unabhängige Recovery mit Backoff. Alternative nur ereignisgesteuerter Restpfad birgt Überwachungslücken bei Verlust der anderen Erkennung. D05/D06/D09 betroffen, keine Änderung der bisherigen ID-Vergabe. Details CHILD_MEDIA_RESILIENCE.md. Nicht implementiert/getestet.
+
+Implementierungsstand: lokale R20-Stufe 1 implementiert und in den definierten Hardware-Kurztests A–D getestet. Kontinuierlicher lokaler Rückfall erprobt, IPC v3 und produktive Freigabe offen. Vorschlagsstatus der übrigen technischen Entscheidungen unverändert.

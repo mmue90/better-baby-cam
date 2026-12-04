@@ -7,7 +7,7 @@
 
   O02               Hoch              IR-Bestrahlung und Thermik fachgerecht bewerten                               Offen
 
-  O03               Hoch              arm64/Trixie, H264Encoder und I²S-Overlay testen                             Offen
+  O03               Hoch              arm64/Trixie, H264Encoder und I²S-Overlay testen                             Teilweise
 
   O04               Hoch              Stromverbrauch Tag/Nacht und Ladebetrieb messen                               Offen
 
@@ -15,7 +15,7 @@
 
   O06               Hoch              Relay-Rendezvous bei blockiertem mDNS und beidseitiger Isolation definieren   Offen
 
-  O07               Hoch              Kamera-/Audiofehler, Heartbeat und Alarmierung implementieren                 Offen
+  O07               Hoch              Kamera-/Audiofehler, Heartbeat und Alarmierung implementieren                 Teilweise
 
   O08               Mittel            Akku-Fuel-Gauge, Messrichtung, Kalibrierung und Abschaltung prüfen            Offen
 
@@ -23,7 +23,7 @@
 
   O10               Mittel            Elternclient-Hardware und Mehrstream-Kapazität bestimmen                      Offen
 
-  O11               Mittel            IPC- und Wire-Schemas, Rollen, Konfigurationsvalidierung festlegen            Offen
+  O11               Mittel            IPC- und Wire-Schemas, Rollen, Konfigurationsvalidierung festlegen            Teilweise
 
   O12               Mittel            Serverbetrieb, Kosten, Zugangsdaten und App-Hintergrundbetrieb klären         Offen
 
@@ -37,7 +37,9 @@
 Nächster Schritt: O15, O01 und O03; keine endgültige Beschaffung der Akku-/IR-Komponenten vor Kompatibilitätsprüfung.
 
 ## Android-Aufgaben (O21 teilweise umgesetzt, übrige offen)
-O13: Grundinstallationsskript vorhanden; Zielhardwaretest, Dienstimplementierung und systemd-Units offen.
+O13: Grundinstallationsskript vorhanden; Zielhardware-Installation wiederholt erfolgreich (Konfigurationsvergleich/Negativtest offen); Dienstimplementierung und systemd-Units offen.
+
+O03/O07: Kamera-/Encoder-Kurztests bestanden, adaptive Motion-Grundfunktion getestet; lokaler Monitoring-Kurztest der neuen Laufzeitmodule bestanden; bisherige Laborwerte siehe CHILD_LAB_RESULTS_2026-12-01.md, Schnittstellen siehe CHILD_CAMERA_MODULES.md.
 
 | ID | Priorität | Aufgabe |
 |---|---|---|
@@ -74,3 +76,21 @@ O12: automatisierte Relay-Ressourcenmessung implementiert (GitHub Actions und Li
 O12: erste CI-Benchmark-Messreferenz erfolgreich ([Ergebnisse](RELAY_BENCHMARK.md)); acht Single- oder vier Dual-Streams für kurze synthetische Last nachgewiesen. Weitere Dual-Allokationen abgewiesen. Quotenentscheidung, Wiederholung auf Zielhardware, Dauerlauf und Sicherheitsprüfung offen.
 
 Alpha 2 Abschnitt 4/5: Discovery/UI/AlarmSettings/Diagnoseexport im Aufgabenbranch, zusätzliche Mehrserver- und Routenwechsel-Interop. O17–O21 teilweise umgesetzt; 30-min-/8-h-Gerätetest, HB/ACK-Aussetzeranalyse, Paketmitschnitt und Android-Keystore/TLS-/NSD-Abnahme offen. Keine Produkt-Pairing-/Media-Freigabe. T36 Release/Update und T39–T44 offen. [Geräteablauf](ANDROID_LAB_CHECKOUT.md).
+
+O07/O11/O13: Lokaler Medienprozess mit YAML-Validierung, MediaHealth und Analyseworker implementiert. 22 gezielte Softwaretests laut bisherigem Testprotokoll bestanden; lokaler Monitoring-Hardware-Kurztest 03.12.2026 bestanden. Nächster Schritt: ereignisgesteuerte Encodersteuerung im expliziten lokalen Labormodus und Prüfung des neuen Workers während Encoderwechseln. Encodersteuerung, IPC, Watchdog und produktiver Dienst fehlen. Siehe CHILD_MEDIA_RUNTIME.md.
+
+O07/O11/O13: Ereignislogik und lokaler Encodercontroller mit Fortschrittsprüfung implementiert; 27 gezielte Softwaretests bestanden. Lokale Hardwaretests --lab-events am 03.12.2026 bestanden (Ruhe, Nachlaufverlängerung, zweiter Encoderzyklus, kontinuierliche Analyse). Nächster Softwareschritt: IPC und Zustandsabgleich; CI-Formatprüfung und vollständige Testsuite in Lauf 47033027527 unter Python 3.11/3.13 bestanden; kein Merge. IPC, Audio, manuelle Lease, autorisierte Empfänger und externer Watchdog offen. Siehe CHILD_EVENT_ENCODING.md.
+
+O07/O11/O13: IPC-Labormodi Core/Media, Socket-Server/Client, Statusabgleich, 3-s-Laborfreigabe und Core-Ereignisentscheidung implementiert. CI 81/81 je Python 3.11/3.13 erfolgreich. Zwei-Prozess-Hardware-Kurztest 03.12.2026 in beobachteten Funktionen bestanden (2 IPC-Verluste, OFF, Reconnect, Restnachlauf, Analyse). Signalzeitpunkte/Exitcodes fehlen; Medienverlust bei laufendem Core, Bewegung ohne Core, erneuter Core-Start nach Ende, HOLD-Verlängerung im IPC-Modus und Ressourcenmessung offen. Nächste Entwicklungsphase Audio/INMP441; restliche IPC-Teilprüfungen vor Freigabe. Getrennte Dienstkonten, Watchdog, Audio, Netzfreigabe und vollständige Protokollfunktionen offen. Siehe CHILD_IPC.md.
+
+O03/O07: Audio-Laborstufe 1 implementiert. ALSA-Overlay, S32_LE-Format, kleine Puffer und 60-s-Aufnahme erfolgreich; VOX -35 dBFS ohne Aktivierung. Kalibrierlauf -60 dBFS mit 19 Aktivierungen, Hintergrunddrift beobachtet. V2-Hardware-Kurztest bestanden: 982 aktive Blöcke, stabile Schwelle -60 dBFS nach Einschwingen; längerer Sprach-/Ruhetest offen. Nächste Entwicklungsphase kombinierte Medienüberwachung, IPC-Geräuschstatus und Opus. Elektrische/PCM-Bitprüfung und Ausfalltests offen. Keine Freigabe. Siehe CHILD_AUDIO.md.
+
+O03/O07/O11: gemeinsame AV-Labormodi mit AudioWorker, Mediengesundheit, IPC v2 und Bewegung ODER Geräusch implementiert. Zwei-Prozess-Hardware-Kurztest in beobachteten Funktionen und gezielter ALSA-Prozessausfalltest bestanden (Core UNKNOWN nach ca. 100 ms, Encoder OFF nach ca. 487 ms). Nächster Entwicklungsschritt GStreamer/Opus-Laborintegration. Motion-only-Start aus OFF im AV-Modus, weitere Audiofehlerfälle, Core-Ausfall im AV-Modus und Ressourcenmessung offen. Doppelten Cleanup-Traceback bei Medienfehler vereinfachen. Ressourcen, Audio-/Kamera-Synchronisierung und Netzbetrieb offen. Siehe CHILD_AV.md.
+
+**Prioritätsänderung 04.12.2026 – R20/O07/O11:** Vor Opus/WebRTC zunächst getrennte Fehlerdomänen, unabhängige Medienlebenszyklen, DEGRADED, getrennte Freigaben und IPC-v3-Konzept implementieren/testen. Gesunder Medienpfad bleibt bei isoliertem Fehler erhalten; kontinuierlicher Rückfall vorgeschlagen. Audio-only-Encoding nach Opus, Alarmierung am Elternclient/App später prüfen. Vorherige AV-Tests bleiben historische Teilnachweise, neue Fehlerstrategie noch nicht getestet. Siehe CHILD_MEDIA_RESILIENCE.md.
+
+R20/O07 Stufe 1: getrennte lokale Audio-/Video-Fehlerdomänen und DEGRADED-Labormodus implementiert. CI 47326439216 erfolgreich (130 Tests je Python 3.11/3.13). Hardwaretests A–D der lokalen Stufe 1 bestanden (B/D nach Kalibrierempfehlung -55 wiederholt). Nächster Schritt IPC v3, feinere Fehlerklassifikation und unabhängige Recovery; Opus anschließend. Alte v2-Freigabe unverändert. Keine Freigabe.
+
+VOX: -55-dBFS-Kurztest unterdrückt ruhiges Atmen und simuliertes Bettdeckenrascheln, normale Sprache erkannt, leise Sprache nicht. B/D nach Empfehlung -55 erfolgreich wiederholt; spätere Kalibrierung -57 und ggf. zusätzliche Merkmale/Diagnostik, Einstellbarkeit am Elternclient vorsehen. Keine pauschale Anhebung auf -50 oder endgültige Schwellenentscheidung.
+
+Integrationsmeilenstein: A–D mit dokumentiertem lokalen Testumfang bestanden, -55 dBFS für B/D vom Nutzer bestätigt (vorläufige VOX-Einstellung). Nach erfolgreicher gemeinsamer CI und Freigabe des Integrations-PR folgt IPC v3. Keine Betriebsfreigabe.

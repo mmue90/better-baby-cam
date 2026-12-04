@@ -1,0 +1,347 @@
+"""Fehlerisolation mit synthetischen Quellen und echten Worker-Threads."""
+
+from dataclasses import replace
+from threading import Event, Thread, get_ident
+from time import monotonic, sleep
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from babycam.common.config import MediaConfig
+from babycam.media.audio_domain import AudioDomain, AudioSnapshot
+from babycam.media.audio_worker import AudioWorker
+from babycam.media.domain_policy import decide_domains
+from babycam.media.main import main
+from babycam.media.media_health import HealthSnapshot
+from babycam.media.resilient_runtime import run_resilient
+from babycam.media.sound_detector import SoundResult
+from babycam.media.video_domain import VideoDomain
+
+
+def video_status(state="MONITORING"):
+    return HealthSnapshot(state, None, 0, 0, True, False, 100, 0.1)
+
+
+def audio_status(state="MONITORING"):
+    return AudioSnapshot(state, None, False, None, 0, 100, 0.02, 0)
+
+
+@pytest.mark.parametrize(
+    ("video", "audio", "state", "requests"),
+    [
+        ("MONITORING", "MONITORING", "MONITORING", (False, False)),
+        ("MONITORING", "FAILED", "DEGRADED", (True, False)),
+        ("FAILED", "MONITORING", "DEGRADED", (False, True)),
+        ("FAILED", "FAILED", "FAILED", (False, False)),
+        ("STARTING", "MONITORING", "STARTING", (False, False)),
+        ("FAILED", "STARTING", "STARTING", (False, False)),
+    ],
+)
+def test_domain_policy(video, audio, state, requests):
+    v, a = video_status(video), audio_status(audio)
+    result = decide_domains(v, a, now=10, hold_seconds=30, permitted=True)
+    assert result.state == state
+    assert (result.video_requested, result.audio_requested) == requests
+    blocked = decide_domains(v, a, now=10, hold_seconds=30, permitted=False)
+    assert not blocked.video_requested and not blocked.audio_requested
+
+
+def test_normal_combined_hold():
+    video = replace(video_status(), last_motion_at=4)
+    audio = replace(audio_status(), last_event=8)
+    result = decide_domains(video, audio, now=10, hold_seconds=30, permitted=True)
+    assert result.event == "HOLD"
+    assert result.hold_remaining == 28
+    assert result.video_requested and result.audio_requested
+
+
+def test_audio_fault_latched_without_camera():
+    clock = SimpleNamespace(now=0.0)
+    health = AudioDomain(clock=lambda: clock.now)
+    result = SoundResult(True, True, -50, -70, -60)
+    health.audio_analysis(result, 0, 0)
+    assert health.snapshot().state == "MONITORING"
+    assert health.snapshot().last_event == 0
+    clock.now = 1.01
+    failed = health.snapshot()
+    assert failed.state == "FAILED"
+    assert failed.reason == "audio_stale"
+    assert failed.active is None and failed.last_event is None
+    health.audio_analysis(result, clock.now, clock.now)
+    assert health.snapshot().blocks == 1
+    assert health.fault_reason == "audio_stale"
+
+
+def test_audio_reset_latched():
+    clock = SimpleNamespace(now=0.0)
+    health = AudioDomain(clock=lambda: clock.now)
+    health.audio_analysis(SoundResult(True, False, -70, -70, -60), 0, 0)
+    clock.now = 0.02
+    health.audio_analysis(SoundResult(False, False, -70, -70, -60), 0.02, 0.02)
+    assert health.snapshot().reason == "audio_analysis_reset"
+
+
+def test_known_audio_error_does_not_raise_during_new_cleanup():
+    health = AudioDomain()
+
+    def fail(*args):
+        raise OSError("simulierter ALSA-Ausfall")
+
+    audio = AudioWorker(MediaConfig().sound, health, source_factory=fail)
+    audio.start()
+    assert audio.failed.wait(1)
+    audio.close(raise_on_failure=False)
+    assert health.fault_reason == "audio_worker_error"
+
+
+class FakeCamera:
+    def __init__(self):
+        self.owner = get_ident()
+
+    def __enter__(self):
+        assert self.owner == get_ident()
+        return self
+
+    def __exit__(self, *exc):
+        assert self.owner == get_ident()
+
+
+class FakeAnalysis:
+    def __init__(self, camera, detector, health):
+        self.health = health
+        self.stop = Event()
+        self.thread = Thread(target=self.run, daemon=True)
+
+    def start(self):
+        self.thread.start()
+
+    def run(self):
+        while not self.stop.is_set():
+            now = monotonic()
+            self.health.camera_frame(now, now)
+            self.health.analysis(SimpleNamespace(initialized=True, active=False), now, now)
+            self.stop.wait(0.02)
+
+    def close(self):
+        self.stop.set()
+        self.thread.join(1)
+        assert not self.thread.is_alive()
+
+
+class FakeEncoder:
+    """Simuliert die Schnittstelle, der echte StreamController prüft Metadaten."""
+
+    def __init__(self, camera):
+        self.owner = camera.owner
+        self.failed = Event()
+        self.index = 0
+
+    def start(self):
+        assert self.owner == get_ident()
+        self.index = 0
+
+    def read(self, timeout):
+        sleep(0.02)
+        frame = SimpleNamespace(
+            timestamp_us=self.index * 40000, keyframe=self.index == 0, data=b"x"
+        )
+        self.index += 1
+        return frame
+
+    def stop(self):
+        assert self.owner == get_ident()
+
+
+@pytest.mark.parametrize("active_before_failure", [True, False])
+def test_audio_failure_keeps_video_running(active_before_failure, caplog):
+    # Der Audio-Worker meldet den Ausfall erst nach gesunder Initialisierung.
+    # Bei aktivem Encoding erst nach dem ersten H.264-Frame ausfallen lassen.
+    instances = []
+    audio_failed_at = []
+
+    def video_factory(config):
+        domain = VideoDomain(
+            config,
+            camera_factory=FakeCamera,
+            worker_factory=FakeAnalysis,
+            encoder_factory=FakeEncoder,
+        )
+        instances.append(domain)
+        return domain
+
+    class Source:
+        def __init__(self, *args):
+            self.blocks = 0
+            self.phase = np.sin(np.arange(960) * (2 * np.pi * 20 / 960))
+
+        def __enter__(self):
+            return self
+
+        def read(self):
+            sleep(0.003)
+            self.blocks += 1
+            if self.blocks > 180:
+                snapshot = instances[0].health.snapshot()
+                if not active_before_failure or snapshot.encoder_state == "ACTIVE":
+                    audio_failed_at.append(snapshot)
+                    raise RuntimeError("simulierter Aufnahmeausfall")
+            dbfs = -40 if active_before_failure and self.blocks > 110 else -75
+            return (self.phase * np.sqrt(2) * 10 ** (dbfs / 20) * 2**31).astype("<i4")
+
+        def __exit__(self, *exc):
+            pass
+
+    def audio_factory(config, health):
+        return AudioWorker(config, health, source_factory=Source)
+
+    caplog.set_level("INFO")
+    result = run_resilient(
+        MediaConfig(), Event(), 1.5, video_factory=video_factory, audio_factory=audio_factory
+    )
+    final = instances[0].health.snapshot()
+    assert result == 1
+    assert len(audio_failed_at) == 1
+    assert audio_failed_at[0].encoder_state == ("ACTIVE" if active_before_failure else "OFF")
+    assert final.encoder_cycles == 1
+    assert final.encoder_frames > audio_failed_at[0].encoder_frames + 5
+    assert final.encoder_state == "OFF"
+    assert "state=DEGRADED event=FALLBACK video=MONITORING" in caplog.text
+    assert "audio=FAILED audio_reason=audio_worker_error" in caplog.text
+
+
+def test_camera_start_error_leaves_audio_analysis_running(caplog):
+    audio_instances = []
+
+    def camera_failure():
+        raise OSError("simulierter Kamera-Startfehler")
+
+    def video_factory(config):
+        return VideoDomain(config, camera_factory=camera_failure)
+
+    class Source:
+        def __init__(self, *args):
+            self.data = np.arange(960, dtype="<i4") * 1000
+
+        def __enter__(self):
+            return self
+
+        def read(self):
+            sleep(0.003)
+            return self.data.copy()
+
+        def __exit__(self, *exc):
+            pass
+
+    def audio_factory(config, health):
+        audio_instances.append(health)
+        return AudioWorker(config, health, source_factory=Source)
+
+    caplog.set_level("INFO")
+    result = run_resilient(
+        MediaConfig(), Event(), 0.9, video_factory=video_factory, audio_factory=audio_factory
+    )
+    assert result == 1
+    assert audio_instances[0].snapshot().blocks > 150
+    assert "video=FAILED video_reason=video_worker_error audio=MONITORING" in caplog.text
+    assert "video_requested=False audio_requested=True" in caplog.text
+
+
+def test_resilience_cli(tmp_path, monkeypatch):
+    config = tmp_path / "config.yaml"
+    config.write_text("config_version: 1\n", encoding="utf-8")
+    calls = []
+
+    def fake_run(config, stop, duration, *, fail_video_after):
+        calls.append((duration, fail_video_after))
+        return 0
+
+    monkeypatch.setattr("babycam.media.resilient_runtime.run_resilient", fake_run)
+    args = ["--config", str(config), "--duration", "10"]
+    assert main(args + ["--lab-resilience", "--lab-fail-video-after", "5"]) == 0
+    assert calls == [(10, 5)]
+    for extra in (
+        ["--lab-av", "--lab-fail-video-after", "5"],
+        ["--lab-resilience", "--lab-fail-video-after", "11"],
+        ["--lab-resilience", "--ipc-socket", "/tmp/media.sock"],
+    ):
+        with pytest.raises(SystemExit) as exc:
+            main(args + extra)
+        assert exc.value.code == 2
+
+
+def test_video_failure_during_encoding_keeps_audio_running(caplog):
+    video_instances = []
+    audio_instances = []
+
+    def video_factory(config):
+        domain = VideoDomain(
+            config,
+            camera_factory=FakeCamera,
+            worker_factory=FakeAnalysis,
+            encoder_factory=FakeEncoder,
+        )
+        video_instances.append(domain)
+        return domain
+
+    class Source:
+        def __init__(self, *args):
+            self.blocks = 0
+            self.phase = np.sin(np.arange(960) * (2 * np.pi * 20 / 960))
+
+        def __enter__(self):
+            return self
+
+        def read(self):
+            sleep(0.003)
+            self.blocks += 1
+            dbfs = -40 if self.blocks > 110 else -75
+            return (self.phase * np.sqrt(2) * 10 ** (dbfs / 20) * 2**31).astype("<i4")
+
+        def __exit__(self, *exc):
+            pass
+
+    def audio_factory(config, health):
+        audio_instances.append(health)
+        return AudioWorker(config, health, source_factory=Source)
+
+    caplog.set_level("INFO")
+    result = run_resilient(
+        MediaConfig(),
+        Event(),
+        1.5,
+        fail_video_after=0.9,
+        video_factory=video_factory,
+        audio_factory=audio_factory,
+    )
+    final = video_instances[0].health.snapshot()
+    assert result == 1
+    assert final.encoder_cycles == 1
+    assert final.encoder_frames > 0
+    assert final.encoder_state == "OFF"
+    assert final.reason == "lab_injected_video_fault"
+    assert audio_instances[0].snapshot().state == "MONITORING"
+    assert audio_instances[0].snapshot().blocks > 300
+    assert "video=FAILED video_reason=lab_injected_video_fault audio=MONITORING" in caplog.text
+    assert "video_requested=False audio_requested=True" in caplog.text
+
+
+def test_both_fail_no_encoding(caplog):
+    def fail(*args):
+        raise OSError("simulierter Startfehler")
+
+    def video_factory(config):
+        return VideoDomain(config, camera_factory=fail)
+
+    def audio_factory(config, health):
+        return AudioWorker(config, health, source_factory=fail)
+
+    caplog.set_level("INFO")
+    assert (
+        run_resilient(
+            MediaConfig(), Event(), 1, video_factory=video_factory, audio_factory=audio_factory
+        )
+        == 1
+    )
+    assert "state=FAILED event=UNAVAILABLE" in caplog.text
+    assert "video_requested=False audio_requested=False" in caplog.text

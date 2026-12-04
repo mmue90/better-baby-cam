@@ -28,3 +28,15 @@ Android verwendet v1 gemeinsam mit Elternclient. O11 muss Busy/Viewer-Konflikt, 
 ## Externer Relay (vorgeschlagen)
 
 Separater Transportadapter /relay/v1 für Rendezvous und TURN-Credentials; noch kein Produkt-Wire-Vertrag. [Details](../server/README.md). Peer-Signaturen und Replay-Schutz weiterhin O05/O11. Lab-v1 bleibt unverändert.
+
+## Lokales IPC-Laborprotokoll (implementiert, 03.12.2026)
+
+Separat vom Netzwerk-Wire-Protokoll. Version 1, 4-Byte-Längenpräfix, maximal 64 KiB JSON, request_id streng monoton ab 1 je Socketverbindung; exchange (encoding_requested bool), status (vollständiger Medienzustand). Erste Anfrage immer false, 100-ms-Polling, 3-s-Steuerfreigabe, Status maximal 1 s alt, Reconnect mit OFF-Abgleich. Ausschließlich Laborkodierung mit sofortigem Verwerfen der H.264-Daten. Details und Schema siehe [CHILD_IPC.md](CHILD_IPC.md). Keine neue Wire-Entscheidung und kein Netzwerk-READY.
+
+## Lokales IPC v2 (AV-Labor, 04.12.2026)
+
+Nur explizit beidseitig --lab-av. Gleicher Transport/Framing und request_id wie v1, version=2, zusätzliche Statusfelder audio_initialized, sound_active, last_sound_at, audio_age, audio_blocks, audio_max_gap, audio_clipped. Beide Analysen müssen initialisiert und frisch sein, Audioalter inkl. Statusalter max. 1 s, ODER-Ereignis mit jüngstem Ereigniszeitpunkt. Kein Downgrade, v1-Kameramodus bleibt separat. Keine Änderung des Netzwerkprotokolls. Schema und Testablauf: [CHILD_AV.md](CHILD_AV.md).
+
+## Fehlertolerantes lokales IPC v3 (Vorschlag, nicht implementiert)
+
+R20 erfordert separate Audio-/Videozustände, Fortschrittsalter, Fehlerursachen, Wiederanlaufgenerationen und unabhängige Freigaben. DEGRADED nicht als global ungesund oder READY interpretieren; gesunder Pfad darf mit aktueller Freigabe weiterlaufen, alter Status eines Pfads berechtigt diesen nicht zur Übertragung. Gemeinsame Lease/Authentifizierung bleiben unverändert fail-closed. Kein stiller Versionsrückfall. Netzwerkstatus und Empfangsfortschritt ebenfalls pfadweise, vollständiger Abgleich nach Reconnect; konkrete Wire-Version und Schema offen. Siehe CHILD_MEDIA_RESILIENCE.md.
