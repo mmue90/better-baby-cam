@@ -3,7 +3,7 @@
 ## 0.2.1-dev – Getrennte Medienfehlerdomänen, Stufe 1
 
 - --lab-resilience: getrennte Video-/Audio-Gesundheit und Steuerthreads, lokale DEGRADED-Rückfallentscheidung, unabhängiger Cleanup, Video-Fehlerinjektion für Labortest. H.264/PCM werden verworfen. Keine Änderung an IPC v1/v2.
-- Softwaretests ergänzt, CI/Hardwareprüfung offen. Recovery, IPC v3, Opus und feinere Fehlerdomänen folgen; keine Betriebsfreigabe.
+- CI 47326439216 erfolgreich: je 130/130 Tests Python 3.11/3.13, 16 neue Tests, 52 formatierte Dateien, Lint bestanden. Hardwareprüfung offen. Recovery, IPC v3, Opus und feinere Fehlerdomänen folgen; keine Betriebsfreigabe.
 
 ## 0.2.1-dev – Fehlertoleranter Medienbetrieb, 04.12.2026 (Entwurf)
 
