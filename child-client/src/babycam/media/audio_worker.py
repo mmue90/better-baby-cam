@@ -17,9 +17,11 @@ class AudioWorker:
         self._config = config
         self._health = health
         self._stop = Event()
+        self.failed = Event()
         self._thread = None
 
     def _run(self):
+        capture = None
         try:
             detector = SoundDetector(absolute_dbfs=self._config.absolute_dbfs)
             with self._source_factory(self._config.device, self._config.channel) as source:
@@ -36,7 +38,8 @@ class AudioWorker:
                     )
                     del samples
         except Exception:
-            self._health.fail("audio_worker_error")
+            self._health.fail(capture.reason if capture and capture.reason else "audio_worker_error")
+            self.failed.set()
             LOG.exception("Audioaufnahme oder Analyse fehlgeschlagen")
 
     def start(self):
@@ -52,3 +55,5 @@ class AudioWorker:
             if self._thread.is_alive():
                 self._health.fail("audio_shutdown_timeout")
                 raise RuntimeError("Audio-Worker konnte nicht beendet werden")
+            if self.failed.is_set():
+                raise RuntimeError("Audio-Worker fehlgeschlagen")
