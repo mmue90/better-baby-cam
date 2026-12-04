@@ -88,7 +88,7 @@ def validate_status(status, now, *, version=VERSION):
         if (
             type(initialized) is not bool
             or (state == "MONITORING" and (
-                not initialized or type(sound) is not bool or not _number(age) or age > 1
+                not initialized or type(sound) is not bool or not _number(age) or age + now - published > 1
             ))
             or (state != "MONITORING" and (sound is not None or last_sound is not None))
             or (age is not None and not _number(age))
