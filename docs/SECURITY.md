@@ -18,3 +18,5 @@ Ed25519-Kompatibilität bewahren; Keystore-Ed25519 nur bei nachgewiesener Unters
 ## Lokale IPC-Laborintegration (03.12.2026)
 
 Unix-Socket in privatem Verzeichnis, Modus 0600, beidseitige Linux-SO_PEERCRED-Prüfung auf dieselbe UID, ein Client, striktes längenbegrenztes Nachrichtenformat, keine automatische Entfernung vorhandener Pfade. Erneuerbare 3-s-Laborfreigabe, bei EOF/Protokollfehler/Timeout widerrufen, nach Reconnect zunächst OFF-Abgleich. Keine Übertragung von Rohmedien, keine Peer-Autorisierung simuliert. Kein Schutz vor anderen Prozessen gleicher UID oder root; getrennte Dienstkonten, unabhängiger Watchdog und atomare fail-closed Netzfreigabe vor Produktbetrieb offen. Details: [CHILD_IPC.md](CHILD_IPC.md).
+
+AV-Labor 04.12.2026: explizite IPC-Version 2, kein Fallback auf Kamera-only bei Audiofehler, Medienfreigabe nur bei frischem Audio- und Kamerastatus. Bisherige lokale UID-/Socket-/Lease-Prüfung bleibt bestehen. Kein PCM über IPC, keine Aufzeichnung, keine simulierte Peer-Autorisierung. Watchdog und produktive Medienfreigabe offen.
