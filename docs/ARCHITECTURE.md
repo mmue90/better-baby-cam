@@ -48,4 +48,4 @@ Siehe [Android-Konzept](ANDROID_CLIENT.md): nativer Empfänger, Foreground Servi
 
 ## Audio-Laborintegration (03.12.2026)
 
-Erste isolierte Stufe implementiert: ALSA-hw-Aufnahme via arecord-Pipe (S32_LE Stereo/48 kHz), linker Kanal, 20-ms-Blöcke, adaptive RMS-Geräuscherkennung und Audio-Fortschrittsüberwachung. Hardwareformat/Overlay und Pegel noch nicht validiert; keine IPC- oder Kameraänderung, kein Opus oder Netzbetrieb. GStreamer-Zielarchitektur unverändert. Siehe [Audio-Laborintegration](CHILD_AUDIO.md).
+Erste isolierte Stufe implementiert: ALSA-hw-Aufnahme via arecord-Pipe (S32_LE Stereo/48 kHz), linker Kanal, 20-ms-Blöcke, adaptive RMS-Geräuscherkennung und Audio-Fortschrittsüberwachung. ALSA-Formatprüfung am 04.12.2026 erfolgreich (adau7002, S32_LE Stereo/48 kHz, Exit 0); tatsächliche PCM-Ausrichtung, Pegel und kleine Puffer noch nicht validiert; keine IPC- oder Kameraänderung, kein Opus oder Netzbetrieb. GStreamer-Zielarchitektur unverändert. Siehe [Audio-Laborintegration](CHILD_AUDIO.md).
