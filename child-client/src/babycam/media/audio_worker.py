@@ -38,7 +38,8 @@ class AudioWorker:
                     )
                     del samples
         except Exception:
-            self._health.fail(capture.reason if capture and capture.reason else "audio_worker_error")
+            reason = capture.reason if capture and capture.reason else "audio_worker_error"
+            self._health.fail(reason)
             self.failed.set()
             LOG.exception("Audioaufnahme oder Analyse fehlgeschlagen")
 
