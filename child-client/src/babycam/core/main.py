@@ -48,7 +48,8 @@ async def run_core(config, path, stop, duration=None, *, av=False):
                 if current != previous or now >= next_report:
                     LOG.info(
                         "ipc=CONNECTED media=%s reason=%s motion=%s event=%s encoder=%s "
-                        "cycle=%d sound=%s samples=%d hold_remaining=%.2f frames=%d max_gap_ms=%.1f",
+                        "cycle=%d sound=%s samples=%d hold_remaining=%.2f "
+                        "frames=%d max_gap_ms=%.1f",
                         *current,
                         status["samples"],
                         decision.hold_remaining,
@@ -70,7 +71,9 @@ async def run_core(config, path, stop, duration=None, *, av=False):
                 state.reset()
                 await client.close()
                 if previous != ("DISCONNECTED",):
-                    LOG.warning("ipc=DISCONNECTED media=UNKNOWN motion=None sound=None; keine Freigabe")
+                    LOG.warning(
+                        "ipc=DISCONNECTED media=UNKNOWN motion=None sound=None; keine Freigabe"
+                    )
                     previous = ("DISCONNECTED",)
                 until = monotonic() + retry
                 while not stop.is_set() and monotonic() < until:
