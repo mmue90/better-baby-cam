@@ -11,9 +11,7 @@ def decide_recovery(video, audio, *, now, hold_seconds, permitted):
             return DomainDecision("DEGRADED", "FALLBACK", permitted and v_ok, permitted and a_ok)
         if "STARTING" not in (video.state, audio.state):
             return DomainDecision("FAILED", "UNAVAILABLE", False, False)
-    decision = decide_domains(
-        video, audio, now=now, hold_seconds=hold_seconds, permitted=permitted
-    )
+    decision = decide_domains(video, audio, now=now, hold_seconds=hold_seconds, permitted=permitted)
     if v_ok and a_ok and permitted:
         latest = max(
             (p.recovered_at for p in (video, audio) if p.recovered_at is not None),

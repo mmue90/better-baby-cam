@@ -61,11 +61,7 @@ class RecoveryBridge(ResilientBridge):
 
     def ack_video_off(self, epoch, generation):
         with self._lock:
-            if (
-                self._connected
-                and epoch == self._epoch
-                and generation == self._generation("video")
-            ):
+            if self._connected and epoch == self._epoch and generation == self._generation("video"):
                 self._video_synced = True
 
     def _desired_locked(self, now):

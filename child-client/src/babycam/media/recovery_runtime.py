@@ -85,9 +85,23 @@ def run_recovery(
                 audio_requested=ag,
             )
             current = (
-                decision.state, link, epoch, vs.state, vs.reason, v.generation, v.recovery_phase,
-                aa.state, aa.reason, a.generation, a.recovery_phase, vs.encoder_state,
-                vs.encoder_cycles, vs.motion_active, aa.active, vg, ag,
+                decision.state,
+                link,
+                epoch,
+                vs.state,
+                vs.reason,
+                v.generation,
+                v.recovery_phase,
+                aa.state,
+                aa.reason,
+                a.generation,
+                a.recovery_phase,
+                vs.encoder_state,
+                vs.encoder_cycles,
+                vs.motion_active,
+                aa.active,
+                vg,
+                ag,
             )
             if current != previous or now >= next_report:
                 LOG.info(
@@ -96,7 +110,12 @@ def run_recovery(
                     "audio_recovery=%s encoder=%s cycle=%d motion=%s sound=%s "
                     "video_requested=%s audio_requested=%s samples=%d frames=%d audio_blocks=%d "
                     "video_retry_in=%s audio_retry_in=%s",
-                    *current, vs.samples, vs.encoder_frames, aa.blocks, v.retry_in, a.retry_in,
+                    *current,
+                    vs.samples,
+                    vs.encoder_frames,
+                    aa.blocks,
+                    v.retry_in,
+                    a.retry_in,
                 )
                 previous = current
                 next_report = now + 5
@@ -128,7 +147,13 @@ def run_recovery(
             LOG.info(
                 "recovery_final video_generation=%d audio_generation=%d encoder=%s "
                 "cycles=%d frames=%d samples=%d audio_blocks=%d failure_seen=%s",
-                video.generation, audio.generation, v.encoder_state, v.encoder_cycles,
-                v.encoder_frames, v.samples, a.blocks, failed,
+                video.generation,
+                audio.generation,
+                v.encoder_state,
+                v.encoder_cycles,
+                v.encoder_frames,
+                v.samples,
+                a.blocks,
+                failed,
             )
     return 1 if failed else result

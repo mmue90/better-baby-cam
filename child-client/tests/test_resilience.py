@@ -545,8 +545,12 @@ def test_recovery_runtime_preserves_other_path(tmp_path, failed_name):
     def runtime():
         outcomes.append(
             run_recovery(
-                MediaConfig(), stop, 10,
-                ipc_socket=path, video_factory=video_factory, audio_factory=audio_factory,
+                MediaConfig(),
+                stop,
+                10,
+                ipc_socket=path,
+                video_factory=video_factory,
+                audio_factory=audio_factory,
             )
         )
 
@@ -589,9 +593,11 @@ def test_recovery_runtime_preserves_other_path(tmp_path, failed_name):
                 videos[0].health.fail("lab_injected_video_fault")
             await until(lambda data, d: d.state == "DEGRADED")
             recovered = await until(
-                lambda data, d: d.state == "MONITORING"
-                and data[failed_name]["generation"] == 2
-                and data["video"]["encoder_state"] == "ACTIVE",
+                lambda data, d: (
+                    d.state == "MONITORING"
+                    and data[failed_name]["generation"] == 2
+                    and data["video"]["encoder_state"] == "ACTIVE"
+                ),
                 seconds=5,
             )
             assert state.decision(monotonic()).video_requested

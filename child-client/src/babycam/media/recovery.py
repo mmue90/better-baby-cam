@@ -55,7 +55,10 @@ class RecoveryPath:
         self.recovered_at = self.healthy_since = self.failure_at = self.retry_at = None
         LOG.info(
             "recovery path=%s generation=%d phase=%s retry_count=%d",
-            self.name, self.generation, self.phase, self.retry_count,
+            self.name,
+            self.generation,
+            self.phase,
+            self.retry_count,
         )
         try:
             self.worker.start()
@@ -94,7 +97,11 @@ class RecoveryPath:
                     self.retry_at = now + self.backoff[self.retry_count]
                 LOG.warning(
                     "recovery path=%s generation=%d phase=%s reason=%s retry_count=%d",
-                    self.name, self.generation, self.phase, self.last_fault, self.retry_count,
+                    self.name,
+                    self.generation,
+                    self.phase,
+                    self.last_fault,
+                    self.retry_count,
                 )
                 # Mindestens diese Fehlermeldung publizieren, bevor ein neuer Versuch beginnt.
             elif self.phase == "BACKOFF" and not self.stopping:

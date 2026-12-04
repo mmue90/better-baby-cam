@@ -254,8 +254,10 @@ def test_bridge_recovery_revokes_only_changed_generation(failed_name):
     old.ack_video_off(old.desired()[0])
     bridge.exchange(epoch, ((1, True), (1, True)))
     assert bridge.desired()[1:3] == expected
-    current = ((2 if failed_name == "video" else 1, True),
-               (2 if failed_name == "audio" else 1, True))
+    current = (
+        (2 if failed_name == "video" else 1, True),
+        (2 if failed_name == "audio" else 1, True),
+    )
     bridge.exchange(epoch, current)
     if failed_name == "video":
         assert bridge.desired()[1:3] == expected

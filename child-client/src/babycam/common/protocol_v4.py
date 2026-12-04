@@ -77,7 +77,10 @@ def validate_status(status, now):
     for name, keys in (("video", v3.VIDEO_KEYS), ("audio", v3.AUDIO_KEYS)):
         path = status[name]
         if not isinstance(path, dict) or set(path) != {
-            *keys, "generation", "observed_at", *EXTRA_KEYS
+            *keys,
+            "generation",
+            "observed_at",
+            *EXTRA_KEYS,
         }:
             raise ValueError("Ungültige IPC-v4-Medienfelder")
         state, phase = path["state"], path["recovery_phase"]

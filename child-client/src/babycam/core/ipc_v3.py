@@ -143,8 +143,12 @@ async def run_core_v3(config, path, stop, duration=None, *, recovery=False):
                         LOG.info(
                             "video_generation=%d audio_generation=%d video_recovery=%s "
                             "audio_recovery=%s video_retry_in=%s audio_retry_in=%s",
-                            v.generation, a.generation, v.recovery_phase, a.recovery_phase,
-                            v.retry_in, a.retry_in,
+                            v.generation,
+                            a.generation,
+                            v.recovery_phase,
+                            a.recovery_phase,
+                            v.retry_in,
+                            a.retry_in,
                         )
                     previous = current
                     next_report = now + 5
