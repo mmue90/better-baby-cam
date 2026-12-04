@@ -16,6 +16,10 @@ class StreamController:
         self._broken = False
 
     @property
+    def cleanup_safe(self):
+        return not self._broken and not self._attempted and not self._started
+
+    @property
     def active(self):
         return self._started
 

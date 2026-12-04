@@ -42,3 +42,7 @@ Nur explizit beidseitig --lab-av. Gleicher Transport/Framing und request_id wie 
 R20 erfordert separate Audio-/Videozustände, Fortschrittsalter, Fehlerursachen, Wiederanlaufgenerationen und unabhängige Freigaben. DEGRADED nicht als global ungesund oder READY interpretieren; gesunder Pfad darf mit aktueller Freigabe weiterlaufen, alter Status eines Pfads berechtigt diesen nicht zur Übertragung. Gemeinsame Lease/Authentifizierung bleiben unverändert fail-closed. Kein stiller Versionsrückfall. Netzwerkstatus und Empfangsfortschritt ebenfalls pfadweise, vollständiger Abgleich nach Reconnect; Produkt-Wire-Version und Schema offen. Siehe CHILD_MEDIA_RESILIENCE.md.
 
 Lokaler Modus --lab-ipc-v3 auf beiden Prozessen implementiert. Exaktes Schema, individuelle Altersprüfung, 3-s-Lease, OFF-Quittierung je neuer Epoch und Testanleitung siehe [CHILD_IPC_V3.md](CHILD_IPC_V3.md). Generation fest 1 bis Recovery; kein Opus/Netz/READY. Hardwaretest offen.
+
+## Lokales IPC v4 – Recovery-Labor
+
+Expliziter neuer Modus --lab-recovery, v3 unverändert. Video-/Audiofreigabe jeweils mit beobachteter Mediengeneration; neue Generation erfordert neue Freigabe, Video-OFF-Abgleich bindet Epoch und Generation. Status um Recovery-Phase, Retry-Zähler, Restwartezeit und recovered_at ergänzt. Strenge Versionierung, kein Downgrade; Transport und Lease wie v3. Exaktes Schema [CHILD_RECOVERY.md](CHILD_RECOVERY.md). Kein Produkt-Wire-Vertrag.
