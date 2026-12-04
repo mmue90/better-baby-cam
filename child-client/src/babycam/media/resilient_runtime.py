@@ -60,8 +60,11 @@ def run_resilient(
             a = audio_health.snapshot()
             now = monotonic()
             decision = decide_domains(
-                v, a, now=now, hold_seconds=config.hold_seconds,
-                permitted=bridge is None and not stop.is_set()
+                v,
+                a,
+                now=now,
+                hold_seconds=config.hold_seconds,
+                permitted=bridge is None and not stop.is_set(),
             )
             if a.state == "FAILED":
                 audio.request_stop()
@@ -127,15 +130,22 @@ def run_resilient(
                 break
             if deadline is not None and now >= deadline:
                 result = (
-                    0 if decision.state == "MONITORING" and not failed
-                    and (bridge is None or ipc_link == "CONNECTED") else 1
+                    0
+                    if decision.state == "MONITORING"
+                    and not failed
+                    and (bridge is None or ipc_link == "CONNECTED")
+                    else 1
                 )
                 break
             stop.wait(0.05)
         else:
             result = (
-                0 if previous is not None and previous[0] == "MONITORING" and not failed
-                and (bridge is None or previous[10] == "CONNECTED") else 1
+                0
+                if previous is not None
+                and previous[0] == "MONITORING"
+                and not failed
+                and (bridge is None or previous[10] == "CONNECTED")
+                else 1
             )
     finally:
         # Beide Stopps zuerst anfordern; Aufräumen eines Pfads darf nicht den

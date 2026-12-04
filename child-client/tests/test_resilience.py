@@ -430,14 +430,18 @@ def test_v3_runtime_fault_and_reconnect(tmp_path, caplog):
             assert instances[0].health.snapshot().encoder_state == "OFF"
             fail_audio.set()
             await exchange_until(
-                lambda d: d.state == "DEGRADED"
-                and instances[0].health.snapshot().encoder_state == "ACTIVE"
+                lambda d: (
+                    d.state == "DEGRADED"
+                    and instances[0].health.snapshot().encoder_state == "ACTIVE"
+                )
             )
             before = instances[0].health.snapshot()
             assert before.encoder_cycles == 1
             await exchange_until(
-                lambda d: d.video_requested
-                and instances[0].health.snapshot().encoder_frames > before.encoder_frames + 5
+                lambda d: (
+                    d.video_requested
+                    and instances[0].health.snapshot().encoder_frames > before.encoder_frames + 5
+                )
             )
             assert instances[0].health.snapshot().encoder_cycles == 1
             await client.close()
@@ -448,8 +452,10 @@ def test_v3_runtime_fault_and_reconnect(tmp_path, caplog):
             await client.connect()
             state.reset()
             await exchange_until(
-                lambda d: d.state == "DEGRADED"
-                and instances[0].health.snapshot().encoder_state == "ACTIVE"
+                lambda d: (
+                    d.state == "DEGRADED"
+                    and instances[0].health.snapshot().encoder_state == "ACTIVE"
+                )
             )
             assert instances[0].health.snapshot().encoder_cycles == 2
         finally:

@@ -190,8 +190,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--lab-fail-video-after", type=float)
     args = parser.parse_args(argv)
     lab_mode = (
-        args.lab_monitor or args.lab_events or args.lab_ipc or args.lab_av
-        or args.lab_resilience or args.lab_ipc_v3
+        args.lab_monitor
+        or args.lab_events
+        or args.lab_ipc
+        or args.lab_av
+        or args.lab_resilience
+        or args.lab_ipc_v3
     )
     if not (args.check_config or lab_mode):
         parser.print_usage()
@@ -241,7 +245,9 @@ def main(argv: list[str] | None = None) -> int:
 
             LOG.info("IPC-v3-Labor: getrennte Freigaben; kein Opus, kein READY")
             return run_resilient(
-                config, stop, args.duration,
+                config,
+                stop,
+                args.duration,
                 fail_video_after=args.lab_fail_video_after,
                 ipc_socket=args.ipc_socket or DEFAULT_SOCKET,
             )

@@ -6,8 +6,18 @@ from babycam.common.protocol import STATUS_MAX_AGE, _number
 
 VERSION = 3
 VIDEO_KEYS = (
-    "state", "reason", "motion_active", "last_motion_at", "camera_age", "analysis_age",
-    "samples", "max_gap", "encoder_state", "encoder_cycles", "encoder_frames", "encoder_age",
+    "state",
+    "reason",
+    "motion_active",
+    "last_motion_at",
+    "camera_age",
+    "analysis_age",
+    "samples",
+    "max_gap",
+    "encoder_state",
+    "encoder_cycles",
+    "encoder_frames",
+    "encoder_age",
 )
 AUDIO_KEYS = ("state", "reason", "active", "last_event", "age", "blocks", "max_gap", "clipped")
 STATES = ("STARTING", "MONITORING", "FAILED")
@@ -96,13 +106,18 @@ def _validate_path(path, published, *, video):
         encoder = path["encoder_state"]
         if (
             encoder not in ("OFF", "STARTING", "ACTIVE", "STOPPING")
-            or (encoder == "ACTIVE" and (
-                path["encoder_age"] is None or path["encoder_frames"] == 0
-            ))
+            or (
+                encoder == "ACTIVE" and (path["encoder_age"] is None or path["encoder_frames"] == 0)
+            )
             or (encoder != "OFF" and path["encoder_cycles"] == 0)
-            or (state == "MONITORING" and (
-                path["camera_age"] is None or path["analysis_age"] is None or path["samples"] == 0
-            ))
+            or (
+                state == "MONITORING"
+                and (
+                    path["camera_age"] is None
+                    or path["analysis_age"] is None
+                    or path["samples"] == 0
+                )
+            )
         ):
             raise ValueError("Ungültiger Videostatus")
     elif state == "MONITORING" and (path["age"] is None or path["blocks"] < 101):

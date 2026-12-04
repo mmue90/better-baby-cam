@@ -71,9 +71,7 @@ class ResilientState:
         if self.status is None or not 0 <= now - self.status["published_at"] <= 1:
             return DomainDecision("UNKNOWN", "UNAVAILABLE", False, False)
         video, audio = effective_paths(self.status, now)
-        return decide_domains(
-            video, audio, now=now, hold_seconds=self.hold_seconds, permitted=True
-        )
+        return decide_domains(video, audio, now=now, hold_seconds=self.hold_seconds, permitted=True)
 
 
 async def run_core_v3(config, path, stop, duration=None):
@@ -99,9 +97,18 @@ async def run_core_v3(config, path, stop, duration=None):
                 v, a = effective_paths(status, now)
                 failed |= v.state == "FAILED" or a.state == "FAILED"
                 current = (
-                    decision.state, decision.event, v.state, v.reason, a.state, a.reason,
-                    v.encoder_state, v.encoder_cycles, v.motion_active, a.active,
-                    decision.video_requested, decision.audio_requested,
+                    decision.state,
+                    decision.event,
+                    v.state,
+                    v.reason,
+                    a.state,
+                    a.reason,
+                    v.encoder_state,
+                    v.encoder_cycles,
+                    v.motion_active,
+                    a.active,
+                    decision.video_requested,
+                    decision.audio_requested,
                 )
                 if current != previous or now >= next_report:
                     LOG.info(
@@ -109,7 +116,11 @@ async def run_core_v3(config, path, stop, duration=None):
                         "audio=%s audio_reason=%s encoder=%s cycle=%d motion=%s sound=%s "
                         "video_requested=%s audio_requested=%s hold_remaining=%.2f "
                         "samples=%d frames=%d audio_blocks=%d",
-                        *current, decision.hold_remaining, v.samples, v.encoder_frames, a.blocks,
+                        *current,
+                        decision.hold_remaining,
+                        v.samples,
+                        v.encoder_frames,
+                        a.blocks,
                     )
                     previous = current
                     next_report = now + 5
@@ -119,8 +130,7 @@ async def run_core_v3(config, path, stop, duration=None):
                 await client.close()
                 if previous != ("DISCONNECTED",):
                     LOG.warning(
-                        "ipc=DISCONNECTED media=UNKNOWN video=UNKNOWN audio=UNKNOWN; "
-                        "keine Freigabe"
+                        "ipc=DISCONNECTED media=UNKNOWN video=UNKNOWN audio=UNKNOWN; keine Freigabe"
                     )
                 previous = ("DISCONNECTED",)
                 until = monotonic() + retry

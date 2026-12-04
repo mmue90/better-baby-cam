@@ -245,9 +245,7 @@ def test_socket_core_fallback_and_no_downgrade(tmp_path):
         finally:
             await old.close()
         await asyncio.sleep(0.05)
-        task = asyncio.create_task(
-            run_core_v3(SimpleNamespace(hold_seconds=30), server.path, stop)
-        )
+        task = asyncio.create_task(run_core_v3(SimpleNamespace(hold_seconds=30), server.path, stop))
         try:
             await until(lambda: bridge.desired()[3] == "CONNECTED")
             bridge.ack_video_off(bridge.desired()[0])
