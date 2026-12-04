@@ -83,6 +83,12 @@ class MediaHealth:
         self._encoder_timeout = 1.0
         self._encoder_pts_limit_us = 120_000
 
+    @property
+    def fault_reason(self):
+        # Auswertung beim Cleanup ohne neue zeitbasierte Fehler zu erzeugen.
+        with self._lock:
+            return self._fault
+
     def fail(self, reason):
         with self._lock:
             if self._fault is None:
