@@ -17,6 +17,7 @@ class StateManager:
         if self.status is not None and (
             status["published_at"] < self.status["published_at"]
             or status["samples"] < self.status["samples"]
+            or status.get("audio_blocks", 0) < self.status.get("audio_blocks", 0)
         ):
             self.reset()
             raise ValueError("IPC-Status rückläufig")
@@ -30,10 +31,16 @@ class StateManager:
         if status is not None and not 0 <= now - status["published_at"] <= STATUS_MAX_AGE:
             self.reset()
             status = None
+        last_event = None
+        if status is not None:
+            timestamps = (status["last_motion_at"], status.get("last_sound_at"))
+            last_event = max((value for value in timestamps if value is not None), default=None)
         return self.events.decide(
             now=now,
-            last_event_at=None if status is None else status["last_motion_at"],
-            event_active=status is not None and status["motion_active"] is True,
+            last_event_at=last_event,
+            event_active=status is not None and (
+                status["motion_active"] is True or status.get("sound_active") is True
+            ),
             healthy=status is not None and status["state"] == "MONITORING",
             permitted=self.synced,
         )
