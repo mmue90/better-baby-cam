@@ -1,5 +1,25 @@
 # Änderungshistorie
 
+## 0.2.1-dev – IPC-v3-Ergänzungstest, 04.12.2026
+
+- Videoausfall aus ACTIVE: DEGRADED im Core nach 23 ms, Encoder OFF nach 459 ms, 3000 weitere Audioblöcke und drei neue Geräuschaktivierungen auch im Core. Keine weiteren Xruns, Clipping 0.
+- Lokale IPC-v3-Kernprüfungen bestanden; zusätzliche Hardwarefälle und vollständige Abnahme offen. Nächste Phase unabhängige Medien-Recovery. Nur Dokumentation, keine Betriebsfreigabe.
+
+## 0.2.1-dev – IPC-v3-Wiederholung Test 2, 04.12.2026
+
+- Isolierter Videoausfall aus OFF: Audiofreigabe nach 206 ms, 3000 weitere Audioblöcke, IPC bleibt verbunden. Kein erneuter ALSA-Overrun; einzelner Clipping-Zähler beim Start.
+- Ergänzungstest mit aktivem H.264 vor Injektion und neuer VOX-Aktivierung danach offen. Nur Dokumentation, keine Betriebsfreigabe.
+
+## 0.2.1-dev – IPC-v3-Hardwareteilprüfung, 04.12.2026
+
+- Test 1: normaler Nachlauf, Audio-EOF mit 1906 weiteren Frames im selben Encoderzyklus, IPC-Disconnect/OFF und Reconnect mit neuem Zyklus bestätigt. Exakte Signalzeiten fehlen.
+- Test 2: unerwarteter ALSA-Overrun beim Start, Audio-Startfehler und Totalausfall korrekt behandelt. Isolierter Videoausfalltest zu wiederholen; Ursache des Xruns offen. Nur Dokumentation, keine Codeänderung oder Betriebsfreigabe.
+
+## 0.2.1-dev – IPC v3, 04.12.2026
+
+- Explizite IPC-v3-Labormodi, getrennte Medienstatus und Freigaben, Core-Rückfallentscheidung, Pfadfrische, 3-s-Lease und Video-OFF-Abgleich je Verbindung.
+- CI 47337072221: je 165/165 Tests unter Python 3.11/3.13, 35 neue Tests mit u.a. echten Unix-Sockets und simulierten Quellen; Ruff-Lint und Formatierung von 56 Dateien bestanden. Zielhardwareprüfung offen. Alte Modi unverändert, kein Opus/Netz/READY, keine Freigabe. Details docs/CHILD_IPC_V3.md.
+
 ## 0.2.1-dev – Integrationsmeilenstein, 04.12.2026 (Entwurf)
 
 - Kinderclient bis R20-Stufe 1 und aktueller Android-/Simulator-/Relay-Stand zusammengeführt. B/D mit -55 dBFS vom Nutzer bestätigt. Software-CI des zusammengeführten Stands noch offen; keine Betriebsfreigabe.

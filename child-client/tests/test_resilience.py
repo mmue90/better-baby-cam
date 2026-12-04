@@ -1,5 +1,6 @@
 """Fehlerisolation mit synthetischen Quellen und echten Worker-Threads."""
 
+import asyncio
 from dataclasses import replace
 from threading import Event, Thread, get_ident
 from time import monotonic, sleep
@@ -9,6 +10,7 @@ import numpy as np
 import pytest
 
 from babycam.common.config import MediaConfig
+from babycam.core.ipc_v3 import ResilientClient, ResilientState
 from babycam.media.audio_domain import AudioDomain, AudioSnapshot
 from babycam.media.audio_worker import AudioWorker
 from babycam.media.domain_policy import decide_domains
@@ -345,3 +347,150 @@ def test_both_fail_no_encoding(caplog):
     )
     assert "state=FAILED event=UNAVAILABLE" in caplog.text
     assert "video_requested=False audio_requested=False" in caplog.text
+
+
+@pytest.mark.parametrize("active_before_failure", [False, True])
+def test_v3_runtime_fault_and_reconnect(tmp_path, caplog, active_before_failure):
+    directory = tmp_path / "ipc"
+    directory.mkdir(mode=0o700)
+    path = directory / "media.sock"
+    stop = Event()
+    fail_audio = Event()
+    sound = Event()
+    instances = []
+    outcomes = []
+
+    def video_factory(config):
+        domain = VideoDomain(
+            config,
+            camera_factory=FakeCamera,
+            worker_factory=FakeAnalysis,
+            encoder_factory=FakeEncoder,
+        )
+        instances.append(domain)
+        return domain
+
+    class Source:
+        def __init__(self, *args):
+            self.data = np.arange(960, dtype="<i4") * 1000
+            phase = np.sin(np.arange(960) * (2 * np.pi * 20 / 960))
+            self.loud = (phase * np.sqrt(2) * 0.01 * 2**31).astype("<i4")
+
+        def __enter__(self):
+            return self
+
+        def read(self):
+            sleep(0.003)
+            if fail_audio.is_set():
+                raise RuntimeError("simulierter ALSA-EOF")
+            return (self.loud if sound.is_set() else self.data).copy()
+
+        def __exit__(self, *exc):
+            pass
+
+    def audio_factory(config, health):
+        return AudioWorker(config, health, source_factory=Source)
+
+    def runtime():
+        outcomes.append(
+            run_resilient(
+                MediaConfig(),
+                stop,
+                8,
+                ipc_socket=path,
+                video_factory=video_factory,
+                audio_factory=audio_factory,
+            )
+        )
+
+    async def until(predicate):
+        deadline = monotonic() + 2
+        while not predicate() and monotonic() < deadline:
+            await asyncio.sleep(0.01)
+        assert predicate()
+
+    async def run():
+        client = ResilientClient(path)
+        state = ResilientState(30)
+
+        async def step():
+            decision = state.decision(monotonic())
+            data = await client.exchange(decision.video_requested, decision.audio_requested)
+            state.update(data)
+            return state.decision(monotonic())
+
+        async def exchange_until(predicate):
+            deadline = monotonic() + 2
+            while monotonic() < deadline:
+                if predicate(await step()):
+                    return
+                await asyncio.sleep(0.05)
+            pytest.fail("IPC-v3-Zielzustand nicht erreicht")
+
+        await until(path.exists)
+        deadline = monotonic() + 1
+        while True:
+            try:
+                await client.connect()
+                break
+            except OSError:
+                if monotonic() >= deadline:
+                    raise
+                await asyncio.sleep(0.02)
+        try:
+            await exchange_until(lambda d: d.state == "MONITORING")
+            assert instances[0].health.snapshot().encoder_state == "OFF"
+            if active_before_failure:
+                sound.set()
+                await exchange_until(
+                    lambda d: instances[0].health.snapshot().encoder_state == "ACTIVE"
+                )
+            before_fault = instances[0].health.snapshot()
+            fail_audio.set()
+            await exchange_until(
+                lambda d: (
+                    d.state == "DEGRADED"
+                    and instances[0].health.snapshot().encoder_state == "ACTIVE"
+                )
+            )
+            before = instances[0].health.snapshot()
+            assert before.encoder_cycles == 1
+            if active_before_failure:
+                assert before_fault.encoder_cycles == before.encoder_cycles
+                assert before.encoder_frames >= before_fault.encoder_frames
+            await exchange_until(
+                lambda d: (
+                    d.video_requested
+                    and instances[0].health.snapshot().encoder_frames > before.encoder_frames + 5
+                )
+            )
+            assert instances[0].health.snapshot().encoder_cycles == 1
+            await client.close()
+            await until(lambda: instances[0].health.snapshot().encoder_state == "OFF")
+            # Rückfall darf bei getrenntem Core nicht eigenständig wieder starten.
+            await asyncio.sleep(0.15)
+            assert instances[0].health.snapshot().encoder_cycles == 1
+            await client.connect()
+            state.reset()
+            await exchange_until(
+                lambda d: (
+                    d.state == "DEGRADED"
+                    and instances[0].health.snapshot().encoder_state == "ACTIVE"
+                )
+            )
+            assert instances[0].health.snapshot().encoder_cycles == 2
+        finally:
+            await client.close()
+
+    caplog.set_level("INFO")
+    thread = Thread(target=runtime, daemon=True)
+    thread.start()
+    try:
+        asyncio.run(run())
+    finally:
+        stop.set()
+        thread.join(8)
+    assert not thread.is_alive()
+    assert outcomes == [1]
+    assert instances[0].health.snapshot().encoder_state == "OFF"
+    assert "audio=FAILED audio_reason=audio_worker_error" in caplog.text
