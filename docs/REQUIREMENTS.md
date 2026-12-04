@@ -47,3 +47,7 @@ Version 0.1.0 -- verbindlich gemäß Projektanweisungen.
 ## Vorgeschlagene Zielwerte (nicht verbindlich bestätigt)
 
 1080p25, H.264 2--4 Mbit/s, Opus mono 48 kHz/32 kbit/s; Nachtlaufzeit ≥8 h; Heartbeat 2 s, Warnung 4 s, Alarm 6 s; Ereignisnachlauf 30 s; Startlatenz \<1 s bei bestehender Sitzung. Siehe TESTPLAN.md.
+
+## Ergänzung 04.12.2026 (durch Nutzer bestätigt)
+
+**R20 – Fehlertolerante Medienüberwachung:** Bei einem isolierten Ausfall des Audio- oder Videopfads bleibt der jeweils funktionsfähige Medienpfad zur Überwachung verfügbar und wird bei autorisierter Verbindung weiter übertragen. Ein isolierter Medienfehler darf keine gemeinsame Abschaltung erzwingen. Eingeschränkte Überwachung muss eindeutig angezeigt und gemeldet werden; R06/R07/R08/R18/R19 gelten unverändert. Kontinuierliche Übertragung des verbliebenen Mediums als Rückfallstrategie zu R10 vorgeschlagen. Technische Umsetzung und Abnahme offen; siehe CHILD_MEDIA_RESILIENCE.md.
