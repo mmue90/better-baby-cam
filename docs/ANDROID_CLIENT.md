@@ -55,3 +55,5 @@ Siehe ANDROID_TESTPLAN.md. Erst Simulator/Unit-Tests, dann Android-Interop mit K
 - https://developer.android.com/reference/android/net/nsd/NsdManager
 - https://developer.android.com/privacy-and-security/local-network-permission
 - https://developer.android.com/privacy-and-security/keystore
+
+R20 (04.12.2026): Normaler Ereignisbetrieb bleibt bestehen. Bei isoliertem Audio-/Videoausfall gesunden empfangenen Track weiter abspielen und Teilausfall klar anzeigen/akustisch melden, auch bei gesundem Heartbeat. Kontinuierlicher Rückfallstream vom Sender vorgeschlagen. Empfangsfehler getrennt prüfen; keine Stille oder eingefrorenes Bild als funktionierendes Medium ausgeben. Quittierung beeinflusst nicht den gesunden Track; Recovery erst nach validierter Wiederherstellung. Zielarchitektur, noch keine App-Implementierung oder Interop-Validierung. Siehe CHILD_MEDIA_RESILIENCE.md.
