@@ -49,12 +49,15 @@ class AudioWorker:
         self._thread = Thread(target=self._run, name="babycam-audio", daemon=True)
         self._thread.start()
 
-    def close(self):
+    def request_stop(self):
         self._stop.set()
+
+    def close(self, *, raise_on_failure=True):
+        self.request_stop()
         if self._thread is not None:
             self._thread.join(timeout=6)
             if self._thread.is_alive():
                 self._health.fail("audio_shutdown_timeout")
                 raise RuntimeError("Audio-Worker konnte nicht beendet werden")
-            if self.failed.is_set():
+            if raise_on_failure and self.failed.is_set():
                 raise RuntimeError("Audio-Worker fehlgeschlagen")
