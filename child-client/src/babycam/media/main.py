@@ -114,10 +114,15 @@ def run_monitor(config, stop, duration=None, *, event_encoding=False, ipc_socket
                             "audio_initialized=%s sound=%s audio_blocks=%d audio_age=%s "
                             "audio_max_gap_ms=%.1f clipped=%d rms_dbfs=%s noise_dbfs=%s "
                             "threshold_dbfs=%s last_sound_at=%s",
-                            snapshot.audio_initialized, snapshot.sound_active,
-                            snapshot.audio_blocks, snapshot.audio_age,
-                            snapshot.audio_max_gap * 1000, snapshot.audio_clipped,
-                            snapshot.rms_dbfs, snapshot.noise_dbfs, snapshot.threshold_dbfs,
+                            snapshot.audio_initialized,
+                            snapshot.sound_active,
+                            snapshot.audio_blocks,
+                            snapshot.audio_age,
+                            snapshot.audio_max_gap * 1000,
+                            snapshot.audio_clipped,
+                            snapshot.rms_dbfs,
+                            snapshot.noise_dbfs,
+                            snapshot.threshold_dbfs,
                             snapshot.last_sound_at,
                         )
                     last = state
@@ -155,8 +160,8 @@ def run_monitor(config, stop, duration=None, *, event_encoding=False, ipc_socket
             finally:
                 try:
                     if audio is not None:
-                        audio.close()
                         snapshot = health.snapshot()
+                        audio.close()
                         LOG.info(
                             "audio_final blocks=%d max_gap_ms=%.1f clipped=%d reason=%s",
                             snapshot.audio_blocks,
@@ -181,12 +186,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", default="/etc/babycam/config.yaml")
     parser.add_argument("--duration", type=float)
     args = parser.parse_args(argv)
-    if not (args.check_config or args.lab_monitor or args.lab_events or args.lab_ipc or args.lab_av):
+    lab_mode = args.lab_monitor or args.lab_events or args.lab_ipc or args.lab_av
+    if not (args.check_config or lab_mode):
         parser.print_usage()
         print("babycam-media: Kein produktiver Dienst verfügbar; Labormodus wählen.")
         return 1
     if args.duration is not None and (
-        not (args.lab_monitor or args.lab_events or args.lab_ipc or args.lab_av)
+        not lab_mode
         or not isfinite(args.duration)
         or args.duration <= 0
     ):
