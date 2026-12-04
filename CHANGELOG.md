@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Getrennte Medienfehlerdomänen, Stufe 1
+
+- --lab-resilience: getrennte Video-/Audio-Gesundheit und Steuerthreads, lokale DEGRADED-Rückfallentscheidung, unabhängiger Cleanup, Video-Fehlerinjektion für Labortest. H.264/PCM werden verworfen. Keine Änderung an IPC v1/v2.
+- Softwaretests ergänzt, CI/Hardwareprüfung offen. Recovery, IPC v3, Opus und feinere Fehlerdomänen folgen; keine Betriebsfreigabe.
+
 ## 0.2.1-dev – Fehlertoleranter Medienbetrieb, 04.12.2026 (Entwurf)
 
 - R20 auf Nutzerwunsch ergänzt: gesunden Medienpfad bei isoliertem Ausfall erhalten, Teilausfall melden.
