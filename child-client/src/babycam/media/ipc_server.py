@@ -14,14 +14,15 @@ from babycam.common.ipc import (
     require_same_uid,
     validate_socket_parent,
 )
-from babycam.common.protocol import STATUS_MAX_AGE, TIMEOUT, VERSION, validate_request
+from babycam.common.protocol import AV_VERSION, STATUS_MAX_AGE, TIMEOUT, VERSION, validate_request
 
 LOG = logging.getLogger(__name__)
 
 
 class MediaBridge:
-    def __init__(self, clock=monotonic):
+    def __init__(self, clock=monotonic, *, version=VERSION):
         self._clock = clock
+        self.version = version
         self._lock = Lock()
         self._epoch = 0
         self._connected = False
@@ -43,6 +44,18 @@ class MediaBridge:
                 "encoder_cycles": snapshot.encoder_cycles,
                 "encoder_frames": snapshot.encoder_frames,
             }
+            if self.version == AV_VERSION:
+                if not snapshot.audio_required:
+                    raise ValueError("Audioüberwachung für IPC v2 erforderlich")
+                self._status.update(
+                    audio_initialized=snapshot.audio_initialized,
+                    sound_active=snapshot.sound_active,
+                    last_sound_at=snapshot.last_sound_at,
+                    audio_age=snapshot.audio_age,
+                    audio_blocks=snapshot.audio_blocks,
+                    audio_max_gap=snapshot.audio_max_gap,
+                    audio_clipped=snapshot.audio_clipped,
+                )
 
     def connect(self):
         with self._lock:
@@ -121,12 +134,12 @@ class IpcServer:
             sequence = 1
             while not self._stop.is_set():
                 message = await read_message(reader, TIMEOUT)
-                requested = validate_request(message, sequence)
+                requested = validate_request(message, sequence, version=self.bridge.version)
                 status = self.bridge.exchange(epoch, requested)
                 writer.write(
                     encode_message(
                         {
-                            "version": VERSION,
+                            "version": self.bridge.version,
                             "type": "status",
                             "request_id": sequence,
                             "status": status,
