@@ -34,15 +34,18 @@ internal class NetworkSelector(context: Context) {
     private val cm = context.getSystemService(ConnectivityManager::class.java)
     private data class Path(val network: Network, val fingerprint: String)
     @Suppress("DEPRECATION")
-    private fun path(address: InetAddress): Path {
+    fun wifiNetwork(): Network {
         // Kein Ausweichen aus einem aktiven VPN und kein Mobilfunk-/Default-Socket.
         require(cm.activeNetwork?.let { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) } != true)
-        val wifi = cm.allNetworks.filter { n ->
+        return cm.allNetworks.filter { n ->
             cm.getNetworkCapabilities(n)?.let {
                 it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
                     it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             } == true
         }.singleOrNull() ?: error("WLAN nicht eindeutig.")
+    }
+    private fun path(address: InetAddress): Path {
+        val wifi = wifiNetwork()
         val links = cm.getLinkProperties(wifi) ?: error("WLAN nicht verfügbar.")
         require(!links.interfaceName.isNullOrBlank())
         val matches = links.routes.filter { it.matches(address) }
