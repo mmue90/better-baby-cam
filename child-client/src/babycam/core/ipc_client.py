@@ -38,7 +38,9 @@ class IpcClient:
             raise RuntimeError("IPC nicht verbunden")
         self.sequence += 1
         async with asyncio.timeout(TIMEOUT):
-            self.writer.write(encode_message(request(self.sequence, requested, version=self.version)))
+            self.writer.write(
+                encode_message(request(self.sequence, requested, version=self.version))
+            )
             await self.writer.drain()
             message = await read_message(self.reader, TIMEOUT)
         return validate_response(message, self.sequence, monotonic(), version=self.version)
