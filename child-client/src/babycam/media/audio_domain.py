@@ -32,6 +32,11 @@ class AudioDomain:
         self._max_gap = 0.0
         self._clipped = 0
 
+    @property
+    def fault_reason(self):
+        with self._lock:
+            return self._fault
+
     def fail(self, reason):
         with self._lock:
             self._fault = self._fault or reason
