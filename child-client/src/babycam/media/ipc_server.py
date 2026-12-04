@@ -73,15 +73,12 @@ class MediaBridge:
                 self._expires = 0.0
 
     def _healthy(self, status, now):
-        return (
-            status["state"] == "MONITORING"
-            and (
-                self.version != AV_VERSION
-                or (
-                    status["audio_initialized"]
-                    and status["audio_age"] is not None
-                    and status["audio_age"] + now - status["published_at"] <= 1
-                )
+        return status["state"] == "MONITORING" and (
+            self.version != AV_VERSION
+            or (
+                status["audio_initialized"]
+                and status["audio_age"] is not None
+                and status["audio_age"] + now - status["published_at"] <= 1
             )
         )
 
