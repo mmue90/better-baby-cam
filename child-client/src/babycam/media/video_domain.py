@@ -40,6 +40,12 @@ class VideoDomain:
         self._gate_lock = Lock()
         self._expires = 0.0
         self._thread = None
+        self._ipc_bridge = None
+
+    def bind_ipc(self, bridge):
+        if self._thread is not None or self._ipc_bridge is not None:
+            raise RuntimeError("IPC-Gate muss vor Videostart gebunden werden")
+        self._ipc_bridge = bridge
 
     def request(self, requested):
         # Kurze lokale Laborfreigabe; keine Netzwerkautorisierung.
@@ -60,11 +66,25 @@ class VideoDomain:
                 controller = self._controller_factory(self._encoder_factory(camera), self.health)
                 try:
                     worker.start()
+                    last_epoch = None
                     while not self._stop.is_set():
                         snapshot = self.health.snapshot()
                         if snapshot.state == "FAILED":
                             break
-                        controller.reconcile(snapshot.state == "MONITORING" and self._permitted())
+                        if self._ipc_bridge is None:
+                            controller.reconcile(
+                                snapshot.state == "MONITORING" and self._permitted()
+                            )
+                        else:
+                            epoch, requested, _, _ = self._ipc_bridge.desired()
+                            if epoch != last_epoch:
+                                # Erst der Steuerthread bestätigt das Ende des alten Zyklus.
+                                controller.reconcile(False)
+                                if self.health.snapshot().encoder_state == "OFF":
+                                    self._ipc_bridge.ack_video_off(epoch)
+                                    last_epoch = epoch
+                            else:
+                                controller.reconcile(snapshot.state == "MONITORING" and requested)
                         self._stop.wait(0.05)
                 finally:
                     try:

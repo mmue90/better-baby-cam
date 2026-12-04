@@ -183,13 +183,15 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--lab-ipc", action="store_true")
     mode.add_argument("--lab-av", action="store_true")
     mode.add_argument("--lab-resilience", action="store_true")
+    mode.add_argument("--lab-ipc-v3", action="store_true")
     parser.add_argument("--ipc-socket", default=None)
     parser.add_argument("--config", default="/etc/babycam/config.yaml")
     parser.add_argument("--duration", type=float)
     parser.add_argument("--lab-fail-video-after", type=float)
     args = parser.parse_args(argv)
     lab_mode = (
-        args.lab_monitor or args.lab_events or args.lab_ipc or args.lab_av or args.lab_resilience
+        args.lab_monitor or args.lab_events or args.lab_ipc or args.lab_av
+        or args.lab_resilience or args.lab_ipc_v3
     )
     if not (args.check_config or lab_mode):
         parser.print_usage()
@@ -199,10 +201,10 @@ def main(argv: list[str] | None = None) -> int:
         not lab_mode or not isfinite(args.duration) or args.duration <= 0
     ):
         parser.error("--duration nur für positiven, endlichen Labormonitor")
-    if args.ipc_socket is not None and not (args.lab_ipc or args.lab_av):
-        parser.error("--ipc-socket nur mit --lab-ipc oder --lab-av")
+    if args.ipc_socket is not None and not (args.lab_ipc or args.lab_av or args.lab_ipc_v3):
+        parser.error("--ipc-socket nur in einem IPC-Labormodus")
     if args.lab_fail_video_after is not None and (
-        not args.lab_resilience
+        not (args.lab_resilience or args.lab_ipc_v3)
         or not isfinite(args.lab_fail_video_after)
         or args.lab_fail_video_after <= 0
         or (args.duration is not None and args.lab_fail_video_after >= args.duration)
@@ -232,6 +234,16 @@ def main(argv: list[str] | None = None) -> int:
         if args.lab_events:
             LOG.info(
                 "Lokaler Ereignistest; H.264 wird verworfen; hold_seconds=%.2f", config.hold_seconds
+            )
+        if args.lab_ipc_v3:
+            from babycam.common.protocol import DEFAULT_SOCKET
+            from babycam.media.resilient_runtime import run_resilient
+
+            LOG.info("IPC-v3-Labor: getrennte Freigaben; kein Opus, kein READY")
+            return run_resilient(
+                config, stop, args.duration,
+                fail_video_after=args.lab_fail_video_after,
+                ipc_socket=args.ipc_socket or DEFAULT_SOCKET,
             )
         if args.lab_resilience:
             from babycam.media.resilient_runtime import run_resilient
