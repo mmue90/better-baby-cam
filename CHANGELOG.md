@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – IPC-v3-Wiederholung Test 2, 04.12.2026
+
+- Isolierter Videoausfall aus OFF: Audiofreigabe nach 206 ms, 3000 weitere Audioblöcke, IPC bleibt verbunden. Kein erneuter ALSA-Overrun; einzelner Clipping-Zähler beim Start.
+- Ergänzungstest mit aktivem H.264 vor Injektion und neuer VOX-Aktivierung danach offen. Nur Dokumentation, keine Betriebsfreigabe.
+
 ## 0.2.1-dev – IPC-v3-Hardwareteilprüfung, 04.12.2026
 
 - Test 1: normaler Nachlauf, Audio-EOF mit 1906 weiteren Frames im selben Encoderzyklus, IPC-Disconnect/OFF und Reconnect mit neuem Zyklus bestätigt. Exakte Signalzeiten fehlen.
