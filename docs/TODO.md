@@ -103,4 +103,4 @@ IPC-v3-Wiederholung Test 2: Audioanalyse und logische Freigabe bei isoliertem Vi
 
 IPC v3: Ergänzungstest ACTIVE/Videoausfall und neue Sound-Aktivierungen danach bestanden. Lokale Kernprüfung abgeschlossen, weitere Test-3-Fälle, exakte Signalzeiten, Ressourcen und Xrun-Ursache offen. Nächste Entwicklungsphase unabhängige Medien-Recovery mit Generationen, begrenztem Backoff und erneuter Validierung; gesunden Pfad/IPC erhalten. Kein Code-/Pufferwechsel, keine Produktfreigabe.
 
-R20/O07/O11 Stufe 3: unabhängige Recovery und IPC v4 implementiert (PR #29 auf #28). Nächster Schritt CI/Hardwaretests A/B; weitere reale Fehler/Startup-Xrun, blockierte Cleanup-Fälle, Ressourcen, feinere Fehlerisolation, Opus und Netz/Elternclientalarm offen. Kein Merge/Deployment; CHILD_RECOVERY.md.
+R20/O07/O11 Stufe 3: unabhängige Recovery und IPC v4 implementiert (PR #29 auf #28). CI 47345077195 bestanden (191/191 je Python-Version). Nächster Schritt Hardwaretests A/B; weitere reale Fehler/Startup-Xrun, blockierte Cleanup-Fälle, Ressourcen, feinere Fehlerisolation, Opus und Netz/Elternclientalarm offen. Kein Merge/Deployment; CHILD_RECOVERY.md.
