@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from math import isfinite
 from pathlib import Path
+from re import fullmatch
 
 import yaml
 
@@ -35,12 +36,20 @@ class MotionConfig:
 
 
 @dataclass(frozen=True)
+class SoundConfig:
+    device: str = "hw:CARD=adau7002,DEV=0"
+    channel: int = 0
+    absolute_dbfs: float = -60.0
+
+
+@dataclass(frozen=True)
 class MediaConfig:
     motion: MotionConfig = MotionConfig()
     startup_timeout: float = 8.0
     camera_timeout: float = 2.0
     hold_seconds: float = 30.0
     manual_lease_seconds: float = 120.0
+    sound: SoundConfig = SoundConfig()
 
 
 def _mapping(value, name, keys):
@@ -87,6 +96,7 @@ def load_config(path="/etc/babycam/config.yaml"):
             "streaming",
             "ipc",
             "motion_detection",
+            "sound_detection",
             "health",
         ),
     )
@@ -151,7 +161,20 @@ def load_config(path="/etc/babycam/config.yaml"):
     streaming = _mapping(
         root.get("streaming", {}), "streaming", ("hold_seconds", "manual_lease_seconds")
     )
+    sound = _mapping(
+        root.get("sound_detection", {}), "sound_detection", ("device", "channel", "absolute_dbfs")
+    )
+    device = sound.get("device", SoundConfig.device)
+    if not isinstance(device, str) or not fullmatch(
+        r"hw:(?:CARD=)?[A-Za-z0-9_]+,(?:DEV=)?[0-9]+", device
+    ):
+        raise ConfigError("sound_detection.device: explizites hw-Gerät erwartet")
     return MediaConfig(
+        sound=SoundConfig(
+            device=device,
+            channel=_number(sound.get("channel", 0), "sound.channel", 0, 1, integer=True),
+            absolute_dbfs=_number(sound.get("absolute_dbfs", -60), "sound.absolute_dbfs", -90, -10),
+        ),
         motion=MotionConfig(**values),
         startup_timeout=startup,
         camera_timeout=camera,
