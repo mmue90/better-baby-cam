@@ -110,17 +110,24 @@ def run_resilient(
         except Exception:
             failed = True
             LOG.exception("Audio-Cleanup fehlgeschlagen")
-        failed |= video.failed.is_set() or audio.failed.is_set()
+        failed |= (
+            video.failed.is_set()
+            or audio.failed.is_set()
+            or video.health.fault_reason is not None
+            or audio_health.fault_reason is not None
+        )
         v = video.health.snapshot()
         a = audio_health.snapshot()
         # Zeitbedingte Stale-Meldungen nach beabsichtigtem Stopp sind keine
         # neuen Betriebsfehler; vor dem Stopp beobachtete Fehler bleiben erhalten.
         LOG.info(
-            "resilience_final encoder=%s cycles=%d frames=%d samples=%d audio_blocks=%d",
+            "resilience_final encoder=%s cycles=%d frames=%d samples=%d audio_blocks=%d "
+            "failure_seen=%s",
             v.encoder_state,
             v.encoder_cycles,
             v.encoder_frames,
             v.samples,
             a.blocks,
+            failed,
         )
     return 1 if failed else result
