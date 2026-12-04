@@ -36,6 +36,7 @@ class VideoDomain:
         self._controller_factory = controller_factory
         self._encoder_factory = encoder_factory
         self._stop = Event()
+        self.failed = Event()
         self._gate_lock = Lock()
         self._expires = 0.0
         self._thread = None
@@ -72,6 +73,7 @@ class VideoDomain:
                         worker.close()
         except Exception:
             self.health.fail("video_worker_error")
+            self.failed.set()
             LOG.exception("Video-Domäne fehlgeschlagen")
         finally:
             # Auch ein unerwartetes Ende ohne explizite Ausnahme ist ein Fehler.
