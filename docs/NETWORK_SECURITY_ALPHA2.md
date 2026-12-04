@@ -126,3 +126,5 @@ Der Import nutzt das bestehende lokale Generatorformat client.p12, ca.pem und pe
 ## Android-Implementierungsnotiz Abschnitt 3
 
 [ANDROID_NETWORK.md](ANDROID_NETWORK.md): direkte WSS-Verbindung über zuvor authentifizierten TLS-Socket und Java-WebSocket, manuelle lokale IPv4 mit provisioniertem Port/Peer, WLAN-Network-Bindung, keine DNS-Auflösung, gemeinsame 5-s-TCP/TLS/Upgrade-Frist als strengere Laborgrenze. Discovery/IPv6 noch offen. Keine Wire-Änderung; Geräte- und Sicherheitsabnahme offen.
+
+Abschnitt 4/5 Android: DNS-SD über NsdManager ab API 33 im eindeutig zugelassenen WLAN, maximal 10 s pro sichtbarem Suchlauf, 24 Dienstnamen, serielle Auflösung; nur eindeutige IPv4-Hinweise für bekannte ID und Port, fremde Fundstellen zählen. Nutzer übernimmt manuell, keine automatische Re-Discovery im Hintergrund/bei IP-Wechsel in diesem Stand; sichere manuelle Option. Wire-Vertrag unverändert. [Gerätetestablauf](ANDROID_LAB_CHECKOUT.md).

@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## Android Alpha 2 – Abschnitte 4/5 (04.12.2026)
+
+- WLAN-gebundene mDNS-Suche ab API 33, explizite Übernahme von provisionierten Server-Adresshinweisen, manuelle IPv4 bleibt. Benachrichtigung als Standard-Ausgabekategorie, Wecker optional; Verzögerung bis 8 h. Flüchtiges begrenztes Langzeitprotokoll mit Text-Export und Build-Revision. Neun neue JVM-Testmethoden einschließlich zwei echter Python-WSS-Interop-Tests. Gerätetestablauf und historische Vibrationseinstellung dokumentiert.
+- PR #17 gemergt. Keine Wire-/Simulator-Änderung, keine echte Medienübertragung, kein Release. CI und reale Android-NSD-/Hintergrund-/Sicherheitsprüfung getrennt; sporadische HB/ACK-Aussetzer offen.
+
 ## Android Alpha 2 – Akkuwarnung (04.12.2026)
 
 - Je WSS-Kinderclient Akkuwarnung <=20 %, kritisch <=10 % und unbekannt; 6-s-Erststatusfrist, keine veralteten Werte, separate Anzeige externer Versorgung/Laden. Warnung in UI/Benachrichtigung/Log, 30-s-Wiederholung mit Vorrang für 2-s-Link-/Sensoralarm. Labor-Grenzwerte, kein Wire-/Simulator-Umbau. 10 zusätzliche JVM-Testmethoden inkl. Python-Interop; CI-/Gerätetest separat.

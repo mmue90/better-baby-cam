@@ -4,6 +4,8 @@ package io.github.mmue90.betterbabycam.prototype.core.monitoring
 internal enum class VibrationResult(val description: String, val issue: String?) {
     REQUESTED("Alarmvibration angefordert (Kompatibilitätsmodus) – tatsächliche Vibration prüfen.",null),
     REQUESTED_MANAGER("Alarmvibration über VibratorManager angefordert (USAGE_ALARM) – tatsächliche Vibration prüfen.",null),
+    REQUESTED_NOTIFICATION_MANAGER("Benachrichtigungsvibration über VibratorManager angefordert (USAGE_NOTIFICATION) – tatsächliche Vibration prüfen.",null),
+    REQUESTED_NOTIFICATION("Benachrichtigungsvibration angefordert (Kompatibilitätsmodus) – tatsächliche Vibration prüfen.",null),
     NO_VIBRATOR("Kein Vibrator verfügbar.","Kein Vibrator verfügbar."),
     NO_PERMISSION("Vibrationsberechtigung fehlt.","Vibrationsberechtigung fehlt."),
     FAILED("Alarmvibration konnte nicht angefordert werden.","Alarmvibration konnte nicht angefordert werden."),

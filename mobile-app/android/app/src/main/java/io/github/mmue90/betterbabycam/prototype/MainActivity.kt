@@ -23,6 +23,10 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import io.github.mmue90.betterbabycam.prototype.core.network.DiscoveryManager
+import io.github.mmue90.betterbabycam.prototype.core.monitoring.AlarmCategory
+import io.github.mmue90.betterbabycam.prototype.core.monitoring.AlarmSettings
+import io.github.mmue90.betterbabycam.prototype.core.monitoring.DiagnosticExport
 import io.github.mmue90.betterbabycam.prototype.core.monitoring.AlarmChannels
 import io.github.mmue90.betterbabycam.prototype.core.monitoring.LabRuntime
 import io.github.mmue90.betterbabycam.prototype.core.monitoring.LabState
@@ -44,6 +48,10 @@ class MainActivity : Activity() {
     private lateinit var startNetwork: Button
     private lateinit var identityButton: Button
     private var setupLoading = false
+    private var discovery: DiscoveryManager? = null
+    private var networkDialog: AlertDialog? = null
+    private var exportSnapshot: String? = null
+    private lateinit var alarmSettingsButton: Button
     private var lifecycleActive = false
     private val cameraTitles = mutableListOf<TextView>()
     private lateinit var stop: Button
@@ -100,18 +108,20 @@ class MainActivity : Activity() {
         setContentView(scroll)
         scroll.requestApplyInsets()
         label("Better Baby Cam", 26f)
+        label("Build: ${BuildConfig.LAB_BUILD_REVISION.take(12)}", 13f)
         label("LABOR – NUR SIMULATION", 20f).setTextColor(Color.rgb(255, 202, 105))
         label("Keine echte Kamera verbunden. Nicht zur Überwachung eines Kindes verwenden.", 17f)
         summary = label("", 18f)
         preflight = label("", 15f)
         phoneBattery = label("", 15f)
         start = button("Interne Simulation starten") { startMonitoring() }
-        startNetwork = button("WSS-Labortest starten (manuelle IP)") { networkSetup() }
+        startNetwork = button("WSS-Labortest / Geräte suchen") { networkSetup() }
         stop = button("Testüberwachung stoppen") { confirmStop() }
         test = button("Testalarm (3 s)") { command(MonitoringService.TEST_ALARM) }
         identityButton = button("Labor-Zertifikate verwalten") {
             startActivity(Intent(this, IdentityActivity::class.java))
         }
+        alarmSettingsButton = button("Alarmierung einstellen") { chooseAlarmCategory() }
         button("Benachrichtigungseinstellungen") {
             startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
@@ -123,14 +133,13 @@ class MainActivity : Activity() {
             testControls += button("Verbindung $id trennen") { mode(id, SimulationMode.LINK_LOSS) }
             testControls += button("ACK $id unterdrücken") { mode(id, SimulationMode.ACK_LOSS) }
             testControls += button("Sensorfehler $id auslösen") { mode(id, SimulationMode.SENSOR_FAULT) }
-            testControls += button("Ausfall $id in 15 s (Display sperren)") {
-                command(MonitoringService.SCHEDULE, id)
-            }
+            testControls += button("Verzögerten Ausfall $id planen") { chooseDelay(id) }
             testControls += button("Kamera $id wiederverbinden") { mode(id, SimulationMode.NORMAL) }
         }
         label("Zeitmessung und Testprotokoll", 21f)
         timing = label("", 15f)
         history = label("", 14f)
+        button("Diagnoseprotokoll exportieren") { exportLog() }
         label("Alarmton und Vibration sind Testsignale. Doze, DND, Audioausgabe und OEM-Verhalten " +
             "müssen am realen Gerät geprüft werden. Keine Aufzeichnung. WSS nur im Labormodus.", 14f)
         render()
@@ -185,7 +194,7 @@ class MainActivity : Activity() {
             }
             runOnUiThread {
                 setupLoading = false
-                if (isFinishing || isDestroyed || LabRuntime.state.running) return@runOnUiThread
+                if (isFinishing || isDestroyed || !lifecycleActive || LabRuntime.state.running) return@runOnUiThread
                 render()
                 val (manifest,savedAddresses) = result.getOrElse {
                     Toast.makeText(this,"Labor-Zertifikate oder gespeicherte Adressen nicht lesbar.",Toast.LENGTH_LONG).show()
@@ -197,6 +206,7 @@ class MainActivity : Activity() {
                 panel.addView(TextView(this).apply {
                     text = "Verbinde das Smartphone mit dem vorgesehenen WLAN. Nur numerische lokale IPv4-Adressen. Adressen werden beim Starten oder Speichern lokal gemerkt. Leere Felder werden nicht überwacht und beim Speichern entfernt; Ports stammen aus peers.json."
                 })
+                val scanStatus = TextView(this).apply { text = "mDNS: noch nicht gesucht. Fundstellen sind keine Authentifizierung."; panel.addView(this) }
                 val entries = manifest.peers.mapIndexed { index, peer ->
                     panel.addView(TextView(this).apply { text = "Server ${index+1}: ${peer.id}\nPort ${peer.port}" })
                     EditText(this).apply {
@@ -208,10 +218,34 @@ class MainActivity : Activity() {
                         panel.addView(this)
                     }
                 }
+                val scanner = DiscoveryManager(this,manifest)
+                discovery = scanner
+                val scanButton = Button(this).apply { text = "Im WLAN suchen (10 s)"; isAllCaps = false; panel.addView(this) }
+                val useButton = Button(this).apply { text = "Gefundene Adressen übernehmen"; isAllCaps = false; isEnabled = false; panel.addView(this) }
+                var hints = emptyMap<String,String>()
+                scanButton.setOnClickListener {
+                    hints = emptyMap(); useButton.isEnabled = false; scanButton.isEnabled = false
+                    scanStatus.text = "Suche läuft …"
+                    scanner.scan { result,message ->
+                        if (!lifecycleActive || networkDialog?.isShowing != true) return@scan
+                        hints = result
+                        scanStatus.text = message + result.entries.joinToString("") { (id,address) ->
+                            "\nServer ${manifest.peers.indexOfFirst { it.id == id }+1}: $address"
+                        }
+                        scanButton.isEnabled = true; useButton.isEnabled = result.isNotEmpty()
+                    }
+                }
+                useButton.setOnClickListener {
+                    for ((index,field) in entries.withIndex()) hints[manifest.peers[index].id]?.let { field.setText(it) }
+                    hints = emptyMap(); useButton.isEnabled = false
+                    scanStatus.append("\nAdresshinweise übernommen. Erst Starten prüft mTLS.")
+                }
                 val dialog = AlertDialog.Builder(this).setTitle("WSS-Labortest konfigurieren")
                     .setView(ScrollView(this).apply { addView(panel) })
                     .setNegativeButton("Abbrechen",null).setNeutralButton("Speichern",null)
                     .setPositiveButton("Starten",null).create()
+                networkDialog = dialog
+                dialog.setOnDismissListener { scanner.cancel(); discovery = null; networkDialog = null }
                 dialog.setOnShowListener {
                     fun saveSelection(startTest: Boolean) {
                         if (setupLoading || LabRuntime.state.running) return
@@ -228,6 +262,7 @@ class MainActivity : Activity() {
                             Toast.makeText(this,"Mindestens einen Server auswählen.",Toast.LENGTH_SHORT).show()
                             return
                         }
+                        scanner.cancel(); scanButton.isEnabled = false; useButton.isEnabled = false
                         setupLoading = true; render()
                         dialog.setCancelable(false)
                         val buttons = listOf(AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL)
@@ -248,6 +283,7 @@ class MainActivity : Activity() {
                                     dialog.setCancelable(true)
                                     buttons.forEach { dialog.getButton(it).isEnabled = true }
                                     entries.forEach { it.isEnabled = true }
+                                    scanButton.isEnabled = true
                                     return@runOnUiThread
                                 }
                                 dialog.dismiss()
@@ -267,15 +303,63 @@ class MainActivity : Activity() {
         },"babycam-peer-load").apply { isDaemon = true; start() }
     }
 
-    private fun command(action: String, id: Int = -1, mode: SimulationMode? = null) {
+    private fun command(action: String, id: Int = -1, mode: SimulationMode? = null, delay: Long = 15000L) {
         if (!LabRuntime.state.running) return
         try {
             startService(Intent(this, MonitoringService::class.java).setAction(action)
                 .putExtra(MonitoringService.CAMERA_ID, id)
+                .putExtra(MonitoringService.DELAY_MS,delay)
                 .putExtra(MonitoringService.SIM_MODE, mode?.name))
         } catch (error: Exception) {
             Toast.makeText(this, "Testbefehl fehlgeschlagen: ${error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun chooseDelay(id: Int) {
+        val delays = longArrayOf(15000,60000,300000,1800000,28800000)
+        AlertDialog.Builder(this).setTitle("Ausfall verzögern")
+            .setItems(arrayOf("15 Sekunden","1 Minute","5 Minuten","30 Minuten","8 Stunden")) { _,index ->
+                command(MonitoringService.SCHEDULE,id,delay = delays[index])
+            }.setNegativeButton("Abbrechen",null).show()
+    }
+
+    private fun chooseAlarmCategory() {
+        if (LabRuntime.state.running) return
+        val settings = AlarmSettings(this)
+        val categories = AlarmCategory.entries
+        var selected = settings.category().ordinal
+        AlertDialog.Builder(this).setTitle("Android-Ausgabekategorie")
+            .setSingleChoiceItems(categories.map { it.label }.toTypedArray(),selected) { _,index -> selected = index }
+            .setNegativeButton("Abbrechen",null)
+            .setPositiveButton("Speichern") { _,_ -> settings.save(categories[selected]); render() }.show()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun exportLog() {
+        val state = LabRuntime.state
+        if (state.log.isEmpty()) { Toast.makeText(this,"Noch kein Testprotokoll.",Toast.LENGTH_SHORT).show(); return }
+        val version = packageManager.getPackageInfo(packageName,0).versionName.orEmpty()
+        exportSnapshot = DiagnosticExport.format(state,"$version / ${BuildConfig.LAB_BUILD_REVISION}",Build.VERSION.SDK_INT,AlarmSettings(this).category())
+        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "text/plain"
+            putExtra(Intent.EXTRA_TITLE,"babycam-labor.txt")
+        },201)
+    }
+
+    @Deprecated("Dateiauswahl im Labor-Views-Prototyp")
+    override fun onActivityResult(requestCode: Int,resultCode: Int,data: Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if (requestCode != 201) return
+        val snapshot = exportSnapshot; exportSnapshot = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null || snapshot == null) return
+        Thread({
+            val ok = runCatching {
+                val stream = contentResolver.openOutputStream(uri,"wt") ?: error("Keine Datei.")
+                stream.bufferedWriter(Charsets.UTF_8).use { it.write(snapshot) }
+            }.isSuccess
+            runOnUiThread { if (!isDestroyed) Toast.makeText(this,if(ok) "Protokoll exportiert." else "Export fehlgeschlagen.",Toast.LENGTH_LONG).show() }
+        },"babycam-export").apply { isDaemon = true; start() }
     }
 
     private fun mode(id: Int, value: SimulationMode) = command(MonitoringService.MODE, id, value)
@@ -306,7 +390,7 @@ class MainActivity : Activity() {
         })
         preflight.text = listOfNotNull(AlarmChannels.blockingIssue(this),
             AlarmChannels.dndWarning(this), AlarmChannels.vibrationWarning(this), state.outputIssue).distinct().joinToString("\n").ifBlank {
-            "Vorprüfung: Kanäle aktiv, Alarm-Lautstärke > 0. Hörbarkeit mit Testalarm prüfen."
+            "Vorprüfung: Kanäle aktiv, gewählte Lautstärke > 0. Hörbarkeit mit Testalarm prüfen."
         }
         preflight.append("\n" + (state.vibrationStatus ?: "Alarmvibration: noch nicht getestet."))
         val battery = getSystemService(BatteryManager::class.java)
@@ -316,6 +400,8 @@ class MainActivity : Activity() {
             if (battery.isCharging) " · Laden" else ""
         start.isEnabled = !state.running && !setupLoading
         startNetwork.isEnabled = !state.running && !setupLoading
+        alarmSettingsButton.isEnabled = !state.running && !setupLoading
+        alarmSettingsButton.text = "Alarmierung: ${AlarmSettings(this).category().label}"
         identityButton.isEnabled = !state.running && !setupLoading
         stop.isEnabled = state.running
         test.isEnabled = state.running
@@ -371,6 +457,8 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         lifecycleActive = false
+        discovery?.cancel()
+        networkDialog?.dismiss()
         handler.removeCallbacks(refresh)
         super.onStop()
     }

@@ -48,7 +48,9 @@ internal object AlarmChannels {
     fun blockingIssue(context: Context): String? {
         if (!notificationsAllowed(context)) return "Benachrichtigungen oder Alarmkanal deaktiviert."
         val audio = context.getSystemService(AudioManager::class.java)
-        if (audio.getStreamVolume(AudioManager.STREAM_ALARM) == 0) return "Alarm-Lautstärke ist 0."
+        val category = AlarmSettings(context).category()
+        val stream = if (category == AlarmCategory.ALARM) AudioManager.STREAM_ALARM else AudioManager.STREAM_NOTIFICATION
+        if (audio.getStreamVolume(stream) == 0) return "${category.label}: Lautstärke ist 0."
         return null
     }
 
@@ -85,17 +87,23 @@ private fun alarmVibratorAvailable(context: Context): Boolean =
 
 internal class AlarmOutput(private val context: Context) {
     private var tone: ToneGenerator? = null
+    private var toneCategory: AlarmCategory? = null
 
-    fun pulse(): AlarmPulseResult = attemptAlarmPulse(
+    fun pulse(): AlarmPulseResult {
+        val category = AlarmSettings(context).category()
+        return attemptAlarmPulse(
         tone = {
-            val generator = tone ?: ToneGenerator(AudioManager.STREAM_ALARM, 85).also { tone = it }
+            if (toneCategory != category) { tone?.release(); tone = null; toneCategory = category }
+            val stream = if (category == AlarmCategory.ALARM) AudioManager.STREAM_ALARM else AudioManager.STREAM_NOTIFICATION
+            val generator = tone ?: ToneGenerator(stream, 85).also { tone = it }
             generator.startTone(ToneGenerator.TONE_PROP_BEEP2, 700)
         },
-        vibration = { requestVibration() },
-    )
+        vibration = { requestVibration(category) },
+        )
+    }
 
     @Suppress("DEPRECATION")
-    private fun requestVibration(): VibrationResult {
+    private fun requestVibration(category: AlarmCategory): VibrationResult {
         if (context.checkSelfPermission(Manifest.permission.VIBRATE) != PackageManager.PERMISSION_GRANTED) {
             return VibrationResult.NO_PERMISSION
         }
@@ -107,18 +115,19 @@ internal class AlarmOutput(private val context: Context) {
                 ?: return VibrationResult.NO_VIBRATOR
             if (manager.vibratorIds.isEmpty()) return VibrationResult.NO_VIBRATOR
             val combined = CombinedVibration.createParallel(effect)
-            val attributes = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM)
+            val attributes = VibrationAttributes.createForUsage(if (category == AlarmCategory.ALARM)
+                VibrationAttributes.USAGE_ALARM else VibrationAttributes.USAGE_NOTIFICATION)
             manager.vibrate(combined,attributes)
-            return VibrationResult.REQUESTED_MANAGER
+            return if (category == AlarmCategory.ALARM) VibrationResult.REQUESTED_MANAGER else VibrationResult.REQUESTED_NOTIFICATION_MANAGER
         }
         // Kompatibler Pfad für Android 10 bis 12L.
         val vibrator = alarmVibrator(context)
         if (vibrator == null || !vibrator.hasVibrator()) return VibrationResult.NO_VIBRATOR
         vibrator.vibrate(effect,AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setUsage(if (category == AlarmCategory.ALARM) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_NOTIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build())
-        return VibrationResult.REQUESTED
+        return if (category == AlarmCategory.ALARM) VibrationResult.REQUESTED else VibrationResult.REQUESTED_NOTIFICATION
     }
 
     fun silence() {

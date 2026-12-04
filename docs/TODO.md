@@ -72,3 +72,5 @@ O12: Aktualisierung auf coturn 4.19.2 aus festem Upstream-Commit implementiert. 
 O12: automatisierte Relay-Ressourcenmessung implementiert (GitHub Actions und Linux-Docker-Host). CI-Ergebnisse und Zielserver-Wiederholungen auswerten, coturn-Quoten anhand des Zielprofils bewerten, Ressourcenlimits erst nach Messung ändern. [Benchmark](../server/benchmarks/README.md).
 
 O12: erste CI-Benchmark-Messreferenz erfolgreich ([Ergebnisse](RELAY_BENCHMARK.md)); acht Single- oder vier Dual-Streams für kurze synthetische Last nachgewiesen. Weitere Dual-Allokationen abgewiesen. Quotenentscheidung, Wiederholung auf Zielhardware, Dauerlauf und Sicherheitsprüfung offen.
+
+Alpha 2 Abschnitt 4/5: Discovery/UI/AlarmSettings/Diagnoseexport im Aufgabenbranch, zusätzliche Mehrserver- und Routenwechsel-Interop. O17–O21 teilweise umgesetzt; 30-min-/8-h-Gerätetest, HB/ACK-Aussetzeranalyse, Paketmitschnitt und Android-Keystore/TLS-/NSD-Abnahme offen. Keine Produkt-Pairing-/Media-Freigabe. T36 Release/Update und T39–T44 offen. [Geräteablauf](ANDROID_LAB_CHECKOUT.md).
