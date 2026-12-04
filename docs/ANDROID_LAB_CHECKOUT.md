@@ -4,7 +4,7 @@ Stand 04.12.2026, Abschnitt 5. Ziel: Entwicklungs-Gate vor produktivem Pairing/W
 
 ## Aufbau und Identifikation
 
-- Pixel 9a mit GrapheneOS; exakten OS-Build, Android-API, APK-Version und angezeigte CI-Revision notieren. Für wiederholte Gerätetests dauerhaft signierte Debug-APK aus manuellem main-Workflow verwenden (siehe [ANDROID_DEBUG_SIGNING.md](ANDROID_DEBUG_SIGNING.md)). Einmaliger Wechsel vom alten CI-Debugschlüssel erfordert Neuinstallation der .debug-App (Release nicht deinstallieren), danach Updates mit gleicher Signatur. Zertifikate bei der Migration erneut importieren.
+- Pixel 9a mit GrapheneOS; exakten OS-Build, Android-API, APK-Version und angezeigte CI-Revision notieren. Debug-APK aus erfolgreichem Branch-CI; ggf. getrennte Debug-App neu installieren (Release nicht deinstallieren). Zertifikate erneut importieren, falls Daten nach Deinstallation fehlen.
 - Zwei Python-Simulatoren mit individuellen provisionierten IDs/Pins/Ports, WLAN und Netzwerkberechtigung. Anleitung simulator/README.md und simulator/windows/README.md. Kein Einsatz am Kind. Testton/Vibration in beaufsichtigter Umgebung.
 - Erster Test mit Benachrichtigungskategorie, Benachrichtigungston und -vibration aktiv, Weckervibration aus; zweiter Test mit Alarm/Wecker. Einstellungen und DND notieren. ToneGenerator nutzt jeweiligen Stream, Kanal ist für Doppeltonvermeidung stumm; keine pauschale Garantie für OS-Audio/Vibration.
 - Pro Fall Soll/Ist, Ergebnis (bestanden/fehlgeschlagen/offen), Testlaufzeit, Export und ggf. anonymisierten Paketmitschnitt erfassen. App-Protokoll verwendet monotone Zeit seit Teststart. Alarmzeit zusätzlich vom letzten gültigen Fortschritt messen, nicht nur vom Serverbefehl. Warnziel 4 s, Alarmziel 6 s, Tick 250 ms; reale Abweichungen notieren, keine pauschale Abnahme bei Überschreitung.
@@ -34,8 +34,6 @@ docker compose -p babycam1 exec simulator python -m lab.ctl after 1800 disconnec
 ```
 
 Vor Sperren starten, nicht zwischendurch entsperren. Für 8 h entsprechend `after 28800 disconnect`, Testende beaufsichtigen. Bei Bedarf `cancel` und `normal` über lokale Konsole. App-Protokoll vor Prozessende oder neuem Test über **Diagnoseprotokoll exportieren** sichern; nach normalem Stop möglich. Kein unbeaufsichtigter Daueralarm. Für OS-Doze/Prozessdiagnose bei Bedarf lokal `adb shell dumpsys deviceidle`, `adb shell dumpsys vibrator_manager`, `adb shell dumpsys meminfo io.github.mmue90.betterbabycam.prototype.debug` verwenden; keine vollständigen unredigierten Dumps veröffentlichen. Erzwungener Doze separat vom natürlichen Test erfassen; ADB/USB-Laden kann Betriebsbedingungen verändern. Native Heap und CPU-Zeit im Export sind Stichproben, keine Gesamt-RAM-/CPU-Auslastungsmessung. Export auf Lücken/verworfene Einträge prüfen.
-
-Vor Langzeittests den Updatepfad T36 mit zwei signierten Debug-Builds und erhaltenen Zertifikaten/IP-/Alarmeinstellungen testen. Release-Update bleibt separat.
 
 ## Ergebnisvorlage
 

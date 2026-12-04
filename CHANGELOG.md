@@ -1,9 +1,5 @@
 # Änderungshistorie
 
-## Android – stabiler Debug-Updatepfad (04.12.2026)
-
-- Separater manueller main-Workflow für dauerhaft signierte Debug-APKs, unveränderte .debug-App-ID, eigener fortlaufender VersionCode, Signatur-/Fingerprint-/Paketprüfung und SHA-256. Build und Schlüsselzugriff getrennt; gewöhnliche CI mit temporärem Signiertest. Setup und einmalige Migration dokumentiert; echter Signierworkflow und Gerätetest offen. Kein Release.
-
 ## Android Alpha 2 – Abschnitte 4/5 (04.12.2026)
 
 - WLAN-gebundene mDNS-Suche ab API 33, explizite Übernahme von provisionierten Server-Adresshinweisen, manuelle IPv4 bleibt. Benachrichtigung als Standard-Ausgabekategorie, Wecker optional; Verzögerung bis 8 h. Flüchtiges begrenztes Langzeitprotokoll mit Text-Export und Build-Revision. Neun neue JVM-Testmethoden einschließlich zwei echter Python-WSS-Interop-Tests. Gerätetestablauf und historische Vibrationseinstellung dokumentiert.
