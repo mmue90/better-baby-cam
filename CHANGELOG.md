@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – AV-Audio-Ausfalltest, 04.12.2026
+
+- Gezielter SIGTERM an arecord erfolgreich: FAILED nach ca. 46 ms, Core UNKNOWN nach 100 ms, Encoder OFF nach 487 ms, Kamera geschlossen nach 940 ms relativ zur Zeitreferenz vor kill. Media Exit 1; Core manuell beendet (130). T17-Teilprüfung bestanden, weitere Fehlerarten/Elternclientalarm offen.
+- Doppelten Cleanup-Traceback als Diagnoseverbesserung vorgemerkt. Nur Dokumentation; kein Merge oder Freigabe.
+
 ## 0.2.1-dev – AV-Hardware-Kurztest, 04.12.2026
 
 - Gemeinsamer 300-s-Test: 15020 Audioblöcke, 6991 Videoframes in zwei Zyklen, max. Kamera-/Audioabstand 136,3/71,5 ms, Clipping 0, Media Exit 0. Gemeinsame Ereignissteuerung und Nachlauf in beobachteten Funktionen bestätigt.
