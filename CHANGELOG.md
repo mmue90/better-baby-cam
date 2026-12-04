@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – AV-Hardware-Kurztest, 04.12.2026
+
+- Gemeinsamer 300-s-Test: 15020 Audioblöcke, 6991 Videoframes in zwei Zyklen, max. Kamera-/Audioabstand 136,3/71,5 ms, Clipping 0, Media Exit 0. Gemeinsame Ereignissteuerung und Nachlauf in beobachteten Funktionen bestätigt.
+- Motion-only-Start aus OFF im AV-Modus und Audio-Ausfalltest offen (Bash-Syntaxfehler im Ausfallversuch, kein Signal gesendet). Nur Dokumentation; keine Freigabe.
+
 ## 0.2.1-dev – Gemeinsame AV-Laborintegration, 04.12.2026
 
 - AudioWorker, gemeinsame MediaHealth, explizite --lab-av-Modi und IPC v2 mit Geräusch-/Audiozuständen; gemeinsame ODER-Entscheidung und Nachlauf.
