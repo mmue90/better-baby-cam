@@ -37,8 +37,13 @@ class HealthSnapshot:
 
 class MediaHealth:
     def __init__(
-        self, *, startup_timeout=8.0, camera_timeout=2.0, analysis_timeout=0.35,
-        audio_required=False, clock=monotonic
+        self,
+        *,
+        startup_timeout=8.0,
+        camera_timeout=2.0,
+        analysis_timeout=0.35,
+        audio_required=False,
+        clock=monotonic,
     ):
         self._clock = clock
         self._start = clock()
@@ -206,13 +211,10 @@ class MediaHealth:
                     reason = "analysis_stale"
                 elif not self._ever_initialized and now - self._start > self._startup_timeout:
                     reason = "startup_timeout"
-            audio_age = (
-                None if self._audio_completed is None else now - self._audio_completed
-            )
+            audio_age = None if self._audio_completed is None else now - self._audio_completed
             if reason is None and self._audio_required:
-                if now - (
-                    self._start if self._audio_completed is None else self._audio_completed
-                ) > 1:
+                reference = self._start if self._audio_completed is None else self._audio_completed
+                if now - reference > 1:
                     reason = "audio_stale"
                 elif not self._audio_initialized and now - self._start > self._startup_timeout:
                     reason = "audio_startup_timeout"
