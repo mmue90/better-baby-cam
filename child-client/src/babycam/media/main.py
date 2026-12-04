@@ -182,11 +182,14 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--lab-events", action="store_true")
     mode.add_argument("--lab-ipc", action="store_true")
     mode.add_argument("--lab-av", action="store_true")
+    mode.add_argument("--lab-resilience", action="store_true")
     parser.add_argument("--ipc-socket", default=None)
     parser.add_argument("--config", default="/etc/babycam/config.yaml")
     parser.add_argument("--duration", type=float)
     args = parser.parse_args(argv)
-    lab_mode = args.lab_monitor or args.lab_events or args.lab_ipc or args.lab_av
+    lab_mode = (
+        args.lab_monitor or args.lab_events or args.lab_ipc or args.lab_av or args.lab_resilience
+    )
     if not (args.check_config or lab_mode):
         parser.print_usage()
         print("babycam-media: Kein produktiver Dienst verfügbar; Labormodus wählen.")
@@ -222,6 +225,11 @@ def main(argv: list[str] | None = None) -> int:
             LOG.info(
                 "Lokaler Ereignistest; H.264 wird verworfen; hold_seconds=%.2f", config.hold_seconds
             )
+        if args.lab_resilience:
+            from babycam.media.resilient_runtime import run_resilient
+
+            LOG.info("R20-Labor: lokale Fehlerisolation, kein IPC, kein Opus, keine Übertragung")
+            return run_resilient(config, stop, args.duration)
         if args.lab_av:
             from babycam.common.protocol import DEFAULT_SOCKET
 
