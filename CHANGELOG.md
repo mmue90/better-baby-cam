@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – ALSA-Formatprüfung, 04.12.2026
+
+- Overlay adau7002-simple auf Pi Zero 2 W aktiv; 2-s-Hardwareaufnahme S32_LE Stereo/48 kHz nach /dev/null erfolgreich, Exit 0. msbits=20 als Treiberangabe dokumentiert; akustischer Funktionstest und 20-ms-Periodenprüfung offen.
+- Nur Dokumentation; keine Betriebsfreigabe.
+
 ## 0.2.1-dev – Audio-Laborstufe 1
 
 Audio-Laborstufe 1 (03.12.2026): PCM-Aufnahme, adaptive Geräuscherkennung und Fortschrittsprüfung implementiert; CI 47046083093 je 91/91 Tests unter Python 3.11/3.13, 45 Dateien korrekt formatiert; Hardwaretest offen. Keine Änderung der bestehenden IPC-/Kameralogik, keine Aufzeichnung oder Übertragung. Details: docs/CHILD_AUDIO.md.
