@@ -115,7 +115,9 @@ class RecoveryPath:
                 self.healthy_since = now
                 if self.generation > 1:
                     self.recovered_at = now
-                    LOG.info("recovery path=%s generation=%d phase=HEALTHY", self.name, self.generation)
+                    LOG.info(
+                        "recovery path=%s generation=%d phase=HEALTHY", self.name, self.generation
+                    )
             if self.retry_count and now - self.healthy_since >= self.stable_seconds:
                 self.retry_count = 0
         elif self.phase == "RESTARTING":

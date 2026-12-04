@@ -208,7 +208,9 @@ def main(argv: list[str] | None = None) -> int:
         not lab_mode or not isfinite(args.duration) or args.duration <= 0
     ):
         parser.error("--duration nur für positiven, endlichen Labormonitor")
-    if args.ipc_socket is not None and not (args.lab_ipc or args.lab_av or args.lab_ipc_v3 or args.lab_recovery):
+    if args.ipc_socket is not None and not (
+        args.lab_ipc or args.lab_av or args.lab_ipc_v3 or args.lab_recovery
+    ):
         parser.error("--ipc-socket nur in einem IPC-Labormodus")
     if args.lab_fail_video_after is not None and (
         not (args.lab_resilience or args.lab_ipc_v3 or args.lab_recovery)

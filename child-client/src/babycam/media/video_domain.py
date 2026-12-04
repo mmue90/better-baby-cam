@@ -72,7 +72,9 @@ class VideoDomain:
                 if not self._stop.is_set() and self.health.snapshot().state != "FAILED":
                     detector = MotionDetector(**asdict(self._config.motion))
                     worker = self._worker_factory(camera, detector, self.health)
-                    controller = self._controller_factory(self._encoder_factory(camera), self.health)
+                    controller = self._controller_factory(
+                        self._encoder_factory(camera), self.health
+                    )
                     try:
                         try:
                             worker.start()

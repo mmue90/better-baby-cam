@@ -16,7 +16,9 @@ class RecoveryClient(IpcClient):
     def __init__(self, path):
         super().__init__(path, version=VERSION)
 
-    async def exchange(self, video=False, audio=False, video_generation=None, audio_generation=None):
+    async def exchange(
+        self, video=False, audio=False, video_generation=None, audio_generation=None
+    ):
         if self.writer is None:
             raise RuntimeError("IPC-v4 nicht verbunden")
         self.sequence += 1

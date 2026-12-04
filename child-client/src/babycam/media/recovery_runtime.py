@@ -100,7 +100,9 @@ def run_recovery(
                 )
                 previous = current
                 next_report = now + 5
-            result = 0 if decision.state == "MONITORING" and link == "CONNECTED" and not failed else 1
+            result = (
+                0 if decision.state == "MONITORING" and link == "CONNECTED" and not failed else 1
+            )
             if deadline is not None and now >= deadline:
                 break
             stop.wait(0.05)

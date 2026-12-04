@@ -76,7 +76,9 @@ def validate_status(status, now):
     normalized = {"published_at": published}
     for name, keys in (("video", v3.VIDEO_KEYS), ("audio", v3.AUDIO_KEYS)):
         path = status[name]
-        if not isinstance(path, dict) or set(path) != {*keys, "generation", "observed_at", *EXTRA_KEYS}:
+        if not isinstance(path, dict) or set(path) != {
+            *keys, "generation", "observed_at", *EXTRA_KEYS
+        }:
             raise ValueError("Ungültige IPC-v4-Medienfelder")
         state, phase = path["state"], path["recovery_phase"]
         gen, retry = path["generation"], path["retry_count"]
@@ -93,7 +95,10 @@ def validate_status(status, now):
             or (state == "RECOVERING" and gen == 1)
             or (phase == "BACKOFF" and (not _number(retry_in) or retry_in > 16))
             or (phase != "BACKOFF" and retry_in is not None)
-            or (recovered is not None and (not _number(recovered) or recovered > published or gen == 1))
+            or (
+                recovered is not None
+                and (not _number(recovered) or recovered > published or gen == 1)
+            )
             or (state == "MONITORING" and gen > 1 and recovered is None)
             or (state in ("STARTING", "RECOVERING") and recovered is not None)
         ):

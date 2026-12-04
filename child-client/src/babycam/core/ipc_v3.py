@@ -100,7 +100,9 @@ async def run_core_v3(config, path, stop, duration=None, *, recovery=False):
                         decision.video_requested, decision.audio_requested, *state.generations()
                     )
                 else:
-                    status = await client.exchange(decision.video_requested, decision.audio_requested)
+                    status = await client.exchange(
+                        decision.video_requested, decision.audio_requested
+                    )
                 state.update(status)
                 retry = 0.5
                 now = monotonic()
