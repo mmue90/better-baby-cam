@@ -48,3 +48,7 @@ Beschlossen durch Nutzer: SD-Karte mit Raspberry Pi Imager vorbereiten, danach r
 | D13 | Smartphone Station am Kinderclient-AP, optional LocalOnlyHotspot | Elternclient-AP bleibt möglich; neue Provisionierung, OEM-Risiko (T25) |
 | D14 | Ed25519 mit Keystore bzw. verschlüsselter Bibliotheksidentität | Hardwareunterstützung nicht garantiert, Sicherheitsreview (T26) |
 | D15 | Mehrkameraüberwachung, ausgewählte Audio-/Videoquelle | Mehrfachwiedergabe später; keine unterdrückten Alarme, Last prüfen (T28) |
+
+## Ergänzung 04.12.2026 – R20 (Nutzeranforderung)
+
+Bestätigtes Ziel: gesunden Audio-/Videopfad bei isoliertem Ausfall des anderen Pfads nicht abschalten. Technische Vorschläge (noch nicht beschlossen): DEGRADED, kontinuierlicher Rückfallstream, getrennte IPC-v3-Freigaben, unabhängige Recovery mit Backoff. Alternative nur ereignisgesteuerter Restpfad birgt Überwachungslücken bei Verlust der anderen Erkennung. D05/D06/D09 betroffen, keine Änderung der bisherigen ID-Vergabe. Details CHILD_MEDIA_RESILIENCE.md. Nicht implementiert/getestet.
