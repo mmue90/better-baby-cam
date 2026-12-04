@@ -120,7 +120,11 @@ class MediaHealth:
                 self._fault = self._fault or "unexpected_audio"
                 return
             reference = self._start if self._audio_completed is None else self._audio_completed
-            if completed - reference > 1 or completed < reference or completed - received > 1:
+            if (
+                completed - reference > 1
+                or completed < reference
+                or not 0 <= completed - received <= 1
+            ):
                 self._fault = self._fault or "audio_analysis_gap"
             if self._audio_received is not None:
                 gap = received - self._audio_received
