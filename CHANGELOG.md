@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – IPC-v3-Ergänzungstest, 04.12.2026
+
+- Videoausfall aus ACTIVE: DEGRADED im Core nach 23 ms, Encoder OFF nach 459 ms, 3000 weitere Audioblöcke und drei neue Geräuschaktivierungen auch im Core. Keine weiteren Xruns, Clipping 0.
+- Lokale IPC-v3-Kernprüfungen bestanden; zusätzliche Hardwarefälle und vollständige Abnahme offen. Nächste Phase unabhängige Medien-Recovery. Nur Dokumentation, keine Betriebsfreigabe.
+
 ## 0.2.1-dev – IPC-v3-Wiederholung Test 2, 04.12.2026
 
 - Isolierter Videoausfall aus OFF: Audiofreigabe nach 206 ms, 3000 weitere Audioblöcke, IPC bleibt verbunden. Kein erneuter ALSA-Overrun; einzelner Clipping-Zähler beim Start.
