@@ -1,0 +1,52 @@
+# Android – manuelle Testergebnisse
+
+## Testlauf 01 – 03.12.2026
+
+- App: 0.1.0-alpha.1, [GitHub-Prerelease](https://github.com/mmue90/better-baby-cam/releases/tag/android-v0.1.0-alpha.1).
+- Quelle: Rückmeldung des Nutzers, keine unabhängige Messung.
+- Aufbau: reales Android-Smartphone, lokale In-Process-Simulation zweier Kinderclients. Gerät: Google Pixel 9a; Betriebssystem: GrapheneOS, laut Nutzer zum Testzeitpunkt neueste Version. Exakte GrapheneOS-Buildnummer und Android-Basisversion nicht angegeben; ebenso genaue Testzeit, Alarmzeitmessungen, Wiederholungszahl und Logs.
+- CI: [Android](https://github.com/mmue90/better-baby-cam/actions/runs/47028860021) und [Python](https://github.com/mmue90/better-baby-cam/actions/runs/47028859909) erfolgreich, Release veröffentlicht. Node.js-20-/setup-java-v4-Warnungen: Actions im Wartungsbranch aktualisiert; erneuter CI-Nachweis offen.
+
+| Manueller Teiltest | Ergebnis laut Nutzer |
+|---|---|
+| Benachrichtigung bei gesperrtem Display | Bestanden |
+| Akustischer Alarm bei gesperrtem Display | Bestanden |
+| Vibrationsalarm | Offen |
+| Verbindungswarnung | Bestanden |
+| Verbindungsalarm | Bestanden |
+| Wiederverbindung | Bestanden |
+| ACK-Ausfall | Bestanden |
+| Sensorfehler | Bestanden |
+| Mehrkameraüberwachung | Bestanden |
+| Hintergrundbetrieb über 30 Minuten | Offen |
+| Energiesparmodus | Bestanden |
+| Beenden des Testdienstes | Bestanden |
+
+Bilanz: 10 bestanden, 0 gemeldete Fehler, 2 offen. Die Aussagen bestätigen qualitative Teilfunktionen, keine gemessenen 4-/6-s-Grenzwerte. Keine echte WLAN-Verbindung, Medien, Authentifizierung oder OS-/OEM-Matrix getestet. Doze nicht allein durch Energiesparmodus nachgewiesen. Keine vollständige Abnahme eines Systemtestfalls oder Freigabe zur Überwachung eines Kindes.
+
+## Nacharbeit
+
+Vibration und mindestens 30 Minuten Hintergrundbetrieb prüfen; exakte GrapheneOS-Buildnummer, Android-Basisversion und Messprotokoll ergänzen. Für den Langzeittest nach 30 Minuten bei gesperrtem Display einen verzögerten simulierten Ausfall auslösen (dafür kurz entsperren und erneut sperren; dies ist kein Nachweis eines ununterbrochenen Doze-Tests). Alternativ vor dem Sperren einen verzögerten Ausfall auslösen und den Alarm nach längerer Sperrzeit kontrollieren; das misst nicht einen erst nach 30 Minuten auftretenden Ausfall. Für reproduzierbare Langzeittests eine frei wählbare Ausfallverzögerung in späterer Laborversion vorsehen. Keine Daueralarmierung unbeaufsichtigt.
+
+## Zuordnung nach ID-Migration
+
+T37: Verbindungswarnung, Verbindungsalarm, ACK-Ausfall und Wiederverbindung qualitativ bestanden; keine exakten Zeitmessungen. T38: Benachrichtigung und Ton bei gesperrtem Display, Energiesparmodus qualitativ bestanden; 30-min-Test, Doze-Messung und weitere Geräte offen. T28: Mehrkamera-Simulation bestanden. T34: simulierter Sensorfehler bestanden. T30: Ton bestätigt, Vibration und weitere Audio-/Berechtigungsfälle offen. T36: Release/Installation bestätigt, unabhängige Prüfsummen-/Updateprüfung offen. Stop des Dienstes bestanden; kein Nachweis für Prozesskill/Force-stop (T23).
+
+## Nachmeldung – Vibrationsalarm
+
+Der Nutzer meldet, dass bei einem Alarm aktuell keine Vibration wahrnehmbar ist (Pixel 9a/GrapheneOS; genauer Build und Betriebszustand nicht angegeben). Der ursprüngliche Alpha-1-Testlauf bleibt unverändert. T30/T38/T43: Vibrationsfunktion derzeit negativ gemeldet; Korrektur im Aufgabenbranch, Wiederholungstest offen. Keine bestätigte Ursache allein aus der Codeprüfung.
+
+### Erneute Nachmeldung – Alarmvibration weiterhin ohne Ausgabe
+
+Nutzer meldet auch nach der ersten Korrektur (Alarmattribute am Standardvibrator) weiterhin fehlende Vibration. Direkter Manager-Aufruf ab API 33 als nächster Diagnoseversuch; kein bestätigter Fix. Exakte APK-/OS-Buildnummer und Systemdiagnose fehlen. T30/T38/T43 bleiben offen bzw. negativ gemeldet; erneuter Gerätetest erforderlich.
+
+### Weitere Nachmeldung – direkter VibratorManager ohne spürbare Ausgabe
+
+Nutzer meldet auch nach dem direkten Manager-Aufruf weiterhin keine Vibration. Ursache nicht bestätigt. Keine weitere Vibrationsänderung in diesem Akkufunktionsschritt; Android-Systemdiagnose nach Testalarm (adb shell dumpsys vibrator_manager), konkrete OS-/APK-Buildnummer und Einstellungen fehlen. T30/T38/T43 bleiben offen bzw. negativ gemeldet. Auch neue Akkuwarnungen können auf diesem Gerät derzeit nicht als tatsächlich vibrierend bestätigt werden.
+
+## Rückmeldung 04.12.2026 – Ausgangslage für Abschnitte 4/5
+
+- Nutzer hat am Pixel 9a mit GrapheneOS bestätigt: Weckervibration war in den Systemeinstellungen deaktiviert. Nach Aktivierung vibrierte das Gerät beim Testalarm. Damit ist der bisherige USAGE_ALARM-Pfad in diesem konkreten Test nachgewiesen; keine Aussage zu gesperrtem Display, WSS-Ausfall oder der neuen Benachrichtigungskategorie. Neue Standardkategorie NOTIFICATION ist eine nachfolgende Implementierungsentscheidung und muss erneut getestet werden. Kein OS-Bug nachgewiesen.
+- Im separaten Simulator-Testchat wurden am 03.12. gelegentliche kurze HB-/ACK-Timeouts berichtet. Historische Meldung zu M08/M09 (fehlende App-Akkuwarnung) und Ladeanzeige führte zur Implementierung im PR #17. Server-Negativtests M34–M36 wurden später anhand der TLS-/HTTP-Clientausgaben geprüft; sie sind keine Android-Negativtests. Andere M-Testnummern nicht ohne zugehörigen Simulator-Testplan als Android-Abnahme übernehmen.
+- Die vorherige Android-Checkliste zeigt vorläufige positive Markierungen für Akku 20/10 %/unbekannt, Lade-/Stromzustände und Ende der Akkuwarnung; Netzwerkrecht, VPN, zwei Server, unabhängiger Ausfall und Serverneustart; Identität nach Neustart, IP-Persistenz/Änderung. Diese Markierungen wurden nicht als vollständiges Messprotokoll übermittelt; bitte als Teilhinweise, nicht als Abnahme des neuen Builds betrachten.
+- PR #17 wurde nach main gemergt; CI für dessen letzten Commit d445eb3 erfolgreich. Abschnitt 4/5 bringt geänderte Ausgabe, Discovery, UI und Diagnose, daher Regression erforderlich. Exakte APK-/OS-Buildnummer, gemessene Zeiten und Export fehlen noch. Reale Testdurchführung durch Nutzer; kein Einsatz am Kind.

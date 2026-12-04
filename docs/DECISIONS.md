@@ -1,6 +1,6 @@
 # Entscheidungsregister
 
-D02, D11 und D12 sind beschlossen; übrige Entscheidungen sind vorgeschlagen. Implementierung und Tests werden getrennt erfasst. Anforderungen stehen in REQUIREMENTS.md.
+D02, D11, D12 und D16 sind beschlossen; übrige Entscheidungen sind vorgeschlagen. Implementierung und Tests werden getrennt erfasst. Anforderungen stehen in REQUIREMENTS.md.
 
   ---------------------------------------------------------------------------------------------------------------------------------
   ID                      Vorschlag                                      Begründung / Risiko
@@ -43,12 +43,41 @@ Beschlossen durch Nutzer: SD-Karte mit Raspberry Pi Imager vorbereiten, danach r
 
 | ID | Vorschlag | Alternative / Risiko / Tests |
 |---|---|---|
-| D11 | Kotlin/Compose, API 29, native WebRTC | Flutter/Web-App; mehr Kontrolle über OS, AAR/Interop prüfen (T27/T35) |
-| D12 | Nutzerinitiierter Foreground Service | Push/WorkManager ungeeignet für lokalen 2-s-Takt; OS-Grenzen (T21–T23/T30) |
+| D17 | Kotlin/Compose, API 29, native WebRTC | Flutter/Web-App; mehr Kontrolle über OS, AAR/Interop prüfen (T27/T35) |
+| D18 | Nutzerinitiierter Foreground Service | Push/WorkManager ungeeignet für lokalen 2-s-Takt; OS-Grenzen (T37/T38/T23/T30) |
 | D13 | Smartphone Station am Kinderclient-AP, optional LocalOnlyHotspot | Elternclient-AP bleibt möglich; neue Provisionierung, OEM-Risiko (T25) |
 | D14 | Ed25519 mit Keystore bzw. verschlüsselter Bibliotheksidentität | Hardwareunterstützung nicht garantiert, Sicherheitsreview (T26) |
 | D15 | Mehrkameraüberwachung, ausgewählte Audio-/Videoquelle | Mehrfachwiedergabe später; keine unterdrückten Alarme, Last prüfen (T28) |
 
+## D16 – 01.12.2026
+
+Beschlossen durch Nutzer: Android-App als APK direkt über GitHub Releases verteilen, ohne Google Play. Umsetzungsvorschlag: getrennte Labor-App-ID, manuelles Prerelease auf main, persistenter privater Signierschlüssel in Actions-Secrets, APK-Signaturprüfung und SHA-256. Workflow umgesetzt; erster Labor-Prerelease veröffentlicht. Keine Produktfreigabe. Siehe [ANDROID_RELEASE.md](ANDROID_RELEASE.md).
+
+## ID-Migration – 03.12.2026
+
+Die bereits beschlossenen Kinderclient-IDs D11 (arm64/Trixie), D12 (Imager/Bash) und die Kinderclient-Tests T21 (Grundinstallation), T22 (Ressourcenreserve) bleiben unverändert. Die kollidierenden Android-Einträge erhalten neue, bislang unbenutzte IDs:
+
+| Alte Android-ID | Neue ID | Bedeutung |
+|---|---|---|
+| D11 | D17 | Kotlin/Compose, API 29, WebRTC |
+| D12 | D18 | Nutzerinitiierter Foreground Service |
+| T21 | T37 | Heartbeat-/ACK- und Zustandslogik |
+| T22 | T38 | Android-Hintergrundalarmierung/Doze |
+
+Alle anderen IDs bleiben unverändert; ältere Git-Commits, PRs und historische Changelog-Einträge sind im jeweiligen Kontext zu lesen. Neue IDs projektweit im Register und Testplan prüfen, auch bei parallelen Aufgabenbranches. Keine Änderung des Entscheidungsstatus durch Umnummerierung.
+
+## D19 – 03.12.2026 (vorgeschlagen)
+
+Separates Alpha-2-Laborprofil über WSS/TLS 1.3 mit gegenseitiger Zertifikatsauthentifizierung, individueller Labor-PKI und Peer-Pins; lokale DNS-SD-Erkennung, kein Relay. Alternative: direkt vollständiges Ed25519-/WebRTC-Pairing, höhere Abhängigkeit von noch offenen Sicherheitsentscheidungen. Laborprofil ermöglicht frühe reale WLAN- und Alarmtests; PKI-/Android-Interop und TCP-Head-of-Line-Risiko prüfen. Keine Wiederverwendung des APK-Schlüssels und kein Ersatz für Produkt-Pairing. [Spezifikation](NETWORK_SECURITY_ALPHA2.md), T39–T44; nicht implementiert/getestet.
+
+D19 Teilimplementierung: Simulator und Android-Codec/Labor-PKI/WSS-Transport vorhanden; WLAN-Bindung mit manueller IPv4, Discovery und Produktidentitäten offen. Entwurfsstatus unverändert; T39–T44 keine vollständige Abnahme. [Android-WSS-Labor](ANDROID_NETWORK.md).
+
+## Externer Relay – Implementierungsvorschlag (03.12.2026)
+
+Zu D07/O06/O12: ein gemeinsames Image (Debian Slim, aiohttp und coturn) statt zweier Container, statische Labor-ACL und flüchtige Sitzungen. Host-Netz für TURN als Vorschlag, dedizierte VM/Firewall nötig. GHCR-Workflow manuell. Keine neue verbindliche Sicherheitsentscheidung; Produkt-Pairing, Wire-Vertrag und Testfreigabe offen. [Details](../server/README.md).
+
 ## Ergänzung 04.12.2026 – R20 (Nutzeranforderung)
 
 Bestätigtes Ziel: gesunden Audio-/Videopfad bei isoliertem Ausfall des anderen Pfads nicht abschalten. Technische Vorschläge (noch nicht beschlossen): DEGRADED, kontinuierlicher Rückfallstream, getrennte IPC-v3-Freigaben, unabhängige Recovery mit Backoff. Alternative nur ereignisgesteuerter Restpfad birgt Überwachungslücken bei Verlust der anderen Erkennung. D05/D06/D09 betroffen, keine Änderung der bisherigen ID-Vergabe. Details CHILD_MEDIA_RESILIENCE.md. Nicht implementiert/getestet.
+
+Implementierungsstand: lokale R20-Stufe 1 implementiert und in den definierten Hardware-Kurztests A–D getestet. Kontinuierlicher lokaler Rückfall erprobt, IPC v3 und produktive Freigabe offen. Vorschlagsstatus der übrigen technischen Entscheidungen unverändert.

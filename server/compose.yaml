@@ -1,0 +1,22 @@
+services:
+  relay:
+    image: ghcr.io/mmue90/better-baby-cam-relay:${RELAY_TAG:-edge}
+    network_mode: host
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+    volumes:
+      - ./runtime:/config:ro
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 64
+    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "2m"
+        max-file: "2"

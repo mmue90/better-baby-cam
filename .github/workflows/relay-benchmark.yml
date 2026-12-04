@@ -1,0 +1,33 @@
+name: Relay Benchmark
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feature/relay-benchmark']
+    paths: ['server/benchmarks/**', '.github/workflows/relay-benchmark.yml']
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [udp, tcp, tls]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Berichtstests
+        run: python3 -m unittest discover -s server/benchmarks -p 'test_*.py' -v
+      - name: Benchmark (isoliertes Docker-Netz)
+        run: bash server/benchmarks/run.sh --modes ${{ matrix.mode }} --seconds 8 --output benchmark-results
+      - name: Zusammenfassung
+        if: always()
+        run: if [ -f benchmark-results/report.md ]; then cat benchmark-results/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Messdaten
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: relay-benchmark-${{ matrix.mode }}
+          path: benchmark-results/
+          if-no-files-found: warn
+          retention-days: 30

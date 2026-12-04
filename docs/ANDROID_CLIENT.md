@@ -1,6 +1,6 @@
 # Android-Client – Architektur und Funktionskonzept
 
-Stand 30.11.2026, Konzept 0.2.1-dev. D11–D15 vorgeschlagen, nicht implementiert oder getestet. Anforderungen R01–R19 bleiben unverändert.
+Stand 30.11.2026, Konzept 0.2.1-dev. D13–D15, D17/D18 vorgeschlagen; Teilimplementierung und Tests siehe Implementierungsstand. Anforderungen R01–R19 bleiben unverändert.
 
 ## Ziel und Abgrenzung
 Native Empfänger-App als Alternative zum dedizierten Elternclient. Kein Cloud-Konto, keine Aufzeichnung, keine lokale Bewegungserkennung, kein Gegensprechen im MVP. Mindestens zwei Kameras unabhängig überwachen; eine aktive Zuschauer-Sitzung je Kamera gemäß D08, kein stilles Verdrängen eines anderen Elternclients. Smartphone-Akku und alle ausgewählten Kinderclients anzeigen. R12/R13 beim Smartphone geräteabhängig prüfen.
@@ -55,5 +55,31 @@ Siehe ANDROID_TESTPLAN.md. Erst Simulator/Unit-Tests, dann Android-Interop mit K
 - https://developer.android.com/reference/android/net/nsd/NsdManager
 - https://developer.android.com/privacy-and-security/local-network-permission
 - https://developer.android.com/privacy-and-security/keystore
+
+## Implementierungsstand 01.12.2026
+
+Laborprototyp 0.1.0-alpha.1 im Aufgabenbranch: Kotlin, API 29–35 (target 35), lokale Simulation, 2-s-Takt/4-s-Warnung/6-s-Alarm, unabhängige Kameras, specialUse-FGS mit WakeLock, Alarmton/Vibration und verzögerter Ausfall. Android-Views statt Compose und flüchtige Snapshots statt vollständiger MVVM-Module für diesen Spike. Kein echter Netzwerk-/Medienpfad, kein sicherheitskritischer Wire-Ersatz. Produktarchitektur bleibt vorgeschlagen. Zeitgeberlücken werden im Testlauf festgehalten; Prozesskill kann Alarm verhindern. Siehe [Labor-App](../mobile-app/android/README.md) und [GitHub-Verteilung](ANDROID_RELEASE.md). CI und erster manueller Laborlauf erfolgreich (siehe [Testergebnisse](ANDROID_TESTRESULTS.md)); keine vollständige Abnahme.
+
+## Alpha-2-Schnittstellenentwurf (D19)
+
+Siehe [sichere Netzwerkkommunikation](NETWORK_SECURITY_ALPHA2.md). Labormodus erhält manuell provisionierte mTLS-Identitäten, WSS, getrenntes DNS-SD und WLAN-gebundene Sockets, unabhängige HB/ACK-Sitzungen, Statusabgleich und Alarm bei realem Netzverlust. GrapheneOS-Netzberechtigung und FGS-Typ connectedDevice für Netzbetrieb prüfen. Interne Simulation bleibt erhalten. Keine echte Medienübertragung und kein Produkt-QR-Pairing in Alpha 2; keine Implementierung in diesem Schritt.
+
+## Alpha 2 – Abschnitt 1 (Implementierung im Aufgabenbranch)
+
+CameraTransport, MessageCodec, LabMessage, SessionSupervisor und SimulationTransport implementiert. Die interne Simulation nutzt validierte Lab-v1-JSON-Nachrichten einschließlich Hello, Statusabgleich, unabhängigen HB/ACK-Zeitgebern und Reconnect mit Generationen. Der Foreground Service/Alarmweg bleibt unverändert. Kein reales Netzwerk, kein TLS-Nachweis, keine Zertifikatsablage. Gson 2.13.2 als strikter Streaming-Tokenizer, zusätzliche Feld-/Duplikat-/Größenprüfung. Vor WSS-Anbindung Sendefortschritt, Queue-Limits und Threading des Adapters prüfen; send() im aktuellen In-Process-Transport ist synchron und blockiert nicht. Abschnitt 2: Zertifikate und TLS. App-Version bleibt alpha.1 bis integrierter Alpha-2-Release; kein Release in diesem Branch.
+
+## Alpha 2 – Abschnitt 2 (Implementierung im Aufgabenbranch)
+
+[Laboridentität und TLS](ANDROID_LAB_IDENTITY.md): Import der vorhandenen Simulator-Dateien client.p12, ca.pem, peers.json; expliziter Fingerprint-Abgleich, app-private AES-GCM-Ablage mit AndroidKeyStore, individuelle TLS-1.3-Clientidentität und gepinnte Serverprüfung. Lokale Verwaltungsoberfläche; kein WSS-Adapter/INTERNET, keine Änderung der internen Simulation. JVM-Tests und Gerätematrix getrennt; reale Android-Provider-/PKI-Interop noch offen. Abschnitt 3 bindet die authentifizierte Verbindung an WSS und WLAN.
+
+## Alpha 2 – Abschnitt 3 (Implementierung im Aufgabenbranch)
+
+[WSS-Netzwerkbetrieb](ANDROID_NETWORK.md): WebSocketTransport mit vorab authentifiziertem TLS-Socket, Java-WebSocket 1.6.0, WLAN-Bindung und manueller numerischer IPv4, unabhängige RemoteCamera-Sitzungen, bestätigter Sendefortschritt, Statusanzeige und connectedDevice-FGS. Interne Simulation separat. Discovery/komfortable Geräteverwaltung und Diagnoseexport folgen Abschnitt 4. Keine Medien, kein Release; JVM-/Android-Gerätetests getrennt.
+
+Manuelle Serveradressen bleiben lokal gespeichert (ServerAddressStore), werden an den aktuellen Vertrauenskontext gebunden und vor dem WSS-Test vorausgefüllt. Keine automatische Verbindung oder neue Zulassung aus Adressdaten. Siehe [ANDROID_NETWORK.md](ANDROID_NETWORK.md).
+
+Alpha-2-Labor: BatteryMonitor je externer WSS-Kamera, Akkuwarnung <=20 % (kritisch <=10 %) oder unbekannt, 6 s Startfrist bei fehlendem Erststatus; Lade- und externe Versorgung unabhängig angezeigt. Warnanforderung alle 30 s bzw. bei Warnstufenwechsel, Verbindungs-/Sensoralarm hat Vorrang. Schwellen Labor-Entwurf; T12/T44/T30/T43 Geräteprüfung offen. Keine Wire-Änderung.
+
+Abschnitt 4/5: explizite WLAN-gebundene DNS-SD-Suche ab API 33 mit Adresshinweisen nur für provisionierte Identitäten; manuelle Eingabe bleibt. Lokale Alarmkategorie NOTIFICATION standardmäßig, ALARM optional; Änderung nur gestoppt. Langzeitdiagnose flüchtig, expliziter Text-Export, keine Geheimnisse. Native Views bleiben; produktive Gerätekopplung/Compose und automatische Re-Discovery später. [Gerätetestablauf](ANDROID_LAB_CHECKOUT.md).
 
 R20 (04.12.2026): Normaler Ereignisbetrieb bleibt bestehen. Bei isoliertem Audio-/Videoausfall gesunden empfangenen Track weiter abspielen und Teilausfall klar anzeigen/akustisch melden, auch bei gesundem Heartbeat. Kontinuierlicher Rückfallstream vom Sender vorgeschlagen. Empfangsfehler getrennt prüfen; keine Stille oder eingefrorenes Bild als funktionierendes Medium ausgeben. Quittierung beeinflusst nicht den gesunden Track; Recovery erst nach validierter Wiederherstellung. Zielarchitektur, noch keine App-Implementierung oder Interop-Validierung. Siehe CHILD_MEDIA_RESILIENCE.md.

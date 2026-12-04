@@ -1,6 +1,6 @@
 # Systemarchitektur
 
-Version 0.2.1-dev -- Entwurf (D01--D15).
+Version 0.2.1-dev -- Entwurf (D01--D19).
 
 ## System
 
@@ -42,9 +42,25 @@ System STARTING/READY/DEGRADED/SHUTDOWN; WLAN OFFLINE/CONNECTING/LAN/DIRECT_AP; 
 
 Elternclient: Display, Lautsprecher, unabhängige Alarmierung pro Kamera, Livebild, Akkustände, Ereignispriorisierung. Pi Zero 2 W + 5-Zoll-HDMI als Kandidat; Pi 4 als Alternative bei Mehrstream-Last. App Android zuerst, iOS später; Hintergrundalarmierung gesondert testen. Server: WSS-Signaling und coturn, TLS, kurzlebige TURN-Zugangsdaten, keine Medienentschlüsselung. Serverausfall darf LAN-Betrieb nicht beeinträchtigen. Details offen.
 
-### Android-Client (D11–D15, vorgeschlagen)
+### Android-Client (D13–D15, D17/D18 vorgeschlagen)
 
 Siehe [Android-Konzept](ANDROID_CLIENT.md): nativer Empfänger, Foreground Service als Sitzungsbesitzer, unabhängige Überwachung je Kamera. Direktmodus zusätzlich Kinderclient-AP mit Smartphone als Station vorgeschlagen; AP-Provisionierung und mehrere Stationen prüfen. Keine Änderung der verbindlichen Anforderungen oder Hardwareentscheidung.
+
+Android-Laborprototyp: lokale Testquellen statt Netzwerk, 250-ms-Monitortick mit monotoner Uhr, eigener Service und zwei unabhängige Zustandsmaschinen; keine reale Betriebsbereitschaft. D16: GitHub-APK-Verteilung, siehe [Release-Anleitung](ANDROID_RELEASE.md). Kinderclient und Wire-Entwurf unverändert.
+
+### Alpha-2-Netzwerk-Labor (D19, vorgeschlagen)
+
+Android-MonitoringService erhält eine separate WSS-Transportquelle pro simuliertem Kinderclient, mTLS und WLAN-Bindung; externe Python-Simulatoren liegen unter simulator/. Keine Medien, keine Produkt-Identitäten, kein Relay. Interne Alpha-1-Simulation bleibt separat. Gemeinsame [Schnittstellenspezifikation](NETWORK_SECURITY_ALPHA2.md); erster Serverentwurf unter simulator/ mit einem asyncio-Prozess je Kamera, Docker-Hostnetz, expliziter LAN-Bindung und lokalem Unix-Socket; siehe simulator/README.md. Kein Produkt- oder Gerätefreigabenachweis.
+
+Alpha-2-Abschnitt 3: Android-RemoteCamera mit eigenem WebSocketTransport je Peer, TLS vor Upgrade, WLAN-Bindung, begrenzte Reader-/Writer-/Watchdog-Threads, bestätigter Sendefortschritt und Status an gemeinsamen MonitoringService. Interne Simulation getrennt, manuelle IPv4, mDNS folgt. Siehe [ANDROID_NETWORK.md](ANDROID_NETWORK.md); keine Produktfreigabe.
+
+### Externer Relay (Implementierungsentwurf)
+
+Ein schlanker Container mit WSS-Rendezvous (aiohttp) und coturn, flüchtigem Zustand, statischer Labor-Zulassung und kurzlebigen TURN-Credentials. GHCR-Verteilung manuell. [Details](../server/README.md). Keine Änderung am lokalen Betrieb oder Alpha-2-Laborprofil. Produkt-Peer-Authentifizierung und Freigabe offen.
+
+Coturn 4.19.2 aus festem Quellcommit im Multi-Stage-Docker-Build; nur benötigte Laufzeitbibliotheken, kein externer DB-Treiber. Ein Container und alle Client-Schnittstellen unverändert. [Builddetails](../server/turn/README.md).
+
+Alpha-2-Abschnitt 4/5: Android DiscoveryManager/DiscoveryHints (NsdManager auf eindeutigem WLAN, manuelle IPv4-Fallback), bestehende provisionierte Serververwaltung, AlarmSettings/DiagnosticJournal. Adresshinweis getrennt von Authentifizierung; keine Wire-Änderung. Zwei neue echte Python-Interop-Tests, Gerätemessungen offen. [Geräteablauf](ANDROID_LAB_CHECKOUT.md).
 
 ## Audio-Laborintegration (03.12.2026)
 
@@ -58,4 +74,4 @@ Erste isolierte Stufe implementiert: ALSA-hw-Aufnahme via arecord-Pipe (S32_LE S
 
 Neue Zielanforderung ersetzt die gemeinsame Fehlerabschaltung als Produktziel; bisheriges IPC-v2-Laborverhalten bleibt historisch dokumentiert und im Code unverändert. Getrennte Gesundheits- und Encoderzustände für Audio/Video, DEGRADED bei Teilausfall, FAILED bei Totalausfall oder fatalem gemeinsamem Fehler. Gesunden Pfad bei isoliertem Fehler erhalten; kontinuierlicher Rückfallstream bei gültiger Autorisierung/Freigabe vorgeschlagen. Keine READY-Anzeige im Teilausfall. Unabhängige Lebenszyklen, Pfadfreigaben, begrenzte Wiederanlaufversuche und IPC v3 vorgeschlagen. Implementierung vor Opus/WebRTC, keine Hardwareänderung. Details [CHILD_MEDIA_RESILIENCE.md](CHILD_MEDIA_RESILIENCE.md).
 
-Stufe 1 implementiert: explizites lokales --lab-resilience mit getrennten VideoDomain-/AudioDomain-Zuständen und eigenem Video-Steuerthread; normaler ODER-Nachlauf, DEGRADED mit kontinuierlicher lokaler Anforderung des gesunden Pfads, keine automatische Recovery. Video-H.264 wird verworfen; Audio nur Analyse (keine Opus-Kodierung). IPC v1/v2 unverändert, v3 offen. Feinere Trennung innerhalb eines Medienpfads und native Blockaden offen. Hardwaretest A (Audio-EOF, 1279 weitere Frames im selben Zyklus) und C (simulierter Videoausfall, 1999 weitere Audioblöcke) bestanden. B und D nach VOX-Kalibrierempfehlung -55 dBFS erfolgreich wiederholt: B startet H.264 aus OFF nach Audio-EOF (225 ms bis erstem protokolliertem Frame), 2093 Frames im Rückfall; D Nachlaufende und OFF bestätigt, danach >50 s beide Analysen aktiv. Tatsächlicher Schwellenwert nicht im Log, Code-Default unverändert. Alle vier lokalen Kurztests bestanden, keine vollständige R20-Abnahme. CHILD_MEDIA_RESILIENCE.md.
+Stufe 1 implementiert: explizites lokales --lab-resilience mit getrennten VideoDomain-/AudioDomain-Zuständen und eigenem Video-Steuerthread; normaler ODER-Nachlauf, DEGRADED mit kontinuierlicher lokaler Anforderung des gesunden Pfads, keine automatische Recovery. Video-H.264 wird verworfen; Audio nur Analyse (keine Opus-Kodierung). IPC v1/v2 unverändert, v3 offen. Feinere Trennung innerhalb eines Medienpfads und native Blockaden offen. Hardwaretest A (Audio-EOF, 1279 weitere Frames im selben Zyklus) und C (simulierter Videoausfall, 1999 weitere Audioblöcke) bestanden. B und D nach VOX-Kalibrierempfehlung -55 dBFS erfolgreich wiederholt: B startet H.264 aus OFF nach Audio-EOF (225 ms bis erstem protokolliertem Frame), 2093 Frames im Rückfall; D Nachlaufende und OFF bestätigt, danach >50 s beide Analysen aktiv. Der Nutzer bestätigte -55 dBFS für B und D; der Schwellenwert ist nicht im Log enthalten, Code-Default unverändert. Alle vier lokalen Kurztests bestanden, keine vollständige R20-Abnahme. CHILD_MEDIA_RESILIENCE.md.

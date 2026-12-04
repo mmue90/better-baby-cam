@@ -1,0 +1,45 @@
+name: Simulator CI
+on:
+  push:
+    paths: ['simulator/**', '.github/workflows/simulator-ci.yml']
+  pull_request:
+    paths: ['simulator/**', '.github/workflows/simulator-ci.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - run: pip install -r simulator/requirements.txt
+      - name: Unit-Tests
+        run: python -m unittest discover -s tests -p 'test_protocol.py' -v
+        working-directory: simulator
+      - name: WSL-Launcher Vorprüfung
+        run: |
+          bash -n wsl/manage.sh
+          bash wsl/manage.sh --help
+          python -m unittest discover -s tests -p 'test_wsl_preflight.py' -v
+        working-directory: simulator
+      - name: PowerShell-Syntax
+        shell: pwsh
+        run: |
+          foreach ($file in Get-ChildItem simulator/windows/*.ps1) {
+            $tokens = $null
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors.Count -ne 0) { $errors | Write-Error; exit 1 }
+          }
+      - name: TLS- und WebSocket-Integrationstests
+        run: python -m unittest discover -s tests -p 'test_integration.py' -v
+        working-directory: simulator
+      - run: docker build -t babycam-lab-ci simulator
+      - name: Docker-Integration (mTLS, Hello, Status, HB/ACK)
+        run: python -m unittest discover -s tests -p 'test_integration.py' -k valid_mtls -v
+        working-directory: simulator
+        env:
+          LAB_TEST_IMAGE: babycam-lab-ci

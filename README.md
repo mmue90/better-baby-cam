@@ -1,6 +1,6 @@
 # WLAN-Videobabyfon -- Eigenentwicklung
 
-Konzeptstand 0.2.1-dev | Softwaregrundgerüst 0.2.1-dev | Laborentwicklung
+Konzeptstand 0.2.2-dev | Softwaregrundgerüst 0.2.0-dev | Laborentwicklung
 
 Ziel: sicheres, kostengünstiges WLAN-Babyfon mit Kinderclient, dediziertem Elternclient und optionaler App. Kein medizinisches Überwachungsgerät. Kein Einsatz als alleinige Überwachung vor erfolgreicher Validierung.
 
@@ -8,7 +8,7 @@ Ziel: sicheres, kostengünstiges WLAN-Babyfon mit Kinderclient, dediziertem Elte
 
 -   docs/REQUIREMENTS.md: verbindliche Anforderungen
 -   docs/ARCHITECTURE.md: System- und Softwareentwurf
--   [Android-Konzept](docs/ANDROID_CLIENT.md) / [Android-Testplan](docs/ANDROID_TESTPLAN.md)
+-   [Android-Konzept](docs/ANDROID_CLIENT.md) / [Android-Testplan](docs/ANDROID_TESTPLAN.md) / [Android-Testresultate](docs/ANDROID_TESTRESULTS.md) / [Sichere Netzwerkkommunikation Alpha 2](docs/NETWORK_SECURITY_ALPHA2.md) / [Android-Laboridentität](docs/ANDROID_LAB_IDENTITY.md) / [Android-WSS-Labor](docs/ANDROID_NETWORK.md) / [Laborprototyp](mobile-app/android/README.md) / [GitHub-APK-Verteilung](docs/ANDROID_RELEASE.md)
 -   docs/hardware/BOM_KINDERCLIENT.csv / docs/hardware/BOM_ELTERNCLIENT.csv: Stücklisten
 -   docs/GPIO_MAPPING.md: vorgeschlagene Pinbelegung
 -   docs/PROTOCOL.md / docs/SECURITY.md: Schnittstellen und Sicherheitsentwurf
@@ -17,7 +17,7 @@ Ziel: sicheres, kostengünstiges WLAN-Babyfon mit Kinderclient, dediziertem Elte
 -   docs/TESTPLAN.md: Abnahmekriterien
 -   CHANGELOG.md: Versionshistorie
 
-Status: Anforderungen verbindlich; D02 (USV und Direktmontage), D11 (arm64) und D12 (Imager + Bash) beschlossen, mechanische und elektrische Validierung offen; übrige technische Lösungen vorgeschlagen; Grundinstallationsskript implementiert, Zielhardwaretests offen. Bei Widersprüchen gelten die Anforderungen vor dem Entwurf. Änderungen an Schnittstellen in allen betroffenen Dateien nachführen. IDs nicht wiederverwenden. Preise sind Schätzwerte, keine aktuellen Angebote.
+Status: Anforderungen verbindlich; D02 (USV und Direktmontage), D11 (arm64) und D12 (Imager + Bash) und D16 (GitHub-APK-Verteilung) beschlossen, mechanische und elektrische Validierung offen; übrige technische Lösungen vorgeschlagen; Grundinstallationsskript implementiert, Zielhardwaretests offen. Bei Widersprüchen gelten die Anforderungen vor dem Entwurf. Änderungen an Schnittstellen in allen betroffenen Dateien nachführen. IDs nicht wiederverwenden. Preise sind Schätzwerte, keine aktuellen Angebote.
 
 ## Entwicklung
 
@@ -39,3 +39,7 @@ Die Einstiegspunkte melden ohne --version einen nicht implementierten Dienst und
 ## Raspberry Pi einrichten
 
 Verbindliche Auswahl: Raspberry Pi OS Lite (64 Bit). Nach Imager und SSH das [Installationsverfahren](docs/INSTALLATION.md) verwenden. Der Laborprototyp ist noch kein funktionsfähiges Babyfon.
+
+## Externer Relay
+
+Erster Implementierungsentwurf unter [server/](server/README.md) für WSS-Rendezvous und coturn, mit Docker Compose und manuellem GHCR-Workflow. Nicht produktionsfreigegeben; der lokale Simulator bleibt getrennt.

@@ -1,0 +1,87 @@
+name: Android GitHub prerelease
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-lab-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: mobile-app/android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        with:
+          gradle-version: '8.9'
+      - name: Android SDK einrichten
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Python-Simulator für WSS-Interop vorbereiten
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/babycam-wss-venv"
+          "$RUNNER_TEMP/babycam-wss-venv/bin/python" -m pip install -r ../../simulator/requirements.txt
+          echo "BABYCAM_TEST_PYTHON=$RUNNER_TEMP/babycam-wss-venv/bin/python" >> "$GITHUB_ENV"
+          echo "BABYCAM_TEST_SIMULATOR=$GITHUB_WORKSPACE/simulator" >> "$GITHUB_ENV"
+      - name: Unit-Tests und Lint
+        run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug
+      - name: Signierte Labor-APK erstellen
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${ANDROID_KEYSTORE_BASE64:?Signierschlüssel fehlt}"
+          : "${ANDROID_KEYSTORE_PASSWORD:?Keystore-Passwort fehlt}"
+          : "${ANDROID_KEY_ALIAS:?Alias fehlt}"
+          : "${ANDROID_KEY_PASSWORD:?Schlüsselpasswort fehlt}"
+          umask 077
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/android-release.p12"
+          trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          gradle --no-daemon :app:assembleRelease
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+      - name: APK mit Prüfsumme veröffentlichen
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^prototypeVersion=//p' gradle.properties)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
+          tag="android-v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag existiert bereits; Version erhöhen."
+            exit 1
+          fi
+          # Vorhandene Tags niemals verschieben oder fremde Commits veröffentlichen.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f "ref=refs/tags/$tag" -f "sha=$GITHUB_SHA" >/dev/null
+          mkdir -p "$RUNNER_TEMP/android-assets"
+          asset="better-baby-cam-lab-$version.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/android-assets/$asset"
+          cd "$RUNNER_TEMP/android-assets"
+          sha256sum "$asset" > "$asset.sha256"
+          gh release create "$tag" "$asset" "$asset.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
+            --title "Android $version – Laborprototyp" \
+            --notes "Nur lokale Simulation, keine echten Kameras. Nicht zur Überwachung eines Kindes verwenden. Geräte- und Hintergrundtests ausstehend."

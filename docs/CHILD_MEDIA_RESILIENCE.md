@@ -77,7 +77,7 @@ Kalibrierlauf -55 dBFS abgeschlossen: 7500 Blöcke, 7400 gültig, 142 aktiv/12 P
 
 ## Wiederholungstests B und D, 04.12.2026
 
-Nach Empfehlung der lokalen VOX-Kalibrierung auf -55 dBFS wurden zwei neue Nutzerlogs eingereicht. Der tatsächlich geladene Schwellenwert ist in den R20-Logs nicht enthalten; -55 wird als Testkontext angenommen, nicht unabhängig bestätigt.
+Nach Empfehlung der lokalen VOX-Kalibrierung auf -55 dBFS wurden zwei neue Nutzerlogs eingereicht. Der Nutzer bestätigte anschließend ausdrücklich, dass bei beiden Wiederholungstests -55 dBFS eingestellt waren. Der tatsächlich geladene Schwellenwert ist in den R20-Logs nicht enthalten; Bestätigung durch Nutzer, keine unabhängige Logprüfung.
 
 B (120 s): MONITORING/IDLE ab 13:02:32,322, encoder OFF/cycle 0, beide Ereignisse inaktiv. EOF-Fehlermeldung 13:03:05,261 (32,939 s nach erster IDLE-Meldung; genauer Kill-Zeitpunkt fehlt). DEGRADED/FALLBACK 13:03:05,282 (+21 ms), video MONITORING, audio FAILED/audio_worker_error, sound=null, video_requested=True, audio_requested=False, hold=0. STARTING 13:03:05,334 (+73 ms), ACTIVE/erstes protokolliertes Frame 13:03:05,486 (+225 ms ab EOF-Log bzw. +204 ms ab DEGRADED). Durchgehend motion=False in den Statusmeldungen, kein ereignisbedingter Start. Letzte ACTIVE-Meldung 13:04:25,823 (80,337 s seit erster ACTIVE-Meldung), 2010 Frames. Ende 13:04:30,008, OFF, 2093 Frames in einem Zyklus (ca. 83,7 s kodiertes Video bei 25 fps), 1194 Kameraanalysen (+844 ab DEGRADED), Audiozähler bei 1805 eingefroren. Max. Kameraanalyseabstand 136,9 ms, Audioempfangsabstand 128,7 ms bereits beim Startup, Video-PTS 40,011 ms, Clipping 0. Exit 1 erwartungsgemäß. Standby-Rückfall und fortgesetztes Encoding über 30 s hinaus bestätigt.
 

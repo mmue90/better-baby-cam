@@ -1,0 +1,44 @@
+# Android Alpha 2 – Laboridentität und TLS
+
+Stand 03.12.2026 | Abschnitt 2 | Implementierung im Aufgabenbranch, D19 weiterhin Laborentwurf. Kein produktives Pairing und noch kein WSS-Netzwerkbetrieb.
+
+## Import vorbereiten
+
+Der vorhandene Simulator erzeugt mit `python -m lab.pki` die Labor-PKI (siehe [simulator/README](../simulator/README.md)). Aus genau einem Client-Verzeichnis (z. B. client-1) werden lokal und vertrauenswürdig übertragen:
+
+| Datei | Inhalt |
+|---|---|
+| client.p12 | Individueller passwortgeschützter Client-Schlüssel, Leaf und ggf. CA |
+| ca.pem | Öffentliches Labor-CA-Zertifikat |
+| peers.json | client_id, client_spki_sha256, ca_sha256, servers mit server_id, dns_name, port, spki_sha256 |
+
+Nicht den APK-Signierschlüssel, server.key, offline-ca/ca.key oder Dateien anderer Client-Identitäten verwenden. Kein Schlüsselmaterial in Git, Chat oder Release-Assets. Dokumentauswahl lokal durchführen, keine Cloud-Speicher nötig. Der Import unterstützt das aktuell vom Simulator erzeugte Format: eine selbstsignierte P-256-Labor-CA (pathLen 0, keyCertSign), ein direkt signiertes Client-Leaf (SHA-256/ECDSA, clientAuth, digitalSignature, exakte URI-SAN) und bis zu vier unabhängige Server-Pins. Keine Zwischen-CA oder beliebigen weiteren PKCS12-Schlüssel. Diese Einschränkung entspricht dem aktuellen Generator; kein allgemeiner Zertifikatsmanager.
+
+## Bedienung
+
+1. App öffnen → Labor-Zertifikate verwalten. Die interne Simulation bleibt verfügbar, auch ohne importierte Identität.
+2. Die drei Dateien über Androids System-Dateiauswahl auswählen, PKCS12-Passwort eingeben, **Dateien prüfen und Fingerprints anzeigen**.
+3. Die angezeigten CA-, Client- und sämtlichen Server-Fingerprints sowie IDs unabhängig am vertrauenswürdigen PKI-Rechner kontrollieren, nicht nur gegen dieselben übertragenen Dateien. Beispiel zur unabhängigen Kontrolle auf dem PKI-Rechner (öffentliche Fingerprints; kein Schlüssel-Export):
+   ```sh
+   openssl x509 -in client-1/ca.pem -noout -fingerprint -sha256
+   openssl x509 -in server-1/server.pem -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256
+   ```
+   Der CA-Fingerprint bezieht sich auf das DER-Zertifikat, die Client-/Server-Pins auf DER-SPKI. Client-Pin und IDs aus dem vertrauenswürdigen ursprünglichen peers.json prüfen. Bei Abweichung abbrechen, niemals bestätigen.
+4. **Geprüft – speichern**. Bei Neustart wird der lokale Bestand erneut geprüft und angezeigt. Die Anzeige bedeutet nur lokal validierte Provisionierung, **keinen erfolgreichen Netzwerk-Handshake**. Transferkopien auf dem Smartphone anschließend entfernen.
+5. Fehlerhafte Eingaben werden abgelehnt; vor bestätigtem Import wird der vorhandene Bestand nicht ersetzt. Löschen entfernt lokalen AES-Schlüssel und Datei. Serverseitige Zulassung separat widerrufen (Simulator-README). Zertifikatswechsel erfordert ausdrücklich neuen geprüften Import. Ein abgelaufenes Zertifikat ist nicht mehr nutzbar; kein stiller Downgrade.
+
+## Implementierung
+
+- PeerManifestCodec: striktes, begrenztes JSON (64 KiB je Importdatei), keine unbekannten/doppelten Felder, UUID v4, exakter DNS-Name, Ports 1024–65535, eindeutige IDs/Pins; kein Vertrauen in mDNS. Ein Manifest ist selbst nicht signiert, deshalb expliziter unabhängiger Fingerprint-Abgleich.
+- CertificateImporter/CertificateRules: X.509, PKCS12, PKIX-Pfad zum einzigen Labor-Trust-Anchor, Gültigkeit, Rollen/EKU, KU, Kurve und Signaturalgorithmus, exakte SAN-Bindung, CA-/Client-SPKI-Fingerprint und Schlüsselbesitz via signierter Zufallschallenge. Expliziter Allowlist-Widerruf statt Online-CRL/OCSP im isolierten Labornetz.
+- IdentityStore/IdentityEnvelope: private PKCS8-Schlüsselbytes und Zertifikate/Manifest in einem versionierten AES-256-GCM-Container mit providererzeugter 96-Bit-IV und AAD; AndroidKeyStore-AES-Schlüssel nicht exportierbar, app-private noBackupFilesDir, AtomicFile, erneute Prüfung nach Schreiben und beim Laden. Kein persistiertes PKCS12-Passwort, keine Klartext-Schlüsseldatei, keine System-CA, kein Backup. Arbeitskopien nach Möglichkeit überschreiben. JVM/Provider können Kopien behalten; der importierte Leaf-Schlüssel liegt für TLS im Prozessspeicher, nicht als hardwaregebundener EC-Schlüssel. Kein Nachweis hardwaregestützter AES-Ablage auf jedem Gerät. Keine Biometrie pro Handshake, damit später Hintergrundbetrieb möglich ist; bei Keystore-Fehler blockieren.
+- TlsContextFactory/LabTlsContext: pro Versuch eigener TLS-Kontext mit genau einer Labor-CA, Client-KeyManager und zusätzlicher SPKI-/SAN-/EKU-Prüfung während Zertifikatsprüfung. Nur TLS 1.3, HTTPS-Endpoint-Identification auf dem Socket, erneute Prüfung des Peer-Zertifikats und des tatsächlich gesendeten Client-Zertifikats nach Handshake. Keine ungeprüfte SocketFactory für WSS exportiert. authenticate() erwartet bereits verbundenen, vom späteren WLAN-Adapter ausgewählten Socket, prüft vor Anwendungsdaten und schließt bei Fehler. Keine 0-RTT-API oder Daten vor Handshake. Der spätere WSS-Adapter muss vor Upgrade diesen Sicherheitsvertrag einhalten, keine TLS-Session zwischen Versuchen wiederverwenden, die Gesamtfrist per Socketabbruch erzwingen, I/O-Timeouts setzen, Netzwerkbindung/Hostnameprüfung und Widerruf laufender Verbindungen sicherstellen. Derzeit gibt es keine Netzwerkberechtigung und keinen aufrufenden WSS-Adapter.
+- IdentityActivity: nicht exportiert, lokale Dateiauswahl ohne dauerhafte URI-Freigaben, Passwortfeld ohne State/Autofill, FLAG_SECURE, Import/Keystore auf Worker-Thread. Kein Zertifikatimport in den System-TrustStore. Kein automatischer Import oder Verbindungsstart.
+
+## Tests und Grenzen
+
+12 neue JVM-Testmethoden mit zur Laufzeit per JDK-keytool erzeugter temporärer Labor-PKI: gültiger Import, falsches Passwort/Rolle/CA-Fingerprint/Client-Pin, striktes Manifest, AES-GCM-Roundtrip und Manipulation, Server-Pin/Rolle/SAN, falsche Client-ID, echte TLS-1.3-mTLS-Handshakes auf Loopback, Ablehnung von TLS 1.2, fehlender Client-Authentifizierung und falschem Server-Pin. Keine echten Schlüssel im Testrepository. Fixture-Dateien werden nach Tests gelöscht. Testberichte sind keine Android-Keystore- oder Conscrypt-Abnahme.
+
+Manuell auf Pixel 9a/GrapheneOS: tatsächliche Python-generierte PKCS12-Datei importieren, falsches Passwort/vertauchte Dateien/abgelaufene Zertifikate ablehnen, Bestätigung abbrechen, gespeicherte Identität nach App-/Telefonneustart laden, Löschung und Neuimport prüfen, App-Simulation erneut testen. Danach Abschnitt 3: tatsächlicher Android-mTLS/WSS-Interop, WLAN-Bindung und Ausfalltests. T39/T44 bleiben offen bis Geräte-/Interop-Nachweis. Keine App-Versionserhöhung, kein Release in Abschnitt 2.
+
+Abschnitt 3 bindet die Laboridentität an den WSS-Modus. Import/Löschung nur bei gestopptem Testdienst; [Bedienung des WSS-Labors](ANDROID_NETWORK.md). Reale Android-Keystore-/TLS-Interop bleibt zu prüfen.
