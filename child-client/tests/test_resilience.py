@@ -337,8 +337,11 @@ def test_both_fail_no_encoding(caplog):
         return AudioWorker(config, health, source_factory=fail)
 
     caplog.set_level("INFO")
-    assert run_resilient(
-        MediaConfig(), Event(), 1, video_factory=video_factory, audio_factory=audio_factory
-    ) == 1
+    assert (
+        run_resilient(
+            MediaConfig(), Event(), 1, video_factory=video_factory, audio_factory=audio_factory
+        )
+        == 1
+    )
     assert "state=FAILED event=UNAVAILABLE" in caplog.text
     assert "video_requested=False audio_requested=False" in caplog.text
