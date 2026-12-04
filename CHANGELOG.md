@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Audioaufnahme-Kurztest, 04.12.2026
+
+- ALSA 960/3840 Frames und 60-s-Aufnahme bestanden: 3000 Blöcke, 2900 gültig, max. Abstand 20,2 ms, keine gemeldeten Aufnahmefehler, Exit 0.
+- VOX bei -35 dBFS ohne Auslösung; nächster Kalibrierlauf mit -60 dBFS vorgeschlagen, kein neuer Standard. Nur Dokumentation; keine Freigabe.
+
 ## 0.2.1-dev – ALSA-Formatprüfung, 04.12.2026
 
 - Overlay adau7002-simple auf Pi Zero 2 W aktiv; 2-s-Hardwareaufnahme S32_LE Stereo/48 kHz nach /dev/null erfolgreich, Exit 0. msbits=20 als Treiberangabe dokumentiert; akustischer Funktionstest und 20-ms-Periodenprüfung offen.
