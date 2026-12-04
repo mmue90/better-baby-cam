@@ -76,7 +76,10 @@ class ResilientBridge:
             now = self._clock()
             if not self._connected or epoch != self._epoch:
                 raise ValueError("IPC-v3-Sitzung ungültig")
-            if self._status is None or not 0 <= now - self._status["published_at"] <= STATUS_MAX_AGE:
+            if (
+                self._status is None
+                or not 0 <= now - self._status["published_at"] <= STATUS_MAX_AGE
+            ):
                 self._revoke()
                 raise ValueError("IPC-v3-Status veraltet")
             if self._expires and now >= self._expires:

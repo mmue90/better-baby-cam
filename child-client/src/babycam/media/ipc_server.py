@@ -15,7 +15,6 @@ from babycam.common.ipc import (
     validate_socket_parent,
 )
 from babycam.common.protocol import AV_VERSION, STATUS_MAX_AGE, TIMEOUT, VERSION, validate_request
-
 from babycam.common.protocol_v3 import VERSION as RESILIENT_VERSION
 from babycam.common.protocol_v3 import validate_request as validate_v3_request
 
