@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Fehlerdomänen-Wiederholung B/D, 04.12.2026
+
+- B: Audio-EOF im Standby, DEGRADED nach 21 ms, erstes protokolliertes H.264-Frame nach 225 ms ab Fehlerlog, 2093 Frames, Exit 1. D: reguläres Nachlaufende, Encoder OFF nach weiteren 507 ms, >50 s Standby, Exit 0.
+- Lokale R20-Kurztests A–D bestanden; C kontrollierte Fehlerinjektion. Vorläufige VOX-Kalibrierung, IPC v3, Recovery, Opus und vollständige Abnahme offen. Nur Dokumentation; kein Merge oder Freigabe.
+
 ## 0.2.1-dev – VOX-Kalibrierung -55 dBFS, 04.12.2026
 
 - Nutzerziel R09/R10 präzisiert: normales Atmen und leichtes Bettdeckenrascheln ohne akustische Auslösung. 150-s-Kurztest: 0 Aktivierungen in Ruhe/Rascheln, 12 in normaler Sprachphase, keine in leiser Sprachphase. -55 als lokaler B/D-Testwert, -57 als späterer Vergleich vorgeschlagen.
