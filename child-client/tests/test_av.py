@@ -3,6 +3,7 @@
 import asyncio
 from dataclasses import replace
 from threading import Event
+from time import monotonic
 from types import SimpleNamespace
 
 import numpy as np
@@ -11,10 +12,13 @@ import pytest
 from babycam.common.config import ConfigError, SoundConfig, load_config
 from babycam.common.protocol import AV_VERSION, validate_status
 from babycam.core.ipc_client import IpcClient
+from babycam.core.main import main as core_main
+from babycam.core.main import run_core
 from babycam.core.state_manager import StateManager
 from babycam.media.audio_worker import AudioWorker
 from babycam.media.ipc_server import IpcServer, MediaBridge
-from babycam.media.media_health import MediaHealth
+from babycam.media.main import main as media_main
+from babycam.media.media_health import HealthSnapshot, MediaHealth
 from babycam.media.sound_detector import SoundResult
 
 
@@ -251,3 +255,85 @@ def test_sound_config(tmp_path):
         path.write_text(f"config_version: 1\nsound_detection: {{{extra}}}\n", encoding="utf-8")
         with pytest.raises(ConfigError):
             load_config(path)
+
+
+def test_core_sound_only_over_real_socket(tmp_path):
+    path = tmp_path / "ipc"
+    path.mkdir(mode=0o700)
+    bridge = MediaBridge(version=AV_VERSION)
+    server = IpcServer(path / "media.sock", bridge)
+    stop = Event()
+
+    def publish(active, last=None):
+        bridge.publish(
+            HealthSnapshot(
+                "MONITORING",
+                None,
+                0.01,
+                0.01,
+                True,
+                False,
+                100,
+                0.1,
+                audio_required=True,
+                audio_initialized=True,
+                sound_active=active,
+                last_sound_at=last,
+                audio_age=0.01,
+                audio_blocks=150,
+            )
+        )
+
+    async def until(predicate):
+        deadline = monotonic() + 2
+        while not predicate() and monotonic() < deadline:
+            await asyncio.sleep(0.01)
+        assert predicate()
+
+    async def run():
+        task = asyncio.create_task(
+            run_core(SimpleNamespace(hold_seconds=0.4), server.path, stop, av=True)
+        )
+        try:
+            await until(lambda: bridge.desired()[2] == "CONNECTED")
+            assert not bridge.desired()[1]
+            last = monotonic()
+            publish(True, last)
+            await until(lambda: bridge.desired()[1])
+            publish(False, last)
+            await until(lambda: not bridge.desired()[1])
+            publish(False, last)
+        finally:
+            stop.set()
+            assert await asyncio.wait_for(task, 4) == 0
+
+    publish(False)
+    server.start()
+    try:
+        asyncio.run(run())
+    finally:
+        server.close()
+
+
+def test_explicit_av_cli(tmp_path, monkeypatch):
+    config = tmp_path / "config.yaml"
+    config.write_text("config_version: 1\n", encoding="utf-8")
+    calls = []
+
+    def fake_media(config, stop, duration, *, ipc_socket, av):
+        calls.append(("media", ipc_socket, av, config.sound.absolute_dbfs))
+        return 0
+
+    async def fake_core(config, path, stop, duration, *, av):
+        calls.append(("core", path, av, config.sound.absolute_dbfs))
+        return 0
+
+    monkeypatch.setattr("babycam.media.main.run_monitor", fake_media)
+    monkeypatch.setattr("babycam.core.main.run_core", fake_core)
+    args = ["--lab-av", "--config", str(config), "--ipc-socket", "/tmp/test.sock"]
+    assert media_main(args) == 0
+    assert core_main(args) == 0
+    assert calls == [
+        ("media", "/tmp/test.sock", True, -60),
+        ("core", "/tmp/test.sock", True, -60),
+    ]
