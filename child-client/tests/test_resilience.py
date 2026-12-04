@@ -268,3 +268,77 @@ def test_resilience_cli(tmp_path, monkeypatch):
         with pytest.raises(SystemExit) as exc:
             main(args + extra)
         assert exc.value.code == 2
+
+
+def test_video_failure_during_encoding_keeps_audio_running(caplog):
+    video_instances = []
+    audio_instances = []
+
+    def video_factory(config):
+        domain = VideoDomain(
+            config,
+            camera_factory=FakeCamera,
+            worker_factory=FakeAnalysis,
+            encoder_factory=FakeEncoder,
+        )
+        video_instances.append(domain)
+        return domain
+
+    class Source:
+        def __init__(self, *args):
+            self.blocks = 0
+            self.phase = np.sin(np.arange(960) * (2 * np.pi * 20 / 960))
+
+        def __enter__(self):
+            return self
+
+        def read(self):
+            sleep(0.003)
+            self.blocks += 1
+            dbfs = -40 if self.blocks > 110 else -75
+            return (self.phase * np.sqrt(2) * 10 ** (dbfs / 20) * 2**31).astype("<i4")
+
+        def __exit__(self, *exc):
+            pass
+
+    def audio_factory(config, health):
+        audio_instances.append(health)
+        return AudioWorker(config, health, source_factory=Source)
+
+    caplog.set_level("INFO")
+    result = run_resilient(
+        MediaConfig(),
+        Event(),
+        1.5,
+        fail_video_after=0.9,
+        video_factory=video_factory,
+        audio_factory=audio_factory,
+    )
+    final = video_instances[0].health.snapshot()
+    assert result == 1
+    assert final.encoder_cycles == 1
+    assert final.encoder_frames > 0
+    assert final.encoder_state == "OFF"
+    assert final.reason == "lab_injected_video_fault"
+    assert audio_instances[0].snapshot().state == "MONITORING"
+    assert audio_instances[0].snapshot().blocks > 300
+    assert "video=FAILED video_reason=lab_injected_video_fault audio=MONITORING" in caplog.text
+    assert "video_requested=False audio_requested=True" in caplog.text
+
+
+def test_both_fail_no_encoding(caplog):
+    def fail(*args):
+        raise OSError("simulierter Startfehler")
+
+    def video_factory(config):
+        return VideoDomain(config, camera_factory=fail)
+
+    def audio_factory(config, health):
+        return AudioWorker(config, health, source_factory=fail)
+
+    caplog.set_level("INFO")
+    assert run_resilient(
+        MediaConfig(), Event(), 1, video_factory=video_factory, audio_factory=audio_factory
+    ) == 1
+    assert "state=FAILED event=UNAVAILABLE" in caplog.text
+    assert "video_requested=False audio_requested=False" in caplog.text
