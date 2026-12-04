@@ -18,6 +18,7 @@ internal data class CameraReading(
     val remote: Boolean = false,
     val endpoint: String? = null,
     val status: io.github.mmue90.betterbabycam.prototype.core.protocol.LabBody.Status? = null,
+    val battery: io.github.mmue90.betterbabycam.prototype.core.monitoring.BatteryReading? = null,
 )
 // Bedienelemente der Alpha-1-Simulation bleiben erhalten; Nachrichten laufen jetzt
 // über dieselbe Codec-/Sitzungsschicht wie die spätere externe Transportquelle.

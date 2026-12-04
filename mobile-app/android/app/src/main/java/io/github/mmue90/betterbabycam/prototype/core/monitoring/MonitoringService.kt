@@ -65,6 +65,8 @@ class MonitoringService : Service() {
     private var testUntil = 0L
     private var lastOutput: AlarmPulseResult? = null
     private var previousAlarmKey = ""
+    private var previousPriority = AlarmPriority.NONE
+    private val batteryKeys = mutableMapOf<Int,BatteryLevel>()
     private var notificationKey = ""
     private val stateKeys = mutableMapOf<Int, String>()
     private val events = ArrayDeque<String>()
@@ -156,6 +158,7 @@ class MonitoringService : Service() {
             running = true
             events.clear()
             stateKeys.clear()
+            batteryKeys.clear()
             record(startedAt, if (networkMode) "WSS-Labortest gestartet" else "Testlauf gestartet – interne Simulation")
             LabRuntime.publish(LabRunState(running = true, networkMode = networkMode, initializing = initializing,
                 message = "Test startet – keine echte Überwachung"))
@@ -237,12 +240,23 @@ class MonitoringService : Service() {
             .map { "Kamera ${it.id}: ${it.heartbeat.reason}" }.toMutableList()
         if (loadFailed || initializing && now-startedAt >= ALARM_MS) alarmLabels.add("Laboridentität / Netzwerkstart fehlgeschlagen")
         if (scheduler.state == TimingState.ALARM) alarmLabels.add("Zeitgeberlücke – Test unzuverlässig")
+        val batteryLabels = readings.mapNotNull { camera ->
+            val battery = camera.battery ?: return@mapNotNull null
+            val previous = batteryKeys.put(camera.id,battery.level)
+            if (previous != battery.level) {
+                val text = battery.warning ?: if (battery.level == BatteryLevel.WAITING)
+                    "Warte auf Akkustatus" else "Akkustand wieder normal"
+                record(now,"Kamera ${camera.id}: $text")
+            }
+            battery.warning?.let { "Kamera ${camera.id}: $it" }
+        }
         val key = alarmLabels.joinToString(" | ")
+        val batteryKey = batteryLabels.joinToString(" | ")
         val testing = now < testUntil
-        val active = key.isNotEmpty() || testing
-        if (active) {
-            val pulseAt = lastPulse
-            if (pulseAt == null || now - pulseAt >= 2_000 || key != previousAlarmKey) {
+        val priority = alarmPriority(key.isNotEmpty(),testing,batteryKey.isNotEmpty())
+        val pulseKey = if (priority == AlarmPriority.ALARM) key else batteryKey
+        if (priority != AlarmPriority.NONE) {
+            if (pulseDue(now,lastPulse,priority,priority != previousPriority || pulseKey != previousAlarmKey)) {
                 val result = output.pulse()
                 if (lastOutput?.toneStarted != result.toneStarted) {
                     record(now, if (result.toneStarted) "Alarmton gestartet (Hörbarkeit prüfen)" else "Alarmton konnte nicht gestartet werden")
@@ -255,7 +269,8 @@ class MonitoringService : Service() {
             output.silence()
             lastPulse = null
         }
-        previousAlarmKey = key
+        previousAlarmKey = pulseKey
+        previousPriority = priority
         val issue = listOfNotNull(
             AlarmChannels.blockingIssue(this),
             AlarmChannels.dndWarning(this),
@@ -265,13 +280,15 @@ class MonitoringService : Service() {
         val status = when {
             key.isNotEmpty() -> "LABORALARM: $key"
             testing -> "Testalarm aktiv"
+            batteryKey.isNotEmpty() -> "AKKUWARNUNG: $batteryKey"
             scheduler.state == TimingState.WARNING -> "Warnung: Zeitgeberlücke"
             warnings > 0 -> "$warnings Verbindungswarnung(en) – Labor"
             initializing -> "Laboridentität wird geprüft …"
             readings.any { it.heartbeat.state == LabState.WAITING } -> "Warte auf Testverbindung(en)"
             else -> "${readings.size} Testkameras – keine reale Überwachung"
         }
-        updateNotifications(status, key, issue)
+        val visibleStatus = if (batteryKey.isNotEmpty() && !status.startsWith("AKKUWARNUNG:")) "$status – AKKUWARNUNG: $batteryKey" else status
+        updateNotifications(visibleStatus, key, batteryKey, issue)
         LabRuntime.publish(LabRunState(
             running = true,
             networkMode = networkMode,
@@ -284,7 +301,7 @@ class MonitoringService : Service() {
             outputIssue = issue,
             vibrationStatus = lastOutput?.vibration?.description,
             log = events.toList(),
-            message = status,
+            message = visibleStatus,
         ))
     }
 
@@ -310,25 +327,26 @@ class MonitoringService : Service() {
             .build()
 
     @SuppressLint("MissingPermission")
-    private fun updateNotifications(status: String, alarm: String, issue: String?) {
+    private fun updateNotifications(status: String, alarm: String, batteryWarning: String, issue: String?) {
         val manager = getSystemService(NotificationManager::class.java)
         if (!AlarmChannels.notificationsAllowed(this)) {
             notificationKey = ""
             return
         }
         val text = listOfNotNull(status, issue).joinToString(" – ")
-        val key = "$text|$alarm"
+        val key = "$text|$alarm|$batteryWarning"
         if (key == notificationKey) return
         notificationKey = key
         manager.notify(STATUS_ID, statusNotification(text))
-        if (alarm.isEmpty()) manager.cancel(ALARM_ID)
+        val detail = listOf(alarm,batteryWarning).filter { it.isNotBlank() }.joinToString(" – ")
+        if (detail.isEmpty()) manager.cancel(ALARM_ID)
         else manager.notify(ALARM_ID,
             Notification.Builder(this, AlarmChannels.ALARM)
                 .setSmallIcon(R.drawable.ic_monitor)
-                .setContentTitle("LABOR – Testalarm / Fehler")
-                .setContentText(alarm)
-                .setStyle(Notification.BigTextStyle().bigText(alarm))
-                .setCategory(Notification.CATEGORY_ALARM)
+                .setContentTitle(if (alarm.isNotEmpty()) "LABOR – Testalarm / Fehler" else "LABOR – Akkuwarnung")
+                .setContentText(detail)
+                .setStyle(Notification.BigTextStyle().bigText(detail))
+                .setCategory(if (alarm.isNotEmpty()) Notification.CATEGORY_ALARM else Notification.CATEGORY_STATUS)
                 .setContentIntent(openApp())
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -351,6 +369,8 @@ class MonitoringService : Service() {
         networkMode = false; initializing = false; loadFailed = false; runGeneration++
         lastPulse = null
         previousAlarmKey = ""
+        previousPriority = AlarmPriority.NONE
+        batteryKeys.clear()
         notificationKey = ""
         testUntil = 0
         lastOutput = null

@@ -55,6 +55,8 @@ internal class SessionSupervisor(
     private var tokenAt = startedAt
     var status: LabBody.Status? = null
         private set
+    // Kein unkorrelierter Push vor dem initialen bzw. erneuten Snapshot als Akku-Nachweis.
+    val confirmedStatus: LabBody.Status? get() = if (snapshot) status else null
 
     private fun send(body: LabBody, now: Long): Boolean {
         val bytes = MessageCodec.encode(LabMessage(Envelope(clientId,clientBoot,session),body), LabRole.PARENT)

@@ -20,10 +20,12 @@ internal class RemoteCamera(
     private val transport = WebSocketTransport(identity,peer,address,
         { selector.select(address) },SystemClock::elapsedRealtime)
     private val supervisor = SessionSupervisor(transport,identity.manifest.clientId,bootId,peer.id,startedAt)
+    private val batteryMonitor = BatteryMonitor(startedAt)
     fun tick(now: Long): CameraReading {
         val hb = supervisor.tick(now)
         return CameraReading(id,SimulationMode.NORMAL,hb,null,
-            remote = true, endpoint = "${address.hostAddress}:${peer.port}", status = supervisor.status)
+            remote = true, endpoint = "${address.hostAddress}:${peer.port}", status = supervisor.confirmedStatus,
+            battery = batteryMonitor.observe(supervisor.confirmedStatus?.battery,now))
     }
     fun retryNow(now: Long) = supervisor.retryNow(now)
     fun stop() = supervisor.stop()

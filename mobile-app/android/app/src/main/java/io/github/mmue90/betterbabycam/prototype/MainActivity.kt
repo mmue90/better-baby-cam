@@ -297,7 +297,7 @@ class MainActivity : Activity() {
         summary.text = state.message
         val alarm = state.cameras.any { it.heartbeat.state == LabState.ALARM } ||
             state.schedulerState == TimingState.ALARM
-        val warning = state.cameras.any { it.heartbeat.state == LabState.WARNING } ||
+        val warning = state.cameras.any { it.heartbeat.state == LabState.WARNING || it.battery?.warning != null } ||
             state.schedulerState == TimingState.WARNING
         summary.setTextColor(when {
             alarm -> Color.rgb(255, 120, 120)
@@ -339,16 +339,20 @@ class MainActivity : Activity() {
                 }
                 val scheduled = camera.scheduledLossInMs?.let { "\nAusfall in ${seconds(it)}" } ?: ""
                 val source = if (camera.remote) "WSS · ${camera.endpoint}" else camera.mode.label
-                val batteryText = camera.status?.battery?.percent?.let { "$it % (simuliert)" } ?: "unbekannt"
+                val battery = camera.battery
+                val batteryText = if (battery == null) "nicht gemessen" else
+                    battery.capacityText + "\nExterne Stromversorgung: " + battery.externalPowerText +
+                        "\nAkku wird geladen: " + battery.chargingText +
+                        (battery.warning?.let { "\nAKKUWARNUNG: $it" } ?: "")
                 val eventText = camera.status?.event?.let { "\nBewegung: ${if(it.motion) "ja" else "nein"} · Geräusch: ${if(it.sound) "ja" else "nein"}" } ?: ""
                 view.text = "$name\n$source · ${hb.reason}\n" +
                     "HB: ${seconds(hb.heartbeatAgeMs)}${if (hb.heartbeatSeen) "" else " (seit Start)"} · " +
                     "ACK: ${seconds(hb.ackAgeMs)}${if (hb.ackSeen) "" else " (seit Start)"}" +
-                    "\nKamera-Akku: ${if(camera.remote) batteryText else "nicht gemessen"}$eventText$scheduled"
+                    "\nKamera-Akku: $batteryText$eventText$scheduled"
                 view.setTextColor(when (hb.state) {
                     LabState.ALARM -> Color.rgb(255, 120, 120)
                     LabState.WARNING -> Color.rgb(255, 202, 105)
-                    else -> Color.WHITE
+                    else -> if (battery?.warning != null) Color.rgb(255, 202, 105) else Color.WHITE
                 })
             }
         }
