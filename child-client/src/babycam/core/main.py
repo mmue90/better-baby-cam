@@ -60,9 +60,12 @@ async def run_core(config, path, stop, duration=None, *, av=False):
                         LOG.info(
                             "audio_initialized=%s audio_blocks=%d audio_age=%s "
                             "audio_max_gap_ms=%.1f clipped=%d last_sound_at=%s",
-                            status["audio_initialized"], status["audio_blocks"],
-                            status["audio_age"], status["audio_max_gap"] * 1000,
-                            status["audio_clipped"], status["last_sound_at"],
+                            status["audio_initialized"],
+                            status["audio_blocks"],
+                            status["audio_age"],
+                            status["audio_max_gap"] * 1000,
+                            status["audio_clipped"],
+                            status["last_sound_at"],
                         )
                     previous = current
                     next_report = now + 5
