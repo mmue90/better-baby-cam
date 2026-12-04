@@ -1,6 +1,6 @@
 # Kinderclient – Audiointegration Stufe 1 (03.12.2026)
 
-Status: implementierter isolierter Laborpfad; Software-CI bestanden, Zielhardware nicht geprüft. Aufbau auf feature/child-ipc. Kein READY, kein Netzverkehr, keine Aufzeichnung und kein automatischer Encoderstart. Die getestete Kamera-/IPC-Pipeline bleibt unverändert. Kein Einsatz am Kind.
+Status: implementierter isolierter Laborpfad; Software-CI bestanden; ALSA-Formatprüfung auf Zielhardware bestanden, akustischer Funktionstest offen. Aufbau auf feature/child-ipc. Kein READY, kein Netzverkehr, keine Aufzeichnung und kein automatischer Encoderstart. Die getestete Kamera-/IPC-Pipeline bleibt unverändert. Kein Einsatz am Kind.
 
 ## Hardware und Treiber
 
@@ -52,3 +52,7 @@ Nach Bestätigung der Hardware: gemeinsame Audio-/Kameraüberwachung, Audiozusta
 ## Software-CI
 
 Run 47046083093 zum Codecommit d42400c: Python 3.11/3.13, Ruff-Lint erfolgreich, 45 Dateien korrekt formatiert, je 91/91 Tests bestanden (1,98/2,16 s). Zehn zusätzliche Audiotests mit synthetischen PCM-Daten und simuliertem ALSA-Prozess. Zwei initiale Lint-/Formatbefunde korrigiert, keine Prüfregeln abgeschwächt. Kein Hardwaretest. PR #12 als Entwurf gegen feature/child-ipc; kein Merge.
+
+## ALSA-Hardware-Teilprüfung 04.12.2026
+
+Kernel 6.18.65+rpt-rpi-v8. Vor Aktivierung keine Capture-Geräte, Overlay adau7002-simple vorhanden. Nach Neustart Karte 0 adau7002, Gerät 0 bcm2835-i2s-adau7002-hifi; vc4hdmi Karte 1. pinctrl: BCM18–21 ALT0 (PCM_CLK, PCM_FS, PCM_DIN, PCM_DOUT); externe Verdrahtung nicht anhand des Logs verifizierbar. Direkte 2-s-Aufnahme nach /dev/null erfolgreich (Exit 0), RW_INTERLEAVED, S32_LE, 2 Kanäle, exakt 48000 Hz, monotone Zeitstempel, msbits=20, Periode 6000 Frames (125 ms), Puffer 24000 Frames (500 ms). Treiber meldet 20 signifikante Bits entsprechend ADAU7002-Codecdeklaration (.sig_bits = 20, siehe https://linux.googlesource.com/linux/kernel/git/tiwai/sound/+/refs/heads/for-next/sound/soc/codecs/adau7002.c); tatsächliche PCM-Bitbelegung/akustische Funktion des INMP441 daraus nicht nachgewiesen. Keine Änderung der Skalierung. Nächster Test mit 960/3840 Frames wie im Laborskript; diese kleineren Puffer sind noch nicht auf Zielhardware verifiziert. Pegel, Kanalwahl, VOX, Ausfallverhalten und Ressourcenmessung offen. Nur Dokumentation geändert; keine Freigabe.
