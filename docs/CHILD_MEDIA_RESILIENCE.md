@@ -88,3 +88,7 @@ A/B/C/D als definierte lokale Kurztests bestanden; C ist keine physische Kameraf
 ## Stufe 2 – IPC v3
 
 Lokale Zwei-Prozess-Integration implementiert auf Basis des nach main gemergten Stufe-1-Stands. Core entscheidet unabhängige Medienfreigaben, Bridge widerruft bei IPC-/Frischeverlust und erzwingt Video-OFF-Abgleich bei neuer Verbindung. Kein Opus/Netz, keine automatische Medien-Recovery. Hardwaretest offen. [Schema und Testanleitung](CHILD_IPC_V3.md).
+
+## Stufe 3 – unabhängige Recovery
+
+Implementiert in neuem --lab-recovery-Profil mit IPC v4, Generationen, Backoff und nachgewiesenem Cleanup. Gesunder Pfad während Wiederanlauf erhalten; neue Freigabe erforderlich. IPC v3 bleibt separat. Zielhardwareprüfung offen, kein Opus/Netz/READY. [CHILD_RECOVERY.md](CHILD_RECOVERY.md).
