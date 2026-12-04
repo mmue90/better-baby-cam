@@ -410,7 +410,8 @@ class MonitoringService : Service() {
         if (wasRunning) {
             LabRuntime.publish(finalState.copy(running = false, initializing = false, cameras = emptyList(), testAlarmActive = false,
                 message = "Testdienst beendet. Keine Kameraüberwachung.",
-                log = events.toList(),
+                log = events.snapshot(),
+                droppedEvents = events.dropped,
             ))
         }
         super.onDestroy()

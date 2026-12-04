@@ -57,3 +57,5 @@ Alpha-2-Abschnitt 3: Android-RemoteCamera mit eigenem WebSocketTransport je Peer
 Ein schlanker Container mit WSS-Rendezvous (aiohttp) und coturn, flüchtigem Zustand, statischer Labor-Zulassung und kurzlebigen TURN-Credentials. GHCR-Verteilung manuell. [Details](../server/README.md). Keine Änderung am lokalen Betrieb oder Alpha-2-Laborprofil. Produkt-Peer-Authentifizierung und Freigabe offen.
 
 Coturn 4.19.2 aus festem Quellcommit im Multi-Stage-Docker-Build; nur benötigte Laufzeitbibliotheken, kein externer DB-Treiber. Ein Container und alle Client-Schnittstellen unverändert. [Builddetails](../server/turn/README.md).
+
+Alpha-2-Abschnitt 4/5: Android DiscoveryManager/DiscoveryHints (NsdManager auf eindeutigem WLAN, manuelle IPv4-Fallback), bestehende provisionierte Serververwaltung, AlarmSettings/DiagnosticJournal. Adresshinweis getrennt von Authentifizierung; keine Wire-Änderung. Zwei neue echte Python-Interop-Tests, Gerätemessungen offen. [Geräteablauf](ANDROID_LAB_CHECKOUT.md).

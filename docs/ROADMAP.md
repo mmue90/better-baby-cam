@@ -25,3 +25,5 @@ Android Alpha 2: Abschnitt 1 Codec/Transport/Sitzung im Aufgabenbranch implement
 Android Alpha 2: Abschnitt 1 CI erfolgreich und gemergt laut Nutzer. Abschnitt 2 Laboridentität/TLS implementiert im Aufgabenbranch, Geräte-/Provider-Interop offen. Abschnitt 3: WSS/WLAN-Adapter, verbindliche Authentifizierung vor HTTP-Upgrade, Gesamtfristen und Sendepfad. Siehe [Laboridentität](ANDROID_LAB_IDENTITY.md).
 
 Android Alpha 2: Abschnitt 2 gemergt; Abschnitt 3 WSS/WLAN, Sendepfad und manuelle Serverauswahl im Aufgabenbranch implementiert. Nächster Abschnitt 4: mDNS, Geräteverwaltung, UI und Diagnoseexport; danach integrierte Geräteprüfung/Release. [WSS-Anleitung](ANDROID_NETWORK.md).
+
+Android Alpha 2: Abschnitt 3 gemergt (PR #17). Abschnitt 4 im Aufgabenbranch: Discovery/Bedienung, Alarmkategorie, Diagnoseexport. Abschnitt 5 zusätzliche automatisierte Integration, Geräteablauf und Ergebnisvorlage; reale Tests durch Nutzer offen. Nach dokumentiertem Labor-Gate Abschnitt 6 GitHub-Prerelease; produktives Pairing/WebRTC gesondert. [Geräteablauf](ANDROID_LAB_CHECKOUT.md).

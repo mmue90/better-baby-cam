@@ -108,6 +108,7 @@ class MainActivity : Activity() {
         setContentView(scroll)
         scroll.requestApplyInsets()
         label("Better Baby Cam", 26f)
+        label("Build: ${BuildConfig.LAB_BUILD_REVISION.take(12)}", 13f)
         label("LABOR – NUR SIMULATION", 20f).setTextColor(Color.rgb(255, 202, 105))
         label("Keine echte Kamera verbunden. Nicht zur Überwachung eines Kindes verwenden.", 17f)
         summary = label("", 18f)
@@ -338,7 +339,7 @@ class MainActivity : Activity() {
         val state = LabRuntime.state
         if (state.log.isEmpty()) { Toast.makeText(this,"Noch kein Testprotokoll.",Toast.LENGTH_SHORT).show(); return }
         val version = packageManager.getPackageInfo(packageName,0).versionName.orEmpty()
-        exportSnapshot = DiagnosticExport.format(state,version,Build.VERSION.SDK_INT,AlarmSettings(this).category())
+        exportSnapshot = DiagnosticExport.format(state,"$version / ${BuildConfig.LAB_BUILD_REVISION}",Build.VERSION.SDK_INT,AlarmSettings(this).category())
         startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE); type = "text/plain"
             putExtra(Intent.EXTRA_TITLE,"babycam-labor.txt")

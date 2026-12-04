@@ -79,3 +79,5 @@ CameraTransport, MessageCodec, LabMessage, SessionSupervisor und SimulationTrans
 Manuelle Serveradressen bleiben lokal gespeichert (ServerAddressStore), werden an den aktuellen Vertrauenskontext gebunden und vor dem WSS-Test vorausgefüllt. Keine automatische Verbindung oder neue Zulassung aus Adressdaten. Siehe [ANDROID_NETWORK.md](ANDROID_NETWORK.md).
 
 Alpha-2-Labor: BatteryMonitor je externer WSS-Kamera, Akkuwarnung <=20 % (kritisch <=10 %) oder unbekannt, 6 s Startfrist bei fehlendem Erststatus; Lade- und externe Versorgung unabhängig angezeigt. Warnanforderung alle 30 s bzw. bei Warnstufenwechsel, Verbindungs-/Sensoralarm hat Vorrang. Schwellen Labor-Entwurf; T12/T44/T30/T43 Geräteprüfung offen. Keine Wire-Änderung.
+
+Abschnitt 4/5: explizite WLAN-gebundene DNS-SD-Suche ab API 33 mit Adresshinweisen nur für provisionierte Identitäten; manuelle Eingabe bleibt. Lokale Alarmkategorie NOTIFICATION standardmäßig, ALARM optional; Änderung nur gestoppt. Langzeitdiagnose flüchtig, expliziter Text-Export, keine Geheimnisse. Native Views bleiben; produktive Gerätekopplung/Compose und automatische Re-Discovery später. [Gerätetestablauf](ANDROID_LAB_CHECKOUT.md).

@@ -6,6 +6,8 @@ plugins {
 android {
     namespace = "io.github.mmue90.betterbabycam.prototype"
     compileSdk = 35
+    buildFeatures { buildConfig = true }
+    val buildRevision = System.getenv("GITHUB_SHA")?.takeIf { it.matches(Regex("[0-9a-f]{40}")) } ?: "local"
 
     defaultConfig {
         applicationId = "io.github.mmue90.betterbabycam.prototype"
@@ -13,6 +15,7 @@ android {
         targetSdk = 35
         versionCode = providers.gradleProperty("prototypeVersionCode").get().toInt()
         versionName = providers.gradleProperty("prototypeVersion").get()
+        buildConfigField("String", "LAB_BUILD_REVISION", "\"$buildRevision\"")
     }
 
     // Signierschlüssel ausschließlich aus der lokalen Umgebung bzw. CI-Secrets laden.
