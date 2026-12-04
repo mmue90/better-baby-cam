@@ -74,9 +74,15 @@ class ResilientState:
         return decide_domains(video, audio, now=now, hold_seconds=self.hold_seconds, permitted=True)
 
 
-async def run_core_v3(config, path, stop, duration=None):
-    state = ResilientState(config.hold_seconds)
-    client = ResilientClient(path)
+async def run_core_v3(config, path, stop, duration=None, *, recovery=False):
+    if recovery:
+        from babycam.core.ipc_v4 import RecoveryClient, RecoveryState
+
+        state = RecoveryState(config.hold_seconds)
+        client = RecoveryClient(path)
+    else:
+        state = ResilientState(config.hold_seconds)
+        client = ResilientClient(path)
     deadline = None if duration is None else monotonic() + duration
     previous = None
     next_report = 0.0
@@ -89,13 +95,20 @@ async def run_core_v3(config, path, stop, duration=None):
                     await client.connect()
                     state.reset()
                 decision = state.decision(monotonic())
-                status = await client.exchange(decision.video_requested, decision.audio_requested)
+                if recovery:
+                    status = await client.exchange(
+                        decision.video_requested, decision.audio_requested, *state.generations()
+                    )
+                else:
+                    status = await client.exchange(decision.video_requested, decision.audio_requested)
                 state.update(status)
                 retry = 0.5
                 now = monotonic()
                 decision = state.decision(now)
                 v, a = effective_paths(status, now)
                 failed |= v.state == "FAILED" or a.state == "FAILED"
+                if recovery:
+                    failed |= v.generation > 1 or a.generation > 1
                 current = (
                     decision.state,
                     decision.event,
@@ -110,18 +123,27 @@ async def run_core_v3(config, path, stop, duration=None):
                     decision.video_requested,
                     decision.audio_requested,
                 )
+                if recovery:
+                    current += (v.generation, a.generation, v.recovery_phase, a.recovery_phase)
                 if current != previous or now >= next_report:
                     LOG.info(
                         "ipc=CONNECTED media=%s event=%s video=%s video_reason=%s "
                         "audio=%s audio_reason=%s encoder=%s cycle=%d motion=%s sound=%s "
                         "video_requested=%s audio_requested=%s hold_remaining=%.2f "
                         "samples=%d frames=%d audio_blocks=%d",
-                        *current,
+                        *current[:12],
                         decision.hold_remaining,
                         v.samples,
                         v.encoder_frames,
                         a.blocks,
                     )
+                    if recovery:
+                        LOG.info(
+                            "video_generation=%d audio_generation=%d video_recovery=%s "
+                            "audio_recovery=%s video_retry_in=%s audio_retry_in=%s",
+                            v.generation, a.generation, v.recovery_phase, a.recovery_phase,
+                            v.retry_in, a.retry_in,
+                        )
                     previous = current
                     next_report = now + 5
                 await asyncio.sleep(POLL_INTERVAL)

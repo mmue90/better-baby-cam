@@ -99,11 +99,12 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--lab-ipc", action="store_true")
     mode.add_argument("--lab-av", action="store_true")
     mode.add_argument("--lab-ipc-v3", action="store_true")
+    mode.add_argument("--lab-recovery", action="store_true")
     parser.add_argument("--ipc-socket", default=DEFAULT_SOCKET)
     parser.add_argument("--config", default="/etc/babycam/config.yaml")
     parser.add_argument("--duration", type=float)
     args = parser.parse_args(argv)
-    if not (args.lab_ipc or args.lab_av or args.lab_ipc_v3):
+    if not (args.lab_ipc or args.lab_av or args.lab_ipc_v3 or args.lab_recovery):
         print("babycam-core: Produktiver Dienst noch nicht implementiert.", file=sys.stderr)
         return 1
     if args.duration is not None and (not isfinite(args.duration) or args.duration <= 0):
@@ -126,6 +127,12 @@ def main(argv: list[str] | None = None) -> int:
         for sig in (signal.SIGINT, signal.SIGTERM):
             previous[sig] = signal.signal(sig, request_stop)
         LOG.info("IPC-Laborsteuerung; kein autorisierter Empfänger, kein READY")
+        if args.lab_recovery:
+            from babycam.core.ipc_v3 import run_core_v3
+
+            return asyncio.run(
+                run_core_v3(config, args.ipc_socket, stop, args.duration, recovery=True)
+            )
         if args.lab_ipc_v3:
             from babycam.core.ipc_v3 import run_core_v3
 

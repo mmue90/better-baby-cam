@@ -184,10 +184,12 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--lab-av", action="store_true")
     mode.add_argument("--lab-resilience", action="store_true")
     mode.add_argument("--lab-ipc-v3", action="store_true")
+    mode.add_argument("--lab-recovery", action="store_true")
     parser.add_argument("--ipc-socket", default=None)
     parser.add_argument("--config", default="/etc/babycam/config.yaml")
     parser.add_argument("--duration", type=float)
     parser.add_argument("--lab-fail-video-after", type=float)
+    parser.add_argument("--lab-fail-audio-after", type=float)
     args = parser.parse_args(argv)
     lab_mode = (
         args.lab_monitor
@@ -196,6 +198,7 @@ def main(argv: list[str] | None = None) -> int:
         or args.lab_av
         or args.lab_resilience
         or args.lab_ipc_v3
+        or args.lab_recovery
     )
     if not (args.check_config or lab_mode):
         parser.print_usage()
@@ -205,15 +208,22 @@ def main(argv: list[str] | None = None) -> int:
         not lab_mode or not isfinite(args.duration) or args.duration <= 0
     ):
         parser.error("--duration nur für positiven, endlichen Labormonitor")
-    if args.ipc_socket is not None and not (args.lab_ipc or args.lab_av or args.lab_ipc_v3):
+    if args.ipc_socket is not None and not (args.lab_ipc or args.lab_av or args.lab_ipc_v3 or args.lab_recovery):
         parser.error("--ipc-socket nur in einem IPC-Labormodus")
     if args.lab_fail_video_after is not None and (
-        not (args.lab_resilience or args.lab_ipc_v3)
+        not (args.lab_resilience or args.lab_ipc_v3 or args.lab_recovery)
         or not isfinite(args.lab_fail_video_after)
         or args.lab_fail_video_after <= 0
         or (args.duration is not None and args.lab_fail_video_after >= args.duration)
     ):
         parser.error("--lab-fail-video-after nur im R20-Labor und innerhalb der Laufzeit")
+    if args.lab_fail_audio_after is not None and (
+        not args.lab_recovery
+        or not isfinite(args.lab_fail_audio_after)
+        or args.lab_fail_audio_after <= 0
+        or (args.duration is not None and args.lab_fail_audio_after >= args.duration)
+    ):
+        parser.error("--lab-fail-audio-after nur im Recovery-Labor und innerhalb der Laufzeit")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     from babycam.common.config import ConfigError, load_config
 
@@ -238,6 +248,19 @@ def main(argv: list[str] | None = None) -> int:
         if args.lab_events:
             LOG.info(
                 "Lokaler Ereignistest; H.264 wird verworfen; hold_seconds=%.2f", config.hold_seconds
+            )
+        if args.lab_recovery:
+            from babycam.common.protocol import DEFAULT_SOCKET
+            from babycam.media.recovery_runtime import run_recovery
+
+            LOG.info("IPC-v4-Recovery-Labor; kein Opus, kein READY")
+            return run_recovery(
+                config,
+                stop,
+                args.duration,
+                ipc_socket=args.ipc_socket or DEFAULT_SOCKET,
+                fail_video_after=args.lab_fail_video_after,
+                fail_audio_after=args.lab_fail_audio_after,
             )
         if args.lab_ipc_v3:
             from babycam.common.protocol import DEFAULT_SOCKET

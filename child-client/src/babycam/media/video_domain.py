@@ -37,6 +37,7 @@ class VideoDomain:
         self._encoder_factory = encoder_factory
         self._stop = Event()
         self.failed = Event()
+        self.cleanup_safe = Event()
         self._gate_lock = Lock()
         self._expires = 0.0
         self._thread = None
@@ -56,47 +57,65 @@ class VideoDomain:
         with self._gate_lock:
             return not self._stop.is_set() and monotonic() < self._expires
 
+    @property
+    def finished(self):
+        return self._thread is not None and not self._thread.is_alive()
+
     def _run(self):
+        camera = None
+        entered = False
+        controller = None
         try:
-            with self._camera_factory() as camera:
-                if self._stop.is_set() or self.health.snapshot().state == "FAILED":
-                    return
-                detector = MotionDetector(**asdict(self._config.motion))
-                worker = self._worker_factory(camera, detector, self.health)
-                controller = self._controller_factory(self._encoder_factory(camera), self.health)
-                try:
-                    worker.start()
-                    last_epoch = None
-                    while not self._stop.is_set():
-                        snapshot = self.health.snapshot()
-                        if snapshot.state == "FAILED":
-                            break
-                        if self._ipc_bridge is None:
-                            controller.reconcile(
-                                snapshot.state == "MONITORING" and self._permitted()
-                            )
-                        else:
-                            epoch, requested, _, _ = self._ipc_bridge.desired()
-                            if epoch != last_epoch:
-                                # Erst der Steuerthread bestätigt das Ende des alten Zyklus.
-                                controller.reconcile(False)
-                                if self.health.snapshot().encoder_state == "OFF":
-                                    self._ipc_bridge.ack_video_off(epoch)
-                                    last_epoch = epoch
-                            else:
-                                controller.reconcile(snapshot.state == "MONITORING" and requested)
-                        self._stop.wait(0.05)
-                finally:
+            camera = self._camera_factory()
+            with camera:
+                entered = True
+                if not self._stop.is_set() and self.health.snapshot().state != "FAILED":
+                    detector = MotionDetector(**asdict(self._config.motion))
+                    worker = self._worker_factory(camera, detector, self.health)
+                    controller = self._controller_factory(self._encoder_factory(camera), self.health)
                     try:
-                        controller.close()
+                        try:
+                            worker.start()
+                            last_epoch = None
+                            while not self._stop.is_set():
+                                snapshot = self.health.snapshot()
+                                if snapshot.state == "FAILED":
+                                    break
+                                if self._ipc_bridge is None:
+                                    controller.reconcile(
+                                        snapshot.state == "MONITORING" and self._permitted()
+                                    )
+                                else:
+                                    epoch, requested, _, _ = self._ipc_bridge.desired()
+                                    if epoch != last_epoch:
+                                        controller.reconcile(False)
+                                        if self.health.snapshot().encoder_state == "OFF":
+                                            self._ipc_bridge.ack_video_off(epoch)
+                                            last_epoch = epoch
+                                    else:
+                                        controller.reconcile(
+                                            snapshot.state == "MONITORING" and requested
+                                        )
+                                self._stop.wait(0.05)
+                        except Exception:
+                            self.health.fail("video_worker_error")
+                            self.failed.set()
+                            LOG.exception("Video-Domäne fehlgeschlagen")
                     finally:
-                        worker.close()
+                        try:
+                            controller.close()
+                        finally:
+                            worker.close()
+            if controller is None or controller.cleanup_safe:
+                self.cleanup_safe.set()
         except Exception:
             self.health.fail("video_worker_error")
             self.failed.set()
-            LOG.exception("Video-Domäne fehlgeschlagen")
+            # Ein nachweislich freigegebenes Gerät darf nach Startfehler neu öffnen.
+            if not entered and getattr(camera, "cleanup_safe", False):
+                self.cleanup_safe.set()
+            LOG.exception("Video-Domäne oder Cleanup fehlgeschlagen")
         finally:
-            # Auch ein unerwartetes Ende ohne explizite Ausnahme ist ein Fehler.
             if not self._stop.is_set():
                 self.health.fail("video_worker_ended")
 

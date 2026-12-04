@@ -11,11 +11,13 @@ import pytest
 
 from babycam.common.config import MediaConfig
 from babycam.core.ipc_v3 import ResilientClient, ResilientState
+from babycam.core.ipc_v4 import RecoveryClient, RecoveryState
 from babycam.media.audio_domain import AudioDomain, AudioSnapshot
 from babycam.media.audio_worker import AudioWorker
 from babycam.media.domain_policy import decide_domains
 from babycam.media.main import main
 from babycam.media.media_health import HealthSnapshot
+from babycam.media.recovery_runtime import run_recovery
 from babycam.media.resilient_runtime import run_resilient
 from babycam.media.sound_detector import SoundResult
 from babycam.media.video_domain import VideoDomain
@@ -494,3 +496,125 @@ def test_v3_runtime_fault_and_reconnect(tmp_path, caplog, active_before_failure)
     assert outcomes == [1]
     assert instances[0].health.snapshot().encoder_state == "OFF"
     assert "audio=FAILED audio_reason=audio_worker_error" in caplog.text
+
+
+@pytest.mark.parametrize("failed_name", ["audio", "video"])
+def test_recovery_runtime_preserves_other_path(tmp_path, failed_name):
+    directory = tmp_path / "ipc"
+    directory.mkdir(mode=0o700)
+    path = directory / "media.sock"
+    stop = Event()
+    loud = Event()
+    fail_audio = Event()
+    videos = []
+    audios = []
+    outcomes = []
+
+    def video_factory(config):
+        domain = VideoDomain(
+            config,
+            camera_factory=FakeCamera,
+            worker_factory=FakeAnalysis,
+            encoder_factory=FakeEncoder,
+        )
+        videos.append(domain)
+        return domain
+
+    class Source:
+        def __init__(self, *args):
+            self.generation = len(audios)
+            self.phase = np.sin(np.arange(960) * (2 * np.pi * 20 / 960))
+
+        def __enter__(self):
+            return self
+
+        def read(self):
+            sleep(0.003)
+            if self.generation == 1 and fail_audio.is_set():
+                raise RuntimeError("simulierter ALSA-EOF")
+            dbfs = -40 if loud.is_set() else -75
+            return (self.phase * np.sqrt(2) * 10 ** (dbfs / 20) * 2**31).astype("<i4")
+
+        def __exit__(self, *exc):
+            pass
+
+    def audio_factory(config, health):
+        audios.append(health)
+        return AudioWorker(config, health, source_factory=Source)
+
+    def runtime():
+        outcomes.append(
+            run_recovery(
+                MediaConfig(), stop, 10,
+                ipc_socket=path, video_factory=video_factory, audio_factory=audio_factory,
+            )
+        )
+
+    async def run():
+        client = RecoveryClient(path)
+        state = RecoveryState(30)
+
+        async def until(predicate, seconds=4):
+            deadline = monotonic() + seconds
+            while monotonic() < deadline:
+                decision = state.decision(monotonic())
+                data = await client.exchange(
+                    decision.video_requested, decision.audio_requested, *state.generations()
+                )
+                state.update(data)
+                if predicate(data, state.decision(monotonic())):
+                    return data
+                await asyncio.sleep(0.05)
+            pytest.fail("Recovery-Zielzustand nicht erreicht")
+
+        deadline = monotonic() + 2
+        while not path.exists() and monotonic() < deadline:
+            await asyncio.sleep(0.01)
+        while True:
+            try:
+                await client.connect()
+                break
+            except OSError:
+                if monotonic() >= deadline:
+                    raise
+                await asyncio.sleep(0.02)
+        try:
+            await until(lambda data, d: d.state == "MONITORING")
+            loud.set()
+            before = await until(lambda data, d: data["video"]["encoder_state"] == "ACTIVE")
+            loud.clear()
+            if failed_name == "audio":
+                fail_audio.set()
+            else:
+                videos[0].health.fail("lab_injected_video_fault")
+            await until(lambda data, d: d.state == "DEGRADED")
+            recovered = await until(
+                lambda data, d: d.state == "MONITORING"
+                and data[failed_name]["generation"] == 2
+                and data["video"]["encoder_state"] == "ACTIVE",
+                seconds=5,
+            )
+            assert state.decision(monotonic()).video_requested
+            assert state.decision(monotonic()).audio_requested
+            if failed_name == "audio":
+                assert len(videos) == 1 and len(audios) == 2
+                assert recovered["video"]["encoder_cycles"] == before["video"]["encoder_cycles"]
+                assert recovered["video"]["encoder_frames"] > before["video"]["encoder_frames"]
+                assert recovered["video"]["generation"] == 1
+            else:
+                assert len(videos) == 2 and len(audios) == 1
+                assert recovered["audio"]["generation"] == 1
+                assert recovered["audio"]["blocks"] > before["audio"]["blocks"]
+                assert videos[0].finished and videos[0].cleanup_safe.is_set()
+        finally:
+            await client.close()
+
+    thread = Thread(target=runtime, daemon=True)
+    thread.start()
+    try:
+        asyncio.run(run())
+    finally:
+        stop.set()
+        thread.join(10)
+    assert not thread.is_alive()
+    assert outcomes == [1]
