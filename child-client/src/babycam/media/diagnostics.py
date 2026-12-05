@@ -89,9 +89,7 @@ class ResourceSampler:
             cpu = cpu_totals((self.proc / "stat").read_text().splitlines()[0])
         except (OSError, ValueError, IndexError):
             cpu = None
-        memory = read_kib(
-            self.proc / "meminfo", {"MemAvailable", "SwapTotal", "SwapFree"}
-        )
+        memory = read_kib(self.proc / "meminfo", {"MemAvailable", "SwapTotal", "SwapFree"})
         rss = read_kib(self.proc / "self/status", {"VmRSS"}).get("VmRSS")
         try:
             temperature = int((self.thermal / "thermal_zone0/temp").read_text()) / 1000

@@ -72,9 +72,14 @@ def run_recovery(
     try:
         if sampler is not None:
             emit(
-                "settings", start_order=start_order, audio_buffer_ms=audio_buffer_ms,
-                period_ms=20, sample_rate=48000, threshold_dbfs=config.sound.absolute_dbfs,
-                hold_seconds=config.hold_seconds, duration_s=duration,
+                "settings",
+                start_order=start_order,
+                audio_buffer_ms=audio_buffer_ms,
+                period_ms=20,
+                sample_rate=48000,
+                threshold_dbfs=config.sound.absolute_dbfs,
+                hold_seconds=config.hold_seconds,
+                duration_s=duration,
             )
             sampler.start()
         if not start_paths(audio, video, stop, start_order):

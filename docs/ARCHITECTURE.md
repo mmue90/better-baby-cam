@@ -87,3 +87,7 @@ Implementiert im expliziten --lab-recovery-Modus (lokales IPC v4). Je Pfad neue 
 Recovery-Hardwareteilprüfung 04.12.2026: realer Start-Xrun automatisch behoben, gezielter ALSA-EOF bei ACTIVE nach 4,185 s bis gesunder Analyse ab SIGTERM, Video gen 1/cycle 1 erhalten, IPC epoch 1 erhalten. Video-Recovery aus OFF nach 3,604 s bis gesunder Analyse, H.264 ACTIVE nach 3,912 s, Audio gen 1 und IPC erhalten. Rückkehr zu IDLE und neue Ereignisaktivierung nachgewiesen. Video-Recovery aus ACTIVE am 05.12.2026 bestanden: OFF nach 462 ms, Kamera geschlossen nach 944 ms, neue Generation gesund nach 3,518 s, H.264 ACTIVE nach 3,882 s; Audio gen 1, vier neue Geräuschaktivierungen während Ausfall/Recovery, IPC epoch 1 erhalten. Weitere Randfälle offen. CHILD_RECOVERY.md.
 
 Relay-Veröffentlichung ausschließlich für linux/amd64 (Nutzerentscheidung 05.12.2026). D11 für den Kinderclient bleibt unverändert. [Veröffentlichungsanleitung](../server/RELEASE.md).
+
+## Medien-Diagnose und Startlastlabor (05.12.2026)
+
+Optional --lab-recovery --lab-diagnostics: numerische Metriken je Generation, Ressourcenmessung separater Thread, 4-s-Startstaffel und ALSA-Puffervergleich 80/160/240 ms nur im Labor. IPC v4, Freigaben, Health-Grenzen und Standardwerte unverändert. [Diagnose und Abschlussplan](CHILD_MEDIA_DIAGNOSTICS.md). Zielhardwaretests offen.

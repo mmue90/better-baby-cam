@@ -45,7 +45,8 @@ def test_resources_missing_values_are_not_zero(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("order", "expected"), [
+    ("order", "expected"),
+    [
         ("parallel", ["audio", "video"]),
         ("audio-first", ["audio", "wait", "video"]),
         ("video-first", ["video", "wait", "audio"]),
@@ -158,8 +159,14 @@ def test_diagnostics_cli_options(tmp_path, monkeypatch):
         ["--lab-recovery", "--lab-audio-buffer-ms", "160"],
         ["--lab-monitor", "--lab-diagnostics"],
         ["--lab-recovery", "--lab-diagnostics", "--lab-audio-buffer-ms", "100"],
-        ["--lab-recovery", "--lab-diagnostics", "--lab-start-order", "audio-first",
-         "--duration", "3"],
+        [
+            "--lab-recovery",
+            "--lab-diagnostics",
+            "--lab-start-order",
+            "audio-first",
+            "--duration",
+            "3",
+        ],
     ):
         with pytest.raises(SystemExit) as exc:
             main(["--config", str(config), *extra])
@@ -178,13 +185,32 @@ def test_summary_preserves_unknowns_and_generation_totals(tmp_path):
     rows = [
         {"kind": "settings", "start_order": "parallel", "audio_buffer_ms": 80},
         {"kind": "resources", "mem_available_kib": 1234},
-        {"kind": "path", "path": "audio", "stage": "restart", "generation": 1,
-         "clipped_samples": 1, "receive_max_gap_ms": 42},
-        {"kind": "path", "path": "audio", "stage": "final", "generation": 2,
-         "clipped_samples": 2, "receive_max_gap_ms": 20,
-         "cleanup_safe": True, "worker_finished": True},
-        {"kind": "path", "path": "video", "stage": "final", "generation": 1,
-         "cleanup_safe": True, "worker_finished": True},
+        {
+            "kind": "path",
+            "path": "audio",
+            "stage": "restart",
+            "generation": 1,
+            "clipped_samples": 1,
+            "receive_max_gap_ms": 42,
+        },
+        {
+            "kind": "path",
+            "path": "audio",
+            "stage": "final",
+            "generation": 2,
+            "clipped_samples": 2,
+            "receive_max_gap_ms": 20,
+            "cleanup_safe": True,
+            "worker_finished": True,
+        },
+        {
+            "kind": "path",
+            "path": "video",
+            "stage": "final",
+            "generation": 1,
+            "cleanup_safe": True,
+            "worker_finished": True,
+        },
     ]
     log.write_text(
         "\n".join("INFO diagnostics " + json.dumps(row) for row in rows)

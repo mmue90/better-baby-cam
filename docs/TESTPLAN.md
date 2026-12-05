@@ -138,3 +138,7 @@ R20-Stufe 3 Hardwareteilprüfung 04.12.2026: A bestanden (realer Startup-Xrun, d
 GHCR: native Build-/Unit-/Smoke-/TURN-Regression auf AMD64; Image-ID, Prüfsummen, Architektur und Revision beim Transfer auch ohne Veröffentlichung im Verify-Job prüfen. Registry-Manifest und Digest-Gleichheit von edge/SHA erst im autorisierten Veröffentlichungslauf prüfbar. Keine Produktabnahme.
 
 R20-Stufe 3 Ergänzung B am 05.12.2026 bestanden: 150 s, Fehlerinjektion bei ACTIVE nach 60 s, Core DEGRADED +94 ms, OFF +462 ms, neue Video-Generation HEALTHY +3,518 s, ACTIVE +3,882 s, Audio gen 1/7499 Blöcke, vier Sound-Aktivierungen während Ausfall/Recovery auch im Core, IPC epoch 1, normaler Nachlauf und OFF. Keine protokollierten Xruns, keine PTS-/Max-Gap-/Clipping-Messung im Log. Lokale Kernprüfungen abgeschlossen, weitere Randfälle und vollständige Abnahme offen. CHILD_RECOVERY.md.
+
+## Lokale Medienpfade – Diagnose und Abschluss (05.12.2026)
+
+D0–D8 als lokale Teilprüfungsbezeichnungen, keine neuen globalen T-IDs: Vorbereitung/ALSA-Aushandlung, isolierte Audio-Referenz, wiederholbare Start-/Puffervergleiche, Bestätigung, Ereignis-/Ressourcentest, Recovery-/IPC-Randfälle, Dauerlauf und weitere Medienbausteine. [Detaillierter Testplan](CHILD_MEDIA_DIAGNOSTICS.md). Implementierte Diagnose, neue Hardwaremessungen offen; bestehende Health-Grenzen und Standardwerte unverändert.

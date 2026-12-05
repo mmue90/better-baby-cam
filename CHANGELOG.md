@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Medien-Diagnose, 05.12.2026
+
+- Optionale generationsbezogene Fortschritts-, PTS-, Clipping- und Ressourcenmessung, getrennte Start-/ALSA-Puffervergleichsoptionen, Wiederholungsrunner und CSV-Zusammenfassung.
+- D0–D8 Abschlussplan der lokalen Medienpfade. Standardstart, 80-ms-Puffer, IPC und Health-Grenzen unverändert; Hardwaremessungen offen, keine Betriebsfreigabe.
+
 ## 0.2.1-dev – Recovery-Ergänzung B, 05.12.2026
 
 - Video-Recovery aus ACTIVE: OFF nach 462 ms, neue Generation HEALTHY nach 3,518 s, H.264 ACTIVE nach 3,882 s. Audio und IPC erhalten, vier neue Sound-Aktivierungen während Ausfall/Recovery, reguläre Rückkehr zu IDLE.

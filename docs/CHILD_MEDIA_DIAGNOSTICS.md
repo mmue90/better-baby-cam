@@ -1,0 +1,147 @@
+# Diagnose und Abschlussplan der lokalen Medienpfade
+
+Stand 05.12.2026, PR #33, Basis main 83f5811. R09/R10/R20, T07/T08/T17/T18/T19/T22. Recovery-Kernprüfungen A/B bereits bestanden, zwei frühere ALSA-Start-Xruns (mind. 192,931 bzw. 109,972 ms) noch nicht ursächlich geklärt. Keine vollständige Produktabnahme; Audioencoding, Transport, Authentifizierung, Nachtbetrieb, physische Fehler und Empfängeralarm sind weitere Entwicklungsschritte.
+
+## 1. Neue Diagnose
+
+Media mit --lab-recovery --lab-diagnostics. Keine Änderung der IPC-v4-Felder, Freigaben, Watchdog-/Frischegrenzen, Standardstartreihenfolge, VOX-Konfiguration oder Standardpuffer. Die Media-Logs erhalten JSON-Zeilen mit Präfix diagnostics, ausschließlich Metadaten. Keine PCM-/H.264-Dateien. Die Aufzeichnung numerischer Diagnosedaten ist nur im Labor vorgesehen.
+
+- settings: gewählte Startreihenfolge, angeforderte ALSA-Puffergröße, unveränderte Periode 20 ms, 48000 Hz, VOX-Schwelle, Hold und Dauer.
+- resources: separater Thread, nominal alle 250 ms in ersten 10 s, danach 1 s. System-CPU über /proc/stat (0–100 %, iowait als idle, alle Kerne), Media-Prozess-CPU über process_time (100 % = ein Kern, >100 % möglich, ohne arecord/Core), RSS des Media-Prozesses, MemAvailable, SwapUsed (KiB), Temperatur thermal_zone0 (Typ am Pi prüfen). Keine CPU-/RAM-Summe der Medienprozesse behaupten. Erste CPU-Differenz bzw. nicht lesbare Werte null. Zeitintervall nicht garantiert, kein Sicherheitsmonitor. Separat vcgencmd get_throttled vor/nach Lauf. Gesamt-CPU erfasst auch arecord/Core. RSS enthält nicht zwingend alle Kamera-/DMA-Puffer; MemAvailable und Swap mitbewerten.
+- path: etwa jede Sekunde sowie vor Ersetzen einer beendeten Generation (stage=restart) und nach Cleanup (stage=final). Generation, Phase, Retry-Zähler, Worker-Ende/Cleanup-Nachweis, Fehlergrund. Audio: akzeptierte Analyseblöcke, Zeit bis erster übergebener Block, max. Empfangs-/Fertigstellungsabstand, Clipping-Zähler der akzeptierten Analyse. Video: erstes Callback-Alter seit Health-Erstellung, max. Kameraempfangsabstand und Analysefertigstellungsabstand, Encoderzyklen, Frames letzter Zyklus und Summe je Generation, erstes Frame letzter Zyklus, max. Encoder-PTS- und Empfangsabstand innerhalb der Zyklen über ganze Generation. Keine PTS-Differenz über OFF oder Generationswechsel. Fehlende Messwerte null (einzelne Abstände erst ab mindestens zwei Datenpunkten). Maxima enthalten Startup; keine Histogramme oder exakte physikalische End-to-End-Latenz. Generationswerte nicht mit Zykluswerten addieren. Fehlende Telemetrie nicht als 0 interpretieren. Die Diagnose prüft keine neue Health-Bedingung und erteilt keine Freigabe. Datenlücken bei komplettem Prozessausfall möglich.
+- recovery retry_budget_reset: explizite Meldung bei 60 s ununterbrochener gesunder Analyse nach einem Fehler.
+
+Optionen ausschließlich mit --lab-recovery --lab-diagnostics:
+`--lab-start-order parallel|audio-first|video-first` (parallel = bisheriges unmittelbar aufeinanderfolgendes Starten, andere Varianten 4 s Abstand zwischen Worker-Starts, keine garantiert abgeschlossene Initialisierung; nur beim initialen Start, IPC-Socket erst nach beiden Starts verfügbar; Testdauer ab erstem Start).
+`--lab-audio-buffer-ms 80|160|240` (3840/7680/11520 Frames, 960 Frames pro Periode, angeforderte Werte; ALSA-Aushandlung am Pi prüfen). Gilt für jede Audiogeneration im Lauf. --fatal-errors bleibt gesetzt. Keine automatische Vergrößerung oder Xrun-Unterdrückung. Option ohne Diagnose oder außerhalb Recovery ungültig. Kein Eingriff in GPIO oder YAML-Standardwerte.
+
+## 2. Vorbereitung (D0)
+
+Auf Windows:
+```powershell
+git fetch origin --prune
+git switch feature/child-media-diagnostics
+git pull --ff-only
+git rev-parse --short HEAD
+scp -r child-client babycam@babycam-child-01.local:~/
+```
+Pi:
+```bash
+sudo bash ~/child-client/scripts/install.sh
+/opt/babycam/venv/bin/babycam-media --check-config
+/opt/babycam/venv/bin/babycam-media --help
+cat /sys/class/thermal/thermal_zone0/type
+vcgencmd get_throttled
+free -m
+ps -ww -o pid,ppid,args -C arecord
+```
+Keine anderen Medienlabore/Dienste oder Kamera-/Mikrofonbenutzer parallel; keine Tests am Kind, keine Änderungen an versorgter CSI/I2S-Hardware. Gleiche Versorgung, Aufstellung, Umgebung, OS, VOX -55 dBFS und 30-s-Hold für alle Vergleichsläufe. Revision, Bedingungen (Kaltstart nach Boot vs. Warmstart, ggf. CPU-Last) festhalten. Keine künstliche Last in Basisserie; Vergleich später unter definierter Last separat. Vor weiteren Starts muss vorherige Hardwarebereinigung bestätigt sein. Bei unerwartetem blockiertem Cleanup, OOM, Überhitzung, Spannungsproblem oder Timeout stoppen, nicht blind neu öffnen. Vorläufige Labor-Abbruchmarken: Temperatur >=75 °C, MemAvailable <64 MiB, neue Unterspannungs-/Throttling-Flags oder fortlaufend ansteigender Swap. Manuell beaufsichtigen; Diagnose ist keine automatische Schutzabschaltung.
+
+ALSA-Verifikation bei beendetem Media für jede zu prüfende Puffergröße, jeweils in /dev/null (keine Speicherung):
+```bash
+for frames in 3840 7680 11520; do
+  arecord -D hw:CARD=adau7002,DEV=0 -v --dump-hw-params --fatal-errors \
+    --period-size=960 --buffer-size="$frames" -f S32_LE -c 2 -r 48000 \
+    -t raw -d 3 /dev/null
+done
+```
+Tatsächliche period_size/buffer_size/Format/Rate prüfen; abweichend ausgehandelte Werte dokumentieren, nicht ungeprüft als gleiche Variante bewerten.
+
+## 3. Startlast-Screening (D1–D3)
+
+D1: isolierter Audio-Referenzlauf (mind. fünfmal 20 s, 80 ms, keine Kamera, zwischen Läufen 3 s Pause):
+```bash
+mkdir -p ~/babycam-audio-baseline
+for i in 1 2 3 4 5; do
+  timeout --kill-after=5s 30s /opt/babycam/venv/bin/python \
+    ~/child-client/scripts/test_audio.py --device hw:CARD=adau7002,DEV=0 \
+    --channel 0 --threshold -55 --duration 20 \
+    > "$HOME/babycam-audio-baseline/run-$i.log" 2>&1
+  rc=$?
+  echo "run=$i exit=$rc"
+  # Bei Timeout oder noch belegtem Gerät abbrechen.
+  if (( rc > 1 )) || pgrep -x arecord >/dev/null; then break; fi
+  sleep 3
+done
+```
+Bei Shell mit set -e den Loop in Bash ohne errexit ausführen. Störgeräusche minimieren. Der isolierte Test liefert Audiopegel, Empfangsabstand und Clipping, keine identische Ressourcenmessung/Recovery; Referenz, kein exakt gleicher Lauf.
+
+D2/D3: automatischer AV-Vergleich (5 Starts pro Variante, jeweils 20 s, beide Prozesse, keine bewussten Ereignisse). Skript erstellt privates Ergebnisverzeichnis im Home, Logs beider Prozesse, results.csv, Settings, get_throttled vor/nach; startet Core sobald Socket existiert, beendet Media regulär, Core-Laufzeit 5 s länger. Core Exit 1 am normalen Media-Ende möglich; vorherige UNKNOWN/Fehler separat prüfen. Media Exit 1 auch nach erfolgreicher Recovery; nicht als fehlerfreier Start zählen. Stoppt Serie bei fehlender Cleanup-Bestätigung oder Exit >1, keine fremden Prozesse beenden. Skript nicht als automatische Hardware-Schutzvorrichtung betrachten.
+
+| Fall | Start | Puffer ms | Wiederholungen |
+|---|---|---:|---:|
+| D2a | parallel | 80 | 5 |
+| D2b | audio-first | 80 | 5 |
+| D2c | video-first | 80 | 5 |
+| D3a | parallel | 160 | 5 |
+| D3b | parallel | 240 | 5 |
+
+Zunächst nur D2a durchführen und Logs prüfen; dann weitere Varianten. Aufruf je Variante:
+```bash
+bash ~/child-client/scripts/test_startups.sh parallel 80 5 20
+bash ~/child-client/scripts/test_startups.sh audio-first 80 5 20
+bash ~/child-client/scripts/test_startups.sh video-first 80 5 20
+bash ~/child-client/scripts/test_startups.sh parallel 160 5 20
+bash ~/child-client/scripts/test_startups.sh parallel 240 5 20
+```
+Für jeden ausgegebenen Ordner:
+```bash
+/opt/babycam/venv/bin/python ~/child-client/scripts/summarize_startups.py /home/babycam/babycam-startups.XXXXXXXX
+```
+Platzhalter durch tatsächlichen Ordner ersetzen. summary.csv und results.csv zusammen mit Logs behalten, z.B. per scp oder tar eines konkreten Testordners übertragen. Keine Medienaufnahmen. Vergleichen: Zahl der Läufe mit Xrun/Recovery, Startzeit bis beide MONITORING, max. Audioempfangs-/Analyseabstand, Clipping, max. CPU/Temperatur/RSS, min. MemAvailable, Swap und vollständiges Cleanup. Xrun-Zahl zählt arecord-Textmeldungen, kein vollständiger Hardware-Xrun-Zähler. Aus Logs Zeitpunkt der beiden Workerstarts, erster Audio-/Kamera-Daten und Fehlermeldungen vergleichen. Nicht allein aus zeitlicher Korrelation Ursache ableiten. Unvollständige Läufe nicht aus Statistik entfernen. Bei keinem Xrun in 5 Wiederholungen ist Ursache nicht ausgeschlossen.
+
+D4: Baseline und beste Variante jeweils mindestens 20 weitere Starts (ggf. 20 s) unter vergleichbaren Bedingungen, abwechselnde Reihenfolge/Temperatur notieren; ausgewählte kombinierte Variante separat validieren. Einzelne Kaltstarts nach Boot getrennt dokumentieren. Auswahl nach Fehlerhäufigkeit und Reserven, nicht nur größerem Puffer. Kleinsten nachweislich stabilen Puffer bevorzugen. Kein Standardwertwechsel ohne Auswertung; 0/20 ist keine Garantie für Ausfallfreiheit.
+
+## 4. Ereignis- und Ressourcenprüfung (D5)
+
+Ausgewählte Startreihenfolge/Puffer zunächst als CLI-Parameter, unveränderte YAML. Ein manueller Lauf wie bisher, privater Socket:
+```bash
+IPC_DIR=$(mktemp -d /tmp/babycam-diag.XXXXXXXX)
+IPC_SOCKET="$IPC_DIR/media.sock"
+echo "$IPC_SOCKET"
+set -o pipefail
+timeout --kill-after=5s 330s /opt/babycam/venv/bin/babycam-media \
+  --lab-recovery --lab-diagnostics --ipc-socket "$IPC_SOCKET" --duration 300 \
+  2>&1 | tee ~/babycam-diag-events-media.log
+echo "Media Exit-Code: $?"
+```
+Core zweites Terminal mit Pfad aus Terminal 1:
+```bash
+read -r -p "Socket-Pfad: " IPC_SOCKET
+set -o pipefail
+timeout --kill-after=5s 340s /opt/babycam/venv/bin/babycam-core \
+  --lab-recovery --ipc-socket "$IPC_SOCKET" --duration 310 \
+  2>&1 | tee ~/babycam-diag-events-core.log
+echo "Core Exit-Code: $?"
+```
+Media optional --lab-start-order und --lab-audio-buffer-ms gemäß Auswahl. Beide MONITORING, 30 s Ruhe, Bewegung allein, >35 s Ruhe bis OFF, Geräusch allein, >35 s Ruhe, beide Ereignisse, erneut OFF. Im weiteren Verlauf mehrere Encoderzyklen, auch längere ACTIVE-Phase mit Bewegung. VOX-Test separat wie Kalibrierung (-55/-57 als Vergleich), ruhiges Atmen und leichtes Rascheln ohne akustisches Ereignis; leise/normale relevante Lautäußerungen bei dokumentiertem Abstand und wiederholten Phasen. Überlagerung mit Bewegungen separat beurteilen, keine medizinische Atemerkennung. Leise Lautäußerungen bislang nicht zuverlässig erkannt; ggf. Algorithmus-/Einstellungsoptimierung als eigene Aufgabe. Nur Pegel/Status speichern.
+
+Vorläufige Labor-Akzeptanz (keine verbindlichen Produktgrenzen):
+- Kein unerwarteter Xrun/Recovery im fehlerfreien Lauf; beide Pfade nach Warmup stabil, keine ungewollte Freigabe bei IPC-Verlust. Media Exit 0, Core-Ende wie oben.
+- Analyse etwa 10 Hz, Audio etwa 50 Blöcke/s, Encoder etwa 25 fps bei ACTIVE; Startup/Cleanup aus Ratenfenster ausschließen. Alle gesunden Pfade mit weiterlaufenden Zählern.
+- Bestehende Health-Grenzen unverändert (Audio 1 s, Kamera 2 s, Bewegungsanalyse 350 ms, aktiver Encoder 1 s, PTS <=120 ms); Diagnoseziel stabile PTS nahe 40 ms, keine unerwarteten Lücken/Resets. Keine Einzelereignis-Latenz aus bloßen Zustandslogs behaupten; lokaler Encoderstart <1 s als Laborziel, kein Netzlatenznachweis.
+- Provisorisch MemAvailable >=80 MiB (vorherige Ressourcenreserve), kein OOM oder anhaltender Swap-Anstieg, keine neuen Throttling-/Unterspannungsflags, Temperatur möglichst <70 °C. CPU-Spitzen und Reserven berichten, kein ungemessener Maximalwert als bestanden. Nur beaufsichtigter Labortest.
+
+## 5. Noch offene Recovery- und IPC-Randfälle (D6)
+
+Bereits A/B aus OFF/ACTIVE bestanden; keine vollständige Wiederholung erforderlich, aber ausgewählte Konfiguration gezielt regressionsprüfen. Je Szenario frischer Socket und Prozess, Diagnose aktiv, Dauer genügend lang. Fehler-Exit 1 erwartet, Signalzeiten mit date -Ins festhalten; kein Gerät bei Versorgung abstecken.
+
+| Fall | Vorgehen | Erwartung |
+|---|---|---|
+| D6a | Audio-EOF aus IDLE/OFF (geprüften eigenen arecord-PID SIGTERM wie A) | sofort Rückfallvideo; neue Audiogen, Video bleibt gen 1; Hold/IDLE |
+| D6b | beide Injektionen --lab-fail-audio-after 45 --lab-fail-video-after 45 | beide Freigaben false solange beide nicht verfügbar, IPC bleibt abfragbar; einzelne frische Generation zuerst im Rückfall, beide wieder gesund, Hold |
+| D6c | zwei Audio-EOFs, dazwischen >65 s gesunder Audiobetrieb | budget_reset sichtbar, nächster Backoff wieder 1 s; neue Generation, Video erhalten |
+| D6d | sechs gezielte Audio-EOFs, jede neue gesunde Generation abwarten, vor 60 s erneut auslösen | 1/2/4/8/16 s Backoff, nach sechstem Fehler EXHAUSTED; kein siebter Worker, Video bleibt verfügbar; in separatem 240-s-Lauf, bei unsicherem Cleanup sofort abbrechen |
+| D6e | Core bei bevorstehender Video-Injektion (ca. 2 s vorher) 8 s per SIGSTOP pausieren, danach zwingend SIGCONT | Lease/Socket endet, beide Freigaben aus, auch bei erfolgreicher Recovery kein Encoding ohne erneuten Abgleich; neuer Epoch/Gen-OFF-Abgleich bei Reconnect |
+| D6f | Core nach Medienfehler starten; Media regulär beenden und mit neuem privatem Socket im separaten Versuch neu starten; inkompatiblen v3/v4-Client testen | kein autonomes Encoding; UNKNOWN bei Verlust; kontrollierter Verbindungs-/Versionsabgleich, kein Downgrade |
+| D6g | Cleanup-Blockade, dauerhaft fehlschlagende Hardwareinitialisierung, stale Generation | gezielte Softwaretests/Mocks, kein erzwungenes Blockieren echter Hardware oder Hot-Unplug; BLOCKED statt konkurrierender Geräteöffnung |
+
+D6e: PID des tatsächlichen eigenen Core-Prozesses mit ps prüfen, nicht timeout/Shell. SIGSTOP nur mit garantiertem Aufheben (z.B. Shell-Trap für SIGCONT); wenn keine eindeutige PID oder keine sichere Aufhebung möglich, Test überspringen und Softwarefall nutzen. Die aktuelle Diagnose markiert Freigabe, nicht echte Übertragung. Bei D6f für tatsächlichen Media-Neustart bei laufendem Core denselben Socket-Pfad erst nach bestätigtem regulärem Cleanup erneut verwenden; der neue Prozess beginnt Generation 1 in neuer Verbindung, Core muss alte Statusdaten verwerfen. Ein neuer Socket bei getrenntem Core prüft nur Neuverbindung nach Neustart, nicht automatisches Reconnect zum alten Pfad. Keine Zwangsbereinigung verwaister Sockets ohne Diagnose.
+
+## 6. Dauerlauf und Abschlusskriterien (D7/D8)
+
+D7: nach Auswahl einer stabilen Konfiguration 30 min beaufsichtigter lokaler Test (--duration 1800, timeout 1830s; Core Dauer 1810, timeout 1840s). Alle 5 min geplante Bewegung/Geräusch, dazwischen Standby. Danach 2 h Laborlauf (--duration 7200, ausreichend Timeout, beaufsichtigt, gleiche Versorgung). Trends RSS/MemAvailable/Swap/Temperatur, keine ungewollten Fehler, saubere Abschaltung; Logvolumen prüfen. Vergleich mit Diagnose aus/an getrennt, falls Mess-Overhead vermutet. 72 h End-to-End-Prüfung T18, Akku-/IR-/Gehäuse- und Sicherheitsabnahme erst im späteren integrierten Aufbau.
+
+D8: Nach den Messungen konkrete Auswahl Startreihenfolge/Puffer mit Nutzer abstimmen. Regressionstests und Hardware-Kurztests A/B/normaler Nachlauf nach tatsächlicher Code-/Standardänderung wiederholen. Feinere Isolation von Quelle, Analyse und Encoder separat umsetzen/prüfen: gesunde Quell-/Medienpfade bei isoliertem Analysefehler soweit möglich weiter verfügbar, Encoderfehler getrennt, kein unbelegter READY. GStreamer/Opus als nächster Medienbaustein: tatsächliche PCM-Quelle, expliziter Kanal, bounded queues, Zeitstempel, Opus-Start/Stopp und fehlerisolierte Ausgabe, zunächst RAM-Verbraucher. Dann AV-Synchronität, authentifiziertes WebRTC und Elternclientalarm. Kein lokaler Diagnose-/Recovery-Erfolg ersetzt diese Abnahme.
+
+Ergebnisse D0–D8 getrennt als vorgeschlagen/implementiert/softwaregetestet/hardwaregetestet dokumentieren. Keine Änderung der Grenzwerte allein zur Vermeidung von Fehlermeldungen.

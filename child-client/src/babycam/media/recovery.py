@@ -23,8 +23,14 @@ class PathReport:
 
 class RecoveryPath:
     def __init__(
-        self, name, factory, *, clock=monotonic, backoff=BACKOFF,
-        stable_seconds=STABLE_SECONDS, on_generation_end=None
+        self,
+        name,
+        factory,
+        *,
+        clock=monotonic,
+        backoff=BACKOFF,
+        stable_seconds=STABLE_SECONDS,
+        on_generation_end=None,
     ):
         self.name = name
         self.factory = factory

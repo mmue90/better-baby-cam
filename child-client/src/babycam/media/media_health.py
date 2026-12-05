@@ -103,9 +103,7 @@ class MediaHealth:
         with self._lock:
             if self._camera is not None:
                 gap = (received - self._camera) * 1000
-                self._camera_receive_max_gap_ms = max(
-                    self._camera_receive_max_gap_ms or 0.0, gap
-                )
+                self._camera_receive_max_gap_ms = max(self._camera_receive_max_gap_ms or 0.0, gap)
                 if received <= self._camera:
                     self._fault = self._fault or "camera_timestamp"
             else:

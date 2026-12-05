@@ -41,7 +41,8 @@ def summarize(path):
         "audio_completion_gap_ms": extreme(audio, "completion_max_gap_ms"),
         "audio_first_receive_ms": extreme(audio, "first_receive_ms"),
         "clipped_samples": sum(r["clipped_samples"] for r in finals if r["path"] == "audio")
-        if any(r["path"] == "audio" for r in finals) else None,
+        if any(r["path"] == "audio" for r in finals)
+        else None,
         "camera_max_gap_ms": extreme(video, "camera_receive_max_gap_ms"),
         "analysis_max_gap_ms": extreme(video, "analysis_max_gap_ms"),
         "encoder_pts_max_gap_ms": extreme(video, "encoder_pts_max_gap_ms"),
@@ -53,8 +54,13 @@ def summarize(path):
         "temperature_max_c": extreme(resources, "thermal_zone0_c"),
         "resources_samples": len(resources),
         "final_cleanup_confirmed": all(
-            any(r["path"] == name and r["stage"] == "final"
-                and r["worker_finished"] and r["cleanup_safe"] for r in finals)
+            any(
+                r["path"] == name
+                and r["stage"] == "final"
+                and r["worker_finished"]
+                and r["cleanup_safe"]
+                for r in finals
+            )
             for name in ("audio", "video")
         ),
     }
