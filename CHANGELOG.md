@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D4.3, 05.12.2026
+
+- Nutzerfreigabe: dynamische initiale Startkoordination nun Standard im Recovery-Modus IPC v4, mit und ohne Diagnose. 4 s Timeout, 80 ms ALSA, bisherige Recovery und Freigaben unverändert.
+- Vergleichsvarianten erhalten, Audio-Injektionsvalidierung auf impliziten dynamischen Start erweitert. Regressionstests und Dokumentation ergänzt; Ausführung/Hardware-Regression offen. Keine Betriebsfreigabe.
+
 ## 0.2.1-dev – D4b.2, 05.12.2026
 
 - Fünf erfolgreiche Timeout-Fallbacks bei 4 s und verlängertem 5-s-Analyse-Warmup, kein Xrun/Recovery, vollständiges Cleanup. Beide MONITORING Median 6,089 s.

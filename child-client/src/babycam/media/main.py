@@ -192,7 +192,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--lab-fail-audio-after", type=float)
     parser.add_argument("--lab-diagnostics", action="store_true")
     parser.add_argument(
-        "--lab-start-order", choices=("parallel", "audio-first", "video-first", "dynamic")
+        "--lab-start-order",
+        choices=("parallel", "audio-first", "video-first", "dynamic"),
+        help="Vergleichsvariante mit Diagnose; Recovery-Standard: dynamic",
     )
     parser.add_argument("--lab-audio-buffer-ms", type=int, choices=(80, 160, 240))
     args = parser.parse_args(argv)
@@ -249,8 +251,12 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         LOG.error("Konfigurationsfehler: %s", exc)
         return 2
+    from babycam.media.diagnostics import DEFAULT_START_ORDER
+
+    start_order = args.lab_start_order or DEFAULT_START_ORDER
     if (
-        args.lab_start_order == "dynamic"
+        args.lab_recovery
+        and start_order == "dynamic"
         and args.lab_fail_audio_after is not None
         and args.lab_fail_audio_after <= config.audio_start_timeout
     ):
@@ -277,13 +283,6 @@ def main(argv: list[str] | None = None) -> int:
             from babycam.media.recovery_runtime import run_recovery
 
             LOG.info("IPC-v4-Recovery-Labor; kein Opus, kein READY")
-            lab_options = {}
-            if args.lab_diagnostics:
-                lab_options = {
-                    "diagnostics": True,
-                    "start_order": args.lab_start_order or "parallel",
-                    "audio_buffer_ms": args.lab_audio_buffer_ms or 80,
-                }
             return run_recovery(
                 config,
                 stop,
@@ -291,7 +290,9 @@ def main(argv: list[str] | None = None) -> int:
                 ipc_socket=args.ipc_socket or DEFAULT_SOCKET,
                 fail_video_after=args.lab_fail_video_after,
                 fail_audio_after=args.lab_fail_audio_after,
-                **lab_options,
+                diagnostics=args.lab_diagnostics,
+                start_order=start_order,
+                audio_buffer_ms=args.lab_audio_buffer_ms or 80,
             )
         if args.lab_ipc_v3:
             from babycam.common.protocol import DEFAULT_SOCKET

@@ -297,8 +297,22 @@ def test_explicit_recovery_cli(tmp_path, monkeypatch):
     config.write_text("config_version: 1\n", encoding="utf-8")
     calls = []
 
-    def media(config, stop, duration, *, ipc_socket, fail_video_after, fail_audio_after):
+    def media(
+        config,
+        stop,
+        duration,
+        *,
+        ipc_socket,
+        fail_video_after,
+        fail_audio_after,
+        diagnostics,
+        start_order,
+        audio_buffer_ms,
+    ):
         calls.append(("media", ipc_socket, fail_video_after, fail_audio_after))
+        assert not diagnostics
+        assert start_order == "dynamic"
+        assert audio_buffer_ms == 80
         return 0
 
     async def core(config, path, stop, duration, *, recovery):
@@ -314,6 +328,8 @@ def test_explicit_recovery_cli(tmp_path, monkeypatch):
     for extra in (
         ["--lab-ipc-v3", "--lab-fail-audio-after", "5"],
         ["--lab-recovery", "--lab-fail-audio-after", "0"],
+        ["--lab-recovery", "--lab-fail-audio-after", "4"],
+        ["--lab-recovery", "--lab-fail-audio-after", "1.5"],
         ["--lab-recovery", "--duration", "5", "--lab-fail-audio-after", "6"],
     ):
         with pytest.raises(SystemExit) as exc:

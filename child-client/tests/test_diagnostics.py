@@ -155,6 +155,15 @@ def test_diagnostics_cli_options(tmp_path, monkeypatch):
     assert calls[0]["diagnostics"] is True
     assert calls[0]["start_order"] == "video-first"
     assert calls[0]["audio_buffer_ms"] == 160
+    assert main(args) == 0
+    assert calls[-1]["start_order"] == "dynamic"
+    assert calls[-1]["diagnostics"] is True
+    assert calls[-1]["audio_buffer_ms"] == 80
+    for order in ("parallel", "audio-first", "video-first", "dynamic"):
+        assert main(args + ["--lab-start-order", order]) == 0
+        assert calls[-1]["start_order"] == order
+    assert main(args + ["--lab-start-order", "parallel", "--lab-fail-audio-after", "1"]) == 0
+    assert calls[-1]["fail_audio_after"] == 1
     for extra in (
         ["--lab-recovery", "--lab-audio-buffer-ms", "160"],
         ["--lab-monitor", "--lab-diagnostics"],
@@ -224,3 +233,24 @@ def test_summary_preserves_unknowns_and_generation_totals(tmp_path):
     assert row["encoder_pts_max_gap_ms"] is None
     assert row["temperature_max_c"] is None
     assert row["final_cleanup_confirmed"]
+
+
+@pytest.mark.parametrize("diagnostics", [False, True])
+def test_dynamic_default_respects_configured_audio_timeout(tmp_path, monkeypatch, diagnostics):
+    from babycam.media.main import main
+
+    config = tmp_path / "config.yaml"
+    config.write_text("config_version: 1\nhealth:\n  audio_start_timeout: 6\n")
+    runtime = Mock(return_value=0)
+    monkeypatch.setattr("babycam.media.recovery_runtime.run_recovery", runtime)
+    args = ["--config", str(config), "--lab-recovery"]
+    if diagnostics:
+        args.append("--lab-diagnostics")
+    with pytest.raises(SystemExit) as exc:
+        main(args + ["--lab-fail-audio-after", "5"])
+    assert exc.value.code == 2
+    runtime.assert_not_called()
+    assert main(args + ["--lab-fail-audio-after", "7"]) == 0
+    assert runtime.call_args.kwargs["start_order"] == "dynamic"
+    assert runtime.call_args.kwargs["diagnostics"] is diagnostics
+    assert runtime.call_args.args[0].audio_start_timeout == 6

@@ -7,6 +7,7 @@ from threading import Event, Thread
 from time import monotonic, process_time
 
 LOG = logging.getLogger(__name__)
+DEFAULT_START_ORDER = "dynamic"
 
 
 def emit(kind, **values):

@@ -120,3 +120,5 @@ Diagnose D0/D2a: ALSA-Puffergrößen bestätigt, erneuter Xrun in 1/5 parallelen
 D1–D3 Screening abgeschlossen. D4: je 20 weitere Starts parallel 80 und video-first 80 ms; Startreihenfolge statt größerem Puffer bevorzugt prüfen, Gesamtstartzeit und Videoabstände beachten. Kamera-Startlast als Hypothese gestützt, konkrete Ursache offen. Keine Standardänderung. D5–D8 folgen.
 
 D4 abgeschlossen: video-first 80 ms als Kandidat bestätigt, beide Varianten 20/20 fehlerfrei, deutlich geringere Audioempfangsabstände bei Staffelung. Nächster Schritt zustandsabhängige Startkoordination mit begrenzter Wartezeit und Audio-Start bei Videofehler, separat validieren; anschließend D5–D8. Kein Standardwechsel ohne Freigabe.
+
+D4a/D4c/D4b.2 Hardware-Kurztests bestanden, D4b (1 s) teilweise bestanden wegen eines Xruns mit erfolgreicher Recovery. D4.3: dynamischer Start als Standard im IPC-v4-Recovery-Modus implementiert; Software-CI und kurzer Hardwaretest ohne Diagnose offen. D5 kontrollierte Ereignissteuerung/Encoderlast/VOX danach, D6–D8, Produktfreigabe und Xrun-Ursache offen. Keine Änderung der Health-/Puffergrenzen. CHILD_MEDIA_DIAGNOSTICS.md.

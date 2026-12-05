@@ -10,7 +10,13 @@ from babycam.common.protocol_v4 import pack_status
 from babycam.media.audio import AlsaCapture
 from babycam.media.audio_domain import AudioDomain
 from babycam.media.audio_worker import AudioWorker
-from babycam.media.diagnostics import ResourceSampler, emit, path_metrics, start_paths
+from babycam.media.diagnostics import (
+    DEFAULT_START_ORDER,
+    ResourceSampler,
+    emit,
+    path_metrics,
+    start_paths,
+)
 from babycam.media.ipc_server import IpcServer
 from babycam.media.ipc_v4_bridge import RecoveryBridge, VideoGenerationGate
 from babycam.media.recovery import RecoveryPath
@@ -31,7 +37,7 @@ def run_recovery(
     video_factory=VideoDomain,
     audio_factory=AudioWorker,
     diagnostics=False,
-    start_order="parallel",
+    start_order=DEFAULT_START_ORDER,
     audio_buffer_ms=80,
 ):
     if audio_buffer_ms != 80 and audio_factory is not AudioWorker:

@@ -498,8 +498,9 @@ def test_v3_runtime_fault_and_reconnect(tmp_path, caplog, active_before_failure)
     assert "audio=FAILED audio_reason=audio_worker_error" in caplog.text
 
 
+@pytest.mark.parametrize("diagnostics", [False, True])
 @pytest.mark.parametrize("failed_name", ["audio", "video"])
-def test_recovery_runtime_preserves_other_path(tmp_path, failed_name, caplog):
+def test_recovery_runtime_preserves_other_path(tmp_path, failed_name, caplog, diagnostics):
     directory = tmp_path / "ipc"
     directory.mkdir(mode=0o700)
     path = directory / "media.sock"
@@ -539,6 +540,11 @@ def test_recovery_runtime_preserves_other_path(tmp_path, failed_name, caplog):
             pass
 
     def audio_factory(config, health):
+        if not audios:
+            # Standardstart erst nach echter Analyse, nicht nur nach Kameraöffnung.
+            snapshot = videos[0].health.snapshot()
+            assert snapshot.state == "MONITORING"
+            assert snapshot.initialized and snapshot.samples > 0
         audios.append(health)
         return AudioWorker(config, health, source_factory=Source)
 
@@ -551,7 +557,7 @@ def test_recovery_runtime_preserves_other_path(tmp_path, failed_name, caplog):
                 ipc_socket=path,
                 video_factory=video_factory,
                 audio_factory=audio_factory,
-                diagnostics=True,
+                diagnostics=diagnostics,
             )
         )
 
@@ -626,6 +632,8 @@ def test_recovery_runtime_preserves_other_path(tmp_path, failed_name, caplog):
         thread.join(10)
     assert not thread.is_alive()
     assert outcomes == [1]
-    assert '"kind": "resources"' in caplog.text
-    assert '"stage": "restart"' in caplog.text
-    assert '"stage": "final"' in caplog.text
+    assert caplog.text.count('"kind": "startup"') == 1
+    assert '"audio_start_reason": "motion_healthy"' in caplog.text
+    assert ('"kind": "resources"' in caplog.text) is diagnostics
+    assert ('"stage": "restart"' in caplog.text) is diagnostics
+    assert ('"stage": "final"' in caplog.text) is diagnostics
