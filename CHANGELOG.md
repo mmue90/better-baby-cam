@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D4b.2, 05.12.2026
+
+- Fünf erfolgreiche Timeout-Fallbacks bei 4 s und verlängertem 5-s-Analyse-Warmup, kein Xrun/Recovery, vollständiges Cleanup. Beide MONITORING Median 6,089 s.
+- Dynamische Startkoordination mit 4 s/80 ms als Recovery-Standard empfohlen, noch nicht umgestellt. D4b-Stressbefund und D5–D8 bleiben offen. Nur Dokumentation, keine Betriebsfreigabe.
+
 ## 0.2.1-dev – D4b/D4c-Fallbacktests, 05.12.2026
 
 - D4b: 5/5 korrekte Timeout-Freigaben bei 1 s, ein ALSA-Overrun mit erfolgreicher Audio-Recovery; Gesamtprüfung teilweise bestanden.

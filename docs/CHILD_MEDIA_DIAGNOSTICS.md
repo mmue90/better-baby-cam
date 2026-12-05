@@ -262,3 +262,30 @@ D4c: alle 5/5 bestanden im vorgesehenen Funktionsumfang. Audiofreigabe 1509,273�
 | Temperatur max. °C | 42,932 | 46,160 |
 
 Alle D4c-Audioempfangsmaxima über 80 ms trotz fehlender XRuns. Empfangsabstände in Python/Pipe sind nicht ALSA-Pufferfüllung; 80 ms ist Zielwert, keine neue Health-Grenze. D4b-Fehler nicht durch Durchschnittswerte verschleiern. D4a 20/20 regulär fehlerfrei, D4c 5/5 gezielte Fehler korrekt, D4b 5/5 Timeout-Freigaben, aber ein unerwarteter Audiofehler. Kandidat dynamisch/4 s/80 ms bleibt sinnvoll, kein sofortiger Standardwechsel empfohlen. Vorschlag D4b.2: 5 Läufe mit realem 4-s-Koordinationstimeout, künstlich verlängertem Motion-Warmup 5 s bei sonst unveränderter Konfiguration (Health-Startup 8 s); dadurch Timeout bei laufender Kamera, ohne absichtlich in die frühe Hardwareinitialisierung einzugreifen. Dieser Test repräsentiert verzögerten Analyse-Warmup, keine native Kamerablockade. Bei Bedarf separater 1-s-Stressvergleich 160 ms, nicht als stillschweigende Pufferänderung. Physischer Defekt und gemeinsame native Blockade nicht geprüft, kein Langzeitnachweis. D5–D8 offen. Nur Dokumentation, keine Code-, Standardwert-, Wire- oder Hardwareänderung, kein Merge/Deployment, keine Produktfreigabe.
+
+
+## 14. D4b.2 – regulärer 4-s-Timeout bei verlängertem Analyse-Warmup (05.12.2026)
+
+Archiv babycam-D4b2.lEOlAZPV.tar.gz ausgewertet: 26 Dateien, 5 Media-/5 Core-Logs, 10 Throttling-Dateien, settings.txt/results.csv/summary.csv, beide Versionsausgaben 0.2.1.dev0, completion.txt mit script_exit=0. Media-Logs 20:27:02–20:31:48. Dynamic, 4 s Koordinationstimeout, künstlich 5 s Motion-Warmup, Health-Startup 8 s, Kameraalter 2 s, Analysegrenze 350 ms, ALSA 80 ms/20 ms/48 kHz, VOX -55 dBFS, Hold 30 s, 45 s Laufzeit, keine Injektion.
+
+D4b.2 bestanden im definierten Umfang: alle 5 Timeout-Freigaben bei Video STARTING und video_reason null, Wartezeit 4000,206–4000,592 ms (Median 4000,239 ms), damit innerhalb der Testtoleranz 4000–4100 ms. Kamera gestartet 0,672–0,768 s nach Video-Workerstart, bei Audiofreigabe bereits >3 s in Betrieb. Alle Audio-Workerstarts nach 4,001 s (Logauflösung 1 ms). Beide MONITORING Media nach 6,084–6,151 s (Median 6,089 s), im Core nach 6,154–6,189 s (Median 6,187 s). Keine künstliche Fehlermeldung durch Timeout, beide Generationen 1, keine XRuns, keine Recovery, alle finalen Faults null, failure_seen=False, vollständiges Cleanup. Media Exit 0, Core Exit 1 am regulären Testende in allen Läufen. IPC epoch 1 ab Erstverbindung erhalten; je genau ein Core-Disconnect nach 45,027–45,127 s am Ende. Keine Aussage über IPC vor initialer Audio-Startanforderung. 10/10 Throttling-Messungen 0x0, Clipping 0. Rohlogs und CSV konsistent.
+
+| Metrik | D4b.2 |
+|---|---:|
+| Audioempfang min/median/max der Laufmaxima (ms) | 82,01/83,17/84,56 |
+| Audiofertigstellung max. (ms) | 102,48 |
+| Erster Audioempfang min–max (ms) | 37,41–48,04 |
+| Kameraempfang max. (ms) | 106,58 |
+| Analyse max. (ms) | 145,66 |
+| Audioblöcke min–max | 2049–2050 |
+| Kameraanalysen min–max | 440–445 |
+| System-CPU max. % | 41,84 |
+| Media-CPU max. % eines Kerns | 101,12 |
+| RSS max. KiB | 65804 |
+| MemAvailable min. KiB | 212288 |
+| Swap KiB (konstant) | 13888 |
+| Temperatur max. °C | 44,008 |
+
+Audioempfangsmaxima erneut in allen Läufen leicht über 80 ms trotz fehlender XRuns. Empfangsabstände in Python/Pipe sind keine ALSA-Pufferfüllung, 80 ms Vergleichsziel und keine Health-Grenze. Lauf 4: ein Sound-only-Ereignis im Core, Encoder ACTIVE 314 ms nach beobachteter Core-Sound-Aktivierung, 468 H.264-Frames, PTS-Maximalabstand 40,007 ms, beide Analysen gesund. Nachlauf beim regulären Testende noch nicht abgelaufen; kein kontrollierter Last-/VOX-Test oder Beleg der Geräuschrelevanz.
+
+Startdiagnose: D4a 20/20 regulär dynamisch fehlerfrei, D4c 5/5 initiale Videofehler korrekt mit unabhängiger Recovery, D4b.2 5/5 reguläre Timeout-Dauer bei verzögertem Warmup fehlerfrei. D4b mit 1 s bleibt teilweise bestanden wegen eines realen XRuns bei überlappender Kamerahardwareinitialisierung; erfolgreiche Audio-Recovery dokumentiert, Ursache offen. D4b.2 prüft verzögerte Analyse bei laufender Kamera, keine reale Hardwareblockade. Empfehlung: dynamisch/4 s/80 ms als Standard für Recovery-Modus übernehmen, explizite Vergleichsvarianten und Recovery erhalten; Umsetzung/Freigabe separat, D5–D8 offen. Keine Garantie gegen native Gesamtprozessblockade, kein Langzeitnachweis, keine Produktfreigabe. Nur Dokumentation, keine Code-/Parameteränderung, kein Merge/Deployment.
