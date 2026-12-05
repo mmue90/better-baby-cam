@@ -91,3 +91,5 @@ R20-Stufe 3: Hardwareteilprüfung A und B aus Standby erfolgreich, reale Xrun-Re
 ### Relay-Zielarchitektur – 05.12.2026
 
 Beschlossen durch Nutzer: Veröffentlichung des externen Relay-Servers ausschließlich für linux/amd64; ARM64-Build und entsprechende Server-Laufzeittests entfallen. Kein ARM-Server vorhanden. D11 (arm64-Kinderclient), mobile Clients und Protokolle bleiben unverändert. Kein neuer Hardwarebeschluss und keine Produktfreigabe.
+
+R20-Stufe 3, 05.12.2026: Ergänzung B aus ACTIVE einschließlich VOX während Wiederanlauf und normalem Nachlauf bestanden; lokale Recovery-Kernprüfungen abgeschlossen. Laborparameter bleiben vorgeschlagen; keine Produktfreigabe.
