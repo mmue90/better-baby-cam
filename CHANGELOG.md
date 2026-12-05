@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D4a-Startvergleich, 05.12.2026
+
+- Regulärer Hardwarevergleich 20 dynamisch/20 video-first: kein Xrun/Recovery, vollständiges Cleanup. Dynamisch 20/20 motion_healthy, Median Gesamtstart 5,210 statt 6,066 s (-14,1 %), Audioempfang max. 28,90 ms.
+- Software-CI 47520517224 bestanden, 225 Tests je Python 3.11/3.13. Fallback-Hardwaretests und Standardwechsel offen. Nur Dokumentation, keine Betriebsfreigabe.
+
 ## 0.2.1-dev – D4a, 05.12.2026
 
 - Dynamische Startkoordination als explizite Diagnose-/Recovery-Laborvariante, eigener Audio-Starttimeout und Fallback bei Videofehler.

@@ -205,3 +205,35 @@ Nutzerfreigabe zur Implementierung: Audioaufnahme und VOX erst nach initialisier
 Optionale YAML-Einstellung `health.audio_start_timeout: 4.0` (Sekunden, 0,1–10, Standard 4); unabhängig vom Health-Startup-Timeout. Monotone Wartezeit ab Video-Startanforderung, Abfrage alle höchstens 50 ms; Audio startet einmalig nach MONITORING mit initialisierter Analyse, realen Samples und gültigem Kamera-/Analysealter, bei FAILED oder Timeout. Kein künstlicher Health-Fehler bei Koordinationstimeout. Audio-Domäne und ihre eigene Health-Uhr entstehen erst beim tatsächlichen Start. Stop/Laufzeitende verhindern zweiten Start; Video-Fehlerinjektion während der Wartezeit wirksam. Audioinjektion im dynamischen Modus erst nach dem Koordinationstimeout zulässig. IPC-Socket wie bei fester Staffelung erst nach beiden Startanforderungen, keine Änderung des Wire-Schemas. Keine Garantie gegen native Blockade des gesamten Prozesses.
 
 Diagnose: `kind=startup`, `audio_start_reason=motion_healthy|video_failed|timeout`, `video_wait_ms`, `video_state`, `video_reason`. CSV ergänzt Startgrund und Wartezeit. D4a: vier Gruppen je fünf dynamische 20-s-Starts und fünf feste video-first 80-ms-Referenzstarts, Reihenfolge abwechseln; `bash ~/child-client/scripts/test_startups.sh dynamic 80 5 20`. Gleiche VOX-Konfiguration (-55 dBFS im bisherigen D4-Aufbau), gleiche Umgebung. Ziele 20/20 ohne unerwartete Fehler/Recovery, Cleanup vollständig, keine neuen Throttling-Flags oder Clipping, alle Health-Grenzen eingehalten; Startgrund motion_healthy und Vergleich mit D4 (Audioempfang max. möglichst unter 80 ms, Gesamtstart kürzer als feste Staffel). Fehler-/Timeout-Fallback separat testen (kurzer konfigurierter Koordinationstimeout bzw. Video-Injektion während Warmup). Kein Einsatz am Kind. Softwaretests ergänzt, Ausführung und Hardwareprüfung noch nicht bestätigt.
+
+
+## 12. D4a – regulärer Startvergleich auf Zielhardware (05.12.2026)
+
+Archiv babycam-D4a-results-20261205-134156.tar.gz: 184 Dateien, 8 Gruppenordner, 40 Media-/40 Core-Logs, 80 Throttling-Dateien, je 8 settings.txt, results.csv und summary.csv. Chronologisch vier wechselnde Gruppen je 5+5, Zeitraum 13:41:58–14:04:39. Je 20 dynamisch und video-first, 80 ms ALSA-Puffer, 20-ms-Periode, 48 kHz, -55 dBFS VOX, 30 s Hold, 20 s Gesamtlaufzeit. Timeout 4 s. Software-CI 47520517224 für 13eb709 bestanden: Ruff-Prüfung/Format und 225 Tests je Python 3.11/3.13.
+
+Regulärer D4a-Startvergleich bestanden: alle 40 Media Exit 0, Core Exit 1 am regulären Testende, beide Generationen 1, failure_seen=False, kein Xrun, kein Clipping, alle 40 mit beiden Workern beendet und Cleanup bestätigt. Alle 80 Throttling-Messungen 0x0. Je Lauf genau ein Core-Disconnect nach ca. 20 s am regulären Ende, verbundene IPC-Epoch durchgehend 1. Keine unerwarteten Verbindungsverluste im beobachteten Laufzeitfenster.
+
+| Metrik | dynamic | video-first |
+|---|---:|---:|
+| Audiofreigabe ab Videoanforderung, min/median/max (ms) | 3105,255/3135,453/3234,931 | feste Staffel 4000 |
+| Audio-Workerstart ab erstem Workerstart, Median (s) | 3,137 | 4,002 |
+| Beide MONITORING Media ab erstem Workerstart min/median/max (s) | 5,171/5,210/5,294 | 6,060/6,066/6,085 |
+| Beide MONITORING Core min/median/max (s) | 5,238/5,265/5,359 | 6,095/6,103/6,111 |
+| Audioempfang min/median/max der Laufmaxima (ms) | 21,67/22,98/28,90 | 21,43/22,50/23,85 |
+| Audiofertigstellung max. (ms) | 31,80 | 26,73 |
+| Kameraempfang max. (ms) | 101,11 | 71,57 |
+| Analyse max. (ms) | 237,12 | 212,20 |
+| Audioblöcke min–max | 838–844 | 798–801 |
+| Kameraanalysen min–max | 190–195 | 190–191 |
+| System-CPU max. % | 40,78 | 44,12 |
+| Media-CPU max. % eines Kerns | 101,21 | 100,82 |
+| RSS max. KiB | 65704 | 65308 |
+| MemAvailable min. KiB | 200364 | 201612 |
+| Swap max. KiB | 13836 | 13836 |
+| Temperatur max. °C | 46,160 | 45,084 |
+
+Alle 20 dynamischen Starts mit motion_healthy und video_state MONITORING, kein Timeout/Fault-Fallback in dieser Serie. Media-Gesamtstart Median um 0,8565 s (14,1 %) verkürzt, selbst dynamisches Maximum schneller als festes Minimum. Längste Freigabewartezeit 3,235 s, ca. 765 ms Reserve gegenüber 4 s. Audioempfangsmaxima alle unter 80 ms; Analyseabstände unter 350 ms. Kein Nachweis einer Hardwarepufferfüllung aus Empfangsabständen.
+
+Vier dynamische Läufe mit je einem H.264-Zyklus durch Geräuschereignis, 321/293/204/93 Frames (911 gesamt), max. PTS-Abstand 40,012 ms. Kein Motion-Ereignis. Ein fester Lauf mit Sound-Aktivierung kurz vor Testende, Encoder blieb OFF; kein kontrollierter gleicher Encoderlastvergleich. Dynamisch ohne Encoder (16 Läufe): max. Audioempfang 25,32 ms, Audiofertigstellung 25,68 ms; Kameraempfang/Analysemaxima 101,11/237,12 ms auch ohne Encoder. Keine Rohmedien oder kontrollierten akustischen Referenzereignisse; relevante Geräusche versus Fehlalarme nicht bestimmbar. Kurze Laufzeit begrenzt Nachlaufbeobachtung; kein Langzeitnachweis.
+
+Empfehlung: dynamisch/80 ms als Kandidat, Timeout 4 s vorerst beibehalten; separate gezielte D4a-Fallbacktests mit temporär kurzem Koordinationstimeout und Video-Fehlerinjektion während Warmup. Erst danach Standardwechsel. D5 kontrollierte Ereignis-/Encoderlast und VOX bei vorgesehenem Mikrofonabstand, D6 IPC-/Recovery-Randfälle, D7 Dauerlauf, D8 verbleibende Medienbausteine offen. Nur Dokumentation; kein Code-, Standardwert-, Wire- oder Hardwarewechsel, kein Merge/Deployment, keine Produktfreigabe.
