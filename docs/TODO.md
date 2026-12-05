@@ -106,3 +106,5 @@ IPC v3: Ergänzungstest ACTIVE/Videoausfall und neue Sound-Aktivierungen danach 
 R20/O07/O11 Stufe 3: unabhängige Recovery und IPC v4 implementiert (PR #29 auf #28). CI 47345077195 bestanden (191/191 je Python-Version). Nächster Schritt Hardwaretests A/B; weitere reale Fehler/Startup-Xrun, blockierte Cleanup-Fälle, Ressourcen, feinere Fehlerisolation, Opus und Netz/Elternclientalarm offen. Kein Merge/Deployment; CHILD_RECOVERY.md.
 
 R20-Stufe 3 Hardware: A bestanden inklusive echtem Start-Xrun und zweiter Backoff-Stufe, B aus OFF bestanden. Ergänzung B aus ACTIVE und Ereignisse während/nach Recovery; danach wiederkehrenden Startup-Xrun diagnostizieren, Max-Gap/PTS/Clipping je Generation protokollieren. Budgetreset/Erschöpfung, Cleanup-Blockade, IPC-Ausfall während Recovery, Ressourcen und Langzeit auf Hardware offen. PR #29 in IPC-v3-Branch gemergt, Integration nach main noch erforderlich. Kein Merge/Deployment.
+
+O12: GHCR-Workflow mit nativen AMD64-/ARM64-Tests und Übernahme exakt getesteter Images ergänzt; erster Upload nur nach expliziter Freigabe. Vollständige CVE-/SBOM-Prüfung und öffentliche Betriebsfreigabe bleiben offen.

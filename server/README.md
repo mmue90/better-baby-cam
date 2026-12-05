@@ -84,7 +84,7 @@ TURN-REST-Credentials (HMAC-SHA1 nach coturn), 3600 s gültig; höchstens einmal
 
 ## CI, Ressourcen und Tests
 
-Relay CI baut AMD64, führt Unit-/WSS-Routingtests und Docker-Smoke aus. Relay GHCR ist bewusst manuell nur auf main, nach erfolgreichen Tests; veröffentlicht edge und sha-Commit für AMD64/ARM64. Kein automatischer Merge, kein Release oder Host-Rollout. Paket privat belassen, Zugriff prüfen. Coturn-Quellcommit und Version festgelegt; Basis und übrige Debian-Pakete noch nicht digest-/versionsgepinnt, Docker-Setup-Actions noch nicht SHA-gepinnt; vor Freigabe nachziehen. ARM64-Runtime-Test, Abhängigkeits-/CVE-Prüfung, echtes TURN Allocate/Refresh/Permission/ChannelData, blockierte private Ziele, Client Isolation, Relay-zu-Relay, TLS-Interop, Ende-zu-Ende-Peer-Authentifizierung, Ausfall-/Wiederverbindung, 72-h-Dauerlauf und Lasttests offen.
+Relay CI baut AMD64, führt Unit-/WSS-Routingtests und Docker-Smoke aus. Relay GHCR testet native AMD64-/ARM64-Images und veröffentlicht nur bei manuellem Aufruf auf main mit publish=true; siehe RELEASE.md. Kein automatischer Merge, kein Release oder Host-Rollout. Paket privat belassen, Zugriff prüfen. Coturn-Quellcommit und Version festgelegt; Basis und übrige Debian-Pakete noch nicht digest-/versionsgepinnt, Actions im Relay-GHCR-Workflow sind SHA-gepinnt; übrige Lieferkette vor Freigabe prüfen. ARM64-Runtime-Test, Abhängigkeits-/CVE-Prüfung, echtes TURN Allocate/Refresh/Permission/ChannelData, blockierte private Ziele, Client Isolation, Relay-zu-Relay, TLS-Interop, Ende-zu-Ende-Peer-Authentifizierung, Ausfall-/Wiederverbindung, 72-h-Dauerlauf und Lasttests offen.
 
 Compose-Startlimits: 1 CPU, 256 MiB, 64 PIDs; nicht gemessen. Keine garantierte Kapazität. Bei 3 Mbit/s Video + Audio etwa 3 Mbit/s eingehend und 3 Mbit/s ausgehend pro aktivem weitergeleitetem Stream, zuzüglich Protokolloverhead. Server-Health prüft HTTPS und coturn-Prozessstatus, nicht Ende-zu-Ende-TURN. Docker-Neustart bei Prozessende; unhealthy allein löst keinen Neustart aus. Keine Logs von Payloads oder Geheimnissen; coturn-Detail-Logs absichtlich deaktiviert, kontrollierte Diagnose im Labor separat planen. Kein Betrieb mit echten Kinderdaten bis zur dokumentierten Freigabe.
 
@@ -101,3 +101,7 @@ Referenzen: https://manpages.debian.org/trixie/coturn/turnserver.1.en.html und h
 ### Ressourcenbenchmark
 
 [Benchmark-Suite](benchmarks/README.md) für GitHub Actions und lokale Linux-Docker-Hosts (cgroup v2). Synthetische Full-HD-Nutzdaten, UDP/TCP/TLS, einfache und doppelte Relay-Pfade, RAM/CPU/Netz/Verlust/RTT, CSV/JSON/Markdown/SVG. Keine Änderung am Runtime-Image, keine Produktabnahme.
+
+### GHCR-Veröffentlichung
+
+Siehe [Veröffentlichungsanleitung](RELEASE.md). Native AMD64-/ARM64-Builds mit vollständigen Tests; exakt getestete Image-Artefakte werden ohne erneuten Build veröffentlicht. Nur manuell auf main mit publish=true; Standard ist ein Testlauf ohne Registry-Schreibzugriff. Kein automatischer Rollout.
