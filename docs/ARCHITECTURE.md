@@ -91,3 +91,5 @@ Relay-Veröffentlichung ausschließlich für linux/amd64 (Nutzerentscheidung 05.
 ## Medien-Diagnose und Startlastlabor (05.12.2026)
 
 Optional --lab-recovery --lab-diagnostics: numerische Metriken je Generation, Ressourcenmessung separater Thread, 4-s-Startstaffel und ALSA-Puffervergleich 80/160/240 ms nur im Labor. IPC v4, Freigaben, Health-Grenzen und Standardwerte unverändert. [Diagnose und Abschlussplan](CHILD_MEDIA_DIAGNOSTICS.md). Zielhardwaretests offen.
+
+Diagnose-Screening D1–D3 auf Zielhardware durchgeführt: video-first 80 ms mit 4-s-Staffel bisher geringster Audioempfangsabstand, höhere Videoanalyseabstände weiterhin innerhalb Health-Grenzen. D4-Bestätigung und produktive Startkoordination noch offen; Standardwerte unverändert. CHILD_MEDIA_DIAGNOSTICS.md.

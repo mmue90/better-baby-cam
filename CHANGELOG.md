@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Startlastvergleich D1–D3, 05.12.2026
+
+- 25 AV-Starts, ein Xrun bei parallel 80 ms; fünf isolierte Audioaufnahmen ohne Fehler. Video-first 80 ms mit maximal 23,61 ms Audioempfangsabstand als D4-Kandidat. D2a-Rohlogs zeigen Xrun vor Kamera-/Encoderstart und erfolgreiche Recovery. D4 und weitere Validierung offen. Nur Dokumentation.
+
 ## 0.2.1-dev – Erste Startlastmessung, 05.12.2026
 
 - D0: drei ALSA-Puffergrößen exakt ausgehandelt. D2a: 1/5 parallele Starts mit Xrun, 5/5 bestätigtes Cleanup; Ressourcenstichproben unauffällig. Weitere Vergleichsläufe und Rohlogprüfung offen. Nur Dokumentation, keine Standardänderung.

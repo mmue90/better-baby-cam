@@ -116,3 +116,5 @@ R20-Stufe 3, 05.12.2026: Ergänzung B aus ACTIVE bestanden; PR #30 nach main gem
 R20/O03/O07/O11: Diagnose und reproduzierbarer Startlast-/Puffervergleich implementiert in PR #33. D0–D8 siehe CHILD_MEDIA_DIAGNOSTICS.md. Zuerst 5 parallele Starts bei 80 ms, dann getrennte Varianten und Messauswertung; keine voreilige Standardänderung. Weitere Recovery-Randfälle, Ressourcen/Dauerlauf, feinere Fehlerisolation, VOX-Optimierung, Opus/Netz/Elternclientalarm offen.
 
 Diagnose D0/D2a: ALSA-Puffergrößen bestätigt, erneuter Xrun in 1/5 parallelen 80-ms-Starts, keine akute Speicher-/Temperaturknappheit in Messstichproben. Nächste Schritte D1 und D2b/c, D3a/b, Rohlogs des Fehlerlaufs und results.csv prüfen. Standards unverändert.
+
+D1–D3 Screening abgeschlossen. D4: je 20 weitere Starts parallel 80 und video-first 80 ms; Startreihenfolge statt größerem Puffer bevorzugt prüfen, Gesamtstartzeit und Videoabstände beachten. Kamera-Startlast als Hypothese gestützt, konkrete Ursache offen. Keine Standardänderung. D5–D8 folgen.

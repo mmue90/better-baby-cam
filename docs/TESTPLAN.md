@@ -146,3 +146,5 @@ D0–D8 als lokale Teilprüfungsbezeichnungen, keine neuen globalen T-IDs: Vorbe
 Diagnose-CI 47513105873: 209/209 Softwaretests je Python-Version 3.11/3.13, Ruff und 66 formatierte Dateien bestanden. Neue Runner-Syntax-/CSV-Tests und simulierte Recovery-Integration bei aktiver Diagnose bestanden. D0–D8 Hardwarevalidierung offen.
 
 D0-Hardwareparameter 05.12.2026 bestätigt (ALSA 80/160/240 ms exakt, alle Exit 0). D2a: 1/5 Starts mit Xrun, Audio gen 2, 4 ohne Fehler, alle Cleanup bestätigt, keine Clipping-Ereignisse laut Zusammenfassung; Startstabilität nicht bestanden. Rohlogs/Exit-Codes/Throttling nach Lauf fehlen. D1, D2b/c, D3a/b folgen. Details CHILD_MEDIA_DIAGNOSTICS.md.
+
+D1/D2b/c/D3a/b: fünf isolierte Audioläufe und 20 weitere AV-Starts ohne Xrun/Recovery; D2a 1/5 Xrun während libcamera-Initialisierung vor Kamera-/Encoderstart, Audio-Recovery +3,133 s ab Fehlerlog. Alle 25 AV-Cleanup bestätigt. D2c video-first 80 ms bester Kandidat (Audio max. 23,61 ms, Analyse max. 213,01 ms). D4 je 20 weitere Starts parallel/video-first 80 ms, abwechselnde Gruppen. Exit-Codes/Throttling-Dateien und übrige AV-Rohlogs noch offen. CHILD_MEDIA_DIAGNOSTICS.md.
