@@ -144,3 +144,5 @@ R20-Stufe 3 Ergänzung B am 05.12.2026 bestanden: 150 s, Fehlerinjektion bei ACT
 D0–D8 als lokale Teilprüfungsbezeichnungen, keine neuen globalen T-IDs: Vorbereitung/ALSA-Aushandlung, isolierte Audio-Referenz, wiederholbare Start-/Puffervergleiche, Bestätigung, Ereignis-/Ressourcentest, Recovery-/IPC-Randfälle, Dauerlauf und weitere Medienbausteine. [Detaillierter Testplan](CHILD_MEDIA_DIAGNOSTICS.md). Implementierte Diagnose, neue Hardwaremessungen offen; bestehende Health-Grenzen und Standardwerte unverändert.
 
 Diagnose-CI 47513105873: 209/209 Softwaretests je Python-Version 3.11/3.13, Ruff und 66 formatierte Dateien bestanden. Neue Runner-Syntax-/CSV-Tests und simulierte Recovery-Integration bei aktiver Diagnose bestanden. D0–D8 Hardwarevalidierung offen.
+
+D0-Hardwareparameter 05.12.2026 bestätigt (ALSA 80/160/240 ms exakt, alle Exit 0). D2a: 1/5 Starts mit Xrun, Audio gen 2, 4 ohne Fehler, alle Cleanup bestätigt, keine Clipping-Ereignisse laut Zusammenfassung; Startstabilität nicht bestanden. Rohlogs/Exit-Codes/Throttling nach Lauf fehlen. D1, D2b/c, D3a/b folgen. Details CHILD_MEDIA_DIAGNOSTICS.md.

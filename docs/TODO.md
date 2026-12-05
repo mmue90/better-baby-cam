@@ -114,3 +114,5 @@ O12: ARM64-Serverimage und ARM64-Laufzeittests entfallen auf Nutzerwunsch (05.12
 R20-Stufe 3, 05.12.2026: Ergänzung B aus ACTIVE bestanden; PR #30 nach main gemergt. Nächster Schritt Startup-Xrun-Diagnose und zusätzliche Max-Gap-/PTS-/Clipping-Telemetrie je Generation, danach getrennte Startreihenfolge-/Puffervergleichstests. Weitere Recovery-Randfälle und Langzeit-/Ressourcen-/Netzvalidierung offen. Kein Code-/Pufferwechsel.
 
 R20/O03/O07/O11: Diagnose und reproduzierbarer Startlast-/Puffervergleich implementiert in PR #33. D0–D8 siehe CHILD_MEDIA_DIAGNOSTICS.md. Zuerst 5 parallele Starts bei 80 ms, dann getrennte Varianten und Messauswertung; keine voreilige Standardänderung. Weitere Recovery-Randfälle, Ressourcen/Dauerlauf, feinere Fehlerisolation, VOX-Optimierung, Opus/Netz/Elternclientalarm offen.
+
+Diagnose D0/D2a: ALSA-Puffergrößen bestätigt, erneuter Xrun in 1/5 parallelen 80-ms-Starts, keine akute Speicher-/Temperaturknappheit in Messstichproben. Nächste Schritte D1 und D2b/c, D3a/b, Rohlogs des Fehlerlaufs und results.csv prüfen. Standards unverändert.

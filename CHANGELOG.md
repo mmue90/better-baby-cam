@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Erste Startlastmessung, 05.12.2026
+
+- D0: drei ALSA-Puffergrößen exakt ausgehandelt. D2a: 1/5 parallele Starts mit Xrun, 5/5 bestätigtes Cleanup; Ressourcenstichproben unauffällig. Weitere Vergleichsläufe und Rohlogprüfung offen. Nur Dokumentation, keine Standardänderung.
+
 ## 0.2.1-dev – Medien-Diagnose, 05.12.2026
 
 - Optionale generationsbezogene Fortschritts-, PTS-, Clipping- und Ressourcenmessung, getrennte Start-/ALSA-Puffervergleichsoptionen, Wiederholungsrunner und CSV-Zusammenfassung.
