@@ -124,7 +124,9 @@ class ResourceSampler:
             except Exception:
                 LOG.exception("Ressourcendiagnose nicht verfügbar")
             # Feinere Abtastung der ersten zehn Sekunden, danach geringe Dauerlast.
-            interval = min(self.interval, 0.25) if monotonic() - self.started < 10 else self.interval
+            interval = self.interval
+            if monotonic() - self.started < 10:
+                interval = min(interval, 0.25)
             self.stop.wait(interval)
 
     def start(self):
