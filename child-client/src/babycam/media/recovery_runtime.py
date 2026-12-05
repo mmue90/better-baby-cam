@@ -37,7 +37,9 @@ def run_recovery(
     if audio_buffer_ms != 80 and audio_factory is not AudioWorker:
         raise ValueError("Puffervergleich erfordert die echte ALSA-Quelle")
     if audio_buffer_ms != 80:
-        audio_factory = partial(AudioWorker, source_factory=partial(AlsaCapture, buffer_ms=audio_buffer_ms))
+        audio_factory = partial(
+            AudioWorker, source_factory=partial(AlsaCapture, buffer_ms=audio_buffer_ms)
+        )
     bridge = RecoveryBridge()
     server = IpcServer(ipc_socket, bridge)
 

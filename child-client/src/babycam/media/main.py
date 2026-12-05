@@ -238,7 +238,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.lab_start_order in ("audio-first", "video-first"):
         for seconds in (args.duration, args.lab_fail_video_after, args.lab_fail_audio_after):
             if seconds is not None and seconds <= 4:
-                parser.error("Gestaffelter Start erfordert mehr als 4 s bis Testende oder Injektion")
+                parser.error("Gestaffelter Start: mehr als 4 s bis Ende oder Injektion nötig")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     from babycam.common.config import ConfigError, load_config
 

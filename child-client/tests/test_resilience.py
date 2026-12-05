@@ -499,7 +499,7 @@ def test_v3_runtime_fault_and_reconnect(tmp_path, caplog, active_before_failure)
 
 
 @pytest.mark.parametrize("failed_name", ["audio", "video"])
-def test_recovery_runtime_preserves_other_path(tmp_path, failed_name):
+def test_recovery_runtime_preserves_other_path(tmp_path, failed_name, caplog):
     directory = tmp_path / "ipc"
     directory.mkdir(mode=0o700)
     path = directory / "media.sock"
@@ -551,6 +551,7 @@ def test_recovery_runtime_preserves_other_path(tmp_path, failed_name):
                 ipc_socket=path,
                 video_factory=video_factory,
                 audio_factory=audio_factory,
+                diagnostics=True,
             )
         )
 
@@ -615,6 +616,7 @@ def test_recovery_runtime_preserves_other_path(tmp_path, failed_name):
         finally:
             await client.close()
 
+    caplog.set_level("INFO")
     thread = Thread(target=runtime, daemon=True)
     thread.start()
     try:
@@ -624,3 +626,6 @@ def test_recovery_runtime_preserves_other_path(tmp_path, failed_name):
         thread.join(10)
     assert not thread.is_alive()
     assert outcomes == [1]
+    assert '"kind": "resources"' in caplog.text
+    assert '"stage": "restart"' in caplog.text
+    assert '"stage": "final"' in caplog.text

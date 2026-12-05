@@ -131,7 +131,9 @@ class RecoveryPath:
                     )
             if self.retry_count and now - self.healthy_since >= self.stable_seconds:
                 self.retry_count = 0
-                LOG.info("recovery path=%s generation=%d retry_budget_reset", self.name, self.generation)
+                LOG.info(
+                    "recovery path=%s generation=%d retry_budget_reset", self.name, self.generation
+                )
         elif self.phase == "RESTARTING":
             # Während des Warmups bleibt der Ausfall des Pfads sichtbar.
             snapshot = replace(snapshot, state="RECOVERING", reason=self.last_fault)

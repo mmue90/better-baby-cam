@@ -1,5 +1,9 @@
 """Diagnose ohne Gesundheits-/Freigabeänderung und begrenzte Laborvarianten."""
 
+import json
+import runpy
+import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -154,8 +158,43 @@ def test_diagnostics_cli_options(tmp_path, monkeypatch):
         ["--lab-recovery", "--lab-audio-buffer-ms", "160"],
         ["--lab-monitor", "--lab-diagnostics"],
         ["--lab-recovery", "--lab-diagnostics", "--lab-audio-buffer-ms", "100"],
-        ["--lab-recovery", "--lab-diagnostics", "--lab-start-order", "audio-first", "--duration", "3"],
+        ["--lab-recovery", "--lab-diagnostics", "--lab-start-order", "audio-first",
+         "--duration", "3"],
     ):
         with pytest.raises(SystemExit) as exc:
             main(["--config", str(config), *extra])
         assert exc.value.code == 2
+
+
+def test_runner_shell_syntax():
+    script = Path(__file__).resolve().parents[1] / "scripts/test_startups.sh"
+    subprocess.run(["bash", "-n", str(script)], check=True)
+
+
+def test_summary_preserves_unknowns_and_generation_totals(tmp_path):
+    script = Path(__file__).resolve().parents[1] / "scripts/summarize_startups.py"
+    summarize = runpy.run_path(str(script))["summarize"]
+    log = tmp_path / "run-01-media.log"
+    rows = [
+        {"kind": "settings", "start_order": "parallel", "audio_buffer_ms": 80},
+        {"kind": "resources", "mem_available_kib": 1234},
+        {"kind": "path", "path": "audio", "stage": "restart", "generation": 1,
+         "clipped_samples": 1, "receive_max_gap_ms": 42},
+        {"kind": "path", "path": "audio", "stage": "final", "generation": 2,
+         "clipped_samples": 2, "receive_max_gap_ms": 20,
+         "cleanup_safe": True, "worker_finished": True},
+        {"kind": "path", "path": "video", "stage": "final", "generation": 1,
+         "cleanup_safe": True, "worker_finished": True},
+    ]
+    log.write_text(
+        "\n".join("INFO diagnostics " + json.dumps(row) for row in rows)
+        + "\n overrun!!!\n recovery_final failure_seen=True\n"
+    )
+    row = summarize(log)
+    assert row["audio_generations"] == 2
+    assert row["clipped_samples"] == 3
+    assert row["audio_max_gap_ms"] == 42
+    assert row["xrun_messages"] == 1
+    assert row["encoder_pts_max_gap_ms"] is None
+    assert row["temperature_max_c"] is None
+    assert row["final_cleanup_confirmed"]

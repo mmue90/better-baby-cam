@@ -10,7 +10,9 @@ LOG = logging.getLogger(__name__)
 
 
 def emit(kind, **values):
-    LOG.info("diagnostics %s", json.dumps({"kind": kind, **values}, allow_nan=False, sort_keys=True))
+    LOG.info(
+        "diagnostics %s", json.dumps({"kind": kind, **values}, allow_nan=False, sort_keys=True)
+    )
 
 
 def path_metrics(path, stage):
@@ -97,7 +99,9 @@ class ResourceSampler:
             temperature = None
         process_cpu = None
         if self.previous_time is not None and now > self.previous_time:
-            process_cpu = round(100 * (used - self.previous_process) / (now - self.previous_time), 2)
+            process_cpu = round(
+                100 * (used - self.previous_process) / (now - self.previous_time), 2
+            )
         swap = None
         if "SwapTotal" in memory and "SwapFree" in memory:
             swap = memory["SwapTotal"] - memory["SwapFree"]
@@ -119,7 +123,9 @@ class ResourceSampler:
                 emit("resources", **self.sample())
             except Exception:
                 LOG.exception("Ressourcendiagnose nicht verfügbar")
-            self.stop.wait(self.interval)
+            # Feinere Abtastung der ersten zehn Sekunden, danach geringe Dauerlast.
+            interval = min(self.interval, 0.25) if monotonic() - self.started < 10 else self.interval
+            self.stop.wait(interval)
 
     def start(self):
         self.thread.start()
