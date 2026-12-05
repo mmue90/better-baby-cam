@@ -3,7 +3,7 @@
 ## 0.2.1-dev – D4.3, 05.12.2026
 
 - Nutzerfreigabe: dynamische initiale Startkoordination nun Standard im Recovery-Modus IPC v4, mit und ohne Diagnose. 4 s Timeout, 80 ms ALSA, bisherige Recovery und Freigaben unverändert.
-- Vergleichsvarianten erhalten, Audio-Injektionsvalidierung auf impliziten dynamischen Start erweitert. Regressionstests und Dokumentation ergänzt; Ausführung/Hardware-Regression offen. Keine Betriebsfreigabe.
+- Vergleichsvarianten erhalten, Audio-Injektionsvalidierung auf impliziten dynamischen Start erweitert. Software-CI 47560755541 bestanden (229/229 je Python-Version, Ruff); Hardware-Regression offen. Keine Betriebsfreigabe.
 
 ## 0.2.1-dev – D4b.2, 05.12.2026
 

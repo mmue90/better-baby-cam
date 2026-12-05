@@ -95,3 +95,5 @@ Beschlossen durch Nutzer: Veröffentlichung des externen Relay-Servers ausschlie
 R20-Stufe 3, 05.12.2026: Ergänzung B aus ACTIVE einschließlich VOX während Wiederanlauf und normalem Nachlauf bestanden; lokale Recovery-Kernprüfungen abgeschlossen. Laborparameter bleiben vorgeschlagen; keine Produktfreigabe.
 
 R20/D4.3 – 05.12.2026: Nutzer hat Übernahme der dynamischen initialen Startkoordination als Recovery-Standard freigegeben. Erprobte Parameter 4 s Timeout und 80 ms ALSA-Puffer bleiben unverändert, Vergleichsvarianten erhalten. Implementiert auf Aufgabenbranch; Regression des neuen Defaults offen. D4b-Stressbefund, Produktvalidierung und native gemeinsame Fehlerdomäne offen. Keine neue globale Entscheidungs-ID. CHILD_MEDIA_DIAGNOSTICS.md.
+
+D4.3 Software-CI 47560755541 für Commit 9eac47d bestanden: je 229/229 Tests unter Python 3.11 (18,97 s) und 3.13 (18,62 s), Ruff-Lint und Formatprüfung erfolgreich (67 Dateien). Vier zusätzliche Testfälle gegenüber 225, einschließlich Default-Timeout-Validierung und Recovery-Integration ohne Diagnose. Zielhardware-Regression des neuen Defaults bleibt offen. Kein Merge/Release/Deployment oder Produktfreigabe.
