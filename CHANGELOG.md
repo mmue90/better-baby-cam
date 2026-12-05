@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – Recovery-Ergänzung B, 05.12.2026
+
+- Video-Recovery aus ACTIVE: OFF nach 462 ms, neue Generation HEALTHY nach 3,518 s, H.264 ACTIVE nach 3,882 s. Audio und IPC erhalten, vier neue Sound-Aktivierungen während Ausfall/Recovery, reguläre Rückkehr zu IDLE.
+- Lokale Recovery-Kernprüfungen abgeschlossen. Startup-Xrun-Diagnose, weitere Randfälle und vollständige Abnahme offen. Nur Dokumentation; keine Betriebsfreigabe.
+
 ## Relay GHCR – 05.12.2026 (Entwicklungsstand)
 
 - Nativer AMD64-Build und Regressionstests; exakt getestetes Image als Artefakt übertragen, im Verify-Job prüfen und ohne Neubau veröffentlichen. ARM64-Serverbuild und Multiarch-Index entfallen auf Nutzerwunsch; Kinderclient unverändert. Manuelle Freigabe auf main, standardmäßig Testlauf. Kein Deployment oder Produktivrelease.

@@ -110,3 +110,5 @@ R20-Stufe 3 Hardware: A bestanden inklusive echtem Start-Xrun und zweiter Backof
 O12: GHCR-Workflow mit nativem AMD64-Test und Übernahme des exakt getesteten Images ergänzt; erster Upload nur nach expliziter Freigabe. Vollständige CVE-/SBOM-Prüfung und öffentliche Betriebsfreigabe bleiben offen.
 
 O12: ARM64-Serverimage und ARM64-Laufzeittests entfallen auf Nutzerwunsch (05.12.2026); Kinderclient D11 unverändert.
+
+R20-Stufe 3, 05.12.2026: Ergänzung B aus ACTIVE bestanden; PR #30 nach main gemergt. Nächster Schritt Startup-Xrun-Diagnose und zusätzliche Max-Gap-/PTS-/Clipping-Telemetrie je Generation, danach getrennte Startreihenfolge-/Puffervergleichstests. Weitere Recovery-Randfälle und Langzeit-/Ressourcen-/Netzvalidierung offen. Kein Code-/Pufferwechsel.
