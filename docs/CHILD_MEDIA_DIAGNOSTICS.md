@@ -300,3 +300,22 @@ Nutzerfreigabe nach D4a/D4c/D4b.2: dynamische initiale Startkoordination als Sta
 Regressionen: CLI-Default mit/ohne Diagnose, Varianten, konfigurierter Timeout und Injektionsvalidierung; bestehende Worker-/Unix-Socket-Integration in beiden Ausfallrichtungen mit und ohne Diagnose, Nachweis gesunder Videoanalyse vor initialem Audiostart und nur einmaliger Startkoordination. Software-CI für diese Änderung zunächst offen. Hardware-Sollprüfung nach Installation: fünf reguläre Recovery-Starts ohne Diagnose und ohne explizite Startreihenfolge (mit lokalem Core, privatem Socket), jeweils motion_healthy, beide MONITORING, Generation 1, kein Xrun, reguläres Cleanup; danach D5. D4b-Stressbefund (1 s, ein Xrun) bleibt dokumentiert; keine Garantie gegen native Gesamtprozessblockade. Kein Merge/Release/Deployment, keine Produktfreigabe.
 
 D4.3 Software-CI 47560755541 für Commit 9eac47d bestanden: je 229/229 Tests unter Python 3.11 (18,97 s) und 3.13 (18,62 s), Ruff-Lint und Formatprüfung erfolgreich (67 Dateien). Vier zusätzliche Testfälle gegenüber 225, einschließlich Default-Timeout-Validierung und Recovery-Integration ohne Diagnose. Zielhardware-Regression des neuen Defaults bleibt offen. Kein Merge/Release/Deployment oder Produktfreigabe.
+
+
+## 16. D4.3 – abschließende Hardware-Regression ohne Diagnose (05.12.2026)
+
+Archiv babycam-D43.JBCSfihl.tar.gz: 26 Dateien, 5 Media-/5 Core-Logs, 10 Throttling-Dateien, settings.txt, summary.csv, config-check.log, zwei Versionsausgaben 0.2.1.dev0 und completion.txt. Skript Exit 0, completed=5, passed=5, planned=5, config_unchanged=yes. Konfiguration gültig. Laut Settings impliziter Standard, Diagnose deaktiviert, ALSA-Softwarestandard 80 ms/20 ms (nicht erneut am Gerät ausgehandelt), Timeout 4 s, Motion-Warmup 2 s, Health-Startup 8 s, Kameraalter 2 s, Analysegrenze 350 ms, VOX -55 dBFS, Hold 30 s, 20 s Laufzeit. Zeitraum 20:44:45–20:47:33. CSV mit Rohlogs abgeglichen.
+
+| Lauf | Audiofreigabe (ms) | Kamera gestartet (s) | Beide MONITORING Media (s) | Beide MONITORING Core (s) | Analysen | Audioblöcke |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 3120,208 | 0,662 | 5,188 | 5,284 | 191 | 843 |
+| 2 | 3093,921 | 0,637 | 5,168 | 5,270 | 191 | 844 |
+| 3 | 3113,661 | 0,657 | 5,193 | 5,280 | 191 | 844 |
+| 4 | 3127,868 | 0,671 | 5,195 | 5,272 | 191 | 844 |
+| 5 | 3103,196 | 0,647 | 5,170 | 5,244 | 190 | 843 |
+
+Zeiten ab initialem Video-Workerstart, Audiofreigabe aus monotoner Startup-Diagnose. Je genau eine strukturierte Startup-Meldung, motion_healthy, Video MONITORING, video_reason null; keine periodischen Diagnosedaten. Audio-Workerstart 3,095–3,129 s. Audiofreigabe Median 3113,661 ms, minimale Reserve zum Timeout rund 872 ms. Beide MONITORING Media Median 5,188 s (Spannweite 27 ms), Core 5,272 s. Median Media gegenüber D4a video-first 6,066 s um 0,878 s (14,5 %) kürzer; gegenüber D4a dynamic 5,2095 s nur rund 22 ms Unterschied, kein kontrollierter Nachweis eines Diagnose-Performanceeffekts.
+
+Alle 5 Media Exit 0, Core Exit 1 am regulären Testende, je genau ein Disconnect nach 20,010–20,128 s ab Video-Workerstart; IPC epoch 1 ab Erstverbindung erhalten. Beide Generationen 1, keine protokollierten XRuns/Recovery/Fehler, failure_seen=False, fortlaufende Analysezähler, Encoder durchgehend OFF/cycles=0/frames=0, keine protokollierten Motion-/Sound-Aktivierungen. Kamera erfolgreich geschlossen und recovery_final nach 20,450–20,570 s. Alle neun CSV-Prüffelder je Lauf pass, Cleanup laut Skript bestätigt; ohne periodische Diagnose kein separater worker_finished/cleanup_safe-Datensatz, Freigabe über Exit/Finalstatus und externe Skriptprüfungen beurteilt. Throttling 10/10 0x0, Konfiguration laut Skript unverändert. Ohne Diagnose keine quantitativen Max-Gap-, Ressourcen-, Clipping- oder ALSA-Pufferfüllungsdaten. Kein unabhängiger Nachweis der exakten installierten Commit-ID allein aus Versionsausgabe.
+
+D4.3 bestanden im definierten Umfang: dynamischer Recovery-Standard auch ohne Diagnose auf Zielhardware bestätigt. D4a/D4c/D4b.2 bleiben vorherige Teilnachweise, D4b (1 s) bleibt dokumentierter Stressbefund mit einem Xrun und erfolgreicher Recovery; konkrete Ursache ungeklärt. Startdiagnose D0–D4 im vorgesehenen Entwicklungsumfang abgeschlossen, keine vollständige R20/T17-Abnahme und kein Langzeitnachweis. Nächster Schritt D5: kontrollierte Ereignissteuerung, Encoderlast und VOX bei vorgesehenem Mikrofonabstand; D6–D8 offen. Keine Code-, Parameter- oder Wire-Änderung, kein Merge/Deployment, keine Produktfreigabe.

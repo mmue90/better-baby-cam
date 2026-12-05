@@ -3,7 +3,7 @@
 ## 0.2.1-dev – D4.3, 05.12.2026
 
 - Nutzerfreigabe: dynamische initiale Startkoordination nun Standard im Recovery-Modus IPC v4, mit und ohne Diagnose. 4 s Timeout, 80 ms ALSA, bisherige Recovery und Freigaben unverändert.
-- Vergleichsvarianten erhalten, Audio-Injektionsvalidierung auf impliziten dynamischen Start erweitert. Software-CI 47560755541 bestanden (229/229 je Python-Version, Ruff); Hardware-Regression offen. Keine Betriebsfreigabe.
+- Vergleichsvarianten erhalten, Audio-Injektionsvalidierung auf impliziten dynamischen Start erweitert. Software-CI 47560755541 bestanden (229/229 je Python-Version, Ruff); Hardware-Regression bestanden: fünf Starts ohne Diagnose mit motion_healthy, Median 5,188 s bis beide MONITORING, kein Xrun/Recovery, Cleanup laut Skript bestätigt. D4b-Stressbefund bleibt dokumentiert, D5 folgt. Keine Betriebsfreigabe.
 
 ## 0.2.1-dev – D4b.2, 05.12.2026
 
