@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D4a, 05.12.2026
+
+- Dynamische Startkoordination als explizite Diagnose-/Recovery-Laborvariante, eigener Audio-Starttimeout und Fallback bei Videofehler.
+- Serienrunner, Diagnose-CSV und deterministische Softwaretests ergänzt. Standard parallel/80 ms bleibt bis zum Hardwarevergleich unverändert; IPC und Recovery unverändert. Tests noch nicht bestätigt, keine Betriebsfreigabe.
+
 ## 0.2.1-dev – D4-Startbestätigung, 05.12.2026
 
 - 40 weitere AV-Starts ohne Xrun/Recovery, vollständige Hardwarebereinigung und 80 Throttling-Messungen 0x0. Video-first 80 ms bestätigt: Audioempfang max. 25,54 ms statt 145,21 ms bei parallel.

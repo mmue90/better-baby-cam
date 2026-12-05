@@ -138,8 +138,63 @@ class ResourceSampler:
                 LOG.warning("Ressourcendiagnose nicht rechtzeitig beendet")
 
 
-def start_paths(audio, video, stop, order):
-    """Fester 4-s-Abstand nur beim ersten Start im Vergleichslabor."""
+def start_paths(
+    audio,
+    video,
+    stop,
+    order,
+    *,
+    timeout=4.0,
+    deadline=None,
+    clock=monotonic,
+    before_video_poll=None,
+):
+    """Initiale Startkoordination; Recovery bleibt anschließend unabhängig."""
+    if order == "dynamic":
+        if stop.is_set():
+            return False
+        started = clock()
+        video.start()
+        limit = started + timeout
+        while not stop.is_set():
+            now = clock()
+            if deadline is not None and now >= deadline:
+                return False
+            if before_video_poll is not None:
+                before_video_poll(now)
+            snapshot = video.poll().snapshot
+            now = clock()
+            if snapshot.state == "FAILED":
+                reason = "video_failed"
+            elif (
+                snapshot.state == "MONITORING"
+                and snapshot.initialized
+                and snapshot.samples > 0
+                and snapshot.camera_age is not None
+                and snapshot.analysis_age is not None
+            ):
+                reason = "motion_healthy"
+            elif now >= limit:
+                reason = "timeout"
+            else:
+                wait_until = limit if deadline is None else min(limit, deadline)
+                stop.wait(max(0.0, min(0.05, wait_until - now)))
+                continue
+            if stop.is_set() or (deadline is not None and clock() >= deadline):
+                return False
+            emit(
+                "startup",
+                audio_start_reason=reason,
+                video_wait_ms=round((now - started) * 1000, 3),
+                video_state=snapshot.state,
+                video_reason=snapshot.reason,
+                audio_start_timeout_s=timeout,
+            )
+            if reason != "motion_healthy":
+                LOG.warning("Audiostart ohne gesunde Bewegungsanalyse: %s", reason)
+            audio.start()
+            return not stop.is_set()
+        return False
     if order == "parallel":
         audio.start()
         video.start()

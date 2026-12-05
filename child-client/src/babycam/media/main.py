@@ -191,7 +191,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--lab-fail-video-after", type=float)
     parser.add_argument("--lab-fail-audio-after", type=float)
     parser.add_argument("--lab-diagnostics", action="store_true")
-    parser.add_argument("--lab-start-order", choices=("parallel", "audio-first", "video-first"))
+    parser.add_argument(
+        "--lab-start-order", choices=("parallel", "audio-first", "video-first", "dynamic")
+    )
     parser.add_argument("--lab-audio-buffer-ms", type=int, choices=(80, 160, 240))
     args = parser.parse_args(argv)
     lab_mode = (
@@ -247,6 +249,12 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         LOG.error("Konfigurationsfehler: %s", exc)
         return 2
+    if (
+        args.lab_start_order == "dynamic"
+        and args.lab_fail_audio_after is not None
+        and args.lab_fail_audio_after <= config.audio_start_timeout
+    ):
+        parser.error("Audioinjektion im dynamischen Start erst nach audio_start_timeout")
     if args.check_config:
         LOG.info("Konfiguration gültig; keine Hardware geöffnet")
         return 0

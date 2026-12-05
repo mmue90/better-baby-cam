@@ -63,6 +63,13 @@ def run_recovery(
         for path, delay in ((video, fail_video_after), (audio, fail_audio_after))
         if delay is not None
     ]
+    def inject_due(now, *, video_only=False):
+        for path, at in injections[:]:
+            if now >= at and (not video_only or path is video):
+                LOG.warning("LABOR-FEHLERINJEKTION path=%s", path.name)
+                path.inject_fault(f"lab_injected_{path.name}_fault")
+                injections.remove((path, at))
+
     failed = False
     result = 1
     previous = None
@@ -75,6 +82,7 @@ def run_recovery(
                 "settings",
                 start_order=start_order,
                 audio_buffer_ms=audio_buffer_ms,
+                audio_start_timeout_s=config.audio_start_timeout,
                 period_ms=20,
                 sample_rate=48000,
                 threshold_dbfs=config.sound.absolute_dbfs,
@@ -82,17 +90,21 @@ def run_recovery(
                 duration_s=duration,
             )
             sampler.start()
-        if not start_paths(audio, video, stop, start_order):
+        if not start_paths(
+            audio,
+            video,
+            stop,
+            start_order,
+            timeout=config.audio_start_timeout,
+            deadline=deadline,
+            before_video_poll=lambda now: inject_due(now, video_only=True),
+        ):
             return 1
         bridge.publish(video.poll(), audio.poll())
         server.start()
         while not stop.is_set():
             now = monotonic()
-            for path, at in injections[:]:
-                if now >= at:
-                    LOG.warning("LABOR-FEHLERINJEKTION path=%s", path.name)
-                    path.inject_fault(f"lab_injected_{path.name}_fault")
-                    injections.remove((path, at))
+            inject_due(now)
             v, a = video.poll(), audio.poll()
             failed |= video.failure_seen or audio.failure_seen
             if server.failed.is_set():

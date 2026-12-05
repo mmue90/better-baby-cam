@@ -7,7 +7,7 @@ order=${1:-parallel}
 buffer=${2:-80}
 runs=${3:-5}
 duration=${4:-20}
-case "$order" in parallel|audio-first|video-first) ;; *) exit 2 ;; esac
+case "$order" in parallel|audio-first|video-first|dynamic) ;; *) exit 2 ;; esac
 case "$buffer" in 80|160|240) ;; *) exit 2 ;; esac
 [[ "$runs" =~ ^([1-9]|[1-4][0-9]|50)$ ]] || exit 2
 [[ "$duration" =~ ^([1-9][0-9]|[12][0-9][0-9]|300)$ ]] || exit 2

@@ -16,6 +16,7 @@ def summarize(path):
         except json.JSONDecodeError:
             continue
     settings = next((r for r in records if r["kind"] == "settings"), {})
+    startup = next((r for r in records if r["kind"] == "startup"), {})
     resources = [r for r in records if r["kind"] == "resources"]
     paths = [r for r in records if r["kind"] == "path"]
     finals = [r for r in paths if r["stage"] in ("restart", "final")]
@@ -31,6 +32,9 @@ def summarize(path):
         "run": path.name,
         "order": settings.get("start_order"),
         "buffer_ms": settings.get("audio_buffer_ms"),
+        "audio_start_reason": startup.get("audio_start_reason"),
+        "video_wait_ms": startup.get("video_wait_ms"),
+        "audio_start_timeout_s": settings.get("audio_start_timeout_s"),
         "audio_generations": extreme(audio, "generation"),
         "video_generations": extreme(video, "generation"),
         "xrun_messages": text.count("overrun!!!"),
