@@ -1,5 +1,11 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D4b/D4c-Fallbacktests, 05.12.2026
+
+- D4b: 5/5 korrekte Timeout-Freigaben bei 1 s, ein ALSA-Overrun mit erfolgreicher Audio-Recovery; Gesamtprüfung teilweise bestanden.
+- D4c: 5/5 korrekte Startfehler-Fallbacks mit unabhängiger Video-Recovery, kein Audiofehler. Alle zehn Läufe vollständiges Cleanup, keine Throttling-Flags.
+- Ergänzender 4-s-Timeout-Test vorgeschlagen; Standardwechsel offen. Nur Dokumentation, keine Betriebsfreigabe.
+
 ## 0.2.1-dev – D4a-Startvergleich, 05.12.2026
 
 - Regulärer Hardwarevergleich 20 dynamisch/20 video-first: kein Xrun/Recovery, vollständiges Cleanup. Dynamisch 20/20 motion_healthy, Median Gesamtstart 5,210 statt 6,066 s (-14,1 %), Audioempfang max. 28,90 ms.
