@@ -65,11 +65,11 @@ Alpha 2 Abschnitt 3: O18/O20/O21 teilweise implementiert (WSS, lokale manuelle I
 
 Externer Relay: O06/O12 teilweise implementiert (WSS-Rendezvous, coturn, Docker/GHCR-Workflow). Produkt-Wire und Clientadapter O05/O11, TURN-Integration, Härtung, Lastmessung und Veröffentlichung offen; siehe [Relay](../server/README.md).
 
-Externer Relay: automatisierte TURN-Protokollintegration als Teilnachweis zu O06/O12 ergänzt. Reale Netz- und WebRTC-Integration, Host-Härtung, Ressourcenmessung, ARM64 und Veröffentlichung weiterhin offen. [Testmatrix](../server/tests/README.md).
+Externer Relay: automatisierte TURN-Protokollintegration als Teilnachweis zu O06/O12 ergänzt. Reale Netz- und WebRTC-Integration, Host-Härtung, Ressourcenmessung und Veröffentlichung weiterhin offen. [Testmatrix](../server/tests/README.md).
 
 O12 (hoch vor Internetfreigabe): coturn-Paketversion auf Sicherheitsupdates prüfen/wechseln (Debian Security Tracker, siehe SECURITY.md), Regressionstests einschließlich IPv4-/IPv6-ACL und Wiederverbindung wiederholen. Aufräumfristen fehlgeschlagener Allokationen und Wiederverwendung von 5-Tupeln separat messen.
 
-O12: Aktualisierung auf coturn 4.19.2 aus festem Upstream-Commit implementiert. Regression in Relay CI, ARM64-Runtime, SBOM/CVE-Prüfung und Ressourcenmessung offen. Der alte Paketversionsblocker ist adressiert, keine Produktfreigabe. [Builddetails](../server/turn/README.md).
+O12: Aktualisierung auf coturn 4.19.2 aus festem Upstream-Commit implementiert. Regression in Relay CI, SBOM/CVE-Prüfung und Ressourcenmessung offen. Der alte Paketversionsblocker ist adressiert, keine Produktfreigabe. [Builddetails](../server/turn/README.md).
 
 O12: automatisierte Relay-Ressourcenmessung implementiert (GitHub Actions und Linux-Docker-Host). CI-Ergebnisse und Zielserver-Wiederholungen auswerten, coturn-Quoten anhand des Zielprofils bewerten, Ressourcenlimits erst nach Messung ändern. [Benchmark](../server/benchmarks/README.md).
 
@@ -106,3 +106,7 @@ IPC v3: Ergänzungstest ACTIVE/Videoausfall und neue Sound-Aktivierungen danach 
 R20/O07/O11 Stufe 3: unabhängige Recovery und IPC v4 implementiert (PR #29 auf #28). CI 47345077195 bestanden (191/191 je Python-Version). Nächster Schritt Hardwaretests A/B; weitere reale Fehler/Startup-Xrun, blockierte Cleanup-Fälle, Ressourcen, feinere Fehlerisolation, Opus und Netz/Elternclientalarm offen. Kein Merge/Deployment; CHILD_RECOVERY.md.
 
 R20-Stufe 3 Hardware: A bestanden inklusive echtem Start-Xrun und zweiter Backoff-Stufe, B aus OFF bestanden. Ergänzung B aus ACTIVE und Ereignisse während/nach Recovery; danach wiederkehrenden Startup-Xrun diagnostizieren, Max-Gap/PTS/Clipping je Generation protokollieren. Budgetreset/Erschöpfung, Cleanup-Blockade, IPC-Ausfall während Recovery, Ressourcen und Langzeit auf Hardware offen. PR #29 in IPC-v3-Branch gemergt, Integration nach main noch erforderlich. Kein Merge/Deployment.
+
+O12: GHCR-Workflow mit nativem AMD64-Test und Übernahme des exakt getesteten Images ergänzt; erster Upload nur nach expliziter Freigabe. Vollständige CVE-/SBOM-Prüfung und öffentliche Betriebsfreigabe bleiben offen.
+
+O12: ARM64-Serverimage und ARM64-Laufzeittests entfallen auf Nutzerwunsch (05.12.2026); Kinderclient D11 unverändert.

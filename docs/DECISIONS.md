@@ -87,3 +87,7 @@ R20-Stufe 2: lokale IPC-v3-Implementierung mit 165 Softwaretests je Python-Versi
 R20-Stufe 3, Umsetzungsvorschlag: Recovery-Labor mit explizitem IPC v4 statt inkompatibler Änderung an v3; generationsgebundene Freigabe, fünf Versuche 1/2/4/8/16 s, Budgetreset nach 60 s, BLOCKED bei unsicherer Freigabe, Recovery-Hold gemäß hold_seconds. Implementiert auf Aufgabenbranch; technische Laborparameter weiterhin vorgeschlagen, Zielhardwaretests offen. Keine neue verbindliche ID oder Produktfreigabe. CHILD_RECOVERY.md.
 
 R20-Stufe 3: Hardwareteilprüfung A und B aus Standby erfolgreich, reale Xrun-Recovery und Backoff 1/2 s erprobt, Ergänzung B aus ACTIVE offen. Technische Laborwerte bleiben vorgeschlagen; keine neue Entscheidung oder Betriebsfreigabe.
+
+### Relay-Zielarchitektur – 05.12.2026
+
+Beschlossen durch Nutzer: Veröffentlichung des externen Relay-Servers ausschließlich für linux/amd64; ARM64-Build und entsprechende Server-Laufzeittests entfallen. Kein ARM-Server vorhanden. D11 (arm64-Kinderclient), mobile Clients und Protokolle bleiben unverändert. Kein neuer Hardwarebeschluss und keine Produktfreigabe.

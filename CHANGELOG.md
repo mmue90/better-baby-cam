@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## Relay GHCR – 05.12.2026 (Entwicklungsstand)
+
+- Nativer AMD64-Build und Regressionstests; exakt getestetes Image als Artefakt übertragen, im Verify-Job prüfen und ohne Neubau veröffentlichen. ARM64-Serverbuild und Multiarch-Index entfallen auf Nutzerwunsch; Kinderclient unverändert. Manuelle Freigabe auf main, standardmäßig Testlauf. Kein Deployment oder Produktivrelease.
+
 ## 0.2.1-dev – Recovery-Hardwareteilprüfung, 04.12.2026
 
 - Echter Startup-Xrun und gezielter Audio-EOF automatisch behoben; Audio gen 1→2→3, Videoencoder unverändert, gesunde Analyse 4,185 s ab SIGTERM.
