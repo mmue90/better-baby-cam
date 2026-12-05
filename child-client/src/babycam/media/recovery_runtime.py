@@ -63,6 +63,7 @@ def run_recovery(
         for path, delay in ((video, fail_video_after), (audio, fail_audio_after))
         if delay is not None
     ]
+
     def inject_due(now, *, video_only=False):
         for path, at in injections[:]:
             if now >= at and (not video_only or path is video):
