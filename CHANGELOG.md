@@ -3,7 +3,7 @@
 ## 0.2.1-dev – Medien-Diagnose, 05.12.2026
 
 - Optionale generationsbezogene Fortschritts-, PTS-, Clipping- und Ressourcenmessung, getrennte Start-/ALSA-Puffervergleichsoptionen, Wiederholungsrunner und CSV-Zusammenfassung.
-- D0–D8 Abschlussplan der lokalen Medienpfade. Standardstart, 80-ms-Puffer, IPC und Health-Grenzen unverändert; Hardwaremessungen offen, keine Betriebsfreigabe.
+- D0–D8 Abschlussplan der lokalen Medienpfade. CI 47513105873: je 209/209 Tests Python 3.11/3.13 (18 zusätzliche Tests), Ruff und 66 formatierte Dateien bestanden. Standardstart, 80-ms-Puffer, IPC und Health-Grenzen unverändert; Hardwaremessungen offen, keine Betriebsfreigabe.
 
 ## 0.2.1-dev – Recovery-Ergänzung B, 05.12.2026
 

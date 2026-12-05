@@ -142,3 +142,5 @@ R20-Stufe 3 Ergänzung B am 05.12.2026 bestanden: 150 s, Fehlerinjektion bei ACT
 ## Lokale Medienpfade – Diagnose und Abschluss (05.12.2026)
 
 D0–D8 als lokale Teilprüfungsbezeichnungen, keine neuen globalen T-IDs: Vorbereitung/ALSA-Aushandlung, isolierte Audio-Referenz, wiederholbare Start-/Puffervergleiche, Bestätigung, Ereignis-/Ressourcentest, Recovery-/IPC-Randfälle, Dauerlauf und weitere Medienbausteine. [Detaillierter Testplan](CHILD_MEDIA_DIAGNOSTICS.md). Implementierte Diagnose, neue Hardwaremessungen offen; bestehende Health-Grenzen und Standardwerte unverändert.
+
+Diagnose-CI 47513105873: 209/209 Softwaretests je Python-Version 3.11/3.13, Ruff und 66 formatierte Dateien bestanden. Neue Runner-Syntax-/CSV-Tests und simulierte Recovery-Integration bei aktiver Diagnose bestanden. D0–D8 Hardwarevalidierung offen.
