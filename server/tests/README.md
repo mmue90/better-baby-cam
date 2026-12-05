@@ -34,7 +34,7 @@ Der Testclient implementiert nur einen kleinen RFC-8656/8489-Testadapter (IPv4, 
 
 ## Nicht abgedeckt
 
-Echter WLAN-Isolations-/NAT-/Hairpin-Test (einschließlich Host-Netzwerkmodus), öffentliches DNS/TLS, 443-only-Fallback, Host-Firewall und öffentliche interne Ziele, globale Quote/Rate-/Lastgrenzen, Ablauf bereits bestehender Allocations, langfristiger Refresh/ICE-Restart, DTLS-SRTP/WebRTC und Geräteauthentifizierung, ARM64-Laufzeit, Lastmessung und Dauerlauf. Keine produktive Netzfreigabe.
+Echter WLAN-Isolations-/NAT-/Hairpin-Test (einschließlich Host-Netzwerkmodus), öffentliches DNS/TLS, 443-only-Fallback, Host-Firewall und öffentliche interne Ziele, globale Quote/Rate-/Lastgrenzen, Ablauf bereits bestehender Allocations, langfristiger Refresh/ICE-Restart, DTLS-SRTP/WebRTC und Geräteauthentifizierung, Lastmessung und Dauerlauf. Keine produktive Netzfreigabe.
 
 Referenzen: [RFC 8656](https://www.rfc-editor.org/rfc/rfc8656.html), [RFC 8489](https://www.rfc-editor.org/rfc/rfc8489.html), [coturn](https://manpages.debian.org/trixie/coturn/turnserver.1.en.html).
 
@@ -48,4 +48,6 @@ Dritter Lauf: [Relay CI](https://github.com/mmue90/better-baby-cam/actions/runs/
 
 ## Regression coturn 4.19.2
 
-Prüft die tatsächliche Binary-Version im laufenden Container, zusätzlich sind die administrativen TCP-Ports 5766/8080 aus Sicht des Testclients geschlossen. Alle bisherigen TURN-Tests bleiben aktiv. Historische Befunde oben beziehen sich auf 4.6.1-2; für 4.19.2 gilt der vereinfachte IPv6-Nichtnull-Bereich. Reale Host-Firewall, ARM64-Laufzeit und Paket-/CVE-Prüfung weiterhin offen. Ergebnisse siehe Actions.
+Prüft die tatsächliche Binary-Version im laufenden Container, zusätzlich sind die administrativen TCP-Ports 5766/8080 aus Sicht des Testclients geschlossen. Alle bisherigen TURN-Tests bleiben aktiv. Historische Befunde oben beziehen sich auf 4.6.1-2; für 4.19.2 gilt der vereinfachte IPv6-Nichtnull-Bereich. Reale Host-Firewall und Paket-/CVE-Prüfung weiterhin offen. Ergebnisse siehe Actions.
+
+Seit 05.12.2026 ist AMD64 die einzige Zielarchitektur des Relay-Servers; ARM64-Serverlaufzeittests entfallen auf Nutzerwunsch.

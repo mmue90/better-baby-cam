@@ -69,11 +69,11 @@ Siehe [Android-Testplan](ANDROID_TESTPLAN.md) und [Netzwerkspezifikation](NETWOR
 
 ## Externer Relay – Teiltests zu T03/T05/T06/T18
 
-Relay CI: Konfiguration, Authentifizierung, Routing, Spoofing, Credential-Ausgabe, Docker-Start, STUN-Binding, WSS/TLS und coturn-Prozessausfall. Ergebnisse im Aufgabenbranch; echte TURN-Allokation/Medienweiterleitung, ACL/Firewall-Negativtests, WLAN-Isolation, Peer-E2E, Dauerlauf und ARM64-Runtime bleiben offen. Keine Abnahme.
+Relay CI: Konfiguration, Authentifizierung, Routing, Spoofing, Credential-Ausgabe, Docker-Start, STUN-Binding, WSS/TLS und coturn-Prozessausfall. Ergebnisse im Aufgabenbranch; echte TURN-Allokation/Medienweiterleitung, ACL/Firewall-Negativtests, WLAN-Isolation, Peer-E2E, Dauerlauf bleiben offen. Keine Abnahme.
 
 TURN-Protokollintegration (T03/T05/T06): [Testmatrix und Ausführung](../server/tests/README.md). Echte UDP-Allocations über UDP/TCP/TLS, Permission/ChannelBind, bidirektionale Daten, Refresh/Release, falsche/abgelaufene Credentials, IP-Sperren, Benutzerquote und Relay-zu-Relay im isolierten Docker-Netz. CI-Ergebnis separat; reale WLAN-Isolation, NAT/Firewall und WebRTC-E2E bleiben offen.
 
-Coturn-Versionswechsel: sämtliche TURN-Integrationstests als Regression, tatsächliche Binary-Version und geschlossene administrative Ports zusätzlich prüfen. [Testmatrix](../server/tests/README.md). AMD64-CI getrennt vom ARM64-Laufzeitnachweis; keine Abnahme.
+Coturn-Versionswechsel: sämtliche TURN-Integrationstests als Regression, tatsächliche Binary-Version und geschlossene administrative Ports zusätzlich prüfen. [Testmatrix](../server/tests/README.md). AMD64-CI; keine Abnahme.
 
 Ressourcenbenchmark des externen Relays (Teilnachweis T03/T18/T19, R17): [Benchmark-Suite](../server/benchmarks/README.md), CPU/RAM/Durchsatz/RTT/Verlust über synthetische Nutzdaten, Leerlauf und 1/2/4/8 Streams, UDP/TCP/TLS und einfache/doppelte Relay-Pfade. CI-Ergebnisse getrennt von Zielhardwaremessung; keine Abnahme.
 
@@ -135,4 +135,4 @@ Software-CI 47345077195 bestanden: je 191/191 Tests Python 3.11/3.13, 26 zusätz
 
 R20-Stufe 3 Hardwareteilprüfung 04.12.2026: A bestanden (realer Startup-Xrun, danach gezielter SIGTERM bei ACTIVE, Backoff 1/2 s, Audio gen 1→2→3, 4,185 s ab SIGTERM bis HEALTHY, 106 weitere Frames bis erneuter Audiofreigabe, Video gen/cycle 1, IPC epoch 1, neue VOX und IDLE). B aus OFF bestanden (Kamera geschlossen +446 ms, gen 2, HEALTHY +3,604 s, ACTIVE +3,912 s, Audio gen 1 und 6000 Blöcke final, Recovery-Hold/IDLE/erneuter VOX-Start). B aus ACTIVE, Geräuschereignis während Recovery, weitere Randfälle und Langzeit/Ressourcen offen. Keine vollständige Abnahme. Details CHILD_RECOVERY.md.
 
-GHCR: native Build-/Unit-/Smoke-/TURN-Regression auf AMD64 und ARM64; Image-ID, Prüfsummen, Architektur und Revision beim Transfer prüfen. Registry-Manifest und Digest-Gleichheit von edge/SHA erst im autorisierten Veröffentlichungslauf prüfbar. Keine Produktabnahme.
+GHCR: native Build-/Unit-/Smoke-/TURN-Regression auf AMD64; Image-ID, Prüfsummen, Architektur und Revision beim Transfer auch ohne Veröffentlichung im Verify-Job prüfen. Registry-Manifest und Digest-Gleichheit von edge/SHA erst im autorisierten Veröffentlichungslauf prüfbar. Keine Produktabnahme.

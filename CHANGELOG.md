@@ -2,7 +2,7 @@
 
 ## Relay GHCR – 05.12.2026 (Entwicklungsstand)
 
-- Native AMD64-/ARM64-Builds und Regressionstests; exakt getestete Images als Artefakte übertragen und ohne Neubau als Multiarch-Index veröffentlichen. Manuelle Freigabe auf main, standardmäßig Testlauf. Kein Deployment oder Produktivrelease.
+- Nativer AMD64-Build und Regressionstests; exakt getestetes Image als Artefakt übertragen, im Verify-Job prüfen und ohne Neubau veröffentlichen. ARM64-Serverbuild und Multiarch-Index entfallen auf Nutzerwunsch; Kinderclient unverändert. Manuelle Freigabe auf main, standardmäßig Testlauf. Kein Deployment oder Produktivrelease.
 
 ## 0.2.1-dev – Recovery-Hardwareteilprüfung, 04.12.2026
 
