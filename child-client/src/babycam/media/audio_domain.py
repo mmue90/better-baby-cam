@@ -31,6 +31,8 @@ class AudioDomain:
         self._blocks = 0
         self._max_gap = 0.0
         self._clipped = 0
+        self._first_receive_ms = None
+        self._completion_gap_ms = 0.0
 
     @property
     def fault_reason(self):
@@ -46,6 +48,12 @@ class AudioDomain:
             if self._fault is not None:
                 return
             reference = self._start if self._completed is None else self._completed
+            if self._completed is not None:
+                self._completion_gap_ms = max(
+                    self._completion_gap_ms, (completed - self._completed) * 1000
+                )
+            if self._received is None:
+                self._first_receive_ms = (received - self._start) * 1000
             if not 0 <= completed - reference <= 1 or not 0 <= completed - received <= 1:
                 self._fault = "audio_analysis_gap"
                 return
@@ -65,6 +73,18 @@ class AudioDomain:
             self._clipped = clipped
             if result.initialized and result.active:
                 self._last_event = completed
+
+    def diagnostics(self):
+        # Nur Zahlenwerte aus bereits beobachteten Daten; kein neuer Gesundheitsentscheid.
+        with self._lock:
+            return {
+                "blocks": self._blocks,
+                "receive_max_gap_ms": self._max_gap * 1000 if self._blocks > 1 else None,
+                "completion_max_gap_ms": self._completion_gap_ms if self._blocks > 1 else None,
+                "first_receive_ms": self._first_receive_ms,
+                "clipped_samples": self._clipped,
+                "fault": self._fault,
+            }
 
     def snapshot(self):
         with self._lock:

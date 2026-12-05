@@ -190,6 +190,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--duration", type=float)
     parser.add_argument("--lab-fail-video-after", type=float)
     parser.add_argument("--lab-fail-audio-after", type=float)
+    parser.add_argument("--lab-diagnostics", action="store_true")
+    parser.add_argument("--lab-start-order", choices=("parallel", "audio-first", "video-first"))
+    parser.add_argument("--lab-audio-buffer-ms", type=int, choices=(80, 160, 240))
     args = parser.parse_args(argv)
     lab_mode = (
         args.lab_monitor
@@ -226,6 +229,16 @@ def main(argv: list[str] | None = None) -> int:
         or (args.duration is not None and args.lab_fail_audio_after >= args.duration)
     ):
         parser.error("--lab-fail-audio-after nur im Recovery-Labor und innerhalb der Laufzeit")
+    if args.lab_diagnostics and not args.lab_recovery:
+        parser.error("--lab-diagnostics nur mit --lab-recovery")
+    if (args.lab_start_order is not None or args.lab_audio_buffer_ms is not None) and not (
+        args.lab_recovery and args.lab_diagnostics
+    ):
+        parser.error("Start-/Puffervergleich nur im Recovery-Labor mit Diagnose")
+    if args.lab_start_order in ("audio-first", "video-first"):
+        for seconds in (args.duration, args.lab_fail_video_after, args.lab_fail_audio_after):
+            if seconds is not None and seconds <= 4:
+                parser.error("Gestaffelter Start erfordert mehr als 4 s bis Testende oder Injektion")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     from babycam.common.config import ConfigError, load_config
 
@@ -256,6 +269,13 @@ def main(argv: list[str] | None = None) -> int:
             from babycam.media.recovery_runtime import run_recovery
 
             LOG.info("IPC-v4-Recovery-Labor; kein Opus, kein READY")
+            lab_options = {}
+            if args.lab_diagnostics:
+                lab_options = {
+                    "diagnostics": True,
+                    "start_order": args.lab_start_order or "parallel",
+                    "audio_buffer_ms": args.lab_audio_buffer_ms or 80,
+                }
             return run_recovery(
                 config,
                 stop,
@@ -263,6 +283,7 @@ def main(argv: list[str] | None = None) -> int:
                 ipc_socket=args.ipc_socket or DEFAULT_SOCKET,
                 fail_video_after=args.lab_fail_video_after,
                 fail_audio_after=args.lab_fail_audio_after,
+                **lab_options,
             )
         if args.lab_ipc_v3:
             from babycam.common.protocol import DEFAULT_SOCKET

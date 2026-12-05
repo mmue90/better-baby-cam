@@ -23,7 +23,8 @@ class PathReport:
 
 class RecoveryPath:
     def __init__(
-        self, name, factory, *, clock=monotonic, backoff=BACKOFF, stable_seconds=STABLE_SECONDS
+        self, name, factory, *, clock=monotonic, backoff=BACKOFF,
+        stable_seconds=STABLE_SECONDS, on_generation_end=None
     ):
         self.name = name
         self.factory = factory
@@ -42,6 +43,7 @@ class RecoveryPath:
         self.recovered_at = None
         self.healthy_since = None
         self.stopping = False
+        self.on_generation_end = on_generation_end
 
     def start(self):
         if self.worker is not None or self.stopping:
@@ -110,6 +112,8 @@ class RecoveryPath:
                 elif not self.worker.finished and now - self.failure_at >= CLEANUP_TIMEOUT:
                     self.phase = "BLOCKED"
                 elif self.worker.finished and now >= self.retry_at:
+                    if self.on_generation_end is not None:
+                        self.on_generation_end(self, "restart")
                     self.retry_count += 1
                     self._launch()
                     return self.poll()
@@ -127,6 +131,7 @@ class RecoveryPath:
                     )
             if self.retry_count and now - self.healthy_since >= self.stable_seconds:
                 self.retry_count = 0
+                LOG.info("recovery path=%s generation=%d retry_budget_reset", self.name, self.generation)
         elif self.phase == "RESTARTING":
             # Während des Warmups bleibt der Ausfall des Pfads sichtbar.
             snapshot = replace(snapshot, state="RECOVERING", reason=self.last_fault)

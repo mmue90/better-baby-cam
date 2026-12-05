@@ -2,12 +2,15 @@
 
 import logging
 from dataclasses import replace
+from functools import partial
 from time import monotonic
 
 from babycam.common.protocol_v3 import effective_paths
 from babycam.common.protocol_v4 import pack_status
+from babycam.media.audio import AlsaCapture
 from babycam.media.audio_domain import AudioDomain
 from babycam.media.audio_worker import AudioWorker
+from babycam.media.diagnostics import ResourceSampler, emit, path_metrics, start_paths
 from babycam.media.ipc_server import IpcServer
 from babycam.media.ipc_v4_bridge import RecoveryBridge, VideoGenerationGate
 from babycam.media.recovery import RecoveryPath
@@ -27,7 +30,14 @@ def run_recovery(
     fail_audio_after=None,
     video_factory=VideoDomain,
     audio_factory=AudioWorker,
+    diagnostics=False,
+    start_order="parallel",
+    audio_buffer_ms=80,
 ):
+    if audio_buffer_ms != 80 and audio_factory is not AudioWorker:
+        raise ValueError("Puffervergleich erfordert die echte ALSA-Quelle")
+    if audio_buffer_ms != 80:
+        audio_factory = partial(AudioWorker, source_factory=partial(AlsaCapture, buffer_ms=audio_buffer_ms))
     bridge = RecoveryBridge()
     server = IpcServer(ipc_socket, bridge)
 
@@ -40,8 +50,9 @@ def run_recovery(
         health = AudioDomain(startup_timeout=config.startup_timeout)
         return audio_factory(config.sound, health), health
 
-    video = RecoveryPath("video", make_video)
-    audio = RecoveryPath("audio", make_audio)
+    callback = path_metrics if diagnostics else None
+    video = RecoveryPath("video", make_video, on_generation_end=callback)
+    audio = RecoveryPath("audio", make_audio, on_generation_end=callback)
     paths = (video, audio)
     started = monotonic()
     deadline = None if duration is None else started + duration
@@ -54,9 +65,18 @@ def run_recovery(
     result = 1
     previous = None
     next_report = 0.0
+    next_diagnostics = 0.0
+    sampler = ResourceSampler() if diagnostics else None
     try:
-        audio.start()
-        video.start()
+        if sampler is not None:
+            emit(
+                "settings", start_order=start_order, audio_buffer_ms=audio_buffer_ms,
+                period_ms=20, sample_rate=48000, threshold_dbfs=config.sound.absolute_dbfs,
+                hold_seconds=config.hold_seconds, duration_s=duration,
+            )
+            sampler.start()
+        if not start_paths(audio, video, stop, start_order):
+            return 1
         bridge.publish(video.poll(), audio.poll())
         server.start()
         while not stop.is_set():
@@ -119,6 +139,10 @@ def run_recovery(
                 )
                 previous = current
                 next_report = now + 5
+            if diagnostics and now >= next_diagnostics:
+                for path in paths:
+                    path_metrics(path, "periodic")
+                next_diagnostics = now + 1
             result = (
                 0 if decision.state == "MONITORING" and link == "CONNECTED" and not failed else 1
             )
@@ -142,6 +166,10 @@ def run_recovery(
                 LOG.exception("Recovery-Cleanup fehlgeschlagen: %s", path.name)
             if path.health is not None:
                 failed |= path.failure_seen or path.health.fault_reason is not None
+                if diagnostics:
+                    path_metrics(path, "final")
+        if sampler is not None:
+            sampler.close()
         if video.health is not None and audio.health is not None:
             v, a = video.health.snapshot(), audio.health.snapshot()
             LOG.info(

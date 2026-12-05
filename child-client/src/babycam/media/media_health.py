@@ -79,6 +79,11 @@ class MediaHealth:
         self._encoder_first_ms = None
         self._encoder_max_gap_ms = 0.0
         self._encoder_cycles = 0
+        self._camera_receive_max_gap_ms = None
+        self._camera_first_receive_ms = None
+        self._encoder_generation_frames = 0
+        self._encoder_generation_pts_max_gap_ms = None
+        self._encoder_generation_receive_max_gap_ms = None
         # Vorläufige Laborgrenzen, nicht die Ende-zu-Ende-Latenz.
         self._encoder_timeout = 1.0
         self._encoder_pts_limit_us = 120_000
@@ -96,8 +101,15 @@ class MediaHealth:
 
     def camera_frame(self, received, sensor=None):
         with self._lock:
-            if self._camera is not None and received <= self._camera:
-                self._fault = self._fault or "camera_timestamp"
+            if self._camera is not None:
+                gap = (received - self._camera) * 1000
+                self._camera_receive_max_gap_ms = max(
+                    self._camera_receive_max_gap_ms or 0.0, gap
+                )
+                if received <= self._camera:
+                    self._fault = self._fault or "camera_timestamp"
+            else:
+                self._camera_first_receive_ms = (received - self._start) * 1000
             self._camera = received
             if sensor is not None:
                 if self._sensor is not None:
@@ -177,6 +189,11 @@ class MediaHealth:
                 return
             previous = self._encoder_received
             reference = self._encoder_started_at if previous is None else previous
+            if previous is not None:
+                self._encoder_generation_receive_max_gap_ms = max(
+                    self._encoder_generation_receive_max_gap_ms or 0.0,
+                    (received - previous) * 1000,
+                )
             if received - reference > self._encoder_timeout or received < reference:
                 self._fault = self._fault or "encoder_timeout"
             if self._encoder_pts is None:
@@ -188,9 +205,13 @@ class MediaHealth:
                 if gap <= 0 or gap > self._encoder_pts_limit_us:
                     self._fault = self._fault or "encoder_pts_gap"
                 self._encoder_max_gap_ms = max(self._encoder_max_gap_ms, gap / 1000)
+                self._encoder_generation_pts_max_gap_ms = max(
+                    self._encoder_generation_pts_max_gap_ms or 0.0, gap / 1000
+                )
             self._encoder_pts = timestamp_us
             self._encoder_received = received
             self._encoder_frames += 1
+            self._encoder_generation_frames += 1
             if self._fault is None:
                 self._encoder_state = "ACTIVE"
 
@@ -201,6 +222,22 @@ class MediaHealth:
     def encoder_stopped(self):
         with self._lock:
             self._encoder_state = "OFF"
+
+    def diagnostics(self):
+        with self._lock:
+            return {
+                "samples": self._samples,
+                "camera_first_receive_ms": self._camera_first_receive_ms,
+                "camera_receive_max_gap_ms": self._camera_receive_max_gap_ms,
+                "analysis_max_gap_ms": self._max_gap * 1000 if self._samples > 1 else None,
+                "encoder_cycles": self._encoder_cycles,
+                "encoder_frames_last_cycle": self._encoder_frames,
+                "encoder_frames_generation": self._encoder_generation_frames,
+                "encoder_first_frame_ms": self._encoder_first_ms,
+                "encoder_pts_max_gap_ms": self._encoder_generation_pts_max_gap_ms,
+                "encoder_receive_max_gap_ms": self._encoder_generation_receive_max_gap_ms,
+                "fault": self._fault,
+            }
 
     def snapshot(self):
         with self._lock:
