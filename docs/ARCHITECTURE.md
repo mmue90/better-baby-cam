@@ -93,3 +93,5 @@ Relay-Veröffentlichung ausschließlich für linux/amd64 (Nutzerentscheidung 05.
 Optional --lab-recovery --lab-diagnostics: numerische Metriken je Generation, Ressourcenmessung separater Thread, 4-s-Startstaffel und ALSA-Puffervergleich 80/160/240 ms nur im Labor. IPC v4, Freigaben, Health-Grenzen und Standardwerte unverändert. [Diagnose und Abschlussplan](CHILD_MEDIA_DIAGNOSTICS.md). Zielhardwaretests offen.
 
 Diagnose-Screening D1–D3 auf Zielhardware durchgeführt: video-first 80 ms mit 4-s-Staffel bisher geringster Audioempfangsabstand, höhere Videoanalyseabstände weiterhin innerhalb Health-Grenzen. D4-Bestätigung und produktive Startkoordination noch offen; Standardwerte unverändert. CHILD_MEDIA_DIAGNOSTICS.md.
+
+D4-Bestätigung 05.12.2026 bestanden: video-first 80 ms mit 4-s-Staffel, Audioempfang max. 25,54 ms, beide MONITORING Median 6,065 s; parallel 145,21 ms / 3,334 s. Beide Varianten 20/20 fehlerfrei. Zustandsabhängige, zeitlich begrenzte initiale Koordination mit Audio-Start auch bei Videofehler vorgeschlagen; noch nicht implementiert oder bestätigt. CHILD_MEDIA_DIAGNOSTICS.md.

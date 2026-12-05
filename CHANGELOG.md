@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D4-Startbestätigung, 05.12.2026
+
+- 40 weitere AV-Starts ohne Xrun/Recovery, vollständige Hardwarebereinigung und 80 Throttling-Messungen 0x0. Video-first 80 ms bestätigt: Audioempfang max. 25,54 ms statt 145,21 ms bei parallel.
+- Dynamische Startkoordination vorgeschlagen, D5–D8 offen. Nur Dokumentation, keine Standardänderung oder Betriebsfreigabe.
+
 ## 0.2.1-dev – Startlastvergleich D1–D3, 05.12.2026
 
 - 25 AV-Starts, ein Xrun bei parallel 80 ms; fünf isolierte Audioaufnahmen ohne Fehler. Video-first 80 ms mit maximal 23,61 ms Audioempfangsabstand als D4-Kandidat. D2a-Rohlogs zeigen Xrun vor Kamera-/Encoderstart und erfolgreiche Recovery. D4 und weitere Validierung offen. Nur Dokumentation.

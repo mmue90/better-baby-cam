@@ -118,3 +118,5 @@ R20/O03/O07/O11: Diagnose und reproduzierbarer Startlast-/Puffervergleich implem
 Diagnose D0/D2a: ALSA-Puffergrößen bestätigt, erneuter Xrun in 1/5 parallelen 80-ms-Starts, keine akute Speicher-/Temperaturknappheit in Messstichproben. Nächste Schritte D1 und D2b/c, D3a/b, Rohlogs des Fehlerlaufs und results.csv prüfen. Standards unverändert.
 
 D1–D3 Screening abgeschlossen. D4: je 20 weitere Starts parallel 80 und video-first 80 ms; Startreihenfolge statt größerem Puffer bevorzugt prüfen, Gesamtstartzeit und Videoabstände beachten. Kamera-Startlast als Hypothese gestützt, konkrete Ursache offen. Keine Standardänderung. D5–D8 folgen.
+
+D4 abgeschlossen: video-first 80 ms als Kandidat bestätigt, beide Varianten 20/20 fehlerfrei, deutlich geringere Audioempfangsabstände bei Staffelung. Nächster Schritt zustandsabhängige Startkoordination mit begrenzter Wartezeit und Audio-Start bei Videofehler, separat validieren; anschließend D5–D8. Kein Standardwechsel ohne Freigabe.
