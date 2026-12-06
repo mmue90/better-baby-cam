@@ -515,10 +515,12 @@ def test_d6g_stale_path_cannot_be_granted_by_fresh_global_status(stale_name):
     bridge.exchange(epoch, ((1, True), (1, True)))
     assert bridge.desired()[1:3] == (True, True)
 
-    clock.now = 10.5
-    video, audio = report("video", 10.5), report("audio", 10.5)
+    # Die vorherige Videopublikation muss beim nächsten Publish noch frisch sein.
+    # Sonst widerruft die Bridge zu Recht auch die bisherige Videofreigabe.
+    clock.now = 10.1
+    video, audio = report("video", clock.now), report("audio", clock.now)
     if stale_name == "video":
-        video = replace(video, observed_at=10.0)
+        video = replace(video, snapshot=replace(video.snapshot, analysis_age=0.36))
     else:
         audio = replace(audio, snapshot=replace(audio.snapshot, age=1.01))
     bridge.publish(video, audio)
@@ -532,7 +534,7 @@ def test_d6g_stale_path_cannot_be_granted_by_fresh_global_status(stale_name):
     assert decision.state == "DEGRADED"
     assert (decision.video_requested, decision.audio_requested) == expected
     # Frische Daten allein dürfen eine widerrufene Freigabe nicht wiederbeleben.
-    bridge.publish(report("video", 10.5), report("audio", 10.5))
+    bridge.publish(report("video", clock.now), report("audio", clock.now))
     assert bridge.desired()[1:3] == expected
     bridge.exchange(epoch, ((1, True), (1, True)))
     assert bridge.desired()[1:3] == (True, True)
