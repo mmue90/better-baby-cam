@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D5 vorläufig beendet, 06.12.2026
+
+- Nutzerentscheidung: keine weiteren D5-Tests in dieser Phase, technische Encoderprüfung ausreichend für die Weiterentwicklung; Ereignistrennung und Empfindlichkeitsnachweis zurückgestellt, nicht vollständig abgenommen.
+- Motion-Parameter und lokale VOX-Schwelle -55 dBFS unverändert. D6 folgt. Nur Dokumentation, keine Betriebsfreigabe.
+
 ## 0.2.1-dev – D5-Teilprüfung, 06.12.2026
 
 - Sechs Ereignis-/Encoderlasttests ohne Xrun/Recovery, 10556 Frames, D5a und technische Dauerlast D5g bestätigt; Ereignistrennung D5b/c/d/e noch offen.
