@@ -236,6 +236,11 @@ class MainActivity : Activity() {
                     }
                 }
                 useButton.setOnClickListener {
+                    if (!scanner.canUse(hints)) {
+                        hints = emptyMap(); useButton.isEnabled = false
+                        scanStatus.text = "WLAN-Route geändert – bitte erneut suchen."
+                        return@setOnClickListener
+                    }
                     for ((index,field) in entries.withIndex()) hints[manifest.peers[index].id]?.let { field.setText(it) }
                     hints = emptyMap(); useButton.isEnabled = false
                     scanStatus.append("\nAdresshinweise übernommen. Erst Starten prüft mTLS.")

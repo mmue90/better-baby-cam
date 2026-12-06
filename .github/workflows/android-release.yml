@@ -84,4 +84,4 @@ jobs:
           gh release create "$tag" "$asset" "$asset.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
             --title "Android $version – Laborprototyp" \
-            --notes "Nur lokale Simulation, keine echten Kameras. Nicht zur Überwachung eines Kindes verwenden. Geräte- und Hintergrundtests ausstehend."
+            --notes "Laborprototyp mit interner Simulation und lokalem mTLS/WSS-Testserver. Keine echten Kameras oder Medien. Überwachung vor Aktualisierung stoppen. Nicht zur Überwachung eines Kindes verwenden. Geräte- und Hintergrundtests ausstehend."

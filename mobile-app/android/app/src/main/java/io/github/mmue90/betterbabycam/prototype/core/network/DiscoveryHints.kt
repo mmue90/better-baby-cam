@@ -14,6 +14,9 @@ internal object DiscoveryHints {
         if (runCatching { LocalAddress.parse(address) }.isFailure) return null
         return DiscoveryHint(peer.id,address)
     }
+    fun completed(hints: List<DiscoveryHint>, complete: Boolean, sameNetwork: Boolean): Map<String,String> =
+        if (complete && sameNetwork) unique(hints) else emptyMap()
+
     fun unique(hints: List<DiscoveryHint>): Map<String,String> = hints.groupBy { it.serverId }
         .mapNotNull { (id,values) -> values.map { it.address }.distinct().singleOrNull()?.let { id to it } }.toMap()
 }
