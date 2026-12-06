@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D6-Erstversuch, 06.12.2026
+
+- D6a vor Audiofehlerinjektion wegen Identitätsprüfung des Testskripts abgebrochen; sauberer Medienabschluss, kein Xrun/Recovery. Externer Runner r2 korrigiert und lokal selbstgetestet, Hardware-Wiederholung offen. Nur Dokumentation.
+
 ## 0.2.1-dev – D5 vorläufig beendet, 06.12.2026
 
 - Nutzerentscheidung: keine weiteren D5-Tests in dieser Phase, technische Encoderprüfung ausreichend für die Weiterentwicklung; Ereignistrennung und Empfindlichkeitsnachweis zurückgestellt, nicht vollständig abgenommen.
