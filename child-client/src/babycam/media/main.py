@@ -185,6 +185,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--lab-resilience", action="store_true")
     mode.add_argument("--lab-ipc-v3", action="store_true")
     mode.add_argument("--lab-recovery", action="store_true")
+    mode.add_argument("--lab-ipc-v5", action="store_true")
     parser.add_argument("--ipc-socket", default=None)
     parser.add_argument("--config", default="/etc/babycam/config.yaml")
     parser.add_argument("--duration", type=float)
@@ -206,6 +207,7 @@ def main(argv: list[str] | None = None) -> int:
         or args.lab_resilience
         or args.lab_ipc_v3
         or args.lab_recovery
+        or args.lab_ipc_v5
     )
     if not (args.check_config or lab_mode):
         parser.print_usage()
@@ -216,7 +218,7 @@ def main(argv: list[str] | None = None) -> int:
     ):
         parser.error("--duration nur für positiven, endlichen Labormonitor")
     if args.ipc_socket is not None and not (
-        args.lab_ipc or args.lab_av or args.lab_ipc_v3 or args.lab_recovery
+        args.lab_ipc or args.lab_av or args.lab_ipc_v3 or args.lab_recovery or args.lab_ipc_v5
     ):
         parser.error("--ipc-socket nur in einem IPC-Labormodus")
     if args.lab_fail_video_after is not None and (
@@ -277,6 +279,14 @@ def main(argv: list[str] | None = None) -> int:
         if args.lab_events:
             LOG.info(
                 "Lokaler Ereignistest; H.264 wird verworfen; hold_seconds=%.2f", config.hold_seconds
+            )
+        if args.lab_ipc_v5:
+            from babycam.common.protocol import DEFAULT_SOCKET
+            from babycam.media.component_runtime import run_components
+
+            LOG.info("IPC-v5-Komponentenlabor; kein Opus, kein READY")
+            return run_components(
+                config, stop, args.duration, ipc_socket=args.ipc_socket or DEFAULT_SOCKET
             )
         if args.lab_recovery:
             from babycam.common.protocol import DEFAULT_SOCKET

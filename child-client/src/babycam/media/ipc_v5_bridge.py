@@ -178,6 +178,12 @@ class ComponentBridge:
             }
         return result
 
+    def video_authorization(self):
+        # Auch eine zwischen zwei Polls erteilte und widerrufene Freigabe verbraucht den Token.
+        with self._lock:
+            self._prune(self._clock())
+            return self._epoch, self._granted["video"], self._spent["video"]
+
     def desired(self):
         with self._lock:
             now = self._clock()

@@ -23,6 +23,8 @@ class ComponentSnapshot:
     reason: str | None
     age: float | None
     count: int
+    observed_at: float | None = None
+    progress_at: float | None = None
 
 
 class ComponentHealth:
@@ -97,4 +99,6 @@ class ComponentHealth:
                 self._fault,
                 None if self._last is None else now - self._last,
                 self._count,
+                now,
+                self._last,
             )

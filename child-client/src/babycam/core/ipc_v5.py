@@ -1,11 +1,12 @@
 """Core-Entscheidung für IPC v5; kein Netzwerk-READY und keine Hardwarezugriffe."""
 
 import asyncio
+import logging
 from copy import deepcopy
 from time import monotonic
 
 from babycam.common.ipc import encode_message, read_message
-from babycam.common.protocol import TIMEOUT
+from babycam.common.protocol import POLL_INTERVAL, TIMEOUT
 from babycam.common.protocol_v5 import (
     ANALYSES,
     CHANNELS,
@@ -160,3 +161,65 @@ class ComponentState:
             ready = self.status["granted"][channel] or self.status["off_ready"][channel]
             result.append(gen if enabled and ready is not None and token(ready) == gen else None)
         return tuple(result)
+
+
+async def run_core_v5(config, path, stop, duration=None):
+    log = logging.getLogger("babycam.core")
+    state = ComponentState(config.hold_seconds)
+    client = ComponentClient(path)
+    deadline = None if duration is None else monotonic() + duration
+    previous = None
+    next_report = 0.0
+    retry = 0.5
+    try:
+        while not stop.is_set() and (deadline is None or monotonic() < deadline):
+            try:
+                if client.writer is None:
+                    await client.connect()
+                    state.reset()
+                status = await client.exchange(*state.requests(monotonic(), permitted=True))
+                now = monotonic()
+                state.update(status, now)
+                decision = state.decision(now, permitted=True)
+                signature = (
+                    status["epoch"],
+                    decision.state,
+                    decision.event,
+                    status["granted"],
+                    tuple(
+                        (name, item["state"], item["generation"], item["reason"])
+                        for name, item in status["components"].items()
+                    ),
+                )
+                if signature != previous or now >= next_report:
+                    log.info(
+                        "v5_core ipc=CONNECTED epoch=%d media=%s event=%s "
+                        "granted=%s hold_remaining=%.2f components=%s",
+                        status["epoch"],
+                        decision.state,
+                        decision.event,
+                        status["granted"],
+                        decision.hold_remaining,
+                        signature[-1],
+                    )
+                    previous = signature
+                    next_report = now + 5.0
+                retry = 0.5
+                await asyncio.sleep(POLL_INTERVAL)
+            except (OSError, EOFError, ValueError, TimeoutError, RecursionError):
+                state.reset()
+                await client.close()
+                if previous != ("DISCONNECTED",):
+                    log.warning("v5_core ipc=DISCONNECTED media=UNKNOWN; keine Freigabe")
+                    previous = ("DISCONNECTED",)
+                until = monotonic() + retry
+                while not stop.is_set() and monotonic() < until:
+                    if deadline is not None and monotonic() >= deadline:
+                        break
+                    await asyncio.sleep(0.05)
+                retry = min(2.0, retry * 2)
+        # DEGRADED ist ein sichtbarer Teilausfall, auch solange Opus fehlt.
+        return int(state.decision(monotonic(), permitted=False).state != "MONITORING")
+    finally:
+        state.reset()
+        await client.close()

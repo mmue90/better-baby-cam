@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D8c.2, 06.12.2026
+
+- Gemeinsamer expliziter IPC-v5-Komponentenlabormodus, reservierter H.264-Token, dynamischer Start, reale Fortschrittszeiten und geregeltes Cleanup. Zehn Integrationstests, CI-Nachweis im PR #34. Opus noch nicht implementiert, Zielhardwareprüfung offen, keine Betriebsfreigabe.
+
 ## 0.2.1-dev – D8c.1, 06.12.2026
 
 - IPC-v5-Schema, Statushistorie, Core-Entscheidung und generationsgebundene Encoderfreigaben mit OFF-Abgleich; expliziter Socket-Dispatch, v1–v4 unverändert. Laufzeitadapter D8c.2 offen. CI-Nachweis im PR #34, keine Betriebsfreigabe.

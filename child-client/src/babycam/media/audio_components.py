@@ -188,6 +188,16 @@ class VoxWorker(_Worker):
                 return None, None
             return self._active, self._last_event
 
+    def event_snapshot(self):
+        with self._result_lock:
+            snapshot = self.snapshot()
+            if self._stop.is_set():
+                self.fail("vox_stopped")
+                snapshot = self.snapshot()
+            if snapshot.state != "HEALTHY":
+                return snapshot, None, None
+            return snapshot, self._active, self._last_event
+
     def start(self):
         if self._attempted or self._stop.is_set():
             raise RuntimeError("VOX nicht erneut startbar")
@@ -340,6 +350,12 @@ class AudioComponents:
                 active, last_event = self._vox.worker.event()
         return AudioComponentsReport(source, vox, phase, active, last_event)
 
+    def request_stop(self):
+        if self._started:
+            self._source.request_stop()
+            if self._vox is not None:
+                self._vox.request_stop()
+
     def close(self):
         if self._closed:
             if not self._cleanup_complete:
@@ -350,9 +366,7 @@ class AudioComponents:
             self._cleanup_complete = True
             return
         # Beide Stopps zuerst anfordern. Bei einem Fehler trotzdem beide Joins versuchen.
-        self._source.request_stop()
-        if self._vox is not None:
-            self._vox.request_stop()
+        self.request_stop()
         try:
             if self._vox is not None:
                 self._vox.close()

@@ -108,6 +108,16 @@ class MotionWorker:
                 return None, None
             return self._active, self._last_event
 
+    def event_snapshot(self):
+        with self._result_lock:
+            snapshot = self.health.snapshot()
+            if self._stop.is_set() or self._source.health.snapshot().state != "HEALTHY":
+                self.health.fail(self.token, "motion_source_unavailable")
+                snapshot = self.health.snapshot()
+            if snapshot.state != "HEALTHY":
+                return snapshot, None, None
+            return snapshot, self._active, self._last_event
+
     def _run(self):
         try:
             detector = self._factory(**asdict(self._config.motion))
@@ -146,10 +156,11 @@ class MotionWorker:
 class EncoderSession:
     """Ein H.264-Zyklus; native Operationen im Besitzerthread, Drain separat."""
 
-    def __init__(self, camera, token, factory):
+    def __init__(self, camera, token, factory, *, permitted=lambda: True):
         self.token = token
         self.health = ComponentHealth(token, startup_timeout=1.0, max_gap=1.0)
         self._encoder = factory(camera)
+        self._permitted = permitted
         self._stop = Event()
         self._thread = None
         self._attempted = False
@@ -157,6 +168,8 @@ class EncoderSession:
         self.cleanup_safe = False
 
     def start(self):
+        if not self._permitted():
+            return
         self._attempted = True
         self._encoder.start()
         self._thread = Thread(target=self._run, name="babycam-h264-d8", daemon=True)
@@ -165,12 +178,12 @@ class EncoderSession:
     def _run(self):
         previous = None
         try:
-            while not self._stop.is_set():
+            while not self._stop.is_set() and self._permitted():
                 try:
                     frame = self._encoder.read(timeout=0.05)
                 except Empty:
                     continue
-                if self._stop.is_set():
+                if self._stop.is_set() or not self._permitted():
                     break
                 pts = frame.timestamp_us
                 if type(pts) is not int or pts < 0 or not frame.data:
@@ -204,7 +217,7 @@ class EncoderSession:
             return
         self._stop_attempted = True
         self._stop.set()
-        if self._thread is not None:
+        if self._thread is not None and self._thread.ident is not None:
             self._thread.join(timeout=1)
             if self._thread.is_alive():
                 raise RuntimeError("Encoder-Verbraucher blockiert")
@@ -235,6 +248,7 @@ class EncoderSlot:
         self._phase = "OFF"
         self._reason = None
         self._frames = 0
+        self.last_snapshot = None
         self._retries = 0
         self._retry_at = None
         self._healthy_since = None
@@ -252,7 +266,8 @@ class EncoderSlot:
             self._source.health.fail(self._source.token, self._reason)
             LOG.exception("Encoder-Cleanup nicht bestätigt")
             return False
-        self._frames = self._session.health.snapshot().count
+        self.last_snapshot = self._session.health.snapshot()
+        self._frames = self.last_snapshot.count
         self._session = None
         self.cleanup_safe = True
         self._healthy_since = None
@@ -271,11 +286,17 @@ class EncoderSlot:
 
     def _start(self):
         self._generation += 1
+        self._launch()
+
+    def _launch(self, *, permitted=lambda: True):
         self._frames = 0
+        self.last_snapshot = None
         token = ComponentGeneration(self._source.token.source, self._generation)
         self.cleanup_safe = False
         try:
-            self._session = EncoderSession(self._source.camera, token, self._factory)
+            self._session = EncoderSession(
+                self._source.camera, token, self._factory, permitted=permitted
+            )
             self._session.start()
         except Exception:
             # Auch ein teilweise fehlgeschlagener nativer Start muss bereinigt werden.
@@ -297,6 +318,7 @@ class EncoderSlot:
             return self.report()
         if self._session is not None:
             snapshot = self._session.snapshot()
+            self.last_snapshot = snapshot
             self._frames = snapshot.count
             if snapshot.state == "FAILED":
                 self._fail(snapshot.reason)
@@ -347,7 +369,14 @@ class CameraGeneration:
     """Eine Kamera besitzt dauerhaft den Callback, unabhängig von Motion."""
 
     def __init__(
-        self, config, generation, camera_factory, detector_factory, encoder_factory, clock
+        self,
+        config,
+        generation,
+        camera_factory,
+        detector_factory,
+        encoder_factory,
+        clock,
+        slot_factory=EncoderSlot,
     ):
         self.token = ComponentGeneration(generation, 1)
         self.health = ComponentHealth(
@@ -365,7 +394,7 @@ class CameraGeneration:
         self._last_sensor = self._next_sensor = None
         self._motion_worker = None
         self.motion = None
-        self.encoder = EncoderSlot(self, encoder_factory, clock)
+        self.encoder = slot_factory(self, encoder_factory, clock)
         self.finished = False
         self.cleanup_safe = Event()
         self._attempted = False
@@ -524,6 +553,7 @@ class VideoComponents:
         detector_factory=MotionDetector,
         encoder_factory=VideoEncoder,
         recovery_clock=monotonic,
+        slot_factory=EncoderSlot,
     ):
         self._owner = get_ident()
         self._clock = recovery_clock
@@ -534,7 +564,13 @@ class VideoComponents:
 
         def factory(generation):
             worker = CameraGeneration(
-                config, generation, camera_factory, detector_factory, encoder_factory, self._clock
+                config,
+                generation,
+                camera_factory,
+                detector_factory,
+                encoder_factory,
+                self._clock,
+                slot_factory,
             )
             return worker, _RecoveryHealth(worker)
 
