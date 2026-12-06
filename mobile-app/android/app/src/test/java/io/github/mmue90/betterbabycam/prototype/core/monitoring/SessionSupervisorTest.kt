@@ -160,6 +160,41 @@ class SessionSupervisorTest {
         assertEquals(LabState.ALARM,s.tick(4003).state)
         assertNull(s.status)
     }
+    @Test fun freshHeartbeatsCannotKeepExpiredBatteryStatusValid() {
+        establish()
+        // HB und ACK bleiben gültig, Status-Pushes fehlen gezielt.
+        for (i in 1..15) {
+            val t = 2001L + (i-1)*2000L
+            s.tick(t)
+            push(hb((i+1).toLong())); push(LabBody.Ack(ping()))
+            s.tick(t+1)
+        }
+        // Exakt 30 s nach initialem Snapshot; neue Anfrage muss korreliert sein.
+        assertEquals(LabState.ALARM,s.tick(30002).state)
+        assertNull(s.confirmedStatus)
+        push(status(null)); s.tick(30003)
+        assertNull(s.confirmedStatus)
+        push(status()); assertEquals(LabState.SIMULATED_OK,s.tick(30004).state)
+        assertEquals(76L,s.confirmedStatus?.battery?.percent)
+    }
+    @Test fun diagnosticSeparatesAckTimeoutFromTransportClose() {
+        establish()
+        s.tick(2001); push(hb(2)); s.tick(2002)
+        s.tick(4001); push(hb(3)); s.tick(4002)
+        assertEquals(LabState.ALARM,s.tick(6002).state)
+        assertEquals(SessionFailure.ACK_TIMEOUT,s.diagnostics.lastFailure)
+        assertEquals(1L,s.diagnostics.failures)
+        s.tick(7002)
+        assertEquals(2L,s.diagnostics.attempts)
+    }
+    @Test fun routeChangeRecordedWithoutAddressOrPeerId() {
+        establish()
+        f.incoming.add(TransportEvent.Closed(f.generation,routeChanged=true))
+        s.tick(3)
+        assertEquals(SessionFailure.ROUTE_CHANGED,s.diagnostics.lastFailure)
+        assertEquals(1L,s.diagnostics.failures)
+        assertNull(s.confirmedStatus)
+    }
     @Test fun noContactDeadlineNotResetByConnect() {
         s.tick(0)
         s.tick(5000)

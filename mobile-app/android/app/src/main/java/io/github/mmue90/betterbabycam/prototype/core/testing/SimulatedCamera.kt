@@ -19,6 +19,7 @@ internal data class CameraReading(
     val endpoint: String? = null,
     val status: io.github.mmue90.betterbabycam.prototype.core.protocol.LabBody.Status? = null,
     val battery: io.github.mmue90.betterbabycam.prototype.core.monitoring.BatteryReading? = null,
+    val diagnostics: io.github.mmue90.betterbabycam.prototype.core.monitoring.SessionDiagnostics = io.github.mmue90.betterbabycam.prototype.core.monitoring.SessionDiagnostics(),
 )
 // Bedienelemente der Alpha-1-Simulation bleiben erhalten; Nachrichten laufen jetzt
 // über dieselbe Codec-/Sitzungsschicht wie die spätere externe Transportquelle.
@@ -42,7 +43,8 @@ internal class SimulatedCamera(val id: Int, startedAtMs: Long, clientId: String 
     fun tick(now: Long): CameraReading {
         if (lossAt?.let { now >= it } == true) { transport.mode = SimulationMode.LINK_LOSS; lossAt = null }
         if (reconnect) { supervisor.retryNow(now); reconnect = false }
-        return CameraReading(id,transport.mode,supervisor.tick(now),lossAt?.let { (it-now).coerceAtLeast(0) })
+        return CameraReading(id,transport.mode,supervisor.tick(now),lossAt?.let { (it-now).coerceAtLeast(0) },
+            diagnostics = supervisor.diagnostics)
     }
     fun stop() = supervisor.stop()
 }

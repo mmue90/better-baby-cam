@@ -16,6 +16,8 @@ internal class SessionSupervisor(
     private val startedAt: Long,
     private val jitter: (Long) -> Long = { Random.nextLong(0, it / 5 + 1) },
 ) {
+    var diagnostics = SessionDiagnostics()
+        private set
     private var generation = 0L
     private var phase = Phase.IDLE
     private enum class Phase { IDLE, CONNECTING, HELLO, ACTIVE, BLOCKED, STOPPED }
@@ -60,7 +62,7 @@ internal class SessionSupervisor(
 
     private fun send(body: LabBody, now: Long): Boolean {
         val bytes = MessageCodec.encode(LabMessage(Envelope(clientId,clientBoot,session),body), LabRole.PARENT)
-        if (!transport.send(bytes,now)) { fail(now,1011); return false }
+        if (!transport.send(bytes,now)) { fail(now,1011,cause = SessionFailure.SEND_FAILED); return false }
         return true
     }
     private fun request(now: Long) {
@@ -70,7 +72,8 @@ internal class SessionSupervisor(
         requestedAt = now
         send(LabBody.GetStatus(id),now)
     }
-    private fun fail(now: Long, code: Int, auth: Boolean = false) {
+    private fun fail(now: Long, code: Int, auth: Boolean = false, cause: SessionFailure = SessionFailure.PROTOCOL) {
+        diagnostics = diagnostics.failed(cause,code)
         transport.close(code)
         previousSession = session ?: previousSession
         session = null; peerBoot = null; pending = null; status = null; statusAt = null
@@ -92,13 +95,14 @@ internal class SessionSupervisor(
     fun stop() { transport.close(1000); phase = Phase.STOPPED; status = null }
     private fun begin(now: Long) {
         generation++
+        diagnostics = diagnostics.started()
         phase = Phase.CONNECTING
         openedAt = now
         tokens = 16.0; tokenAt = now
         transport.open(generation,now)
     }
     private fun heartbeat(now: Long) {
-        if (sentSequence >= MAX_INTEGER) { fail(now,1000); return }
+        if (sentSequence >= MAX_INTEGER) { fail(now,1000,cause = SessionFailure.SEQUENCE_LIMIT); return }
         val seq = sentSequence + 1
         if (send(LabBody.Heartbeat(seq,now,"monitoring",null),now)) {
             sentSequence = seq; sentAt = now; nextHb = now + HEARTBEAT_INTERVAL_MS
@@ -116,17 +120,17 @@ internal class SessionSupervisor(
         if (event.generation != generation || phase in setOf(Phase.IDLE,Phase.BLOCKED,Phase.STOPPED)) return
         when (event) {
             is TransportEvent.Closed -> {
-                fail(now,event.code)
+                fail(now,event.code,cause = if(event.routeChanged) SessionFailure.ROUTE_CHANGED else SessionFailure.TRANSPORT)
                 if (event.routeChanged) retryAt = now
             }
             is TransportEvent.Sent -> if (phase == Phase.ACTIVE && event.sequence == sentSequence && !confirmed) {
                 if (event.finishedAt < event.startedAt || event.finishedAt > now || now-event.finishedAt >= WARNING_MS) {
-                    fail(now,1011); return
+                    fail(now,1011,cause = SessionFailure.WRITE_TIMEOUT); return
                 }
                 sentAt = event.startedAt; confirmed = true
                 earlyAck?.let { acceptAck(event.sequence,it) }; earlyAck = null
             }
-            is TransportEvent.AuthFailure -> fail(now,1008,true)
+            is TransportEvent.AuthFailure -> fail(now,1008,true,SessionFailure.AUTHENTICATION)
             is TransportEvent.Open -> {
                 if (phase != Phase.CONNECTING) { fail(now,1002); return }
                 phase = Phase.HELLO; openedAt = now
@@ -135,11 +139,11 @@ internal class SessionSupervisor(
             }
             is TransportEvent.Frame -> {
                 val received = event.receivedAt ?: now
-                if (received > now || now-received >= WARNING_MS) { fail(now,1011); return }
+                if (received > now || now-received >= WARNING_MS) { fail(now,1011,cause = SessionFailure.STALE_FRAME); return }
                 tokens = (tokens + (now-tokenAt)*0.008).coerceAtMost(16.0); tokenAt = now
-                if (tokens < 1.0) { fail(now,1008); return }; tokens -= 1
+                if (tokens < 1.0) { fail(now,1008,cause = SessionFailure.LIMIT); return }; tokens -= 1
                 val msg = try { MessageCodec.decode(event.bytes,LabRole.SIMULATOR) }
-                    catch (e: ProtocolException) { fail(now,e.closeCode,e.incompatible); return }
+                    catch (e: ProtocolException) { fail(now,e.closeCode,e.incompatible,if(e.incompatible) SessionFailure.AUTHENTICATION else SessionFailure.PROTOCOL); return }
                 val e = msg.envelope
                 if (e.senderId != serverId) { fail(now,1002); return }
                 if (phase == Phase.HELLO) {
@@ -178,7 +182,7 @@ internal class SessionSupervisor(
                         noteHealth(b.health,now,false)
                         status = b; statusAt = received
                     }
-                    is LabBody.Error -> fail(now,1011)
+                    is LabBody.Error -> fail(now,1011,cause = SessionFailure.PEER_ERROR)
                     else -> fail(now,1002)
                 }
             }
@@ -195,7 +199,7 @@ internal class SessionSupervisor(
         while (remaining > 0) {
             val events = transport.poll(now)
             if (events.isEmpty()) return
-            if (events.size > remaining) { fail(now,1008); return }
+            if (events.size > remaining) { fail(now,1008,cause = SessionFailure.LIMIT); return }
             remaining -= events.size
             for (event in events) handle(event,now)
         }
@@ -207,11 +211,18 @@ internal class SessionSupervisor(
         if (maxOf(now-(hbAt ?: startedAt),now-(ackAt ?: startedAt)) >= ALARM_MS && linkFaultAt == null)
             linkFaultAt = now
         if (phase == Phase.ACTIVE && maxOf(now-(localHb ?: openedAt),now-(localAck ?: openedAt)) >= ALARM_MS) {
-            fail(now,1000)
+            val hbExpired = now-(localHb ?: openedAt) >= ALARM_MS
+            val ackExpired = now-(localAck ?: openedAt) >= ALARM_MS
+            val cause = when {
+                hbExpired && ackExpired -> SessionFailure.BOTH_TIMEOUT
+                hbExpired -> SessionFailure.HEARTBEAT_TIMEOUT
+                else -> SessionFailure.ACK_TIMEOUT
+            }
+            fail(now,1000,cause = cause)
         } else if (phase in setOf(Phase.CONNECTING,Phase.HELLO) && now-openedAt >= 5000) {
-            fail(now,1000)
+            fail(now,1000,cause = SessionFailure.CONNECT_TIMEOUT)
         } else if (phase == Phase.ACTIVE && pending != null && now-requestedAt >= 2000) {
-            statusFault = true; fail(now,1011)
+            statusFault = true; fail(now,1011,cause = SessionFailure.STATUS_TIMEOUT)
         }
         if (phase == Phase.ACTIVE && statusAt?.let { now-it >= 30000 } == true) {
             status = null; statusAt = null; statusFault = true; snapshot = false; request(now)
@@ -219,7 +230,7 @@ internal class SessionSupervisor(
         if (phase == Phase.IDLE && now >= retryAt) begin(now)
         drain(now)
         if (phase == Phase.ACTIVE && now >= nextHb) {
-            if (transport.confirmsWrites && sentSequence > 0 && !confirmed) fail(now,1011)
+            if (transport.confirmsWrites && sentSequence > 0 && !confirmed) fail(now,1011,cause = SessionFailure.WRITE_TIMEOUT)
             else heartbeat(now)
         }
         drain(now)

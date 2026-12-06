@@ -434,6 +434,8 @@ class MainActivity : Activity() {
                 view.text = "$name\n$source · ${hb.reason}\n" +
                     "HB: ${seconds(hb.heartbeatAgeMs)}${if (hb.heartbeatSeen) "" else " (seit Start)"} · " +
                     "ACK: ${seconds(hb.ackAgeMs)}${if (hb.ackSeen) "" else " (seit Start)"}" +
+                    "\nVersuche: ${camera.diagnostics.attempts} · Abbrüche: ${camera.diagnostics.failures}" +
+                    (camera.diagnostics.lastFailure?.let { "\nLetzter Abbruch: ${it.label}" } ?: "") +
                     "\nKamera-Akku: $batteryText$eventText$scheduled"
                 view.setTextColor(when (hb.state) {
                     LabState.ALARM -> Color.rgb(255, 120, 120)
