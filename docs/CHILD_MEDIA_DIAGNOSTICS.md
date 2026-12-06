@@ -448,3 +448,39 @@ Zehn zusätzliche Testfälle in child-client/tests/test_recovery.py (Commit 4da5
 Erster CI-Lauf 47663592076: 238/239 je Python-Version, ein Testaufbaufehler bei isoliert veraltetem Audiostatus: 0,5 s Fortschritt der Fake-Clock machte auch die vorherige Videopublikation älter als die 350-ms-Analysegrenze; korrektes konservatives Widerrufen beider Freigaben. Test korrigiert auf 0,1 s Fortschritt und gezielt veraltetes Einzelalter, ohne Änderung an Prüfgrenzen oder Laufzeitlogik. Zweiter CI-Lauf 47663706659 für eb647e0 vollständig erfolgreich: Python 3.11 239/239 (19,20 s), Python 3.13 239/239 (19,42 s); Ruff-Lint und Formatprüfung 67/67 Dateien bestanden. Zehn zusätzliche Tests gegenüber D4.3 (229).
 
 D6g bestanden im definierten Softwareumfang. D6a–f Hardwareprüfungen zuvor bestanden (111/111 automatische Prüfungen). D6 damit im vorgesehenen lokalen Laborumfang abgeschlossen. Keine physische Blockade/nativer Gesamtausfall getestet, keine tatsächliche Opus-/Netzübertragung, kein vollständiger R20/T17- oder Produktsicherheitsnachweis. D5-Empfindlichkeitsvalidierung bleibt zurückgestellt. Nächster Schritt D7: beaufsichtigter 30-min- und danach 2-h-Dauerlauf mit bestehender Konfiguration (dynamic/4 s/80 ms, lokale VOX-Schwelle -55 dBFS), Ressourcen-/Fortschrittstrends und Cleanup. Keine Neuinstallation für D7 allein wegen D6g erforderlich. Kein Merge/Release/Deployment.
+
+
+## 22. D7b – zweistündiger Dauerlauf unter Haushaltsbedingungen (06.12.2026)
+
+Neun Einzeldateien statt Runner-Archiv: beide Versionsausgaben 0.2.1.dev0, config-check.log, settings.json, media.log (24585 Zeilen), core.log (6330 Zeilen), markers.json, throttled-before.txt, throttling.csv. D7-r1, ausgewählt D7b 7200 s, Media-Duration 7260 s; dynamic, 80/20 ms, -55 dBFS, 30 s Hold, 4 s Timeout, 2 s Motion-Warmup. Keine unabhängige Commit-ID. Laut Nutzer Haushaltsbetrieb ohne festgelegte Reiz-/Ruhephasen. D7a separat nicht belegt; die erste halbe Stunde des D7b-Laufs enthält jedoch durchgehende stabile Analyse.
+
+Media initialer Video-Worker 16:09:56,424; Kamera gestartet 16:09:58,043; dynamische Audiofreigabe nach Timeout 4000,343 ms, Video STARTING/reason null. Erste Kameradaten nach 1934,491 ms; Video MONITORING kurz nach Audiofreigabe 16:10:00,545. Beide MONITORING Media 16:10:02,494 und Core 02,568. Messstart laut Marker 16:10:02,587, geplantes Ende 18:10:02,587; letzter gesunder Media-Status 18:10:54,125, Core 54,198, Disconnect 56,523 am Ende der Media-Laufzeitreserve. Kamera geschlossen 18:10:57,361, recovery_final 57,366. Keine zusätzlichen Recovery-Generationen oder protokollierten XRuns/ERRORs, beide gen 1, IPC epoch 1 ab Erstverbindung, 3191 Media- und 3163 Core-MONITORING/CONNECTED-Statusmeldungen, failure_seen=False, beide final worker_finished/cleanup_safe true und Fault null, Encoder OFF.
+
+| Messgröße | Ergebnis |
+|---|---:|
+| Audioanalyseblöcke gesamt | 362799 |
+| Bewegungsanalysen gesamt | 72586 |
+| H.264-Frames kumuliert | 159748 |
+| Encoderzyklen | 40 |
+| Audio-/Videoanalyserate im 7200-s-Fenster (Hz) | 50,000146 / 9,999919 |
+| 60-s-Intervalle Audio/Video | je 118, alle innerhalb ±10 % |
+| Audio-/Videoanalyserate min–max (Hz) | 49,9835–50,0132 / 9,9829–10,0175 |
+| Encoder-ACTIVE-Bildrate (abgetastete Intervalle) | 25,000123 fps (6288,289 s / 157208 Frames) |
+| Encoderframes im nominalen Messfenster | 158395 zwischen erster/letzter periodischer Probe |
+| Encoderanteil im Messfenster (aus Frames/25 fps geschätzt) | 88,0 % |
+| Audioempfang/Fertigstellung max. (ms) | 28,452 / 28,580 |
+| Kameraempfang/Analyse max. (ms) | 68,240 / 257,397 |
+| Encoder-PTS/Empfang max. (ms) | 40,069 / 48,900 |
+| Clipping | 1 Sample erstmals 16:48:23,286, danach unverändert |
+| System-CPU max./Median % | 42,31 / 19,06 |
+| Media-CPU max./Median % eines Kerns | 90,33 / 66,12 |
+| Media-RSS max. KiB | 65852 |
+| MemAvailable min. KiB | 190592 |
+| Swap max. KiB | 0 |
+| CPU-Temperatur max./Median °C | 54,230 / 52,616 |
+
+39 reguläre Encoder-OFF-Übergänge während des Betriebs, letzter Zyklus beim Cleanup beendet; längste beobachtete ACTIVE-Phase 1613,94 s. 1038 beobachtete Sound-Aktivierungen, keine Motion-Aktivierungen im Core, kein kontrollierter Empfindlichkeitsnachweis. Erste 30 Minuten Audio 49,99978 Hz, Video 9,99962 Hz. 7251 Ressourcendatensätze; erste/letzte 5 min des Messfensters nach 60 s Einschwingen: Media-RSS Median 65568→65840 KiB (+272 KiB), MemAvailable 203768→206766 KiB, Swap 0→0, Temperatur 46,16→51,54 °C. Kein kritischer Speicher-/Temperaturanstieg, kleiner Leak nicht ausgeschlossen.
+
+Runner-Abschluss nicht nachgewiesen: markers.json endet mit measurement_start, keine Ereignis-/Endmarker, throttling.csv enthält nur before=0x0, keine Folge-/Endmessungen, keine summary/completion, kein tar.gz. r1 hätte spätestens nach 60 s weitere Marker und Throttling-Abfragen geschrieben und bei normalem Ende/abgefangener Ausnahme archiviert. Media/Core als separate Sessions laufen mit eigenen Zeitlimits weiter; abrupter Runner-Abbruch oder blockierter Runner plausibel, Ursache nicht belegt (z. B. SSH-/Sessionende, externes Signal, OOM, blockierte Ausgabe; keine Systemlogs vorgelegt). Die gesunden Medienlogs und vollständigen finalen Worker-Datensätze sprechen gegen einen Medienabsturz. Keine Aussage über Exitcodes, Runner-Überwachung nach Messstart, externen Prozess-/Socketbestand, unveränderte Konfiguration am Ende oder Throttling nach Start. Nachträgliche Rohlog-Auswertung als separates Archiv babycam-D7b-reconstructed.tar.gz mit unveränderten Originalen, abgeleiteten CSV/JSON-Daten und explizit fehlenden Nachweisen; kein rekonstruierter Original-Abschluss.
+
+Bewertung: zweistündige lokale Medien- und Encoderstabilität unter natürlicher hoher Last bestätigt; formaler D7-Runner-Test nicht vollständig bestanden/abgeschlossen (fehlende Abschluss-/Throttling-Nachweise, nicht kontrollierte Reize, Clipping 1 statt 0). D7a nicht separat ausgeführt. Empfohlen: fehlenden Throttling-Nachweis soweit noch möglich im selben Boot und Kernel-/Sessionlogs prüfen; keine Wiederholung von zwei Stunden allein wegen unregelmäßiger Reize erforderlich. Entscheidung zum D7-Abschluss nach Rückmeldung; Runner-Robustheit bei Sessionverlust, eigene Status-/Fehlerprotokollierung und natürlicher Lastmodus als Verbesserung offen. Keine Änderung der Medienimplementierung, Testparameter oder VOX-Schwelle. D8 und vollständige Produktvalidierung weiterhin offen. Keine Betriebsfreigabe, kein Merge/Deployment.

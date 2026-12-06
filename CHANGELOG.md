@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D7b-Rohlogauswertung, 06.12.2026
+
+- Zwei Stunden lokaler Medienbetrieb unter natürlicher Haushaltslast ohne Recovery/Xrun; 40 Encoderzyklen, 159748 Frames, ca. 88 % Last, vollständiges finales Worker-Cleanup. Ein Clipping-Sample, Runner-Abschluss/Throttling nach Start fehlen; formaler D7-Abschluss offen. Nur Dokumentation, keine Betriebsfreigabe.
+
 ## 0.2.1-dev – D6g bestanden, 06.12.2026
 
 - Zehn neue Recovery-/IPC-Randfalltests; CI 47663706659 bestanden (239/239 je Python 3.11/3.13, Ruff). Testaufbaukorrektur ohne Laufzeitcodeänderung.
