@@ -1,0 +1,46 @@
+# D8 – Feinere Medienfehlerisolation und Opus
+
+Stand 06.12.2026: Entwurf auf separatem Aufgabenbranch, Basis PR #33 (2c9dd88). D7 technisch abgeschlossen, formaler Runner-Nachweis unvollständig. Keine Produktfreigabe. Die folgenden Architekturdetails sind Vorschläge, keine neuen verbindlichen Entscheidungen. Bestehende Anforderungen R06/R07/R08/R09/R10/R18/R19/R20 bleiben unverändert.
+
+## 1. Ist-Zustand und Ziel
+
+- VideoDomain besitzt Kamera, AnalysisWorker und StreamController. AnalysisWorker meldet auch Kamerafortschritt; Queue-Überlauf/Detektorfehler und Encoderfehler landen derzeit im selben verriegelten MediaHealth. StreamController.start verlangt MONITORING der Analyse. RecoveryPath startet bei Pfadfehler die gesamte Domäne neu.
+- AudioWorker liest ALSA und berechnet VOX im gleichen Thread. AudioDomain meldet Fortschritt der Analyse; eine tatsächliche Audioausgabe fehlt. Audiofreigabe in IPC v4 ist nur logisch.
+- RecoveryBridge bindet Freigaben an Lease, Epoch und Pfadgeneration. Core unterscheidet nur den Gesamtzustand der zwei Medienpfade. Diesen getesteten Modus unverändert erhalten.
+
+Ziel: Ein Detektorfehler darf eine nachweislich gesunde Quelle und einen gesunden, ausdrücklich freigegebenen Encoder nicht abschalten. Ohne funktionsfähige Ereigniserkennung kontinuierlicher lokaler Rückfall, soweit Übertragungsfähigkeit und Freigabe nachgewiesen sind. Encoderfehler darf die Quelle/Analyse nicht unnötig neu starten. Unsichere Hardwarefreigabe oder gemeinsame native Blockade dürfen niemals als isolierter, sicher beherrschter Fehler deklariert werden.
+
+## 2. Vorgeschlagene Struktur
+
+Audio: einzige ALSA-Quelle (zunächst validiertes arecord, S32_LE Stereo/48 kHz, expliziter Kanal, 960 Samples/20 ms, 80 ms Puffer) -> unabhängiger Quellenfortschritt -> begrenzte getrennte Übergaben an VOX und Opus. Keine zweite Mikrofonöffnung. VOX behält bisherigen Pegel und Zeitparameter. Video: einzige Kamera (1080p25) -> Kamerafortschritt unabhängig vom Lores-Detektor -> Lores-Analyse 10 Hz; H.264-Hardwareencoder weiterhin derselben Kamera zugeordnet. Native Kameraoperationen nur aus dem Steuerthread. Keine Blockade des Capture-Callbacks durch Analyse/Encoderverbraucher.
+
+Pro Komponente: Zustand, Fehlerursache, Generation, beobachteter Fortschritt und Alter, Wiederanlaufbudget. Encoder OFF ist regulärer Standby, nicht Fehler. Start-/Stoppübergänge explizit. Neue Quellgeneration invalidiert abhängige Komponenten und alte Daten; Analyse- oder Encoderneustart allein invalidiert nicht automatisch gesunde Quelle oder anderes Medium. Keine Freigabe auf Basis alter Zähler. Bei Analysefehler Ereignis unbekannt (null), nicht false. Komponentenfrische aus tatsächlich verarbeitetem Material; nie synthetische Gesundheit.
+
+| Fehler | Sollreaktion unter gültiger expliziter Freigabe |
+|---|---|
+| VOX | PCM-Quelle bleibt aktiv; kontinuierlicher Rückfall mit gesundem Video und, sobald implementiert, Opus; VOX getrennt wiederanlaufen lassen |
+| Motion | Kamera und gesunder H.264-Pfad bleiben aktiv; Motion getrennt wiederanlaufen lassen |
+| H.264 | Videoausgabe aus, Kamera/Analyse soweit sicher weiter; Audio verfügbar; Encoder getrennt bereinigen/reinitialisieren |
+| Opus | Audioausgabe aus, ALSA/VOX soweit sicher weiter; Video verfügbar |
+| Quelle | Abhängige Analyse/Encoder invalidieren; anderes Medium erhalten; Wiederöffnung nur nach sicherem Cleanup |
+| Lease/IPC/Auth/Stop | Beide Ausgaben sperren, auch bei gesundem Rückfall; lokale Analyse soweit sicher weiter |
+| Unklares Cleanup / gemeinsame native Blockade | Keine konkurrierende Wiederöffnung; betroffene gemeinsame Fehlerdomäne sperren, Fehler melden; externe Watchdog-Architektur später |
+
+## 3. Schnittstellen und Speicher
+
+IPC v4 kann Analysefehler derzeit nicht von Quellen-/Encoderfehlern unterscheiden und darf nicht stillschweigend neu interpretiert werden. Vor Integration eines neuen Recovery-Modus eine explizit versionierte Status-/Freigabeschnittstelle spezifizieren (Kandidat v5, noch nicht beschlossen). Strikte Schemas, Epoch, Quell-/Encoder-Generation, frische Statusdaten und OFF-Abgleich beibehalten; keine Freigabe durch bloßes Vorliegen neuer Daten, kein Downgrade. Kein READY und keine Netzwerkautorisierung im Labor. Die bestehenden v1–v4 Modi bleiben als Regression/Referenz erhalten.
+
+PCM-Kandidat: pro Übergabe maximal vier 20-ms-Monoblöcke (4 × 3840 Byte = 15 KiB reine PCM-Nutzdaten je Queue); Puffergröße ist Vorschlag und muss gemessen werden. Nicht blockierende Übergabe aus Capture, Encoder-Push nur im separaten Consumer, expliziter Überlauf-/Lückenfehler des betroffenen Consumers, keine stille Nacharbeitung oder Wiedergabe alter Blöcke nach Widerruf. Keine unbeschränkte interne GStreamer-Queue. Quellgeneration und fortlaufende Sampleposition, PTS aus Samplezähler für lokale Tests; arecord-Pipe hat keine Hardware-Capture-Zeitstempel. Echte AV-Synchronität separat validieren. Puffer bei Stop, Lease-Verlust und Generationswechsel leeren bzw. invalidieren; keine Aufzeichnung und kein Netzwerk-Sink.
+
+Opus-Kandidat: appsrc (S32LE, mono, 48 kHz) -> audioconvert -> S16LE -> opusenc (32 kbit/s, 20-ms-Frames) -> lokaler begrenzter RAM-Verbraucher. Die GStreamer-Dokumentation bestätigt S16LE/F32LE am opusenc-Eingang und die Blockiersemantik von appsrc; ein blockierender Push darf deshalb nicht im Capture-Thread stattfinden. Vor Produktionsintegration sind reale PCM-Skalierung, Pipeline-Busfehler, PTS, Ressourcen, Start/Stopp und vollständiges Cleanup zu prüfen. Referenz: https://gstreamer.freedesktop.org/documentation/opus/opusenc.html ; https://gstreamer.freedesktop.org/documentation/app/appsrc.html ; https://gstreamer.freedesktop.org/documentation/application-development/advanced/pipeline-manipulation.html .
+
+## 4. Arbeitspakete (Vorschlag, keine neue globale Test-ID)
+
+- D8a: Ist-Analyse, Architektur-/Schnittstellenentwurf; GStreamer/PyGObject/Opus-Verfügbarkeit und synthetischer Codec-Rundlauf lokal prüfen (scripts/check_d8.sh). Kein Mikrofon-/Kamerazugriff. Implementierung der Runtime noch offen.
+- D8b: getrennte Quellen-/Analyse-/Encoder-Gesundheit, begrenzte Übergaben und selektive Recovery; zunächst deterministische Softwaretests mit Fake-Clock, simulierten Quellen und getrennten Fehlern. Keine Hardware-Reopen ohne Nachweis.
+- D8c: versionierte lokale IPC-Freigaben und Core-Entscheidung für teilweise gesunde Medien; Lease-/Epoch-/Generation-/Frische-Regression; kontrollierte Hardwaretests für Motion-/VOX-/H.264-Fehler, normale Start-/Nachlauf-Regression (A/B).
+- D8d: tatsächliche lokale Opus-Kodierung aus derselben ALSA-Quelle, keine zusätzliche Hardwareöffnung; synthetische und echte PCM-Tests mit RAM-Verbraucher, keine Netzverbindung.
+- D8e: Encoderstart/-stopp, Busfehler/Überlauf, Opus-Ausfall bei aktivem H.264 und umgekehrt, unabhängige Recovery, IPC-Widerruf, kein Weiterreichen alter Blöcke; Ressourcen und wiederholte Starts. Erneuter Dauerlauf nach Integration.
+- Danach: tatsächliche gemeinsame Zeitbasis, AV-Synchronität, authentifiziertes WebRTC und unabhängige Elternclient-Alarme. Produktabnahme getrennt.
+
+D8a Entwurf erstellt; Preflight-Skript bereitgestellt, Zielhardwareausführung offen. Keine Änderung der Laufzeitimplementierung, Hardware, Konfiguration, IPC v4 oder Health-Grenzwerte. D8b erst nach Erläuterung der vorgeschlagenen Architektur und Absicherung der Basis. Branch basiert auf PR #33 vor Merge; nach dessen Merge (insbesondere Squash) Basis auf main abgleichen, keine unfreigegebene Änderung an main.

@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D8a Entwurf, 06.12.2026
+
+- Feinere Medienfehlerisolation und Opus-Arbeitspakete entworfen, synthetischer GStreamer-Preflight bereitgestellt. Zielhardwareprüfung offen; keine Runtime-/IPC-Änderung oder Betriebsfreigabe.
+
 ## 0.2.1-dev – D7-Nachtrag, 06.12.2026
 
 - SSH-Sitzung kurz nach Teststart beendet (Nutzerangabe), plausibler Runner-Verlust; kein OOM-Kill gemeldet. Nachgereichtes get_throttled=0x0 im selben Boot. Technischer D7-Dauerlauf abgeschlossen, formaler Runner-Test nicht vollständig bestanden. D8 separat, keine Betriebsfreigabe.
