@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D6g bestanden, 06.12.2026
+
+- Zehn neue Recovery-/IPC-Randfalltests; CI 47663706659 bestanden (239/239 je Python 3.11/3.13, Ruff). Testaufbaukorrektur ohne Laufzeitcodeänderung.
+- D6 im lokalen Laborumfang abgeschlossen, D7 folgt. Keine vollständige Produktfreigabe oder Deployment.
+
 ## 0.2.1-dev – D6b–f bestanden, 06.12.2026
 
 - 7/7 Hardware-Teiltests, 99/99 Prüfungen; D6a–f zusammen 111/111. Totalausfall, Budgetreset und -erschöpfung, IPC-Verlust während Recovery, später Core-Start, Media-Neustart/Reconnect und Versionsablehnung bestätigt. Keine ungeplanten XRuns, vollständiges Cleanup. D6g softwarebasiert offen, anschließend D7. Nur Dokumentation, keine Betriebsfreigabe.

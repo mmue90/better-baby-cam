@@ -432,3 +432,19 @@ D6f.3 (12/12): IPC-v3-Probe 15:47:05,098 laut Marker ohne Statusantwort abgewies
 | Temperatur max. °C | 47,774 |
 
 Audioempfangsmaximum in D6e geringfügig über nomineller 80-ms-Pufferdauer, kein Xrun; Python-Empfangsabstand nicht gleich ALSA-Pufferfüllung. Keine neue Grenzwert-/Pufferänderung abgeleitet. D6a–f Hardwareprüfungen im definierten Umfang abgeschlossen, zusammen 111/111 automatische Prüfungen inkl. D6a. D6g getrennt softwarebasiert: frühere CI-Nachweise vorhanden (229 Tests je Python-Version); erneute gezielte Ausführung und zusätzliche Initialisierungsfälle noch offen. Keine echte Hardwareblockade erzeugt; physische Fehler, Langzeitbetrieb, tatsächliches Audioencoding/Netz/Empfängeralarm, vollständige R20/T17-Abnahme offen. D5 bleibt vorläufig beendet. Nächster Schritt D6g, danach D7. Nur Dokumentation, keine Code-/Konfigurationsänderung, kein Merge/Deployment oder Betriebsfreigabe.
+
+
+## 21. D6g – softwarebasierte Recovery-Randfälle (06.12.2026)
+
+Zehn zusätzliche Testfälle in child-client/tests/test_recovery.py (Commit 4da5c62, Testaufbaukorrektur eb647e0). Keine Änderung am Laufzeitcode. Reale Kamera-/Audio-Worker mit ausschließlich simulierten Geräteobjekten, Fake-Clock für Supervisor und IPC-Bridge. Abgedeckt:
+
+- Kamerakonfiguration schlägt dauerhaft fehl, erfolgreiches Geräte-Cleanup: sechs Öffnungsversuche (Initialstart + fünf Wiederanläufe), Backoffs 1/2/4/8/16 s, kein MONITORING oder recovered_at, anschließend EXHAUSTED; keine siebte Öffnung.
+- Kamerakonfiguration mit fehlschlagendem Close sowie ALSA-Quellenöffnung ohne Cleanup-Nachweis: BLOCKED, keine weitere Öffnung, Cleanup-Fehler sichtbar. Threadstart-Ausnahme ebenfalls BLOCKED.
+- Cleanup-Barriere: Worker-Ende allein bzw. Cleanup-Flag allein reicht nicht aus; BLOCKED bleibt auch bei verspäteter Bestätigung erhalten.
+- Reconnect: alte IPC-Epoch kann weder OFF-Abgleich bestätigen noch Freigaben ändern oder neue Sitzung trennen; neuer Abgleich erforderlich.
+- Frische Gesamtpublikation mit isoliert veraltetem Audio- bzw. Videostatus: betroffene Freigabe widerrufen, gesunder Pfad verfügbar, Core DEGRADED; frische Daten allein erteilen keine neue Freigabe. Veralteter Gesamtstatus: beide Freigaben widerrufen, Core UNKNOWN.
+- Bestehende Regressionen für Generationswechsel, veraltete Generationsanfragen, Lease-Ablauf, Rückfall und Budgetreset erneut ausgeführt.
+
+Erster CI-Lauf 47663592076: 238/239 je Python-Version, ein Testaufbaufehler bei isoliert veraltetem Audiostatus: 0,5 s Fortschritt der Fake-Clock machte auch die vorherige Videopublikation älter als die 350-ms-Analysegrenze; korrektes konservatives Widerrufen beider Freigaben. Test korrigiert auf 0,1 s Fortschritt und gezielt veraltetes Einzelalter, ohne Änderung an Prüfgrenzen oder Laufzeitlogik. Zweiter CI-Lauf 47663706659 für eb647e0 vollständig erfolgreich: Python 3.11 239/239 (19,20 s), Python 3.13 239/239 (19,42 s); Ruff-Lint und Formatprüfung 67/67 Dateien bestanden. Zehn zusätzliche Tests gegenüber D4.3 (229).
+
+D6g bestanden im definierten Softwareumfang. D6a–f Hardwareprüfungen zuvor bestanden (111/111 automatische Prüfungen). D6 damit im vorgesehenen lokalen Laborumfang abgeschlossen. Keine physische Blockade/nativer Gesamtausfall getestet, keine tatsächliche Opus-/Netzübertragung, kein vollständiger R20/T17- oder Produktsicherheitsnachweis. D5-Empfindlichkeitsvalidierung bleibt zurückgestellt. Nächster Schritt D7: beaufsichtigter 30-min- und danach 2-h-Dauerlauf mit bestehender Konfiguration (dynamic/4 s/80 ms, lokale VOX-Schwelle -55 dBFS), Ressourcen-/Fortschrittstrends und Cleanup. Keine Neuinstallation für D7 allein wegen D6g erforderlich. Kein Merge/Release/Deployment.
