@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D7-Nachtrag, 06.12.2026
+
+- SSH-Sitzung kurz nach Teststart beendet (Nutzerangabe), plausibler Runner-Verlust; kein OOM-Kill gemeldet. Nachgereichtes get_throttled=0x0 im selben Boot. Technischer D7-Dauerlauf abgeschlossen, formaler Runner-Test nicht vollständig bestanden. D8 separat, keine Betriebsfreigabe.
+
 ## 0.2.1-dev – D7b-Rohlogauswertung, 06.12.2026
 
 - Zwei Stunden lokaler Medienbetrieb unter natürlicher Haushaltslast ohne Recovery/Xrun; 40 Encoderzyklen, 159748 Frames, ca. 88 % Last, vollständiges finales Worker-Cleanup. Ein Clipping-Sample, Runner-Abschluss/Throttling nach Start fehlen; formaler D7-Abschluss offen. Nur Dokumentation, keine Betriebsfreigabe.
