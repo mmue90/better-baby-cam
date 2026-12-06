@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D6b–f bestanden, 06.12.2026
+
+- 7/7 Hardware-Teiltests, 99/99 Prüfungen; D6a–f zusammen 111/111. Totalausfall, Budgetreset und -erschöpfung, IPC-Verlust während Recovery, später Core-Start, Media-Neustart/Reconnect und Versionsablehnung bestätigt. Keine ungeplanten XRuns, vollständiges Cleanup. D6g softwarebasiert offen, anschließend D7. Nur Dokumentation, keine Betriebsfreigabe.
+
 ## 0.2.1-dev – D6a bestanden, 06.12.2026
 
 - Runner r2 auf Zielhardware bestätigt, 12/12 Prüfungen: Audio-EOF aus Standby, Rückfallvideo nach 413 ms, Audio-Recovery nach 3,130 s, unveränderte Videogeneration/IPC, normaler Nachlauf und vollständiges Cleanup. D6b–g offen. Nur Dokumentation, keine Betriebsfreigabe.

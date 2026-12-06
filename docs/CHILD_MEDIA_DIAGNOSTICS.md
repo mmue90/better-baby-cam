@@ -393,3 +393,42 @@ Video gen 1, IPC epoch 1 bis regulärem Testende, keine weiteren Fehler oder XRu
 | Temperatur max. °C | 41,318 |
 
 D6a bestanden im definierten Umfang, Runner r2 auf Zielhardware für diesen Fall bestätigt. D6b–f mit demselben Runner als Nächstes ausführen; D6g getrennt softwarebasiert. D5 bleibt gemäß Nutzerentscheidung vorläufig beendet. Keine Programm-/Konfigurationsänderung, kein Merge/Deployment oder Betriebsfreigabe.
+
+
+## 20. D6b–f – Hardware-Randfallprüfung mit Runner r2 (06.12.2026)
+
+Archiv babycam-D6.8zkouham.tar.gz: 49 Dateien, 7/7 Teiltests, 99/99 automatische Prüfungen, script_exit=0, unsafe_abort=false, config_unchanged=true. Acht Media-Prozesse (zwei bei D6f.2), sieben Core-Prozesse, acht motion_healthy-Startfreigaben (3100,121–3125,215 ms). Dynamic implizit, 80 ms, 4 s Starttimeout, -55 dBFS, 30 s Hold, 2 s Motion-Warmup; 0.2.1.dev0 laut Versionsausgabe, keine unabhängige Commit-ID. 14/14 Throttling 0x0, keine ungeplanten XRuns, Clipping 0. Alle 16 finalen und 12 Restart-Datensätze worker_finished/cleanup_safe true. Acht absichtlich per SIGTERM beendete eigene ALSA-Prozesse (D6c/d), acht Identitätsprüfungen erfolgreich; fünf zusätzliche Pfadfehler durch Laborinjektionen (D6b/e/f.1). Media Exit 1 bei den fünf Läufen mit injizierten/gezielten Fehlern, 0 bei den drei fehlerfreien Media-Läufen; Core jeweils Exit 1 am regulären Testende. Kein unerwarteter Fehler, D6d finaler Audiofault absichtlich bestehen geblieben. Keine Aufnahmen, kein tatsächliches Opus-/Netzstreaming.
+
+D6b (12/12): Video-Injektion 15:39:52,234, Audio +3 ms, Media FAILED und beide Freigaben false +7 ms, Core FAILED +51 ms. Video gen 2 startet +1,037 s, Audio gen 2 +1,149 s; Audio HEALTHY +3,214 s, logische Audiofreigabe +3,369 s bei Video RECOVERING, Video HEALTHY +3,626 s, Core MONITORING +3,636 s, Encoder ACTIVE +3,887 s. IPC epoch 1 durchgehend ab Erstverbindung, Core IDLE 15:40:25,952, Encoder OFF 26,459 (+507 ms), 748 Frames. Beide Analysen gesund. Totalausfall und unabhängige Wiederfreigabe im lokalen Labor bestätigt.
+
+D6c (15/15): erster Audio-SIGTERM 15:40:43,844, BACKOFF 43,851, gen 2 RESTARTING 44,881 (+1,030 s ab BACKOFF), HEALTHY 46,934. retry_budget_reset 15:41:46,946 (+60,012 s ab HEALTHY). Zweiter Audio-SIGTERM 15:41:52,338 nach >65 s gesunder Analyse; BACKOFF 52,403 mit retry_count=0, gen 3 RESTARTING 53,430 (+1,027 s), HEALTHY 55,485. Video gen 1 und IPC epoch 1 durchgehend erhalten, zwei reguläre Encoderzyklen mit zusammen 1645 Frames. Budgetreset und erneute erste Backoff-Stufe bestätigt.
+
+D6d (19/19): fünf Backoffs 1,040/2,013/4,042/8,011/16,039 s (ab jeweiliger Fehlerbeobachtung bis RESTARTING). Sechs gezielte ALSA-EOFs, jede neue Audiogeneration zunächst HEALTHY; kein Budgetreset zwischen Fehlern. Sechster SIGTERM 15:43:26,953; EXHAUSTED 27,025 mit retry_count=5, Audio gen 6, Video gen 1 MONITORING, IPC epoch 1, Audiofreigabe false/Video true. Von erster EXHAUSTED-Statusmeldung 27,026 bis letzter 52,105 (+25,079 s): Videoanalysen 482→733 (+251), Encoderframes 1085→1712 (+627), Audioblöcke konstant 119. Kein siebter Audioworker/keine verbleibende arecord-Instanz laut Runner. Encoder ein Zyklus, 1717 Frames insgesamt, OFF bei Cleanup. Audio fault audio_worker_error bleibt absichtlich bestehen; trotzdem alle Cleanup-Nachweise true. Begrenzung auf fünf Wiederanläufe sowie fortlaufender lokaler Video-Rückfall in beobachtetem Zeitraum bestätigt.
+
+D6e (14/14): vorbereitende Audioinjektion 15:44:19,224, Audio gen 2 HEALTHY 22,328, beide Freigaben true 22,484; Video ACTIVE. Core SIGSTOP 15:44:42,374492. Video-Injektion 44,218 (+1,844 s), Videofreigabe false bei 44,221, Encoder OFF 44,683. IPC DISCONNECTED 45,391 (+3,017 s nach SIGSTOP; beobachtete Logzeit, nicht exakte Lease-Ablaufzeit), beide Freigaben false. Video gen 2 HEALTHY 47,798, bleibt OFF ohne IPC. SIGCONT 50,375025 (Pause 8,001 s), Core UNKNOWN 50,377, CONNECTED 50,889 (Media 50,892 epoch 2, beide Freigaben zunächst false); beide angewandten Freigaben true 50,996, Encoder ACTIVE 51,100 (+725 ms nach SIGCONT). Kein autonomer Encoderstart bei bereits gesunder Kamera, Wiederfreigabe erst nach Reconnect. Core IDLE 15:45:17,878, Encoder OFF 18,373. 1291 Frames über beide Videogenerationen, Audio gen 2 nach vorbereitendem Fehler unverändert während Video-Recovery. Wichtig: Encoderstopp zunächst durch Videofehler, daher kein isolierter Nachweis der physischen Encoder-Abschaltlatenz allein durch Lease-Ablauf; Widerruf beider Freigaben und kein Neustart ohne IPC direkt beobachtet.
+
+D6f.1 (11/11): Audio-Injektion ohne Core 15:45:45,121, gen 2 HEALTHY 48,209, Encoder OFF/Freigaben false/epoch 0 bis Verbindung. Core gestartet 48,366, Media CONNECTED epoch 1 49,339, beide Freigaben 49,442, ACTIVE 49,596. Encoder OFF 15:46:18,688, 718 Frames. Keine autonome Freigabe trotz Fehler und Recovery ohne Core.
+
+D6f.2 (16/16): Media PID 1600 regulär beendet (SIGTERM 15:46:35,664, final 35,967, sicherer Cleanup, Exit 0). Core PID 1615 unverändert; UNKNOWN 35,736. Neuer Media PID 1616 am selben Socket, Startmarker 36,571; Core CONNECTED 41,290 (+5,554 s ab UNKNOWN), beide MONITORING 43,148 (+7,412 s). Neue Media-Instanz beginnt beide Generationen 1, epoch 1 lokal zum neuen Prozess, kein generationsübergreifender globaler Epoch-Zähler. Beide Encoder durchgehend OFF. Kein autonomes Encoding oder Übernahme alter Statusdaten beobachtet. Reconnect aus Standby bestätigt; Neustart bei ACTIVE nicht Bestandteil dieser Teilprüfung.
+
+D6f.3 (12/12): IPC-v3-Probe 15:47:05,098 laut Marker ohne Statusantwort abgewiesen, Media epoch 1 DISCONNECTED mit beiden Freigaben false. Gültiger v4-Core gestartet 06,105, Core CONNECTED/MONITORING 07,071, Media epoch 2 CONNECTED 07,103; OFF/Freigaben false. Kein Downgrade; v4 bleibt funktionsfähig.
+
+| Gesamtmetrik D6b–f | Messwert |
+|---|---:|
+| Frames über alle Generationen | 6119 |
+| Audioanalyseblöcke | 17775 |
+| Bewegungsanalysen | 4334 |
+| Audioempfang max. (ms) | 80,246 |
+| Audiofertigstellung max. (ms) | 81,120 |
+| Kameraempfang max. (ms) | 90,853 |
+| Analyse max. (ms) | 221,058 |
+| Encoder-PTS max. (ms) | 40,017 |
+| Encoderempfang max. (ms) | 47,631 |
+| System-CPU max. % | 44,55 |
+| Media-CPU max. % eines Kerns | 101,18 |
+| Media-RSS max. KiB | 67568 |
+| MemAvailable min. KiB | 175348 |
+| Swap max. KiB | 3700 |
+| Temperatur max. °C | 47,774 |
+
+Audioempfangsmaximum in D6e geringfügig über nomineller 80-ms-Pufferdauer, kein Xrun; Python-Empfangsabstand nicht gleich ALSA-Pufferfüllung. Keine neue Grenzwert-/Pufferänderung abgeleitet. D6a–f Hardwareprüfungen im definierten Umfang abgeschlossen, zusammen 111/111 automatische Prüfungen inkl. D6a. D6g getrennt softwarebasiert: frühere CI-Nachweise vorhanden (229 Tests je Python-Version); erneute gezielte Ausführung und zusätzliche Initialisierungsfälle noch offen. Keine echte Hardwareblockade erzeugt; physische Fehler, Langzeitbetrieb, tatsächliches Audioencoding/Netz/Empfängeralarm, vollständige R20/T17-Abnahme offen. D5 bleibt vorläufig beendet. Nächster Schritt D6g, danach D7. Nur Dokumentation, keine Code-/Konfigurationsänderung, kein Merge/Deployment oder Betriebsfreigabe.
