@@ -276,9 +276,7 @@ def test_encoder_failure_retries_without_restarting_camera_or_motion():
     try:
         initial = healthy(video, devices, grant=True)
         devices.encoder_fail = True
-        failed = wait_report(
-            video, devices, lambda r: r.encoder.state == "BACKOFF", grant=True
-        )
+        failed = wait_report(video, devices, lambda r: r.encoder.state == "BACKOFF", grant=True)
         assert failed.encoder.reason == "encoder_output_error"
         assert failed.encoder.retry_in == 1
         assert failed.motion.recovery_phase == "HEALTHY"
@@ -287,7 +285,9 @@ def test_encoder_failure_retries_without_restarting_camera_or_motion():
         devices.encoder_fail = False
         video.request_encoder(1, False)
         clock.now += 1.01
-        wait_report(video, devices, lambda r: r.source.snapshot.count > failed.source.snapshot.count)
+        wait_report(
+            video, devices, lambda r: r.source.snapshot.count > failed.source.snapshot.count
+        )
         assert devices.encoder_started == 1
         recovered = healthy(video, devices, grant=True)
         assert recovered.encoder.generation == ComponentGeneration(1, 2)
