@@ -306,12 +306,12 @@ def test_vox_retry_budget_exhaustion_preserves_capture():
         for index, delay in enumerate(BACKOFF, 1):
             failed = report(
                 audio,
-                lambda r: r.vox_phase == "BACKOFF" and r.vox.generation == index,
+                lambda r, index=index: r.vox_phase == "BACKOFF" and r.vox.generation == index,
             )
             assert failed.vox.retry_in == delay
             assert failed.active is None
             prior = audio._vox.worker
-            until(lambda: prior.finished and prior.cleanup_safe.is_set())
+            until(lambda prior=prior: prior.finished and prior.cleanup_safe.is_set())
             clock.now += delay + 0.01
         exhausted = report(audio, lambda r: r.vox_phase == "EXHAUSTED")
         assert exhausted.vox.generation == 6
