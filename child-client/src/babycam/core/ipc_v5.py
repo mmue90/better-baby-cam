@@ -1,0 +1,162 @@
+"""Core-Entscheidung für IPC v5; kein Netzwerk-READY und keine Hardwarezugriffe."""
+
+import asyncio
+from copy import deepcopy
+from time import monotonic
+
+from babycam.common.ipc import encode_message, read_message
+from babycam.common.protocol import TIMEOUT
+from babycam.common.protocol_v5 import (
+    ANALYSES,
+    CHANNELS,
+    ENCODERS,
+    FAULTS,
+    VERSION,
+    StatusHistory,
+    available,
+    current,
+    encoder_token,
+    fresh,
+    request,
+    token,
+    validate_exchange_status,
+    validate_response,
+)
+from babycam.core.event_manager import EventManager
+from babycam.core.ipc_client import IpcClient
+from babycam.media.domain_policy import DomainDecision
+
+
+class ComponentClient(IpcClient):
+    def __init__(self, path):
+        super().__init__(path, version=VERSION)
+
+    async def exchange(self, video=None, audio=None):
+        if self.writer is None:
+            raise RuntimeError("IPC-v5 nicht verbunden")
+        self.sequence += 1
+        async with asyncio.timeout(TIMEOUT):
+            self.writer.write(encode_message(request(self.sequence, video, audio)))
+            await self.writer.drain()
+            message = await read_message(self.reader, TIMEOUT)
+        return validate_response(message, self.sequence, monotonic())
+
+
+class ComponentState:
+    def __init__(self, hold_seconds):
+        self._events = EventManager(hold_seconds)
+        self.reset()
+
+    def reset(self):
+        self.status = None
+        self._history = StatusHistory()
+        self._degraded = False
+        self._initial = True
+        self._invalid = False
+        self._recovered_at = None
+
+    def update(self, status, now):
+        try:
+            if self._invalid:
+                raise ValueError("IPC-v5-Reconnect erforderlich")
+            validate_exchange_status(status, now)
+            if self.status is not None and status["epoch"] != self.status["epoch"]:
+                raise ValueError("IPC-v5-Epochwechsel ohne Reconnect")
+            self._history.update(status)
+        except ValueError:
+            self.status = None
+            self._invalid = True
+            raise
+        self.status = deepcopy(status)
+        self._track(now)
+
+    def _health(self, now):
+        status = self.status
+        usable = tuple(available(status, channel, now) for channel in CHANNELS)
+        records = status["components"]
+        analyses = all(fresh(records[name], name, now) for name in ANALYSES)
+        return usable, analyses
+
+    def _starting(self, now):
+        if not self._initial:
+            return False
+        records = self.status["components"]
+        return (
+            any(r["state"] == "STARTING" for n, r in records.items() if n not in ENCODERS)
+            and all(r["state"] not in (*FAULTS, "RECOVERING") for r in records.values())
+            and all(
+                0 <= now - r["observed_at"] <= 1.0
+                and (r["state"] == "STARTING" or fresh(r, n, now))
+                for n, r in records.items()
+            )
+        )
+
+    def _track(self, now):
+        if not current(self.status, now):
+            return
+        if self._starting(now):
+            return
+        self._initial = False
+        usable, analyses = self._health(now)
+        degraded = not all(usable) or not analyses
+        if degraded:
+            self._degraded = True
+            self._recovered_at = None
+        elif self._degraded:
+            self._degraded = False
+            self._recovered_at = now
+
+    def decision(self, now, *, permitted):
+        if not current(self.status, now):
+            return DomainDecision("UNKNOWN", "UNAVAILABLE", False, False)
+        if self._starting(now):
+            return DomainDecision("STARTING", "UNAVAILABLE", False, False)
+        usable, analyses = self._health(now)
+        self._track(now)
+        if not any(usable):
+            return DomainDecision("FAILED", "UNAVAILABLE", False, False)
+        if not all(usable) or not analyses:
+            return DomainDecision("DEGRADED", "FALLBACK", *(permitted and ok for ok in usable))
+        records = self.status["components"]
+        last = max(
+            (
+                records[name]["last_event_at"]
+                for name in ANALYSES
+                if records[name]["last_event_at"] is not None
+            ),
+            default=None,
+        )
+        event = self._events.decide(
+            now=now,
+            last_event_at=last,
+            event_active=any(records[name]["active"] for name in ANALYSES),
+            healthy=True,
+            permitted=permitted,
+        )
+        remaining = (
+            0
+            if self._recovered_at is None
+            else max(0, self._events.hold_seconds - (now - self._recovered_at))
+        )
+        if permitted and remaining > event.hold_remaining:
+            return DomainDecision("MONITORING", "RECOVERY_HOLD", True, True, remaining)
+        return DomainDecision(
+            "MONITORING",
+            event.state,
+            event.encoding_requested,
+            event.encoding_requested,
+            event.hold_remaining,
+        )
+
+    def requests(self, now, *, permitted):
+        decision = self.decision(now, permitted=permitted)
+        wanted = (decision.video_requested, decision.audio_requested)
+        if not current(self.status, now):
+            return None, None
+        result = []
+        for channel, enabled in zip(CHANNELS, wanted, strict=True):
+            gen = encoder_token(self.status, channel)
+            # Ein gesunder Status allein stellt keine OFF-Quittierung dar.
+            ready = self.status["granted"][channel] or self.status["off_ready"][channel]
+            result.append(gen if enabled and ready is not None and token(ready) == gen else None)
+        return tuple(result)

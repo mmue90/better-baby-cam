@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D8c.1, 06.12.2026
+
+- IPC-v5-Schema, Statushistorie, Core-Entscheidung und generationsgebundene Encoderfreigaben mit OFF-Abgleich; expliziter Socket-Dispatch, v1–v4 unverändert. Laufzeitadapter D8c.2 offen. CI-Nachweis im PR #34, keine Betriebsfreigabe.
+
 ## 0.2.1-dev – D8b.3, 06.12.2026
 
 - Getrennte Kamera-/Motion-/H.264-Lebenszyklen im isolierten Laborbaustein, selektive Recovery und konservative Sperre bei unsicherer nativer Freigabe. Neun neue Softwaretests, CI-Nachweis im PR #34. Keine Änderung der bestehenden IPC-v4-Laufzeit oder Produktfreigabe.

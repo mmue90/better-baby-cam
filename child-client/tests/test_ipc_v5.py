@@ -1,0 +1,418 @@
+"""D8c.1: striktes IPC-v5-Schema, Freigaben, Core und Unix-Socket."""
+
+import asyncio
+from copy import deepcopy
+from time import monotonic
+from types import SimpleNamespace
+
+import pytest
+
+from babycam.common.protocol_v5 import (
+    ANALYSES,
+    ENCODERS,
+    NAMES,
+    StatusHistory,
+    request,
+    validate_request,
+    validate_status,
+)
+from babycam.core.ipc_v4 import RecoveryClient
+from babycam.core.ipc_v5 import ComponentClient, ComponentState
+from babycam.media.ipc_server import IpcServer
+from babycam.media.ipc_v5_bridge import ComponentBridge
+
+PAIR = (1, 1)
+
+
+def record(name, now, state=None, gen=PAIR, *, active=False, reason=None):
+    if state is None:
+        state = "OFF" if name in ENCODERS else "HEALTHY"
+    progressed = state in ("HEALTHY", "ACTIVE")
+    event = active if name in ANALYSES and state == "HEALTHY" else None
+    return {
+        "generation": list(gen) if gen is not None else None,
+        "state": state,
+        "reason": reason,
+        "observed_at": now,
+        "state_since": now,
+        "progress_at": now if progressed else None,
+        "count": int(progressed),
+        "active": event,
+        "last_event_at": now if event else None,
+    }
+
+
+def publication(now=10.0):
+    return {"published_at": now, "components": {name: record(name, now) for name in NAMES}}
+
+
+def refreshed(status, now, *, skip=()):
+    result = deepcopy(status)
+    result["published_at"] = now
+    for name, value in result["components"].items():
+        value["observed_at"] = now
+        if name not in skip and value["state"] in ("HEALTHY", "ACTIVE"):
+            value["count"] += 1
+            value["progress_at"] = now
+    return result
+
+
+def gate_status(status, epoch=1, *, ready=True):
+    result = deepcopy(status)
+    result.update(
+        epoch=epoch,
+        granted={"video": None, "audio": None},
+        off_ready={
+            "video": result["components"]["h264"]["generation"] if ready else None,
+            "audio": result["components"]["opus"]["generation"] if ready else None,
+        },
+    )
+    return result
+
+
+def setup_gate(status=None):
+    clock = SimpleNamespace(now=10.0)
+    bridge = ComponentBridge(lambda: clock.now)
+    bridge.publish(publication() if status is None else status)
+    epoch = bridge.connect()
+    bridge.exchange(epoch, (None, None))
+    return bridge, clock, epoch
+
+
+def grant_both(bridge, epoch):
+    assert bridge.ack_off(epoch, "video", PAIR)
+    assert bridge.ack_off(epoch, "audio", PAIR)
+    result = bridge.exchange(epoch, (None, None))
+    assert result["off_ready"] == {"video": [1, 1], "audio": [1, 1]}
+    result = bridge.exchange(epoch, (PAIR, PAIR))
+    assert result["granted"] == {"video": [1, 1], "audio": [1, 1]}
+    return result
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"version": 4},
+        {"request_id": True},
+        {"request_id": 3},
+        {"video": [1, True]},
+        {"video": [0, 1]},
+        {"video": [1, 2**53]},
+        {"video": [1, 1, 1]},
+        {"audio": "true"},
+        {"extra": False},
+    ],
+)
+def test_schema_rejects_malformed_requests(change):
+    with pytest.raises(ValueError):
+        validate_request(request(2) | change, 2)
+
+
+def test_first_request_and_exact_sequence():
+    assert validate_request(request(1), 1) == (None, None)
+    with pytest.raises(ValueError):
+        validate_request(request(1, PAIR), 1)
+    assert validate_request(request(2, PAIR), 2) == (PAIR, None)
+
+
+@pytest.mark.parametrize(
+    "name, change",
+    [
+        ("motion", {"generation": [2, 1]}),
+        ("camera", {"generation": [1, 2]}),
+        ("capture", {"progress_at": 11.0}),
+        ("motion", {"active": True, "last_event_at": None}),
+        ("vox", {"active": 0}),
+        ("h264", {"state": "ACTIVE"}),
+        ("opus", {"generation": None}),
+        ("camera", {"count": True}),
+        ("motion", {"state": "FAILED", "reason": None}),
+    ],
+)
+def test_schema_rejects_invalid_component(name, change):
+    status = publication()
+    status["components"][name].update(change)
+    with pytest.raises(ValueError):
+        validate_status(status, 10.0)
+
+
+def test_off_ack_and_generation_survive_start_but_not_revocation():
+    status = publication()
+    bridge, clock, epoch = setup_gate(status)
+    assert bridge.exchange(epoch, (PAIR, PAIR))["granted"] == {
+        "video": None,
+        "audio": None,
+    }
+    grant_both(bridge, epoch)
+    clock.now += 0.1
+    status = refreshed(status, clock.now)
+    status["components"]["h264"] = record("h264", clock.now, "STARTING")
+    bridge.publish(status)
+    assert bridge.desired()[1:3] == (PAIR, PAIR)
+    clock.now += 0.1
+    status = refreshed(status, clock.now)
+    status["components"]["h264"] = record("h264", clock.now, "ACTIVE")
+    bridge.publish(status)
+    assert bridge.exchange(epoch, (PAIR, PAIR))["granted"]["video"] == [1, 1]
+    bridge.exchange(epoch, (None, PAIR))
+    assert bridge.desired()[1:3] == (None, PAIR)
+    assert not bridge.ack_off(epoch, "video", PAIR)
+    assert bridge.exchange(epoch, (PAIR, PAIR))["granted"]["video"] is None
+    clock.now += 0.1
+    status = refreshed(status, clock.now)
+    status["components"]["h264"] = record("h264", clock.now, gen=(1, 2))
+    bridge.publish(status)
+    assert not bridge.ack_off(epoch, "video", PAIR)
+    assert bridge.ack_off(epoch, "video", (1, 2))
+    assert bridge.exchange(epoch, ((1, 2), PAIR))["granted"]["video"] == [1, 2]
+
+
+def test_reconnect_invalidates_old_epoch_and_spent_token():
+    status = publication()
+    bridge, clock, first = setup_gate(status)
+    grant_both(bridge, first)
+    bridge.disconnect(first)
+    second = bridge.connect()
+    assert second != first
+    with pytest.raises(ValueError):
+        bridge.exchange(second, (PAIR, PAIR))
+    bridge.exchange(second, (None, None))
+    assert not bridge.ack_off(second, "video", PAIR)
+    clock.now += 0.1
+    status = refreshed(status, clock.now)
+    status["components"]["h264"] = record("h264", clock.now, gen=(1, 2))
+    bridge.publish(status)
+    assert not bridge.ack_off(first, "video", (1, 2))
+    bridge.disconnect(first)
+    with pytest.raises(ValueError):
+        bridge.exchange(first, ((1, 2), None))
+    assert bridge.ack_off(second, "video", (1, 2))
+    assert bridge.exchange(second, ((1, 2), None))["granted"]["video"] == [1, 2]
+
+
+def test_expired_lease_cannot_be_renewed_in_same_epoch():
+    bridge, clock, epoch = setup_gate()
+    grant_both(bridge, epoch)
+    clock.now = 13.0
+    bridge.publish(refreshed(publication(), clock.now))
+    assert bridge.desired()[1:] == (None, None, "EXPIRED")
+    with pytest.raises(ValueError):
+        bridge.exchange(epoch, (None, None))
+    assert not bridge.ack_off(epoch, "audio", PAIR)
+
+
+@pytest.mark.parametrize("name", ["motion", "vox"])
+def test_stale_analysis_preserves_both_encoder_grants(name):
+    status = publication()
+    bridge, clock, epoch = setup_gate(status)
+    grant_both(bridge, epoch)
+    clock.now += 0.4 if name == "motion" else 1.1
+    if name == "vox":
+        # Publikationsfortschritt der anderen Komponenten während VOX stillsteht.
+        clock.now = 10.6
+        status = refreshed(status, clock.now, skip=(name,))
+        bridge.publish(status)
+        clock.now = 11.1
+    status = refreshed(status, clock.now, skip=(name,))
+    bridge.publish(status)
+    response = bridge.exchange(epoch, (PAIR, PAIR))
+    assert response["granted"] == {"video": [1, 1], "audio": [1, 1]}
+    core = ComponentState(30)
+    core.update(response, clock.now)
+    assert core.decision(clock.now, permitted=True).event == "FALLBACK"
+    assert core.requests(clock.now, permitted=True) == (PAIR, PAIR)
+    assert core.requests(clock.now, permitted=False) == (None, None)
+
+
+@pytest.mark.parametrize("name, channel", [("camera", "video"), ("capture", "audio")])
+def test_source_generation_change_only_revokes_affected_channel(name, channel):
+    status = publication()
+    bridge, clock, epoch = setup_gate(status)
+    grant_both(bridge, epoch)
+    clock.now += 0.1
+    status = refreshed(status, clock.now)
+    children = ("motion", "h264") if name == "camera" else ("vox", "opus")
+    for component in (name, *children):
+        status["components"][component] = record(component, clock.now, gen=(2, 1))
+    bridge.publish(status)
+    other = "audio" if channel == "video" else "video"
+    response = bridge.exchange(epoch, (PAIR, PAIR))
+    assert response["granted"][channel] is None
+    assert response["granted"][other] == [1, 1]
+    assert not bridge.ack_off(epoch, channel, PAIR)
+
+
+def test_active_encoder_stale_and_fresh_data_cannot_restore_old_grant():
+    status = publication()
+    bridge, clock, epoch = setup_gate(status)
+    grant_both(bridge, epoch)
+    clock.now = 10.1
+    status = refreshed(status, clock.now)
+    status["components"]["h264"] = record("h264", clock.now, "ACTIVE")
+    bridge.publish(status)
+    clock.now = 10.7
+    status = refreshed(status, clock.now, skip=("h264",))
+    bridge.publish(status)
+    clock.now = 11.2
+    status = refreshed(status, clock.now, skip=("h264",))
+    bridge.publish(status)
+    assert bridge.desired()[1:3] == (None, PAIR)
+    clock.now = 11.3
+    status = refreshed(status, clock.now)
+    bridge.publish(status)
+    assert bridge.exchange(epoch, (PAIR, PAIR))["granted"]["video"] is None
+
+
+def test_stale_global_status_revokes_grants_without_revival():
+    status = publication()
+    bridge, clock, epoch = setup_gate(status)
+    grant_both(bridge, epoch)
+    clock.now = 11.1
+    assert bridge.desired()[1:3] == (None, None)
+    with pytest.raises(ValueError):
+        bridge.exchange(epoch, (PAIR, PAIR))
+    bridge.publish(refreshed(status, clock.now))
+    assert bridge.exchange(epoch, (PAIR, PAIR))["granted"] == {
+        "video": None,
+        "audio": None,
+    }
+
+
+def test_history_rejects_fake_progress_and_missing_generation_revival():
+    status = publication()
+    history = StatusHistory()
+    history.update(status)
+    fake = refreshed(status, 10.1)
+    fake["components"]["motion"]["count"] = 1
+    with pytest.raises(ValueError):
+        history.update(fake)
+    missing = refreshed(status, 10.1)
+    missing["components"]["motion"] = record(
+        "motion", 10.1, "UNAVAILABLE", None, reason="not_running"
+    )
+    history.update(missing)
+    with pytest.raises(ValueError):
+        history.update(refreshed(status, 10.2))
+
+
+def test_invalid_publication_revokes_both_and_disconnects():
+    status = publication()
+    bridge, clock, epoch = setup_gate(status)
+    grant_both(bridge, epoch)
+    clock.now += 0.1
+    invalid = refreshed(status, clock.now)
+    invalid["components"]["camera"]["count"] = 0
+    with pytest.raises(ValueError):
+        bridge.publish(invalid)
+    assert bridge.desired()[1:] == (None, None, "DISCONNECTED")
+
+
+def test_initial_warmup_does_not_trigger_recovery_hold():
+    core = ComponentState(30)
+    status = publication()
+    status["components"]["motion"] = record("motion", 10.0, "STARTING")
+    core.update(gate_status(status), 10.0)
+    assert core.decision(10.0, permitted=True).state == "STARTING"
+    assert core.requests(10.0, permitted=True) == (None, None)
+    status = refreshed(status, 10.1)
+    status["components"]["motion"] = record("motion", 10.1)
+    core.update(gate_status(status), 10.1)
+    assert core.decision(10.1, permitted=True).event == "IDLE"
+
+
+def test_core_event_hold_and_recovery_hold():
+    status = publication()
+    core = ComponentState(30)
+    core.update(gate_status(status), 10.0)
+    assert core.decision(10.0, permitted=True).event == "IDLE"
+    status = refreshed(status, 10.1)
+    status["components"]["motion"].update(active=True, last_event_at=10.1)
+    core.update(gate_status(status), 10.1)
+    assert core.decision(10.1, permitted=True).event == "ACTIVE"
+    assert core.requests(10.1, permitted=True) == (PAIR, PAIR)
+    status = refreshed(status, 10.2)
+    status["components"]["motion"]["active"] = False
+    core.update(gate_status(status), 10.2)
+    assert core.decision(10.2, permitted=True).event == "HOLD"
+    status = refreshed(status, 10.3)
+    status["components"]["motion"].update(
+        state="FAILED", reason="analysis_error", state_since=10.3, active=None, last_event_at=None
+    )
+    core.update(gate_status(status), 10.3)
+    assert core.decision(10.3, permitted=True).event == "FALLBACK"
+    status = refreshed(status, 10.4)
+    status["components"]["motion"] = record("motion", 10.4, gen=(1, 2))
+    core.update(gate_status(status), 10.4)
+    assert core.decision(10.4, permitted=True).event == "RECOVERY_HOLD"
+    status = refreshed(status, 40.41)
+    core.update(gate_status(status), 40.41)
+    assert core.decision(40.41, permitted=True).event == "IDLE"
+
+
+def test_unimplemented_opus_is_never_an_audio_grant():
+    status = publication()
+    status["components"]["opus"] = record(
+        "opus", 10.0, "UNAVAILABLE", None, reason="not_implemented"
+    )
+    bridge, _, epoch = setup_gate(status)
+    assert bridge.ack_off(epoch, "video", PAIR)
+    assert not bridge.ack_off(epoch, "audio", PAIR)
+    core = ComponentState(30)
+    core.update(bridge.exchange(epoch, (None, None)), 10.0)
+    assert core.decision(10.0, permitted=True).state == "DEGRADED"
+    assert core.requests(10.0, permitted=True) == (PAIR, None)
+    assert bridge.exchange(epoch, (PAIR, PAIR))["granted"]["audio"] is None
+
+
+def test_core_invalid_response_requires_reset():
+    core = ComponentState(30)
+    status = publication()
+    core.update(gate_status(status), 10.0)
+    with pytest.raises(ValueError):
+        core.update(gate_status(status, epoch=2), 10.0)
+    assert core.requests(10.0, permitted=True) == (None, None)
+    with pytest.raises(ValueError):
+        core.update(gate_status(status), 10.0)
+    core.reset()
+    core.update(gate_status(status, epoch=2), 10.0)
+    assert core.decision(11.1, permitted=True).state == "UNKNOWN"
+
+
+def test_real_unix_socket_v5_and_no_v4_downgrade(tmp_path):
+    async def run(path, bridge):
+        old = RecoveryClient(path)
+        await old.connect()
+        try:
+            with pytest.raises((EOFError, OSError)):
+                await old.exchange()
+        finally:
+            await old.close()
+        client = ComponentClient(path)
+        await client.connect()
+        try:
+            first = await client.exchange()
+            assert first["granted"] == {"video": None, "audio": None}
+            epoch = first["epoch"]
+            assert bridge.ack_off(epoch, "video", PAIR)
+            second = await client.exchange()
+            assert second["off_ready"]["video"] == [1, 1]
+            third = await client.exchange(PAIR)
+            assert third["granted"]["video"] == [1, 1]
+            assert third["granted"]["audio"] is None
+            fourth = await client.exchange()
+            assert fourth["granted"]["video"] is None
+        finally:
+            await client.close()
+
+    tmp_path.chmod(0o700)
+    path = tmp_path / "v5.sock"
+    bridge = ComponentBridge()
+    bridge.publish(publication(monotonic()))
+    server = IpcServer(path, bridge)
+    server.start()
+    try:
+        asyncio.run(run(path, bridge))
+    finally:
+        server.close()
+    assert not path.exists()
+    assert bridge.desired()[1:3] == (None, None)
