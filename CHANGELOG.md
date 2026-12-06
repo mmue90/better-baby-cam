@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D5-Teilprüfung, 06.12.2026
+
+- Sechs Ereignis-/Encoderlasttests ohne Xrun/Recovery, 10556 Frames, D5a und technische Dauerlast D5g bestätigt; Ereignistrennung D5b/c/d/e noch offen.
+- Nutzerentscheidung: lokale VOX-Empfindlichkeit -55 dBFS beibehalten; -57-Vergleich entfällt, D5f nicht durchgeführt. Spätere bedarfsabhängige Kalibrierung. Nur Dokumentation, keine Betriebsfreigabe.
+
 ## 0.2.1-dev – D4.3, 05.12.2026
 
 - Nutzerfreigabe: dynamische initiale Startkoordination nun Standard im Recovery-Modus IPC v4, mit und ohne Diagnose. 4 s Timeout, 80 ms ALSA, bisherige Recovery und Freigaben unverändert.

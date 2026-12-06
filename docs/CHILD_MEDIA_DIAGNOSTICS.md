@@ -319,3 +319,36 @@ Zeiten ab initialem Video-Workerstart, Audiofreigabe aus monotoner Startup-Diagn
 Alle 5 Media Exit 0, Core Exit 1 am regulären Testende, je genau ein Disconnect nach 20,010–20,128 s ab Video-Workerstart; IPC epoch 1 ab Erstverbindung erhalten. Beide Generationen 1, keine protokollierten XRuns/Recovery/Fehler, failure_seen=False, fortlaufende Analysezähler, Encoder durchgehend OFF/cycles=0/frames=0, keine protokollierten Motion-/Sound-Aktivierungen. Kamera erfolgreich geschlossen und recovery_final nach 20,450–20,570 s. Alle neun CSV-Prüffelder je Lauf pass, Cleanup laut Skript bestätigt; ohne periodische Diagnose kein separater worker_finished/cleanup_safe-Datensatz, Freigabe über Exit/Finalstatus und externe Skriptprüfungen beurteilt. Throttling 10/10 0x0, Konfiguration laut Skript unverändert. Ohne Diagnose keine quantitativen Max-Gap-, Ressourcen-, Clipping- oder ALSA-Pufferfüllungsdaten. Kein unabhängiger Nachweis der exakten installierten Commit-ID allein aus Versionsausgabe.
 
 D4.3 bestanden im definierten Umfang: dynamischer Recovery-Standard auch ohne Diagnose auf Zielhardware bestätigt. D4a/D4c/D4b.2 bleiben vorherige Teilnachweise, D4b (1 s) bleibt dokumentierter Stressbefund mit einem Xrun und erfolgreicher Recovery; konkrete Ursache ungeklärt. Startdiagnose D0–D4 im vorgesehenen Entwicklungsumfang abgeschlossen, keine vollständige R20/T17-Abnahme und kein Langzeitnachweis. Nächster Schritt D5: kontrollierte Ereignissteuerung, Encoderlast und VOX bei vorgesehenem Mikrofonabstand; D6–D8 offen. Keine Code-, Parameter- oder Wire-Änderung, kein Merge/Deployment, keine Produktfreigabe.
+
+
+## 17. D5 – Ereignis-/Encoderlastprüfung (06.12.2026)
+
+Archiv babycam-D5.80kly6ov.tar.gz: 48 Dateien, 6 ausgeführte Teiltests (D5a–e, D5g), D5f.1 und D5f.2 übersprungen; 6 Media-/6 Core-Logs, 12 Throttling-Messungen, je Phasen-/Marker-/Bedienerdaten, Summary und Completion. Abstand 50 cm, Umgebung laut Nutzer „am Kinderbett“, kein Nachweis der physischen Reize aus den Logs. Alle ausgeführten Tests -55 dBFS, 30 s Hold, Konfiguration unverändert. Zeitraum 14:56–15:08. Script Exit 1, planned=8, completed=6, passed=1 (streng nach Phasenkriterien). Alle 6 Media Exit 0, Core Exit 1 am regulären Ende, je ein Disconnect, IPC epoch 1 ab Verbindung, beide Generationen 1, keine XRuns/Recovery/ERROR-Meldungen, finale Faults null, failure_seen=False, beide Worker finished/cleanup_safe in allen Läufen. Alle Startfreigaben motion_healthy (3108,984–3141,048 ms). 12/12 Throttling 0, Clipping 0. Keine Rohmedien.
+
+| Test | Phasen bestanden/gesamt | Zyklen | Frames über Generation | Befund |
+|---|---:|---:|---:|---|
+| D5a | 1/1 | 0 | 0 | 30 s Ruhe, keine beobachteten Motion-/Sound-Ereignisse, OFF |
+| D5b | 1/3 | 1 | 709 | Motion bereits vor Audio-MONITORING, HOLD beim ersten gemeinsamen MONITORING, Encoder in Baseline ACTIVE; keine beobachtete Motion-Aktivierung im vorgesehenen Bewegungsfenster, kein isolierter Nachweis; Nachlaufende/Stop korrekt |
+| D5c | 0/3 | 1 | 1399 | HOLD/Encoderstart schon in Baseline, Sound-only beobachtet, aber bereits ACTIVE; wiederholte Motion-Aktivierungen in Ruhe; kein OFF vor regulärem Testende |
+| D5d | 3/5 | 1 | 1618 | Motion-only startet Encoder; Sound-only verlängert laufenden Hold, kein neuer Zyklus; danach zusätzliche Motion-Ereignisse verhindern isolierte Nachlaufendprüfung |
+| D5e | 1/7 | 3 | 3226 | Drei tatsächliche Zyklen, aber nicht je geplantem Reiz; keine beobachteten Sound-Aktivierungen, zusätzliche Motion im Nachlauf, dritter Start erst in letzter Ruhephase; dritter regulärer Stop nicht nachgewiesen |
+| D5g | 2/3 | 1 | 3604 | Lastphase 98 % ACTIVE (Anlauf), danach durchgehend aktiv bis Nachlaufende; 24,998 fps / 10,001 Analysen/s / 49,996 Audioblöcke/s; Motion und Sound statt Motion-only; technisch Lastprüfung bestanden |
+
+Rohlogabgleich: D5b Media Motion=True bereits 14:57:34,083 bei Audio STARTING, Core beide MONITORING 14:57:36,044 mit HOLD 28,51 s, Encoder ACTIVE 36,359; während geplantem Bewegungsfenster 14:57:46–52 keine Motion-Aktivierung beobachtet. Core IDLE 14:58:04,576, OFF 05,096. D5c Core HOLD ab 14:58:56,724, ACTIVE 57,037, Sound-only bei 14:59:09,149 (bereits aktiver Encoder); zusätzliche Motion bis 14:59:48,692 und ACTIVE bis Testende. D5d Motion-only 15:00:37,801, Encoder ACTIVE 38,121 (+320 ms ab beobachtetem Core-Ereignis), HOLD 15:00:56,331 mit 14,70 s Rest; Sound-only 15:00:59,983 setzt Hold auf 30 s, kein Neustart. Script hold_extension_s=20,4 umfasst auch weitere Motion im zweiten Reizfenster; nicht als reine Sound-Verlängerung interpretieren. D5e OFF 15:03:03,833 und 15:04:28,367; dritter ACTIVE 15:04:29,201 nach erneuter Motion im Nachlauf; OFF erst im Cleanup. D5g ACTIVE 15:05:44,720 bis STOPPING 15:08:08,933, OFF 09,250; ca. 117,6 s ACTIVE im 120-s-Lastfenster. Sound-Aktivierung zusätzlich in Lastphase, nicht als Fehlalarm bewertbar. Keine exakte physikalische Reizlatenz aus Zustandslogs.
+
+| Metrik | Gesamtmaximum bzw. Minimum |
+|---|---:|
+| Audioempfang max. (ms) | 33,077 |
+| Audiofertigstellung max. (ms) | 35,234 |
+| Bewegungsanalyse max. (ms) | 216,612 |
+| Encoder-PTS max. (ms) | 40,022 |
+| System-CPU max. % | 43,00 |
+| Media-CPU max. % eines Kerns | 101,15 |
+| Media-RSS max. KiB | 65980 |
+| MemAvailable min. KiB | 182836 |
+| Swap max. KiB | 0 |
+| Temperatur max. °C | 46,160 |
+
+Alle 6 Läufe erfüllen die protokollierten Ressourcen-/Analyseziele; keine Aussage über Langzeitlast oder Netz-/Opus-Übertragung. 10556 H.264-Frames über alle 7 Zyklen. D5g Lastziel technisch bestätigt, strenge Ereignistrennung nicht erfüllt. D5 insgesamt teilweise bestanden. Keine Erklärung für unerwartete Motion-Meldungen ohne kontrollierte Szene/Referenz; tatsächliche Bewegung, Licht-/Belichtungsänderung, Rauschen etc. sind Hypothesen, kein Beweis eines Detektorfehlers. Empfohlen: Vor Beginn der nächsten Reizphase beide MONITORING UND IDLE/OFF bei 10 s ruhiger Baseline nachweisen, bei erneuten Ereignissen Wartezeit zurücksetzen (mit begrenztem Timeout, kein stilles Wegfiltern); feste Kamera/statische Beleuchtung, gezielt geräuschlose Bewegung bzw. Geräusch außerhalb Bild, tatsächliche Durchführung dokumentieren. D5b/c/d/e gezielt wiederholen; bei weiter unerwarteter Motion numerische Motion-Diagnose separat planen, keine ungeprüfte Schwellenanhebung. D5a und technische D5g-Lastprüfung müssen nicht allein wegen der nicht eindeutigen Ereignistrennung erneut durchgeführt werden, sofern Bedingungen unverändert bleiben.
+
+Nutzerentscheidung 06.12.2026: bestehende VOX-Empfindlichkeit -55 dBFS beibehalten, Vergleich mit -57 dBFS entfällt; bedarfsabhängige Anpassung nach späterer praktischer Erfahrung. D5f.1/f.2 nicht durchgeführt, kein Nachweis für zuverlässige leise Lautäußerungen oder Unterdrückung von Atmen/Rascheln bei 50 cm. Bestehende Anforderung R09/R10 bleibt bestehen, praktische Kalibrierung zurückgestellt, keine Produkt-/Einsatzfreigabe. Der lokale konfigurierte Wert -55 bleibt unverändert; keine Änderung des im Code hinterlegten Fallbacks oder der VOX-Logik. D6–D8 offen. Nur Dokumentation, keine Code-/Konfigurations-/Wire-Änderung, kein Merge/Deployment.
