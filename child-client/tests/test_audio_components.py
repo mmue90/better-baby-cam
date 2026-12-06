@@ -118,12 +118,14 @@ def setup_audio(*, real_detector=False):
 def healthy(audio, source=1, vox=1):
     return report(
         audio,
-        lambda r: r.source.generation == source
-        and r.source.recovery_phase == "HEALTHY"
-        and r.vox is not None
-        and r.vox.generation == vox
-        and r.vox_phase == "HEALTHY"
-        and r.active is not None,
+        lambda r: (
+            r.source.generation == source
+            and r.source.recovery_phase == "HEALTHY"
+            and r.vox is not None
+            and r.vox.generation == vox
+            and r.vox_phase == "HEALTHY"
+            and r.active is not None
+        ),
     )
 
 
