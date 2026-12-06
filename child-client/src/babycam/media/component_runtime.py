@@ -181,10 +181,14 @@ class ComponentRuntime:
         self.bridge.publish(status)
         if self.startup_finished and records["h264"]["state"] == "OFF":
             self.video._source.worker.encoder.ack_off()
-        self.failure_seen |= any(
-            records[name]["state"] in ("FAILED", "BACKOFF", "BLOCKED", "EXHAUSTED", "RECOVERING")
-            for name in ("camera", "motion", "capture", "vox", "h264")
-        ) or records["vox"]["reason"] == "vox_blocked"
+        self.failure_seen |= (
+            any(
+                records[name]["state"]
+                in ("FAILED", "BACKOFF", "BLOCKED", "EXHAUSTED", "RECOVERING")
+                for name in ("camera", "motion", "capture", "vox", "h264")
+            )
+            or records["vox"]["reason"] == "vox_blocked"
+        )
         return status
 
     def close(self):
