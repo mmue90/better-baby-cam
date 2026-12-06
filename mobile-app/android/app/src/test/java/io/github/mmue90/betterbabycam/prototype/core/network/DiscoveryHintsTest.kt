@@ -19,6 +19,12 @@ class DiscoveryHintsTest {
             assertNull(DiscoveryHints.candidate(manifest,txt+pair,8443,"192.168.1.50"))
         assertNull(DiscoveryHints.candidate(manifest,txt,8443,"8.8.8.8"))
     }
+    @Test fun incompleteSearchOrChangedNetworkCannotSupplyHints() {
+        val hint = DiscoveryHint(peer.id,"192.168.1.50")
+        assertTrue(DiscoveryHints.completed(listOf(hint),false,true).isEmpty())
+        assertTrue(DiscoveryHints.completed(listOf(hint),true,false).isEmpty())
+        assertEquals(mapOf(peer.id to hint.address),DiscoveryHints.completed(listOf(hint),true,true))
+    }
     @Test fun duplicateAdvertisementsNotAmbiguousButDifferentAddressesAre() {
         val a = DiscoveryHint(peer.id,"192.168.1.50")
         assertEquals(mapOf(peer.id to a.address),DiscoveryHints.unique(listOf(a,a)))

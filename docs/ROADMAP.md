@@ -27,3 +27,5 @@ Android Alpha 2: Abschnitt 1 CI erfolgreich und gemergt laut Nutzer. Abschnitt 2
 Android Alpha 2: Abschnitt 2 gemergt; Abschnitt 3 WSS/WLAN, Sendepfad und manuelle Serverauswahl im Aufgabenbranch implementiert. Nächster Abschnitt 4: mDNS, Geräteverwaltung, UI und Diagnoseexport; danach integrierte Geräteprüfung/Release. [WSS-Anleitung](ANDROID_NETWORK.md).
 
 Android Alpha 2: Abschnitt 3 gemergt (PR #17). Abschnitt 4 im Aufgabenbranch: Discovery/Bedienung, Alarmkategorie, Diagnoseexport. Abschnitt 5 zusätzliche automatisierte Integration, Geräteablauf und Ergebnisvorlage; reale Tests durch Nutzer offen. Nach dokumentiertem Labor-Gate Abschnitt 6 GitHub-Prerelease; produktives Pairing/WebRTC gesondert. [Geräteablauf](ANDROID_LAB_CHECKOUT.md).
+
+Android Alpha 2: PR #24 gemergt. Weitere Integrationshärtung auf Aufgabenbranch, 0.1.0-alpha.2 / VersionCode 2 als signierte Testbasis vorbereitet (kein Abschluss des Labor-Gates). Reale Prüfungen A–J und T36/Obtainium nach manueller Nutzerveröffentlichung; produktive Medien und R20 gesondert.

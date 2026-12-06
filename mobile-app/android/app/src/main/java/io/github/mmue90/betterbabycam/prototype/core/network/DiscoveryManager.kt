@@ -18,7 +18,11 @@ internal class DiscoveryManager(context: Context, private val manifest: PeerMani
     private val nsd = app.getSystemService(NsdManager::class.java)
     private val selector = NetworkSelector(app)
     private var cancelAction: (() -> Unit)? = null
-    fun cancel() { cancelAction?.invoke(); cancelAction = null }
+    private var completedRoutes = emptyMap<DiscoveryHint,LocalRoute>()
+    fun canUse(hints: Map<String,String>): Boolean = hints.isNotEmpty() && hints.all { (id,address) ->
+        completedRoutes[DiscoveryHint(id,address)]?.stillValid() == true
+    }
+    fun cancel() { cancelAction?.invoke(); cancelAction = null; completedRoutes = emptyMap() }
 
     @Suppress("DEPRECATION")
     fun scan(done: (Map<String,String>,String) -> Unit) {
@@ -30,6 +34,8 @@ internal class DiscoveryManager(context: Context, private val manifest: PeerMani
         val queue = ArrayDeque<NsdServiceInfo>()
         val seen = mutableSetOf<String>()
         val found = mutableListOf<DiscoveryHint>()
+        val routes = mutableMapOf<DiscoveryHint,LocalRoute>()
+        var incomplete = false
         var unknown = 0
         var resolving = false
         var active = true
@@ -43,7 +49,7 @@ internal class DiscoveryManager(context: Context, private val manifest: PeerMani
             resolving = true
             val resolver = object : NsdManager.ResolveListener {
                 override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
-                    handler.post { if (active) { resolving = false; resolveNext() } }
+                    handler.post { if (active) { incomplete = true; resolving = false; resolveNext() } }
                 }
                 override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
                     handler.post {
@@ -59,8 +65,9 @@ internal class DiscoveryManager(context: Context, private val manifest: PeerMani
                         var accepted = false
                         for (ip in addresses.filterIsInstance<Inet4Address>().take(8)) {
                             val hint = DiscoveryHints.candidate(manifest,txt,serviceInfo.port,ip.hostAddress.orEmpty()) ?: continue
-                            if (runCatching { selector.select(ip).stillValid() }.getOrDefault(false)) {
-                                found.add(hint); accepted = true
+                            val route = runCatching { selector.select(ip) }.getOrNull()
+                            if (route?.stillValid() == true) {
+                                found.add(hint); routes[hint] = route; accepted = true
                             }
                         }
                         if (!accepted) unknown++
@@ -69,7 +76,7 @@ internal class DiscoveryManager(context: Context, private val manifest: PeerMani
                 }
             }
             try { nsd.resolveService(item,resolver) }
-            catch (_: Exception) { resolving = false; resolveNext() }
+            catch (_: Exception) { incomplete = true; resolving = false; resolveNext() }
         }
         listener = object : NsdManager.DiscoveryListener {
             override fun onStartDiscoveryFailed(serviceType: String,errorCode: Int) { finish(true,"mDNS-Suche fehlgeschlagen ($errorCode).") }
@@ -77,7 +84,8 @@ internal class DiscoveryManager(context: Context, private val manifest: PeerMani
             override fun onDiscoveryStarted(serviceType: String) = Unit
             override fun onDiscoveryStopped(serviceType: String) { if (active) finish(true,"mDNS-Suche beendet.") }
             override fun onServiceFound(serviceInfo: NsdServiceInfo) {
-                if (!active || serviceInfo.network != network || seen.size >= 24) return
+                if (!active || serviceInfo.network != network) return
+                if (serviceInfo.serviceName !in seen && seen.size >= 24) { incomplete = true; return }
                 if (seen.add(serviceInfo.serviceName)) { queue.addLast(serviceInfo); resolveNext() }
             }
             override fun onServiceLost(serviceInfo: NsdServiceInfo) {
@@ -92,8 +100,12 @@ internal class DiscoveryManager(context: Context, private val manifest: PeerMani
                 if (registered) runCatching { nsd.stopServiceDiscovery(listener) }
                 cancelAction = null
                 val valid = runCatching { selector.wifiNetwork() == network }.getOrDefault(false)
-                val result = if (valid && message == "Suche beendet") DiscoveryHints.unique(found) else emptyMap()
-                if (report) done(result,"$message. ${result.size} eindeutige bekannte Server; $unknown unbekannte/unpassende Fundstellen. Keine Authentifizierung durch mDNS.")
+                val complete = !incomplete && !resolving && queue.isEmpty() && message == "Suche beendet"
+                val result = DiscoveryHints.completed(found,complete,valid && routes.values.all { it.stillValid() })
+                completedRoutes = routes.filterKeys { result[it.serverId] == it.address }
+                val detail = if (!complete) " Suche unvollständig – erneut suchen oder IP manuell eingeben." else
+                    if (!valid) " WLAN gewechselt – erneut suchen." else ""
+                if (report) done(result,"$message. ${result.size} eindeutige bekannte Server; $unknown unbekannte/unpassende Fundstellen.$detail Keine Authentifizierung durch mDNS.")
             }
         }
         cancelAction = { finish(false,"Abgebrochen") }
