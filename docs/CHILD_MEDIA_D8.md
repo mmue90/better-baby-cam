@@ -44,3 +44,10 @@ Opus-Kandidat: appsrc (S32LE, mono, 48 kHz) -> audioconvert -> S16LE -> opusenc 
 - Danach: tatsächliche gemeinsame Zeitbasis, AV-Synchronität, authentifiziertes WebRTC und unabhängige Elternclient-Alarme. Produktabnahme getrennt.
 
 D8a Entwurf erstellt; Preflight-Skript bereitgestellt, Zielhardwareausführung offen. Keine Änderung der Laufzeitimplementierung, Hardware, Konfiguration, IPC v4 oder Health-Grenzwerte. D8b erst nach Erläuterung der vorgeschlagenen Architektur und Absicherung der Basis. Branch basiert auf PR #33 vor Merge; nach dessen Merge (insbesondere Squash) Basis auf main abgleichen, keine unfreigegebene Änderung an main.
+
+
+## 5. D8a – Zielhardware-Vorabprüfung (06.12.2026)
+
+Nutzerlog preflight.log, 20:27:03 +01:00: GStreamer 1.26.2 sowohl PyGObject als auch gst-launch. Alle sieben benötigten Elemente appsrc, appsink, audiotestsrc, audioconvert, opusenc, opusdec, fakesink vorhanden. Synthetischer S32LE-Monopfad mit 48 kHz, 100 × 960 Samples (2 s), S16LE-Konvertierung, Opus-Zielbitrate 32000, Framedauer 20 ms, Decoder und fakesink. PLAYING, EOS, NULL und abschließende Erfolgsmeldung vorhanden; keine sichtbare Fehlermeldung. Gst-launch-Ausführungszeit 0,227489786 s (nach Preroll, ohne Echtzeittaktung). Kein Nachweis der realen PCM-Skalierung, Codec-Latenz, Paketanzahl, AV-Synchronität, Ressourcen im AV-Betrieb oder appsrc/appsink-Datenübergabe. D8a im vorgesehenen synthetischen Umfang bestanden.
+
+PR #33 in main gemergt (49c7fbb); Vergleich mit 2c9dd88 ohne Dateidifferenz. D8-Branch nicht destruktiv mit main abgeglichen. D8b beginnt mit isolierten, noch nicht in die Laufzeit eingebundenen Komponentenbausteinen. Kein Deployment.
