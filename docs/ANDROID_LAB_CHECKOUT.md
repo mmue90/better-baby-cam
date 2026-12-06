@@ -4,7 +4,7 @@ Stand 04.12.2026, Abschnitt 5. Ziel: Entwicklungs-Gate vor produktivem Pairing/W
 
 ## Aufbau und Identifikation
 
-- Pixel 9a mit GrapheneOS; exakten OS-Build, Android-API, APK-Version und angezeigte CI-Revision notieren. Debug-APK aus erfolgreichem Branch-CI; ggf. getrennte Debug-App neu installieren (Release nicht deinstallieren). Zertifikate erneut importieren, falls Daten nach Deinstallation fehlen.
+- Pixel 9a mit GrapheneOS; exakten OS-Build, Android-API, APK-Version und angezeigte CI-Revision notieren. Signierte Alpha-2-Labor-APK nach Nutzerfreigabe und manuellem Release auf main verwenden; alternativ temporäre CI-Debug-APK. Obtainium-Konfiguration siehe ANDROID_RELEASE.md; keine Hintergrundinstallation, Überwachung vorher stoppen. .debug und Release sind getrennte Apps; PKI ggf. neu importieren.
 - Zwei Python-Simulatoren mit individuellen provisionierten IDs/Pins/Ports, WLAN und Netzwerkberechtigung. Anleitung simulator/README.md und simulator/windows/README.md. Kein Einsatz am Kind. Testton/Vibration in beaufsichtigter Umgebung.
 - Erster Test mit Benachrichtigungskategorie, Benachrichtigungston und -vibration aktiv, Weckervibration aus; zweiter Test mit Alarm/Wecker. Einstellungen und DND notieren. ToneGenerator nutzt jeweiligen Stream, Kanal ist für Doppeltonvermeidung stumm; keine pauschale Garantie für OS-Audio/Vibration.
 - Pro Fall Soll/Ist, Ergebnis (bestanden/fehlgeschlagen/offen), Testlaufzeit, Export und ggf. anonymisierten Paketmitschnitt erfassen. App-Protokoll verwendet monotone Zeit seit Teststart. Alarmzeit zusätzlich vom letzten gültigen Fortschritt messen, nicht nur vom Serverbefehl. Warnziel 4 s, Alarmziel 6 s, Tick 250 ms; reale Abweichungen notieren, keine pauschale Abnahme bei Überschreitung.
@@ -52,4 +52,10 @@ Vor Sperren starten, nicht zwischendurch entsperren. Für 8 h entsprechend `afte
 
 ## Entwicklungs-Gate (Vorschlag, keine Produktabnahme)
 
-CI am aktuellen Commit erfolgreich; A–J mit Schwerpunkt A–G und 8-h-Laborlauf dokumentiert; sporadische HB-/ACK-Aussetzer erklärt und beherrscht, keine falsche Bereitschaft oder unerlaubte Route. Unbeherrschbare OS-Einschränkungen dokumentieren. K erst bei signiertem Alpha-2-Release. Vollständige Gerätematrix, 72-h-Lauf, reale Medien und produktive Sicherheit bleiben gesonderte Produktabnahme. Abschnitt 6/Release nicht automatisch durch diesen PR.
+CI am aktuellen Commit erfolgreich; A–J mit Schwerpunkt A–G und 8-h-Laborlauf dokumentiert; sporadische HB-/ACK-Aussetzer erklärt und beherrscht, keine falsche Bereitschaft oder unerlaubte Route. Unbeherrschbare OS-Einschränkungen dokumentieren. K beim signierten Alpha-2-Labor-Prerelease beginnen (Erhalt der Alpha-2-PKI erst beim nächsten signierten Update). Vollständige Gerätematrix, 72-h-Lauf, reale Medien und produktive Sicherheit bleiben gesonderte Produktabnahme. Abschnitt 6/Release nicht automatisch durch diesen PR.
+
+## Ergänzung 06.12.2026: gezielte Diagnose und Discovery-Regression
+
+- B: WLAN-Suche mit beiden provisionierten Simulatoren, bei ausstehender/fehlgeschlagener Auflösung oder 24-Dienstgrenze (mehr als 24 Namen) keine Teilfundstellen übernehmen; erneute Suche oder manuelle Eingabe. WLAN nach Suchende, vor Übernahme wechseln; alte Routenhinweise ablehnen. mTLS weiterhin unabhängig verpflichtend.
+- D/G/I: Diagnoseexport nach spontanem HB-/ACK-Timeout auswerten. Je Kamera Versuchs-/Abbruchzähler, letzte technische Fehlerkategorie und Close-Code, HB-/ACK-Alter, Zeitgeberlücken erfassen. Close-Code ist lokaler Abbruchcode/Transportmeldung, kein garantierter Nachweis der physischen Ursache. Keine Alarmfristen lockern. Bei frischen HB/ACK und ausbleibendem Status >=30 s muss Akkustatus unbekannt sein, neue korrelierte Anfrage erforderlich.
+- K: Obtainium zunächst mit existierender signierter Alpha 1 verbinden. Nach Veröffentlichung Alpha 2 Versionswechsel und Installation ohne Deinstallation prüfen. Neue Laboridentität importieren, IPs/Alarmkategorie konfigurieren und bei nächstem signierten Update prüfen. Keine Geheimnisse im Obtainium-Export. Alle realen Tests offen bis Rückmeldung.

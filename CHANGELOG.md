@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## Android 0.1.0-alpha.2 (Entwicklungsstand, 06.12.2026)
+
+- PR #24 gemergt; mDNS-Härtung für unvollständige Auflösung und Routenwechsel, getrennte Sitzungsdiagnose (Versuche/Abbrüche/Kategorie/Close-Code), vier weitere JVM-Tests. Versionscode 2 für signierte Labor-Testbasis, Obtainium-Anleitung und Geräteprüfplan ergänzt. Bestehender manueller Release-Workflow, Signatur und App-ID bleiben; keine Veröffentlichung oder Gerätefreigabe.
+
 ## 0.2.1-dev – D7-Nachtrag, 06.12.2026
 
 - SSH-Sitzung kurz nach Teststart beendet (Nutzerangabe), plausibler Runner-Verlust; kein OOM-Kill gemeldet. Nachgereichtes get_throttled=0x0 im selben Boot. Technischer D7-Dauerlauf abgeschlossen, formaler Runner-Test nicht vollständig bestanden. D8 separat, keine Betriebsfreigabe.

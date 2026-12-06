@@ -69,3 +69,7 @@ Labor-Schwellen: niedrig bei <=20 %, kritisch bei <=10 %, bei validem Wert >20 %
 ## Alpha 2 – Abschnitte 4/5 (Aufgabenbranch)
 
 [ANDROID_LAB_CHECKOUT.md](ANDROID_LAB_CHECKOUT.md) enthält den priorisierten Geräteablauf und die Mess-/Ergebnisvorlage. Drei neue Discovery-Logiktests, vier Diagnose-/Einstellungstests und zwei echte Python-WSS-Interop-Methoden (zwei Server, unabhängiger Fehler/Recovery; abstrahierter Routenverlust). Android NSD, Alarmton/Vibration, Doze, Persistenz und Export sind weiterhin echte Gerätetests. T39–T44 bleiben offen bis dokumentierter Abnahme. T32: 8-h-Laborlauf vorgeschlagen, vollständiger 72-h-Produktlauf später. Keine Gerätestatusänderung durch CI allein.
+
+## Alpha 2 – Integrationshärtung (06.12.2026)
+
+Vier weitere JVM-Methoden: T40 unvollständige Discovery/Netzwechsel ohne Adressübernahme, T41 getrennte ACK-Frist- und Routenwechseldiagnose, T44 Statusalter >=30 s trotz frischem HB/ACK und erneuter korrelierter Status. UI/Diagnosezähler und echte Android-NSD-/Routing-/Doze-Prüfung offen. T36 signierter Labor-Prerelease mit höherem VersionCode vorbereitet, Obtainium als optionaler Abruf; keine Hintergrundupdates. Reale Geräteprüfung, Release und Erhalt von Alpha-2-Identität bei Folgeupdate offen.
