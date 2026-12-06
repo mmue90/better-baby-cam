@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D8b.2, 06.12.2026
+
+- Getrennte ALSA-/VOX-Worker mit eigener Fortschrittsüberwachung, begrenzter PCM-Queue und selektiver Recovery im isolierten Laborbaustein. 11 neue Softwaretestfälle; CI-Ergebnis im PR #34. Keine Änderung der IPC-v4-Laufzeit oder Produktfreigabe.
+
 ## 0.2.1-dev – D8a bestanden / D8b.1, 06.12.2026
 
 - GStreamer 1.26.2 und synthetischer Opus-Rundlauf auf Zielhardware bestätigt; PR #33 gemergt, PR #34 Entwurf.

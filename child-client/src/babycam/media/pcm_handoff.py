@@ -2,7 +2,7 @@
 
 from collections import deque
 from dataclasses import dataclass
-from threading import Lock
+from threading import Condition, Lock
 
 from babycam.media.component_health import ComponentGeneration
 
@@ -40,6 +40,7 @@ class PcmHandoff:
     def __init__(self, generation: ComponentGeneration):
         self.generation = generation
         self._lock = Lock()
+        self._ready = Condition(self._lock)
         self._blocks = deque()
         self._next_sample = None
         self._closed = False
@@ -50,9 +51,15 @@ class PcmHandoff:
         with self._lock:
             return self._fault
 
+    @property
+    def closed(self):
+        with self._lock:
+            return self._closed
+
     def _fail(self, reason):
         self._fault = reason
         self._blocks.clear()
+        self._ready.notify_all()
 
     def offer(self, generation, block: PcmBlock):
         # Der Token bindet auch die Verbrauchergeneration, nicht nur die Quelle.
@@ -69,12 +76,18 @@ class PcmHandoff:
                 return False
             self._blocks.append(block)
             self._next_sample = block.sample_index + BLOCK_SAMPLES
+            self._ready.notify()
             return True
 
-    def take(self, generation):
+    def take(self, generation, *, timeout=0):
         if generation != self.generation:
             return None
-        with self._lock:
+        with self._ready:
+            if timeout:
+                self._ready.wait_for(
+                    lambda: self._closed or self._fault is not None or bool(self._blocks),
+                    timeout=timeout,
+                )
             if self._closed or self._fault is not None or not self._blocks:
                 return None
             return self._blocks.popleft()
@@ -84,3 +97,4 @@ class PcmHandoff:
         with self._lock:
             self._closed = True
             self._blocks.clear()
+            self._ready.notify_all()
