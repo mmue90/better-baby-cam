@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D8b.3, 06.12.2026
+
+- Getrennte Kamera-/Motion-/H.264-Lebenszyklen im isolierten Laborbaustein, selektive Recovery und konservative Sperre bei unsicherer nativer Freigabe. Neun neue Softwaretests, CI-Nachweis im PR #34. Keine Änderung der bestehenden IPC-v4-Laufzeit oder Produktfreigabe.
+
 ## 0.2.1-dev – D8b.2, 06.12.2026
 
 - Getrennte ALSA-/VOX-Worker mit eigener Fortschrittsüberwachung, begrenzter PCM-Queue und selektiver Recovery im isolierten Laborbaustein. 11 neue Softwaretestfälle; CI-Ergebnis im PR #34. Keine Änderung der IPC-v4-Laufzeit oder Produktfreigabe.
