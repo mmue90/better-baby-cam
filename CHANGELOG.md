@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D8a bestanden / D8b.1, 06.12.2026
+
+- GStreamer 1.26.2 und synthetischer Opus-Rundlauf auf Zielhardware bestätigt; PR #33 gemergt, PR #34 Entwurf.
+- Isolierte Fortschrittsmonitore und begrenzte generationsgebundene PCM-Übergabe; CI 47691912893 mit 257/257 je Python-Version, 18 neue Fälle. Noch nicht in die Laufzeit integriert, keine Betriebsfreigabe.
+
 ## 0.2.1-dev – D8a Entwurf, 06.12.2026
 
 - Feinere Medienfehlerisolation und Opus-Arbeitspakete entworfen, synthetischer GStreamer-Preflight bereitgestellt. Zielhardwareprüfung offen; keine Runtime-/IPC-Änderung oder Betriebsfreigabe.
