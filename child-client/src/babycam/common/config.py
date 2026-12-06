@@ -50,6 +50,7 @@ class MediaConfig:
     hold_seconds: float = 30.0
     manual_lease_seconds: float = 120.0
     sound: SoundConfig = SoundConfig()
+    audio_start_timeout: float = 4.0
 
 
 def _mapping(value, name, keys):
@@ -153,7 +154,11 @@ def load_config(path="/etc/babycam/config.yaml"):
     }
     if values["duration"] >= values["temporal_window"]:
         raise ConfigError("duration muss kleiner als temporal_window sein")
-    health = _mapping(root.get("health", {}), "health", ("startup_timeout", "camera_timeout"))
+    health = _mapping(
+        root.get("health", {}),
+        "health",
+        ("startup_timeout", "camera_timeout", "audio_start_timeout"),
+    )
     startup = _number(health.get("startup_timeout", 8), "startup_timeout", 3, 30)
     camera = _number(health.get("camera_timeout", 2), "camera_timeout", 0.35, 2)
     if startup <= values["warmup"] + camera:
@@ -177,6 +182,9 @@ def load_config(path="/etc/babycam/config.yaml"):
         ),
         motion=MotionConfig(**values),
         startup_timeout=startup,
+        audio_start_timeout=_number(
+            health.get("audio_start_timeout", 4), "audio_start_timeout", 0.1, 10
+        ),
         camera_timeout=camera,
         hold_seconds=_number(streaming.get("hold_seconds", 30), "hold_seconds", 1, 600),
         manual_lease_seconds=_number(

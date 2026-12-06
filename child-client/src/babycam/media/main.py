@@ -190,6 +190,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--duration", type=float)
     parser.add_argument("--lab-fail-video-after", type=float)
     parser.add_argument("--lab-fail-audio-after", type=float)
+    parser.add_argument("--lab-diagnostics", action="store_true")
+    parser.add_argument(
+        "--lab-start-order",
+        choices=("parallel", "audio-first", "video-first", "dynamic"),
+        help="Vergleichsvariante mit Diagnose; Recovery-Standard: dynamic",
+    )
+    parser.add_argument("--lab-audio-buffer-ms", type=int, choices=(80, 160, 240))
     args = parser.parse_args(argv)
     lab_mode = (
         args.lab_monitor
@@ -226,6 +233,16 @@ def main(argv: list[str] | None = None) -> int:
         or (args.duration is not None and args.lab_fail_audio_after >= args.duration)
     ):
         parser.error("--lab-fail-audio-after nur im Recovery-Labor und innerhalb der Laufzeit")
+    if args.lab_diagnostics and not args.lab_recovery:
+        parser.error("--lab-diagnostics nur mit --lab-recovery")
+    if (args.lab_start_order is not None or args.lab_audio_buffer_ms is not None) and not (
+        args.lab_recovery and args.lab_diagnostics
+    ):
+        parser.error("Start-/Puffervergleich nur im Recovery-Labor mit Diagnose")
+    if args.lab_start_order in ("audio-first", "video-first"):
+        for seconds in (args.duration, args.lab_fail_video_after, args.lab_fail_audio_after):
+            if seconds is not None and seconds <= 4:
+                parser.error("Gestaffelter Start: mehr als 4 s bis Ende oder Injektion nötig")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     from babycam.common.config import ConfigError, load_config
 
@@ -234,6 +251,16 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         LOG.error("Konfigurationsfehler: %s", exc)
         return 2
+    from babycam.media.diagnostics import DEFAULT_START_ORDER
+
+    start_order = args.lab_start_order or DEFAULT_START_ORDER
+    if (
+        args.lab_recovery
+        and start_order == "dynamic"
+        and args.lab_fail_audio_after is not None
+        and args.lab_fail_audio_after <= config.audio_start_timeout
+    ):
+        parser.error("Audioinjektion im dynamischen Start erst nach audio_start_timeout")
     if args.check_config:
         LOG.info("Konfiguration gültig; keine Hardware geöffnet")
         return 0
@@ -263,6 +290,9 @@ def main(argv: list[str] | None = None) -> int:
                 ipc_socket=args.ipc_socket or DEFAULT_SOCKET,
                 fail_video_after=args.lab_fail_video_after,
                 fail_audio_after=args.lab_fail_audio_after,
+                diagnostics=args.lab_diagnostics,
+                start_order=start_order,
+                audio_buffer_ms=args.lab_audio_buffer_ms or 80,
             )
         if args.lab_ipc_v3:
             from babycam.common.protocol import DEFAULT_SOCKET

@@ -1,5 +1,84 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D7-Nachtrag, 06.12.2026
+
+- SSH-Sitzung kurz nach Teststart beendet (Nutzerangabe), plausibler Runner-Verlust; kein OOM-Kill gemeldet. Nachgereichtes get_throttled=0x0 im selben Boot. Technischer D7-Dauerlauf abgeschlossen, formaler Runner-Test nicht vollständig bestanden. D8 separat, keine Betriebsfreigabe.
+
+## 0.2.1-dev – D7b-Rohlogauswertung, 06.12.2026
+
+- Zwei Stunden lokaler Medienbetrieb unter natürlicher Haushaltslast ohne Recovery/Xrun; 40 Encoderzyklen, 159748 Frames, ca. 88 % Last, vollständiges finales Worker-Cleanup. Ein Clipping-Sample, Runner-Abschluss/Throttling nach Start fehlen; formaler D7-Abschluss offen. Nur Dokumentation, keine Betriebsfreigabe.
+
+## 0.2.1-dev – D6g bestanden, 06.12.2026
+
+- Zehn neue Recovery-/IPC-Randfalltests; CI 47663706659 bestanden (239/239 je Python 3.11/3.13, Ruff). Testaufbaukorrektur ohne Laufzeitcodeänderung.
+- D6 im lokalen Laborumfang abgeschlossen, D7 folgt. Keine vollständige Produktfreigabe oder Deployment.
+
+## 0.2.1-dev – D6b–f bestanden, 06.12.2026
+
+- 7/7 Hardware-Teiltests, 99/99 Prüfungen; D6a–f zusammen 111/111. Totalausfall, Budgetreset und -erschöpfung, IPC-Verlust während Recovery, später Core-Start, Media-Neustart/Reconnect und Versionsablehnung bestätigt. Keine ungeplanten XRuns, vollständiges Cleanup. D6g softwarebasiert offen, anschließend D7. Nur Dokumentation, keine Betriebsfreigabe.
+
+## 0.2.1-dev – D6a bestanden, 06.12.2026
+
+- Runner r2 auf Zielhardware bestätigt, 12/12 Prüfungen: Audio-EOF aus Standby, Rückfallvideo nach 413 ms, Audio-Recovery nach 3,130 s, unveränderte Videogeneration/IPC, normaler Nachlauf und vollständiges Cleanup. D6b–g offen. Nur Dokumentation, keine Betriebsfreigabe.
+
+## 0.2.1-dev – D6-Erstversuch, 06.12.2026
+
+- D6a vor Audiofehlerinjektion wegen Identitätsprüfung des Testskripts abgebrochen; sauberer Medienabschluss, kein Xrun/Recovery. Externer Runner r2 korrigiert und lokal selbstgetestet, Hardware-Wiederholung offen. Nur Dokumentation.
+
+## 0.2.1-dev – D5 vorläufig beendet, 06.12.2026
+
+- Nutzerentscheidung: keine weiteren D5-Tests in dieser Phase, technische Encoderprüfung ausreichend für die Weiterentwicklung; Ereignistrennung und Empfindlichkeitsnachweis zurückgestellt, nicht vollständig abgenommen.
+- Motion-Parameter und lokale VOX-Schwelle -55 dBFS unverändert. D6 folgt. Nur Dokumentation, keine Betriebsfreigabe.
+
+## 0.2.1-dev – D5-Teilprüfung, 06.12.2026
+
+- Sechs Ereignis-/Encoderlasttests ohne Xrun/Recovery, 10556 Frames, D5a und technische Dauerlast D5g bestätigt; Ereignistrennung D5b/c/d/e noch offen.
+- Nutzerentscheidung: lokale VOX-Empfindlichkeit -55 dBFS beibehalten; -57-Vergleich entfällt, D5f nicht durchgeführt. Spätere bedarfsabhängige Kalibrierung. Nur Dokumentation, keine Betriebsfreigabe.
+
+## 0.2.1-dev – D4.3, 05.12.2026
+
+- Nutzerfreigabe: dynamische initiale Startkoordination nun Standard im Recovery-Modus IPC v4, mit und ohne Diagnose. 4 s Timeout, 80 ms ALSA, bisherige Recovery und Freigaben unverändert.
+- Vergleichsvarianten erhalten, Audio-Injektionsvalidierung auf impliziten dynamischen Start erweitert. Software-CI 47560755541 bestanden (229/229 je Python-Version, Ruff); Hardware-Regression bestanden: fünf Starts ohne Diagnose mit motion_healthy, Median 5,188 s bis beide MONITORING, kein Xrun/Recovery, Cleanup laut Skript bestätigt. D4b-Stressbefund bleibt dokumentiert, D5 folgt. Keine Betriebsfreigabe.
+
+## 0.2.1-dev – D4b.2, 05.12.2026
+
+- Fünf erfolgreiche Timeout-Fallbacks bei 4 s und verlängertem 5-s-Analyse-Warmup, kein Xrun/Recovery, vollständiges Cleanup. Beide MONITORING Median 6,089 s.
+- Dynamische Startkoordination mit 4 s/80 ms als Recovery-Standard empfohlen, noch nicht umgestellt. D4b-Stressbefund und D5–D8 bleiben offen. Nur Dokumentation, keine Betriebsfreigabe.
+
+## 0.2.1-dev – D4b/D4c-Fallbacktests, 05.12.2026
+
+- D4b: 5/5 korrekte Timeout-Freigaben bei 1 s, ein ALSA-Overrun mit erfolgreicher Audio-Recovery; Gesamtprüfung teilweise bestanden.
+- D4c: 5/5 korrekte Startfehler-Fallbacks mit unabhängiger Video-Recovery, kein Audiofehler. Alle zehn Läufe vollständiges Cleanup, keine Throttling-Flags.
+- Ergänzender 4-s-Timeout-Test vorgeschlagen; Standardwechsel offen. Nur Dokumentation, keine Betriebsfreigabe.
+
+## 0.2.1-dev – D4a-Startvergleich, 05.12.2026
+
+- Regulärer Hardwarevergleich 20 dynamisch/20 video-first: kein Xrun/Recovery, vollständiges Cleanup. Dynamisch 20/20 motion_healthy, Median Gesamtstart 5,210 statt 6,066 s (-14,1 %), Audioempfang max. 28,90 ms.
+- Software-CI 47520517224 bestanden, 225 Tests je Python 3.11/3.13. Fallback-Hardwaretests und Standardwechsel offen. Nur Dokumentation, keine Betriebsfreigabe.
+
+## 0.2.1-dev – D4a, 05.12.2026
+
+- Dynamische Startkoordination als explizite Diagnose-/Recovery-Laborvariante, eigener Audio-Starttimeout und Fallback bei Videofehler.
+- Serienrunner, Diagnose-CSV und deterministische Softwaretests ergänzt. Standard parallel/80 ms bleibt bis zum Hardwarevergleich unverändert; IPC und Recovery unverändert. Tests noch nicht bestätigt, keine Betriebsfreigabe.
+
+## 0.2.1-dev – D4-Startbestätigung, 05.12.2026
+
+- 40 weitere AV-Starts ohne Xrun/Recovery, vollständige Hardwarebereinigung und 80 Throttling-Messungen 0x0. Video-first 80 ms bestätigt: Audioempfang max. 25,54 ms statt 145,21 ms bei parallel.
+- Dynamische Startkoordination vorgeschlagen, D5–D8 offen. Nur Dokumentation, keine Standardänderung oder Betriebsfreigabe.
+
+## 0.2.1-dev – Startlastvergleich D1–D3, 05.12.2026
+
+- 25 AV-Starts, ein Xrun bei parallel 80 ms; fünf isolierte Audioaufnahmen ohne Fehler. Video-first 80 ms mit maximal 23,61 ms Audioempfangsabstand als D4-Kandidat. D2a-Rohlogs zeigen Xrun vor Kamera-/Encoderstart und erfolgreiche Recovery. D4 und weitere Validierung offen. Nur Dokumentation.
+
+## 0.2.1-dev – Erste Startlastmessung, 05.12.2026
+
+- D0: drei ALSA-Puffergrößen exakt ausgehandelt. D2a: 1/5 parallele Starts mit Xrun, 5/5 bestätigtes Cleanup; Ressourcenstichproben unauffällig. Weitere Vergleichsläufe und Rohlogprüfung offen. Nur Dokumentation, keine Standardänderung.
+
+## 0.2.1-dev – Medien-Diagnose, 05.12.2026
+
+- Optionale generationsbezogene Fortschritts-, PTS-, Clipping- und Ressourcenmessung, getrennte Start-/ALSA-Puffervergleichsoptionen, Wiederholungsrunner und CSV-Zusammenfassung.
+- D0–D8 Abschlussplan der lokalen Medienpfade. CI 47513105873: je 209/209 Tests Python 3.11/3.13 (18 zusätzliche Tests), Ruff und 66 formatierte Dateien bestanden. Standardstart, 80-ms-Puffer, IPC und Health-Grenzen unverändert; Hardwaremessungen offen, keine Betriebsfreigabe.
+
 ## 0.2.1-dev – Recovery-Ergänzung B, 05.12.2026
 
 - Video-Recovery aus ACTIVE: OFF nach 462 ms, neue Generation HEALTHY nach 3,518 s, H.264 ACTIVE nach 3,882 s. Audio und IPC erhalten, vier neue Sound-Aktivierungen während Ausfall/Recovery, reguläre Rückkehr zu IDLE.

@@ -22,11 +22,14 @@ def decode_stereo(data, channel=0):
 class AlsaCapture:
     """Nur direkte ALSA-Hardwareaufnahme, keine automatische Konvertierung."""
 
-    def __init__(self, device, channel=0):
+    def __init__(self, device, channel=0, *, buffer_ms=80):
+        if type(buffer_ms) is not int or buffer_ms not in (80, 160, 240):
+            raise ValueError("ALSA-Laborpuffer muss 80, 160 oder 240 ms betragen")
         if not re.fullmatch(r"hw:(?:CARD=)?[A-Za-z0-9_]+,(?:DEV=)?[0-9]+", device):
             raise ValueError("Explizites ALSA-hw-Gerät erforderlich")
         if channel not in (0, 1):
             raise ValueError("Kanal muss 0 oder 1 sein")
+        self.buffer_ms = buffer_ms
         self.device = device
         self.channel = channel
         self._process = None
@@ -50,7 +53,7 @@ class AlsaCapture:
                 "-r",
                 "48000",
                 "--period-size=960",
-                "--buffer-size=3840",
+                f"--buffer-size={self.buffer_ms * 48}",
                 "-",
             ],
             stdin=subprocess.DEVNULL,
