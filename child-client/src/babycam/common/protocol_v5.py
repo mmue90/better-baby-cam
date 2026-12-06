@@ -211,11 +211,7 @@ class StatusHistory:
                 and old_progress is not None
                 and progress <= old_progress
             )
-            or (
-                old_event is not None
-                and b == "HEALTHY"
-                and (event is None or event < old_event)
-            )
+            or (old_event is not None and b == "HEALTHY" and (event is None or event < old_event))
         ):
             raise ValueError("IPC-v5-Fortschritt oder Zustand rückläufig")
 

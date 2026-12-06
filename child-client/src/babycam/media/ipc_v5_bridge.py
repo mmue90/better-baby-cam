@@ -157,8 +157,10 @@ class ComponentBridge:
                     self._revoke(channel)
                 elif value == self._granted[channel]:
                     continue
-                elif self._off(channel, now) and value == self._acked[channel] and self._unused(
-                    channel, value
+                elif (
+                    self._off(channel, now)
+                    and value == self._acked[channel]
+                    and self._unused(channel, value)
                 ):
                     self._granted[channel] = self._spent[channel] = value
                     self._acked[channel] = None
