@@ -362,3 +362,34 @@ Nutzerentscheidung 06.12.2026 – D5 vorläufig beendet: Die beobachtete technis
 Archiv babycam-D6.udt0siyo.tar.gz: elf Dateien, nur D6a begonnen, planned=8/completed=1/passed=0, script_exit=1/unsafe_abort=true, Konfiguration unverändert. Media 15:28:02,396 initialer Video-Worker, motion_healthy nach 3100,128 ms, beide MONITORING Media 15:28:07,556, Core 07,595. Zehn Sekunden IDLE/OFF laut Marker 17,854 bestätigt. Abbruch vor Audio-SIGTERM wegen „arecord-Identitaet nicht bestaetigt“. Kein Audio-SIGTERM-Marker; keine Medienfehlerinjektion/Recovery/Xrun. Regulärer Media-SIGTERM 18,094, Kamera geschlossen 18,621, final 18,624: beide Generationen 1, 148 Analysen, 628 Audioblöcke, Encoder OFF/0 Zyklen, failure_seen=False, beide finale Worker finished/cleanup_safe true, kein Clipping. Media Exit 0, Core Exit 1 am Ende; Throttling vorher/nachher 0x0. Audioempfang max. 23,637 ms, Fertigstellung 23,478 ms, Analyse max. 207,781 ms. CSV cleanup_safe=false bezeichnet in ursprünglichem Runner die globale Fortsetzungssicherheit, nicht fehlgeschlagene Hardwarebereinigung. D6a nicht durchgeführt, D6b–f nicht begonnen, kein Recovery-Fehler nachgewiesen.
 
 Runner-Inspektion: ursprüngliche Prüfung verlangt aufgelösten /proc/PID/exe-Basisnamen exakt arecord. Bei Symlink zu gemeinsamem ALSA-Binary (z. B. aplay) kann dies trotz korrektem Aufnahmeprozess scheitern; konkreter fehlgeschlagener Teilcheck aus Archiv nicht eindeutig identifizierbar. Korrigierter separat bereitgestellter Runner test_D6_r2.sh vergleicht Dateiidentität (Device/Inode) des über PATH gefundenen arecord mit /proc/PID/exe, prüft zusätzlich unveränderte Prozessstartzeit, UID, direkten Parent, eindeutigen Kindprozess, comm, vollständige erwartete ALSA-Argumente, lebenden Media-Prozess und pidfd; bei Abweichung kein Signal, differenzierte Marker. CSV trennt Cleanup von Fortsetzungssicherheit. Bash-Syntax, Parser-/Identitäts-Selbsttest mit abweichendem Symlink-Ziel und Negativfällen sowie echter /proc-/pidfd-Test an eigenem harmlosen Testprozess bestanden; auf Pi noch offen. Erst D6a isoliert wiederholen, nach Auswertung restliche Fälle. Keine Änderung der Medienimplementierung, keine neue Betriebsfreigabe.
+
+
+## 19. D6a – Audio-EOF aus Standby, Runner r2 (06.12.2026)
+
+Archiv babycam-D6.ytpavws3.tar.gz: elf Dateien, D6a isoliert, planned/completed/passed=1/1/1, script_exit=0, unsafe_abort=false, config_unchanged=true. Beide Versionsausgaben 0.2.1.dev0; keine unabhängige Commit-ID. Settings: dynamic implizit, 80 ms, 4 s Timeout, -55 dBFS, 30 s Hold, 2 s Motion-Warmup. Alle zwölf automatischen Prüfkriterien bestanden. Runner r2: audio_identity_check für PID 1377, Parent 1363, generation 1, executable=aplay, alle acht Teilchecks true (parent, same_start, uid, comm, binary, argv, media_alive, unique_child); Audio-SIGTERM erfolgreich. Abweichender tatsächlicher Binary-Name belegt, korrigierte Identifikation auf Zielhardware bestätigt. Vorheriger Abbruch dadurch plausibel erklärt.
+
+Startfreigabe motion_healthy nach 3118,391 ms; beide MONITORING Media 15:33:35,113, Core 35,137. Zehn Sekunden IDLE/OFF vor Signal laut Marker 45,397. Signal 15:33:45,643426+01:00; Zeitdifferenzen ab diesem Marker (Logauflösung 1 ms, gerundet):
+- ALSA-EOF-Fehlerlog +30 ms, BACKOFF +52 ms, Media DEGRADED +53 ms, Core DEGRADED/FALLBACK +133 ms; Video MONITORING gen 1.
+- Angewandte Videofreigabe +258 ms, Encoder STARTING +310 ms, ACTIVE +413 ms (cycle 1, 2 Frames); Audiofreigabe false.
+- Audio gen 2 RESTARTING +1,079 s, Backoff ab Fehlerbeobachtung 1,027 s (Mindestwert 1 s eingehalten). Alte Generation 628 Blöcke, fault audio_worker_error, worker_finished/cleanup_safe true vor Wiederanlauf.
+- Audio HEALTHY +3,130 s, beide MONITORING Media +3,131 s, Core +3,146 s mit RECOVERY_HOLD 29,98 s; angewandte Audiofreigabe +3,285 s.
+- Core IDLE 15:34:18,806 (30,017 s nach Core RECOVERY_HOLD), Media beide Freigaben false 18,842, STOPPING 18,893, OFF 19,302 (496 ms nach Core IDLE), beide Analysen weiter gesund. Weitere fünf Sekunden IDLE/OFF bestätigt. Regulärer Media-SIGTERM 24,498; Core-Disconnect 24,529; Kamera geschlossen 24,974; recovery_final 24,979. Media/Core Exit 1 erwartungsgemäß.
+
+Video gen 1, IPC epoch 1 bis regulärem Testende, keine weiteren Fehler oder XRuns, keine Motion-/Sound-Aktivierungen in beobachteten Zuständen, genau ein Encoderzyklus mit 822 H.264-Frames, 536 Bewegungsanalysen final. Audio gen 2 final 1888 Blöcke (gesamt 2516), kein Clipping, beide finale Faults null, beide Worker finished/cleanup_safe true. failure_seen=True aufgrund des gezielten Audiofehlers. Beide Throttling-Messungen 0x0. Kein neuer Videoworker/Encoderneustart nach Audio-Recovery. Rückfallbetrieb aus Standby und reguläres Nachlaufende belegt; kein physischer Mikrofondefekt oder tatsächliches Audioencoding/Netzstreaming getestet.
+
+| Metrik | D6a |
+|---|---:|
+| Audioempfang max. über beide Generationen (ms) | 22,703 |
+| Audiofertigstellung max. (ms) | 24,678 |
+| Kameraempfang max. (ms) | 90,338 |
+| Bewegungsanalyse max. (ms) | 221,220 |
+| Encoder-PTS max. (ms) | 40,022 |
+| Encoder-Empfang max. (ms) | 47,003 |
+| System-CPU max. % | 38,14 |
+| Media-CPU max. % eines Kerns | 101,06 |
+| Media-RSS max. KiB | 65944 |
+| MemAvailable min. KiB | 190796 |
+| Swap max. KiB | 4340 |
+| Temperatur max. °C | 41,318 |
+
+D6a bestanden im definierten Umfang, Runner r2 auf Zielhardware für diesen Fall bestätigt. D6b–f mit demselben Runner als Nächstes ausführen; D6g getrennt softwarebasiert. D5 bleibt gemäß Nutzerentscheidung vorläufig beendet. Keine Programm-/Konfigurationsänderung, kein Merge/Deployment oder Betriebsfreigabe.

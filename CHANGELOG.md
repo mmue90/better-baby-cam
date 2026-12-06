@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D6a bestanden, 06.12.2026
+
+- Runner r2 auf Zielhardware bestätigt, 12/12 Prüfungen: Audio-EOF aus Standby, Rückfallvideo nach 413 ms, Audio-Recovery nach 3,130 s, unveränderte Videogeneration/IPC, normaler Nachlauf und vollständiges Cleanup. D6b–g offen. Nur Dokumentation, keine Betriebsfreigabe.
+
 ## 0.2.1-dev – D6-Erstversuch, 06.12.2026
 
 - D6a vor Audiofehlerinjektion wegen Identitätsprüfung des Testskripts abgebrochen; sauberer Medienabschluss, kein Xrun/Recovery. Externer Runner r2 korrigiert und lokal selbstgetestet, Hardware-Wiederholung offen. Nur Dokumentation.
