@@ -45,7 +45,8 @@ class CameraDouble:
         if not repeated:
             self.sensor += 40_000_000
         pixels = np.zeros((270, 320), dtype=np.uint8)
-        if self.owner.moving and (self.sensor // 100_000_000) % 2:
+        # Ein lokaler Bildwechsel bleibt auch im 10-Hz-Abtastraster sichtbar.
+        if self.owner.moving:
             pixels[:100, :100] = 100
         request = SimpleNamespace(
             get_metadata=lambda: {"SensorTimestamp": self.sensor},
