@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D8d-r2 Hardwarewiederholung, 07.12.2026
+
+- Zwei reguläre Nachläufe ohne unbeabsichtigten Wiederanlauf; drei gestaffelte Starts ohne H.264-PTS-Fehler. Ein Opus-Fehler während erstem H.264-Start, selektive Recovery erfolgreich. Spezifische Codecdiagnose offen. Nur Dokumentation, keine Produktfreigabe.
+
 ## 0.2.1-dev – D8d Start-/Stoppkoordination, 07.12.2026
 
 - Gestaffelte Opus-/H.264-Freigaben, STOPPING, begrenzte normale Stopptransaktion, zusätzliche PTS- und native Timing-Diagnose. Sechs Regressionstests; Hardwarewiederholung offen, keine Produktfreigabe.
