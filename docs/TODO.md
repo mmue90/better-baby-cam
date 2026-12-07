@@ -145,3 +145,7 @@ D7b 06.12.2026: 2-h-Medienlauf unter natürlicher Haushaltslast vollständig dur
 D7-Nachtrag 06.12.2026: Nutzer schloss SSH kurz nach Start; Runner-Verlust plausibel, kein OOM-Kill laut Nutzer. Boot 16:08:22 vor Test, nachgereicht get_throttled=0x0 im selben Boot. Technische Dauerlaufprüfung abgeschlossen, formaler Runner-Nachweis weiterhin unvollständig (Exitcodes/Endhash/Marker fehlen; Clipping 1, D7a nicht separat). D8 folgt separat; keine Betriebsfreigabe. Details CHILD_MEDIA_DIAGNOSTICS.md.
 
 Android Abschnitte 4/5 (06.12.2026): PR #24 gemergt, CI am Revert-Stand erfolgreich. Härtung Discovery/Diagnose und 0.1.0-alpha.2 / VersionCode 2 als Labor-Prerelease vorbereitet; T36 Obtainium optional, keine automatische Installation während Überwachung. O17–O22 Geräteprüfung und Release offen; T39–T44 weiterhin keine Abnahme.
+
+## R21 – Mehr-Empfänger-Betrieb (07.12.2026, offen)
+
+O03/O04/O07/O10/O11/O05/O06/O12/O20: Zwei unabhängige autorisierte Elternsitzungen, gemeinsamer Encoder (Machbarkeit), getrennte Warteschlangen, Heartbeat, Live-Leases, Peer-Widerruf, Konfigurationskonflikte, DIRECT-/Relay-Topologie und Ressourcenbudget spezifizieren. Ein- und Zwei-Empfänger-Betrieb auf Zielhardware vergleichen; Abnahme gemäß R21-Teilprüfungen in TESTPLAN.md. Bestehende Ein-Empfänger-Laborimplementierung nicht als R21-konform werten. Keine neue Aufgaben-ID.
