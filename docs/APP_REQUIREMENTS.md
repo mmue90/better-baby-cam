@@ -1,0 +1,64 @@
+# Android-App – Anforderungen und UI-Grundaufbau
+
+Version 0.2.0 | 07.12.2026 | Konzeptphase
+
+Ergänzung zu [REQUIREMENTS.md](REQUIREMENTS.md) (insbesondere R06–R10, R14–R16, R18, R20–R23). Die folgenden Festlegungen stammen aus der Abstimmung zum UI. Keine Funktion ist aufgrund dieser Festlegungen als implementiert oder getestet bestätigt. Der aktuelle Laborprototyp ist davon getrennt.
+
+## Beschlossene Anforderungen
+
+| ID | Anforderung | Umfang |
+|---|---|---|
+| APP-R01 | Untere Hauptnavigation mit Überwachung, Ereignisse und Einstellungen; keine separate Geräteverwaltungsseite. | Erste Version |
+| APP-R02 | Kinderclient-Übersicht ausschließlich als Listen- oder Rasteransicht; keine Fokusansicht. | Erste Version |
+| APP-R03 | Kinderclient-Einstellungen über die Detailansicht des jeweiligen Kinderclients aufrufen. | Erste Version |
+| APP-R04 | Kopplung neuer Kinderclients in den allgemeinen App-Einstellungen starten; Ersteinrichtung weiterhin per Assistent. | Erste Version |
+| APP-R05 | Einheitliches Statusfarbschema gemäß Abschnitt unten; zusätzlich Text und Symbol. | Erste Version |
+| APP-R06 | Ereignisseite mit Ereignisverlauf, Filtern und Ereignisdetails; zunächst ohne Medienaufzeichnung. | Erste Version |
+| APP-R07 | Keine Einstelloberfläche für Bewegungserkennungsbereiche (ROI); zunächst gesamtes Bild auswerten. | Erste Version |
+| APP-R08 | Bei Benachrichtigungen zu Bewegung oder Geräusch nach Möglichkeit aktuelles Kamerabild direkt auf dem Sperrbildschirm innerhalb der Benachrichtigung darstellen. | Erste Version, plattformabhängig; Machbarkeit testen |
+| APP-R09 | Spätere Speicherung von ereignisbezogenen Videoaufnahmen mit derselben Aufbewahrungsdauer wie das Ereignisprotokoll; Wiedergabe über Ereignisdetails vorsehen. | Zukünftige Ausbaustufe |
+
+## Statusfarben (beschlossen)
+
+| Status | Farbe | Referenz-Hexwert |
+|---|---|---|
+| Überwachung aktiv | Grün | #22C55E |
+| Liveübertragung | Blau | #3B82F6 |
+| Bewegung/Geräusch erkannt | Gelb | #EAB308 |
+| Warnung | Orange | #F97316 |
+| Kritischer Fehler | Rot | #EF4444 |
+| Inaktiv/unbekannt | Grau | #94A3B8 |
+
+Kritische Fehler dürfen durch ein Medien- oder Ereignissymbol nicht verdeckt werden. Kontrastvarianten für helle und dunkle Oberflächen sind noch zu prüfen.
+
+## Seitenhierarchie
+
+- Überwachung → Listen-/Rasterübersicht → Kinderclient-Detailansicht → Vollbild bzw. Kinderclient-Einstellungen.
+- Ereignisse → Ereignisverlauf, Filter, Ereignisdetails → später Video-Wiedergabe.
+- Einstellungen → Kinderclient hinzufügen/koppeln, Darstellung und Bedienung, Audio und Alarmierung, Benachrichtigungen, Verbindung und Server, Hintergrundbetrieb und Energie, Datenschutz und Speicherung, Diagnose/App-Informationen.
+- Alarmansicht global erreichbar; Einrichtung beim ersten Start.
+
+R22/R23 bleiben verbindlich: autorisierte Fernkonfiguration mit bestätigter Übernahme und physisch aktivierbares BLE-Setup sind in den Kopplungs-/Einstellungsablauf einzubeziehen. R21 bleibt unverändert; die Auswahl einer Kamera in der UI begrenzt nicht die Zahl der gleichzeitig autorisierten Empfänger. R24 bleibt zurückgestellt.
+
+## Umsetzungsvorschläge (noch nicht beschlossen)
+
+### APP-R08: Sperrbildschirm
+
+Android BigPictureStyle unterstützt Einzelbilder, keinen gewöhnlichen kontinuierlichen Videostream in einer Standardbenachrichtigung. Vorschlag: Ereignis sofort als Text melden, erstes frisches Bild aus authentifiziertem Videostream ergänzen, Aufnahmezeit anzeigen; optional sparsame Aktualisierungen derselben Benachrichtigung testen. Keine erneute akustische Meldung allein durch Bildaktualisierung. Bei Ereignisende oder Verbindungsverlust keine alte Aufnahme als live ausgeben. Antippen öffnet die betreffende Kamera nach ggf. notwendiger Entsperrung. Anzeige sensibler Bilder auf gesperrtem Gerät explizit freigeben lassen (standardmäßig aus); Android-/Herstellereinstellungen respektieren. Bei fehlendem Bild Textmeldung beibehalten. Keine appseitige dauerhafte Speicherung für Vorschauen; Systembenachrichtigungsverwaltung separat prüfen. Kritische Alarme bleiben unabhängig von der Bildverfügbarkeit.
+
+Quellen: https://developer.android.com/develop/ui/compose/notifications/expanded ; https://developer.android.com/reference/kotlin/androidx/core/app/NotificationCompat.BigPictureStyle ; https://developer.android.com/reference/android/app/Notification
+
+### APP-R09: Videoaufzeichnungen
+
+R18 bleibt unverändert: keine standardmäßige Medienaufzeichnung. Vorschlag: später optionale, standardmäßig deaktivierte lokale Aufnahme auf dem Smartphone, verschlüsselt, ereignisbezogen und gemeinsam mit dem Ereigniseintrag automatisch löschen. Kein separater Aufbewahrungszeitraum; manuelles Löschen und verkürzte Fristen berücksichtigen. Keine Cloud-Pflicht. Tonaufzeichnung, Aufnahmeumfang, Speicherlimits, Verhalten bei fehlender Verbindung und Speicherort sind noch abzustimmen. Die erste App-Version speichert keine Videos. Sieben Tage Aufbewahrung des Ereignisprotokolls bleiben ein Vorschlag.
+
+## Auswirkungen und offene Prüfungen
+
+- APP-R07: ROI-Befehl set_motion_roi im bisherigen Protokoll kann für später reserviert bleiben; keine UI in erster Version. Keine Änderung des Wire-Vertrags.
+- APP-R08: Test T14 um Sperrbildschirm, Benachrichtigungsberechtigungen, Bildverfügbarkeit, Datenschutz, Aktualisierungsfrequenz und Energieverbrauch erweitern. Ein echter Videostream in der Standardbenachrichtigung ist nicht zugesichert.
+- APP-R09: Vor Implementierung Architektur, Sicherheitskonzept und Testplan um Aufnahme, Wiedergabe, Löschung und Speicherschutz ergänzen. Ereignis-ID und Medienzuordnung spezifizieren.
+- Weitere Einstellungen und Designvorschläge aus UI-Entwurf 0.1.0 bleiben unbestätigt, soweit hier nicht ausdrücklich geändert.
+
+## Versionshistorie
+
+- 0.2.0 (07.12.2026): Hauptnavigation auf drei Punkte reduziert, Fokusansicht und ROI-UI gestrichen, Geräteverwaltung verlagert, Statusfarben und Ereignisseite bestätigt, Sperrbildschirmvorschau und spätere Videoaufzeichnung als Anforderungen ergänzt.

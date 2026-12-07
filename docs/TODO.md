@@ -157,3 +157,7 @@ O05/O11: Konfigurationsschema, Rollen, Revisionskonflikte, persistente Transakti
 ### Zurückgestellt – R24
 
 O06/O12/O18: Portal-Erkennung und -Anmeldung, Isolation/Ablauf und Browser-/Proxy-Ressourcenprüfung ausschließlich nach erneuter Nutzerfreigabe. Kein Blocker für R22/R23 oder aktuelle Meilensteine. Bestehende DIRECT-/Relay-Aufgaben bleiben aktiv. Keine neue Aufgaben-ID.
+
+## Android-UI – offene Arbeiten (07.12.2026)
+
+O17/O21: UI gemäß APP-R01–APP-R07 ausarbeiten, zunächst mit simulierten Zuständen; Ereignisprotokoll und Persistenz spezifizieren. O12/O17/O21: APP-R08 mit echten Android-Geräten prüfen (Sperrbildschirm, Bildalter, Datenschutz, Energiebedarf, Text-Fallback). O05/O11/O18/O19/O20: R22/R23 in Kopplung und gerätespezifische Einstellungen integrieren, keine ROI-Oberfläche im MVP. APP-R09 ist eine spätere Erweiterung; vor Implementierung Ereignis-/Medienzuordnung, Speicherort, Schutz, Löschung und Ressourcenbudget spezifizieren. Keine neue globale Aufgaben-ID, kein aktueller Aufnahmeumfang. Siehe [APP_REQUIREMENTS.md](APP_REQUIREMENTS.md) und [ANDROID_TESTPLAN.md](ANDROID_TESTPLAN.md).

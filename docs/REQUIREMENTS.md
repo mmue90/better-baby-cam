@@ -69,3 +69,7 @@ Ergänzung zu R09/R10 (Nutzerwunsch, 04.12.2026): Normales Atmen und leichtes Be
 **R24 – Captive Portal (zurückgestellt):** WLAN mit vorgeschalteter browserbasierter Anmeldeseite muss nutzbar sein. Ein Benutzer muss erforderliche Anmeldeschritte für den Kinderclient durchführen können; Portalstatus, fehlende Freigabe und erneute Anmeldepflicht müssen angezeigt werden. Keine Umgehung von Netzrichtlinien oder Zertifikatsprüfung. R03/R04/R05/R06/R08 bleiben unverändert. Unterstützte Portaltypen, technische Umsetzung und Abnahme offen; bei inkompatiblen Netzen klarer Fehler und alternative Verbindung.
 
 R22 und R23 sind einschließlich des grundlegenden Umsetzungskonzepts durch den Nutzer beschlossen; Implementierung und Abnahme offen. R24 bleibt unter derselben ID als spätere Erweiterung erhalten, ist keine Abnahmebedingung der aktuellen Entwicklungsphase und wird erst nach gesonderter Freigabe wieder eingeplant. Siehe CONFIGURATION_PROVISIONING.md.
+
+## Ergänzung 07.12.2026 – Android-UI
+
+Die nutzerbestätigten Android-Anforderungen APP-R01–APP-R09 sind verbindlich in [APP_REQUIREMENTS.md](APP_REQUIREMENTS.md) dokumentiert. APP-R01–APP-R07 gelten für die erste App-Version, APP-R08 (Kameravorschau auf dem Sperrbildschirm) nach Plattformmachbarkeit; APP-R09 (ereignisbezogene Videoaufzeichnung mit derselben Aufbewahrungsdauer wie das Ereignisprotokoll) ist eine zukünftige Ausbaustufe, keine aktuelle Abnahmebedingung. R18 bleibt unverändert: keine standardmäßige Medienaufzeichnung. R21–R24 bleiben unverändert.
