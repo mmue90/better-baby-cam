@@ -1,0 +1,256 @@
+"""Eigenständiger Opus-Worker mit einmaligen IPC-v5-Freigaben."""
+
+import logging
+from threading import Event, Thread
+from time import monotonic
+
+from babycam.media.component_health import ComponentGeneration, ComponentHealth
+from babycam.media.gst_opus import FRAME_NS
+from babycam.media.pcm_handoff import PcmHandoff
+from babycam.media.recovery import BACKOFF, CLEANUP_TIMEOUT, STABLE_SECONDS
+
+LOG = logging.getLogger(__name__)
+
+
+class OpusWorker:
+    def __init__(self, source, token, factory, permitted):
+        self.source = source
+        self.token = token
+        self.handoff = PcmHandoff(token)
+        self.health = ComponentHealth(token, startup_timeout=1.0, max_gap=1.0)
+        self.factory = factory
+        self.permitted = permitted
+        self.stop = Event()
+        self.cleanup_safe = Event()
+        self.thread = Thread(target=self._run, name="babycam-opus", daemon=True)
+
+    def start(self):
+        self.thread.start()
+
+    @property
+    def finished(self):
+        return not self.thread.is_alive()
+
+    def request_stop(self):
+        self.stop.set()
+        self.source.detach(self.handoff)
+
+    def allowed(self):
+        return (
+            not self.stop.is_set()
+            and self.permitted()
+            and self.source.snapshot().state == "HEALTHY"
+        )
+
+    def _run(self):
+        pipeline = None
+        previous = None
+        try:
+            if not self.allowed():
+                return
+            pipeline = self.factory()
+            pipeline.start()
+            if not self.allowed():
+                return
+            if not self.source.attach(self.handoff, consumer="opus"):
+                if self.allowed():
+                    self.health.fail(self.token, "opus_attach_error")
+                return
+            while self.allowed():
+                if self.handoff.fault:
+                    self.health.fail(self.token, self.handoff.fault)
+                    break
+                if self.handoff.closed or self.health.snapshot().state == "FAILED":
+                    break
+                block = self.handoff.take(self.token, timeout=0.01)
+                if not self.allowed():
+                    break
+                if block is not None:
+                    pipeline.push(block)
+                # Auch verzögerte Pakete abholen; kein 1:1-Verhältnis beim Preroll voraussetzen.
+                for _ in range(4):
+                    if not self.allowed():
+                        break
+                    packet = pipeline.pull()
+                    if packet is None:
+                        break
+                    if not self.allowed():
+                        break
+                    if self.handoff.fault:
+                        self.health.fail(self.token, self.handoff.fault)
+                        break
+                    if (
+                        not 0 <= packet.pts < 2**63
+                        or not 0 < packet.duration <= FRAME_NS
+                        or packet.size <= 0
+                        or (previous is not None and not 0 < packet.pts - previous <= 2 * FRAME_NS)
+                    ):
+                        self.health.fail(self.token, "opus_packet_invalid")
+                        break
+                    previous = packet.pts
+                    if not self.health.observe(self.token, monotonic(), initialized=True):
+                        break
+                    # Nur Metadaten; das native Paket wurde bereits verworfen.
+        except Exception as exc:
+            self.health.fail(self.token, "opus_pipeline_error")
+            LOG.warning("Opus-Pipeline fehlgeschlagen (%s)", type(exc).__name__)
+        finally:
+            self.source.detach(self.handoff)
+            try:
+                if pipeline is not None:
+                    pipeline.close()
+                self.cleanup_safe.set()
+            except Exception:
+                self.health.fail(self.token, "opus_cleanup_unverified")
+                LOG.error("Opus-Cleanup nicht bestätigt")
+
+
+class OpusSlot:
+    """Steuerthread: kein Warten auf GStreamer während Poll; BLOCKED bleibt verriegelt."""
+
+    def __init__(self, bridge, factory, clock=monotonic):
+        self.bridge = bridge
+        self.factory = factory
+        self.clock = clock
+        self.source = None
+        self.generation = 0
+        self.state = "UNAVAILABLE"
+        self.reason = "wait_source"
+        self.worker = None
+        self.snapshot = None
+        self.epoch = None
+        self.retiring = None
+        self.retries = 0
+        self.retry_at = None
+        self.retry_reserved = False
+        self.healthy_since = None
+        self.failure_seen = False
+
+    @property
+    def token(self):
+        return self.source.token.source, self.generation
+
+    def _reserve(self, *, retry=False):
+        self.generation += 1
+        self.state = "OFF"
+        self.reason = None
+        self.snapshot = None
+        self.epoch = None
+        self.retry_reserved = retry
+        self.retry_at = self.healthy_since = None
+
+    def _permitted(self, epoch, token):
+        current, granted, _ = self.bridge.authorization("audio")
+        return current == epoch and granted == token
+
+    def _retire(self):
+        if self.retiring is None:
+            self.retiring = self.clock()
+            self.worker.request_stop()
+
+    def _collect(self):
+        if self.worker.finished and self.worker.cleanup_safe.is_set():
+            self.worker = None
+            self.retiring = None
+            return True
+        if self.worker.finished or self.clock() - self.retiring >= CLEANUP_TIMEOUT:
+            self.state = "BLOCKED"
+            self.reason = "opus_cleanup_unverified"
+            self.failure_seen = True
+        return False
+
+    def _fail(self, reason):
+        self.failure_seen = True
+        self.reason = reason
+        self.healthy_since = None
+        if self.retries >= len(BACKOFF):
+            self.state = "EXHAUSTED"
+        else:
+            self.state = "BACKOFF"
+            self.retry_at = self.clock() + BACKOFF[self.retries]
+        self._retire()
+
+    def poll(self, source):
+        # Quellwechsel darf keine alte Pipeline oder PCM-Queue wiederverwenden.
+        if self.worker is not None:
+            if source is not self.source:
+                self._retire()
+            if self.retiring is not None:
+                if not self._collect():
+                    return
+                if self.state not in ("BACKOFF", "EXHAUSTED", "BLOCKED"):
+                    self._reserve()
+        if self.state == "BLOCKED":
+            return
+        if source is None:
+            self.source = None
+            self.state = "UNAVAILABLE"
+            self.reason = "wait_source"
+            self.snapshot = None
+            return
+        if source is not self.source:
+            self.source = source
+            self.generation = self.retries = 0
+            self._reserve()
+        epoch, grant, spent = self.bridge.authorization("audio")
+        token = self.token
+        valid = grant == token
+        if self.worker is not None:
+            if self.worker.handoff.fault:
+                self.worker.health.fail(self.worker.token, self.worker.handoff.fault)
+            self.snapshot = self.worker.health.snapshot()
+            if self.snapshot.state == "FAILED":
+                self._fail(self.snapshot.reason)
+            elif not valid or epoch != self.epoch:
+                self._retire()
+            elif self.worker.finished:
+                self._fail("opus_worker_ended")
+            elif self.snapshot.state == "HEALTHY":
+                self.state = "ACTIVE"
+                now = self.clock()
+                if self.healthy_since is None:
+                    self.healthy_since = now
+                if now - self.healthy_since >= STABLE_SECONDS:
+                    self.retries = 0
+            return
+        if self.state == "EXHAUSTED":
+            return
+        if self.state == "BACKOFF":
+            if self.clock() >= self.retry_at:
+                self._reserve(retry=True)
+            return
+        if valid:
+            self.epoch = epoch
+            if self.retry_reserved:
+                self.retries += 1
+                self.retry_reserved = False
+            self.state = "STARTING"
+            self.worker = OpusWorker(
+                source,
+                ComponentGeneration(*token),
+                self.factory,
+                lambda: self._permitted(epoch, token),
+            )
+            try:
+                self.worker.start()
+            except Exception:
+                self.worker.health.fail(self.worker.token, "opus_thread_start_error")
+                self._fail("opus_thread_start_error")
+        elif spent is not None and token <= spent:
+            self._reserve(retry=self.retry_reserved)
+
+    def ack_off(self):
+        if self.state != "OFF" or self.worker is not None:
+            return False
+        epoch, _, _ = self.bridge.authorization("audio")
+        return self.bridge.ack_off(epoch, "audio", self.token)
+
+    def close(self):
+        if self.worker is None:
+            return
+        self.worker.request_stop()
+        if self.worker.thread.ident is not None:
+            self.worker.thread.join(timeout=CLEANUP_TIMEOUT)
+        if not self.worker.finished or not self.worker.cleanup_safe.is_set():
+            raise RuntimeError("Opus-Cleanup nicht bestätigt")
+        self.worker = None

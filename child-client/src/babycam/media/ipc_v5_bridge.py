@@ -178,11 +178,16 @@ class ComponentBridge:
             }
         return result
 
-    def video_authorization(self):
+    def authorization(self, channel):
+        if channel not in CHANNELS:
+            raise ValueError("Unbekannter Medienkanal")
         # Auch eine zwischen zwei Polls erteilte und widerrufene Freigabe verbraucht den Token.
         with self._lock:
             self._prune(self._clock())
-            return self._epoch, self._granted["video"], self._spent["video"]
+            return self._epoch, self._granted[channel], self._spent[channel]
+
+    def video_authorization(self):
+        return self.authorization("video")
 
     def desired(self):
         with self._lock:

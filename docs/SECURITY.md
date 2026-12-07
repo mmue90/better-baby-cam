@@ -82,3 +82,5 @@ Nur explizit berechtigte Peers ändern erlaubte Parameter. Revisionsprüfung und
 ## Android-UI – APP-R08/APP-R09 (07.12.2026)
 
 Sperrbildschirmvorschau ist ein plattformabhängiges Ziel; Datenschutz, System-Sichtbarkeit und Text-Fallback prüfen. Explizite Freigabe sensibler Bilder und flüchtige Vorschauen sind Umsetzungsvorschläge. R18 bleibt verbindlich; spätere optionale Videoaufnahmen mit gemeinsamer Ereignis-Aufbewahrungsdauer erfordern vor Implementierung ein Speicherschutz-, Backup- und Löschkonzept. Keine Medien in Logs oder Repository. Siehe [APP_REQUIREMENTS.md](APP_REQUIREMENTS.md). Keine Sicherheitsfreigabe.
+
+D8d (07.12.2026): lokale GStreamer-Opus-Kodierung im IPC-v5-Labor, eigene PCM-Queue und Encoder-/Recovery-Token, separate Codec-Worker, keine Medienaufzeichnung/Netzausgabe. Initialer Warmup ohne künstlichen Recovery-Hold. Softwaretests mit Codec-Double; CI-Nachweis im PR #34. Native Python-GStreamer-/Zielhardwareprüfung und D8e offen. Details CHILD_IPC_V5.md. Keine Produktfreigabe.

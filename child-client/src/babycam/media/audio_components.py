@@ -1,6 +1,6 @@
 """D8b.2: eigenständige Audioquelle und VOX mit selektiver Recovery.
 
-Nur lokaler Laborbaustein; keine IPC-Freigabe, kein Encoder und kein Netz.
+Lokale Quelle mit getrennten PCM-Verbrauchern; keine Netzwerkübertragung.
 Start, Poll und Close des Supervisors gehören in denselben Steuerthread.
 """
 
@@ -77,32 +77,35 @@ class AudioSourceWorker(_Worker):
         self._config = config
         self._factory = source_factory
         self._consumer_lock = Lock()
-        self._consumer = None
+        self._consumers = {}
 
-    def attach(self, handoff):
+    def attach(self, handoff, *, consumer="vox"):
+        if consumer not in ("vox", "opus"):
+            raise ValueError("Unbekannter PCM-Verbraucher")
         with self._consumer_lock:
             if (
                 self._stop.is_set()
                 or self.health.snapshot().state != "HEALTHY"
                 or handoff.generation.source != self.token.source
                 or handoff.closed
-                or self._consumer is not None
+                or consumer in self._consumers
             ):
                 return False
-            self._consumer = handoff
+            self._consumers[consumer] = handoff
             return True
 
     def detach(self, handoff):
         with self._consumer_lock:
-            if self._consumer is handoff:
-                self._consumer = None
+            for name, value in tuple(self._consumers.items()):
+                if value is handoff:
+                    del self._consumers[name]
             handoff.close()
 
     def _invalidate(self):
         with self._consumer_lock:
-            if self._consumer is not None:
-                self._consumer.close()
-                self._consumer = None
+            for handoff in self._consumers.values():
+                handoff.close()
+            self._consumers.clear()
 
     def request_stop(self):
         super().request_stop()
@@ -134,11 +137,11 @@ class AudioSourceWorker(_Worker):
                         if not self.health.observe(self.token, capture.last, initialized=True):
                             break
                         with self._consumer_lock:
-                            consumer = self._consumer
-                            if consumer is not None and not self._stop.is_set():
+                            if self._consumers and not self._stop.is_set():
                                 block = PcmBlock(self.token.source, sample_index, samples.tobytes())
                                 # Ein Überlauf ist ausschließlich ein Verbraucherfehler.
-                                consumer.offer(consumer.generation, block)
+                                for consumer in self._consumers.values():
+                                    consumer.offer(consumer.generation, block)
                                 del block
                         sample_index += BLOCK_SAMPLES
                         del samples

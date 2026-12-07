@@ -284,7 +284,7 @@ def main(argv: list[str] | None = None) -> int:
             from babycam.common.protocol import DEFAULT_SOCKET
             from babycam.media.component_runtime import run_components
 
-            LOG.info("IPC-v5-Komponentenlabor; kein Opus, kein READY")
+            LOG.info("IPC-v5-Komponentenlabor; lokale H.264-/Opus-Kodierung, kein READY")
             return run_components(
                 config, stop, args.duration, ipc_socket=args.ipc_socket or DEFAULT_SOCKET
             )

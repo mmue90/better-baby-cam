@@ -5,8 +5,10 @@ import logging
 from time import monotonic
 
 from babycam.media.audio_components import AudioComponents
+from babycam.media.gst_opus import GstOpusPipeline
 from babycam.media.ipc_server import IpcServer
 from babycam.media.ipc_v5_bridge import ComponentBridge
+from babycam.media.opus_components import OpusSlot
 from babycam.media.v5_encoder import V5EncoderSlot
 from babycam.media.video_components import VideoComponents
 
@@ -122,6 +124,7 @@ class ComponentRuntime:
         bridge=None,
         video_factory=VideoComponents,
         audio_factory=AudioComponents,
+        opus_factory=GstOpusPipeline,
     ):
         self.config = config
         self.bridge = ComponentBridge() if bridge is None else bridge
@@ -132,6 +135,7 @@ class ComponentRuntime:
             ),
         )
         self.audio = audio_factory(config.sound, startup_timeout=config.startup_timeout)
+        self.opus = None if opus_factory is None else OpusSlot(self.bridge, opus_factory)
         self.publisher = StatusPublisher()
         self.audio_started = False
         self.startup_finished = False
@@ -170,6 +174,24 @@ class ComponentRuntime:
                 self.audio_started = True
         audio = self.audio.poll() if self.audio_started else None
         records.update(self.publisher.audio(audio, self.audio))
+        if self.opus is not None:
+            source = (
+                self.audio._source.worker if records["capture"]["state"] == "HEALTHY" else None
+            )
+            self.opus.poll(source)
+            if source is None or self.opus.source is not source:
+                reason = "opus_blocked" if self.opus.state == "BLOCKED" else "wait_source"
+                records["opus"] = self.publisher.missing("opus", reason)
+            else:
+                records["opus"] = self.publisher.record(
+                    "opus",
+                    list(self.opus.token),
+                    self.opus.state,
+                    self.opus.reason,
+                    monotonic(),
+                    snapshot=self.opus.snapshot,
+                )
+            self.failure_seen |= self.opus.failure_seen
         # Keine zusätzliche Encoder-Startlast während der initialen Audioinitialisierung.
         # Bei einem Audiofehler bleibt Video dagegen verfügbar.
         if audio is not None and (
@@ -181,6 +203,12 @@ class ComponentRuntime:
         self.bridge.publish(status)
         if self.startup_finished and records["h264"]["state"] == "OFF":
             self.video._source.worker.encoder.ack_off()
+        if (
+            self.startup_finished
+            and self.opus is not None
+            and records["opus"]["state"] == "OFF"
+        ):
+            self.opus.ack_off()
         self.failure_seen |= (
             any(
                 records[name]["state"]
@@ -200,7 +228,11 @@ class ComponentRuntime:
             finally:
                 self.video.close()
         finally:
-            self.audio.close()
+            try:
+                if self.opus is not None:
+                    self.opus.close()
+            finally:
+                self.audio.close()
 
 
 def run_components(config, stop, duration=None, *, ipc_socket):

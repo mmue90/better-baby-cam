@@ -11,7 +11,6 @@ from babycam.common.protocol_v5 import (
     ANALYSES,
     CHANNELS,
     ENCODERS,
-    FAULTS,
     VERSION,
     StatusHistory,
     available,
@@ -82,12 +81,22 @@ class ComponentState:
         if not self._initial:
             return False
         records = self.status["components"]
+
+        def waiting(record):
+            return record["state"] == "UNAVAILABLE" and record["reason"] in (
+                "not_started",
+                "wait_source",
+                "camera_unavailable",
+            )
+
         return (
-            any(r["state"] == "STARTING" for n, r in records.items() if n not in ENCODERS)
-            and all(r["state"] not in (*FAULTS, "RECOVERING") for r in records.values())
+            any(
+                n not in ENCODERS and (r["state"] == "STARTING" or waiting(r))
+                for n, r in records.items()
+            )
             and all(
                 0 <= now - r["observed_at"] <= 1.0
-                and (r["state"] == "STARTING" or fresh(r, n, now))
+                and (r["state"] == "STARTING" or waiting(r) or fresh(r, n, now))
                 for n, r in records.items()
             )
         )
@@ -218,7 +227,7 @@ async def run_core_v5(config, path, stop, duration=None):
                         break
                     await asyncio.sleep(0.05)
                 retry = min(2.0, retry * 2)
-        # DEGRADED ist ein sichtbarer Teilausfall, auch solange Opus fehlt.
+        # DEGRADED bleibt ein sichtbarer Teilausfall.
         return int(state.decision(monotonic(), permitted=False).state != "MONITORING")
     finally:
         state.reset()

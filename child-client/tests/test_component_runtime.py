@@ -20,7 +20,7 @@ from babycam.media.ipc_server import IpcServer
 from babycam.media.video_components import VideoComponents
 
 
-def setup_runtime(*, timeout=4.0, fail_audio=False):
+def setup_runtime(*, timeout=4.0, fail_audio=False, opus_factory=None):
     devices, captures = Devices(), Captures()
     motion, vox = MotionDetectors(), VoxDetectors()
     captures.fail_open = fail_audio
@@ -28,6 +28,7 @@ def setup_runtime(*, timeout=4.0, fail_audio=False):
     config = MediaConfig(sound=SoundConfig(absolute_dbfs=-55), audio_start_timeout=timeout)
     runtime = ComponentRuntime(
         config,
+        opus_factory=opus_factory,
         video_factory=partial(
             VideoComponents,
             camera_factory=devices.camera,
@@ -42,6 +43,8 @@ def setup_runtime(*, timeout=4.0, fail_audio=False):
             recovery_clock=lambda: clock.now,
         ),
     )
+    if runtime.opus is not None:
+        runtime.opus.clock = lambda: clock.now
     runtime.start()
     return runtime, devices, captures, motion, vox, clock
 

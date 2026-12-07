@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D8d, 07.12.2026
+
+- Lokale Opus-Pipeline mit separater PCM-Queue, generationsgebundener IPC-v5-Freigabe und unabhängiger Recovery. Softwaretests mit Codec-Double; native Zielhardwareprüfung offen. Keine Netzwerk- oder Betriebsfreigabe.
+
 ## 0.2.1-dev – D8c.2 Hardware-Smoke-Test, 07.12.2026
 
 - 90-s-Lauf, zwei IPC-v5-Freigabezyklen mit neuem Token, Quellen/Analysen ohne ungeplante Recovery; Timeout-Start erfolgreich, Cleanup/Exit-Codes/Throttling bestätigt. Opus fehlt erwartungsgemäß; D8d/D8e offen. Nur Dokumentation, keine Produktfreigabe.
