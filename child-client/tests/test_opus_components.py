@@ -271,3 +271,69 @@ def test_diagnostic_error_code_and_cycle_summary_without_private_text(caplog):
     assert summary["pcm_peak_blocks"] >= 1
     assert summary["push_max_ms"] >= 0
     assert "private diagnostic text" not in caplog.text
+
+
+def test_preparation_pending_allows_video_event_before_opus():
+    codecs = Codecs()
+    entered, release = Event(), Event()
+
+    def prepare():
+        entered.set()
+        release.wait(5)
+
+    runtime, devices, captures, _, _, _ = setup_runtime(opus_factory=codecs, opus_prepare=prepare)
+    core = ComponentState(30)
+    try:
+        poll(runtime, devices)
+        epoch = connect(runtime)
+        pending = wait(
+            runtime, devices, lambda r: entered.is_set() and r["vox"]["state"] == "HEALTHY"
+        )
+        assert pending["opus"]["state"] == "UNAVAILABLE"
+        assert pending["opus"]["reason"] == "opus_preparing"
+        response = runtime.bridge.exchange(epoch, (None, None))
+        core.update(response, monotonic())
+        # Der Motion-Double meldet ein Ereignis, während die Vorbereitung noch läuft.
+        assert core.requests(monotonic(), permitted=True) == ((1, 1), None)
+        response = runtime.bridge.exchange(epoch, ((1, 1), None))
+        core.update(response, monotonic())
+        active = wait(runtime, devices, lambda r: r["h264"]["state"] == "ACTIVE")
+        assert active["opus"]["reason"] == "opus_preparing"
+        assert codecs.started == 0
+        assert captures.opened == 1
+        release.set()
+        wait(runtime, devices, lambda r: r["opus"]["state"] == "OFF")
+        response = runtime.bridge.exchange(epoch, ((1, 1), None))
+        core.update(response, monotonic())
+        assert core.requests(monotonic(), permitted=True) == ((1, 1), (1, 1))
+        both_active(runtime, devices, epoch, ((1, 1), (1, 1)))
+        assert devices.encoder_started == codecs.started == 1
+    finally:
+        release.set()
+        runtime.close()
+
+
+def test_preparation_error_keeps_video_available_without_audio_grant():
+    codecs = Codecs()
+
+    def prepare():
+        raise RuntimeError("private")
+
+    runtime, devices, _, _, _, _ = setup_runtime(opus_factory=codecs, opus_prepare=prepare)
+    try:
+        poll(runtime, devices)
+        epoch = connect(runtime)
+        failed = wait(runtime, devices, lambda r: r["opus"]["reason"] == "opus_prepare_failed")
+        assert failed["vox"]["state"] == failed["capture"]["state"] == "HEALTHY"
+        assert failed["opus"]["generation"] is None
+        response = runtime.bridge.exchange(epoch, (None, None))
+        core = ComponentState(30)
+        core.update(response, monotonic())
+        assert core.decision(monotonic(), permitted=True).event == "FALLBACK"
+        assert core.requests(monotonic(), permitted=True) == ((1, 1), None)
+        response = runtime.bridge.exchange(epoch, ((1, 1), (1, 1)))
+        assert response["granted"]["audio"] is None
+        wait(runtime, devices, lambda r: r["h264"]["state"] == "ACTIVE")
+        assert codecs.started == 0 and runtime.failure_seen
+    finally:
+        runtime.close()

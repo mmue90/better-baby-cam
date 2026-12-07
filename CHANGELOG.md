@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D8d Videopriorität und GStreamer-Vorbereitung, 07.12.2026
+
+- H.264 startet vor Opus; einmalige asynchrone GStreamer-Vorbereitung ohne Nutzdaten, explizite Nichtverfügbarkeit bis Erfolg. Separate Zeitdiagnose, keine Lockerung von Sicherheitsgrenzen. Zielhardwareprüfung offen.
+
 ## 0.2.1-dev – D8d-diag Hardwareauswertung, 07.12.2026
 
 - Fünf Erststarts, vier fehlerfrei; Starttimeout vor erster PCM-Übergabe in Lauf 1, Recovery erfolgreich. Keine Queuefehler. Vorinitialisierung vorgeschlagen, nur Dokumentation, keine Produktfreigabe.

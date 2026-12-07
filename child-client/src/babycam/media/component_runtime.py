@@ -194,9 +194,7 @@ class ComponentRuntime:
         if self.opus is None:
             records["opus"] = self.publisher.missing("opus", "not_implemented")
         elif preparation != "READY":
-            reason = (
-                self.preparation.reason if preparation == "FAILED" else "opus_preparing"
-            )
+            reason = self.preparation.reason if preparation == "FAILED" else "opus_preparing"
             records["opus"] = self.publisher.missing("opus", reason)
             self.failure_seen |= preparation == "FAILED"
         else:

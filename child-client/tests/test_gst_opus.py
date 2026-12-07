@@ -1,11 +1,20 @@
 """D8d: direkter Regressionstest der Caps-Prüfung ohne StructureWrapper-Zugriff."""
 
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
-from babycam.media.gst_opus import FRAME_NS, GstOpusPipeline, OpusPipelineError, PacketInfo
+from babycam.media import gst_opus
+from babycam.media.gst_opus import (
+    FRAME_NS,
+    REQUIRED_FACTORIES,
+    GstOpusPipeline,
+    GstPreparation,
+    OpusPipelineError,
+    PacketInfo,
+)
 from babycam.media.pcm_handoff import BLOCK_BYTES, PcmBlock
 
 
@@ -141,3 +150,65 @@ def test_optional_appsink_counter_failure_does_not_interrupt_pipeline():
     assert pipeline.pull() is None
     assert pipeline.diagnostics()["appsink_peak_sampled"] == 2
     assert not pipeline.diagnostics()["appsink_level_supported"]
+
+
+def test_prepare_loads_plugins_without_pipeline_or_pcm(monkeypatch):
+    feature = Mock()
+    gst = Mock()
+    gst.is_initialized.return_value = False
+    gst.init_check.return_value = (True, [])
+    gst.ElementFactory.find.return_value = feature
+    monkeypatch.setattr(gst_opus, "_import_gst", lambda: gst)
+    gst_opus.prepare_gstreamer()
+    gst.init_check.assert_called_once_with(None)
+    assert [call.args[0] for call in gst.ElementFactory.find.call_args_list] == list(
+        REQUIRED_FACTORIES
+    )
+    assert feature.load.call_count == len(REQUIRED_FACTORIES)
+    gst.parse_launch.assert_not_called()
+
+
+@pytest.mark.parametrize("init_ok", [False, True])
+def test_preparation_reports_initialization_or_plugin_failure(monkeypatch, init_ok):
+    gst = Mock()
+    gst.is_initialized.return_value = False
+    gst.init_check.return_value = (init_ok, [])
+    gst.ElementFactory.find.return_value = None
+    monkeypatch.setattr(gst_opus, "_import_gst", lambda: gst)
+    with pytest.raises(OpusPipelineError) as error:
+        gst_opus.prepare_gstreamer()
+    expected = "opus_gst_plugin_missing" if init_ok else "opus_gst_init_failed"
+    assert error.value.code == expected
+    gst.parse_launch.assert_not_called()
+
+
+def test_preparation_timeout_cannot_become_ready_after_late_success():
+    entered, release = Event(), Event()
+    clock = SimpleNamespace(now=10.0)
+
+    def prepare():
+        entered.set()
+        release.wait(5)
+
+    preparation = GstPreparation(prepare, clock=lambda: clock.now, timeout=5.0)
+    try:
+        assert preparation.poll(start_allowed=False) == "NEW"
+        assert preparation.poll(start_allowed=True) == "RUNNING"
+        assert entered.wait(1)
+        clock.now = 15.0
+        assert preparation.poll(start_allowed=True) == "FAILED"
+        assert preparation.reason == "opus_prepare_timeout"
+    finally:
+        release.set()
+        preparation.close()
+    assert preparation.poll(start_allowed=True) == "FAILED"
+
+
+def test_preparation_success_is_once_per_process():
+    prepare = Mock()
+    preparation = GstPreparation(prepare)
+    preparation.poll(start_allowed=True)
+    preparation.close()
+    assert preparation.poll(start_allowed=True) == "READY"
+    assert preparation.poll(start_allowed=True) == "READY"
+    prepare.assert_called_once_with()

@@ -71,7 +71,9 @@ def _initialize_gst(gst):
         result = gst.init_check(None)
         ok = result[0] if isinstance(result, tuple) else result
         if not ok:
-            raise OpusPipelineError("opus_gst_init_failed", "GStreamer-Initialisierung fehlgeschlagen")
+            raise OpusPipelineError(
+                "opus_gst_init_failed", "GStreamer-Initialisierung fehlgeschlagen"
+            )
 
 
 def prepare_gstreamer():
@@ -90,7 +92,9 @@ def prepare_gstreamer():
             raise OpusPipelineError(
                 "opus_gst_plugin_missing", "GStreamer-Plugin nicht verfügbar", factory=name
             )
-        LOG.info("opus_prepare_plugin factory=%s elapsed_ms=%.3f", name, (monotonic() - before) * 1000)
+        LOG.info(
+            "opus_prepare_plugin factory=%s elapsed_ms=%.3f", name, (monotonic() - before) * 1000
+        )
 
 
 class GstPreparation:

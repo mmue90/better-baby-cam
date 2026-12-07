@@ -576,3 +576,34 @@ def test_stopping_revokes_gate_and_same_token_cannot_revive():
     with pytest.raises(ValueError):
         bridge.publish(status)
     assert bridge.desired()[1:3] == (None, None)
+
+
+def test_planned_preparation_idle_does_not_trigger_fallback_or_recovery_hold():
+    core = ComponentState(30)
+    status = publication()
+    status["components"]["opus"] = record(
+        "opus", 10.0, "UNAVAILABLE", None, reason="opus_preparing"
+    )
+    pending = gate_status(status)
+    core.update(pending, 10.0)
+    assert core.decision(10.0, permitted=True).state == "DEGRADED"
+    assert core.decision(10.0, permitted=True).event == "IDLE"
+    assert core.requests(10.0, permitted=True) == (None, None)
+    ready = refreshed(pending, 10.1)
+    ready["components"]["opus"] = record("opus", 10.1)
+    ready["off_ready"]["audio"] = [1, 1]
+    core.update(ready, 10.1)
+    assert core.decision(10.1, permitted=True).event == "IDLE"
+    assert core.requests(10.1, permitted=True) == (None, None)
+
+
+def test_real_analysis_failure_during_preparation_not_hidden():
+    core = ComponentState(30)
+    status = publication()
+    status["components"]["opus"] = record(
+        "opus", 10.0, "UNAVAILABLE", None, reason="opus_preparing"
+    )
+    status["components"]["motion"] = record("motion", 10.0, "FAILED", reason="analysis")
+    core.update(gate_status(status), 10.0)
+    assert core.decision(10.0, permitted=True).event == "FALLBACK"
+    assert core.requests(10.0, permitted=True) == (PAIR, None)
