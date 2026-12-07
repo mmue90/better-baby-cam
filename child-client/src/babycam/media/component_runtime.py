@@ -101,7 +101,6 @@ class StatusPublisher:
             return {
                 "capture": self.missing("capture", "not_started"),
                 "vox": self.missing("vox", "not_started"),
-                "opus": self.missing("opus", "not_implemented"),
             }
         source = self.path("capture", report.source)
         vox = (
@@ -111,7 +110,7 @@ class StatusPublisher:
                 "vox", "vox_blocked" if report.vox_phase == "BLOCKED" else "wait_source"
             )
         )
-        return {"capture": source, "vox": vox, "opus": self.missing("opus", "not_implemented")}
+        return {"capture": source, "vox": vox}
 
 
 class ComponentRuntime:
@@ -174,7 +173,9 @@ class ComponentRuntime:
                 self.audio_started = True
         audio = self.audio.poll() if self.audio_started else None
         records.update(self.publisher.audio(audio, self.audio))
-        if self.opus is not None:
+        if self.opus is None:
+            records["opus"] = self.publisher.missing("opus", "not_implemented")
+        else:
             source = self.audio._source.worker if records["capture"]["state"] == "HEALTHY" else None
             self.opus.poll(source)
             if source is None or self.opus.source is not source:
