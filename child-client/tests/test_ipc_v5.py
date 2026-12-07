@@ -329,7 +329,7 @@ def test_core_event_hold_and_recovery_hold():
     status["components"]["motion"].update(active=True, last_event_at=10.1)
     core.update(gate_status(status), 10.1)
     assert core.decision(10.1, permitted=True).event == "ACTIVE"
-    assert core.requests(10.1, permitted=True) == (None, PAIR)
+    assert core.requests(10.1, permitted=True) == (PAIR, None)
     status = refreshed(status, 10.2)
     status["components"]["motion"]["active"] = False
     core.update(gate_status(status), 10.2)
@@ -505,31 +505,59 @@ def test_new_event_during_stop_is_retained_after_off():
     done["components"]["motion"]["active"] = False
     core.update(done, 10.2)
     assert core.decision(10.2, permitted=True).event == "HOLD"
-    assert core.requests(10.2, permitted=True) == (None, (1, 2))
+    assert core.requests(10.2, permitted=True) == ((1, 2), None)
 
 
-def test_opus_first_then_h264_and_fallback_if_opus_fails():
+def test_h264_first_then_opus_and_fallback_if_h264_fails():
     for fail in (False, True):
         status = publication()
         status["components"]["motion"].update(active=True, last_event_at=10.0)
         core = ComponentState(30)
         initial = gate_status(status)
         core.update(initial, 10.0)
-        assert core.requests(10.0, permitted=True) == (None, PAIR)
+        assert core.requests(10.0, permitted=True) == (PAIR, None)
         starting = refreshed(initial, 10.1)
-        starting["off_ready"]["audio"] = None
-        starting["granted"]["audio"] = [1, 1]
-        starting["components"]["opus"] = record("opus", 10.1, "STARTING")
+        starting["off_ready"]["video"] = None
+        starting["granted"]["video"] = [1, 1]
+        starting["components"]["h264"] = record("h264", 10.1, "STARTING")
         core.update(starting, 10.1)
-        assert core.requests(10.1, permitted=True) == (None, PAIR)
+        assert core.requests(10.1, permitted=True) == (PAIR, None)
         result = refreshed(starting, 10.2)
         if fail:
-            result["components"]["opus"] = record("opus", 10.2, "BACKOFF", reason="codec")
-            result["granted"]["audio"] = None
+            result["components"]["h264"] = record("h264", 10.2, "BACKOFF", reason="encoder")
+            result["granted"]["video"] = None
         else:
-            result["components"]["opus"] = record("opus", 10.2, "ACTIVE")
+            result["components"]["h264"] = record("h264", 10.2, "ACTIVE")
         core.update(result, 10.2)
-        assert core.requests(10.2, permitted=True) == (PAIR, None if fail else PAIR)
+        assert core.requests(10.2, permitted=True) == (None if fail else PAIR, PAIR)
+
+
+def test_h264_priority_even_before_off_ack_and_no_wait_on_video_fault():
+    status = publication()
+    status["components"]["motion"].update(active=True, last_event_at=10.0)
+    core = ComponentState(30)
+    initial = gate_status(status)
+    initial["off_ready"]["video"] = None
+    core.update(initial, 10.0)
+    assert core.requests(10.0, permitted=True) == (None, None)
+    failed = refreshed(initial, 10.1)
+    failed["components"]["h264"] = record("h264", 10.1, "BACKOFF", reason="encoder")
+    core.update(failed, 10.1)
+    assert core.requests(10.1, permitted=True) == (None, PAIR)
+
+
+def test_h264_grant_retained_during_slow_opus_start():
+    core = ComponentState(30)
+    status = active_status(10.0)
+    status["components"]["motion"].update(active=True, last_event_at=10.0)
+    status["components"]["opus"] = record("opus", 10.0, "STARTING")
+    core.update(status, 10.0)
+    assert core.requests(10.0, permitted=True) == (PAIR, PAIR)
+    # Audio ist nach der bestehenden 1-s-Startgrenze nicht mehr verfügbar.
+    delayed = refreshed(status, 11.01)
+    delayed["granted"]["audio"] = None
+    core.update(delayed, 11.01)
+    assert core.requests(11.01, permitted=True) == (PAIR, None)
 
 
 def test_stopping_revokes_gate_and_same_token_cannot_revive():

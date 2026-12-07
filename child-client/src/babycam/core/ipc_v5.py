@@ -200,26 +200,28 @@ class ComponentState:
                 name: item["generation"] for name, item in records.items() if name not in ENCODERS
             }
 
-        # Bei zwei neuen Zyklen Opus zuerst. Ein bereits laufender H.264-Zyklus
-        # bleibt unberührt; nach Opus-Fehler wird Video unabhängig angefordert.
+        # Neue gemeinsame Zyklen beginnen mit Video. Audio wartet nur auf einen
+        # verfügbaren Videopfad, nicht auf dessen Recovery. Bestehende Grants bleiben.
         video, audio = result
+        if (
+            audio is not None
+            and self.status["granted"]["audio"] is None
+            and records["opus"]["state"] == "OFF"
+            and wanted[0]
+            and available(self.status, "video", now)
+            and records["h264"]["state"] in ("OFF", "STARTING")
+        ):
+            audio = None
+        # Bereits angelaufenes Audio nicht stoppen, wenn Video später verfügbar wird.
+        # Ein neuer Videostart wartet aber auf einen laufenden Audio-STARTING-Zyklus.
         if (
             video is not None
             and self.status["granted"]["video"] is None
             and records["h264"]["state"] == "OFF"
             and audio is not None
-            and records["opus"]["state"] in ("OFF", "STARTING")
+            and records["opus"]["state"] == "STARTING"
         ):
             video = None
-        # Ein später verfügbarer Audiopfad wartet nur während eines gültigen Videostarts.
-        if (
-            audio is not None
-            and self.status["granted"]["audio"] is None
-            and records["opus"]["state"] == "OFF"
-            and video is not None
-            and records["h264"]["state"] == "STARTING"
-        ):
-            audio = None
         return video, audio
 
 
