@@ -189,6 +189,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ipc-socket", default=None)
     parser.add_argument("--config", default="/etc/babycam/config.yaml")
     parser.add_argument("--duration", type=float)
+    parser.add_argument(
+        "--lab-v5-fault",
+        choices=("camera", "motion", "h264", "capture", "vox", "opus", "preparation"),
+        help="Einmaliger D8e.3-Laborfehler nach stabiler AV-Kodierung bzw. bei Vorbereitung",
+    )
     parser.add_argument("--lab-fail-video-after", type=float)
     parser.add_argument("--lab-fail-audio-after", type=float)
     parser.add_argument("--lab-diagnostics", action="store_true")
@@ -209,6 +214,14 @@ def main(argv: list[str] | None = None) -> int:
         or args.lab_recovery
         or args.lab_ipc_v5
     )
+    if args.lab_v5_fault is not None and (
+        not args.lab_ipc_v5
+        or args.duration is None
+        or not isfinite(args.duration)
+        or not 0 < args.duration <= 600
+        or args.ipc_socket is None
+    ):
+        parser.error("--lab-v5-fault nur mit IPC-v5, privatem Socket und Laufzeit bis 600 s")
     if not (args.check_config or lab_mode):
         parser.print_usage()
         print("babycam-media: Kein produktiver Dienst verfügbar; Labormodus wählen.")
@@ -286,7 +299,11 @@ def main(argv: list[str] | None = None) -> int:
 
             LOG.info("IPC-v5-Komponentenlabor; lokale H.264-/Opus-Kodierung, kein READY")
             return run_components(
-                config, stop, args.duration, ipc_socket=args.ipc_socket or DEFAULT_SOCKET
+                config,
+                stop,
+                args.duration,
+                ipc_socket=args.ipc_socket or DEFAULT_SOCKET,
+                lab_fault=args.lab_v5_fault,
             )
         if args.lab_recovery:
             from babycam.common.protocol import DEFAULT_SOCKET

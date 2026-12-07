@@ -249,8 +249,15 @@ class ComponentRuntime:
                         self.preparation.close()
 
 
-def run_components(config, stop, duration=None, *, ipc_socket):
-    runtime = ComponentRuntime(config)
+def run_components(config, stop, duration=None, *, ipc_socket, lab_fault=None):
+    fault = None
+    if lab_fault is not None:
+        from babycam.media.lab_fault import LabFault
+
+        fault = LabFault(lab_fault)
+    runtime = ComponentRuntime(
+        config, opus_prepare=fault.prepare if lab_fault == "preparation" else None
+    )
     server = IpcServer(ipc_socket, runtime.bridge)
     deadline = None if duration is None else monotonic() + duration
     previous = None
@@ -267,6 +274,8 @@ def run_components(config, stop, duration=None, *, ipc_socket):
             if server.failed.is_set():
                 raise RuntimeError("IPC-v5-Server fehlgeschlagen")
             status = runtime.poll()
+            if fault is not None:
+                fault.poll(runtime, status)
             epoch, video, audio, link = runtime.bridge.desired()
             states = tuple(
                 (name, value["state"], value["generation"], value["reason"])
@@ -293,4 +302,7 @@ def run_components(config, stop, duration=None, *, ipc_socket):
             LOG.info("v5_cleanup worker_finished=true cleanup_safe=true")
         finally:
             server.close()
-    return int(runtime.failure_seen)
+    if fault is not None and not fault.injected:
+        LOG.error("lab_v5_fault_not_injected target=%s", fault.target)
+        return 2
+    return int(runtime.failure_seen or (fault is not None and fault.injected))
