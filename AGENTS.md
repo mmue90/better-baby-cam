@@ -2,7 +2,7 @@
 
 - Antworten, Dokumentation und Codekommentare auf Deutsch; Bezeichner auf Englisch.
 - Vor Änderungen docs/REQUIREMENTS.md, docs/ARCHITECTURE.md, docs/DECISIONS.md, docs/SECURITY.md und relevante Schnittstellen lesen. Anforderungen haben Vorrang; Widersprüche melden.
-- D02, D11, D12 und D16 sind beschlossen; Validierungsstand siehe Register und Testprotokolle. Andere Entwurfsentscheidungen nicht ohne Nutzerfreigabe als beschlossen markieren.
+- D02, D11, D12 und D16 sind beschlossen; Validierungsstand siehe Register und Testprotokolle. R22/R23 und ihr Grundkonzept sind ebenfalls beschlossen; R24 ist ausdrücklich zurückgestellt und nicht im aktuellen Entwicklungs- oder Abnahmeumfang. Andere Entwurfsentscheidungen nicht ohne Nutzerfreigabe als beschlossen markieren.
 - Modular entwickeln, Hardwarezugriffe abstrahieren, Ressourcenbedarf gering halten. Keine Cloud-Pflicht, keine standardmäßige Medienaufzeichnung.
 - Keine eigenen Kryptoprimitiven; sicherheitskritische Architekturänderungen vor Umsetzung erläutern.
 - Fehler sichtbar machen, niemals simulierte Gesundheit als reale Betriebsbereitschaft ausgeben.

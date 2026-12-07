@@ -70,3 +70,7 @@ Medien-Diagnose 05.12.2026: nur explizites Recovery-Labor, numerische Status-/Re
 ## R21 – Mehrere Elternclients (07.12.2026; Entwurf)
 
 Jeden Elternclient separat koppeln und autorisieren. Individuelle Identitäten, Sitzungsbindung, DTLS-Fingerprint-Prüfung, Schlüssel und Replay-Schutz je Peer; keine gemeinsamen privaten Schlüssel oder unverschlüsselte Medienweiterleitung. Entzug einer Peer-Zulassung beendet dessen Sitzungen und Medienfreigaben, nicht die des anderen berechtigten Peers. Ressourcenlimits, Missbrauchsschutz, parallele Konfigurationsbefehle und sichere Wiederverbindung prüfen. Keine Sicherheitsfreigabe.
+
+## R22/R23 – Konfigurationssicherheit (Grundkonzept beschlossen; Review offen)
+
+Nur explizit berechtigte Peers ändern erlaubte Parameter. Revisionsprüfung und atomare Übernahme; keine Geheimnisse in Status, Logs oder Antworten. Physisches Setup-Fenster allein ist keine Authentifizierung. BLE Just Works allein schützt nicht vor MITM; etablierte authentifizierte Sitzung mit gebundener Geräteidentität und sicherem Erstkopplungsnachweis erforderlich. Rate-/Größenlimits, Ablauf, Widerruf, keine Hintergrund-Werbung außerhalb des Fensters. Kein externes Connectivity-Probing in LOCAL_ONLY ohne ausdrückliche Zustimmung; lokale Überwachung nicht von Internetstatus abhängig machen. R24-Portalbrowser/Proxy nicht im aktuellen Umfang; Sicherheitsanforderungen dafür im zurückgestellten Konzept CONFIGURATION_PROVISIONING.md aufbewahrt. Kein Sicherheitsreview oder Freigabe bestätigt.

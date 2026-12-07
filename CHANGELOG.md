@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## R22/R23 und zurückgestelltes R24 – 07.12.2026
+
+- Nutzer bestätigt R22/R23 und das grundlegende Umsetzungskonzept (gemeinsame Konfiguration, BLE, 8-s-Taste, Zeitlimits). R24 als spätere Erweiterung zurückgestellt, nicht verworfen und kein aktuelles Abnahmekriterium.
+- Anforderungen, Architektur, Entscheidungen, Protokoll, Sicherheit, GPIO, Roadmap, TODO, Testplan und Konzept angepasst. Detailentwurf und Validierung offen; kein Code, keine Tests, keine Hardwareänderung.
+
 ## Anforderungsänderung R21 – 07.12.2026
 
 - Nutzeranforderung: ein Kinderclient kann wahlweise einen oder zwei Elternclients gleichzeitig zur Überwachung bedienen. R15 bleibt bestehen.

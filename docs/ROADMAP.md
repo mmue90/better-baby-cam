@@ -33,3 +33,11 @@ Android Alpha 2: PR #24 gemergt. Weitere Integrationshärtung auf Aufgabenbranch
 ## R21 – Erweiterung 07.12.2026
 
 Mehr-Empfänger-Betrieb bereits in Medien-/Netzwerk-/Sicherheitsarchitektur einplanen, nicht erst bei der Elternclient-Oberfläche. Nach Ein-Empfänger-Laborstufe zwei autorisierte Sitzungen und Fehlerisolation integrieren; Ressourcen- und Sicherheitsmessungen mit zwei Elternclients vor Systemabnahme. R15 bleibt unverändert. Abnahme nach R21-Teilprüfungen in TESTPLAN.md.
+
+## R22/R23 – 07.12.2026 (beschlossen)
+
+Konfigurationsvertrag und Autorisierungsmodell vor Produkt-WLAN-/BLE-Integration festlegen; danach Profilwechsel/Rollback, physisches Setup und Erstkopplung. Elternclient und Android nutzen denselben Konfigurationsvertrag. Sicherheits-/Ressourcen- und Hardwaretests vor Abnahme. Kein Einsatz am Kind vor Validierung.
+
+### Spätere Erweiterungen
+
+R24 – Captive Portal zurückgestellt. Kein paralleler Portal-Spike und keine Portal-Abnahme im aktuellen Entwicklungsumfang. Entwurf erhalten; Portalpfad erst nach erneuter Nutzerentscheidung auswählen. R22/R23 dürfen dadurch nicht verzögert werden.
