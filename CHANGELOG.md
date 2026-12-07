@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D8e Prüfvorbereitung, 07.12.2026
+
+- Kalt-/Frühstart- und Sechs-Zyklen-Prüfplan; separater Runner lokal syntaktisch und per Log-Fixture geprüft. Hardwaretests offen, keine Laufzeitcodeänderung oder Produktfreigabe.
+
 ## 0.2.1-dev – D8d Hardwarevergleich bestanden, 07.12.2026
 
 - Fünf fehlerfreie Erststarts mit Videopriorität und Vorinitialisierung; Opus-Nativstart durchschnittlich 25,129 ms. D8d im bisherigen Testumfang abgeschlossen, D8e offen. Langer H.264-Stopp als Prüfpunkt erhalten. Nur Dokumentation, keine Produktfreigabe.
