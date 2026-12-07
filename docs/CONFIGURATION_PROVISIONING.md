@@ -1,6 +1,6 @@
 # Konfiguration, Bluetooth-Provisionierung und Captive Portal
 
-Stand 07.12.2026 – Entwurf zu R22/R23/R24; Anforderungen beschlossen, technische Umsetzung offen.
+Stand 07.12.2026 – R22/R23 und grundlegendes Umsetzungskonzept durch Nutzer beschlossen; Detailentwurf, Implementierung und Abnahme offen. R24 ist als spätere Erweiterung zurückgestellt, nicht Bestandteil des aktuellen Pflicht- oder Abnahmeumfangs.
 
 ## R22 – Gemeinsamer Configuration Manager
 
@@ -10,11 +10,13 @@ Im babycam-core eine einzige Schnittstelle für erlaubte Benutzereinstellungen (
 
 Pi Zero 2 W hat Bluetooth 4.2/BLE und 2,4 GHz WLAN integriert. BlueZ D-Bus GATT-Server und LE-Advertising im Kinderclient; Elternclient BlueZ/GATT-Client (z.B. Bleak prüfen), Android BluetoothGatt und versionsgerechte Berechtigungen. Keine Medien über BLE. Module: provisioning, config_manager, ble_transport, wifi_manager. Kein zweiter Konfigurationsspeicher. GATT-Nachrichten begrenzen und fragmentieren, MTU und Timeouts prüfen.
 
-Vorschlag: vorhandene Pairing-Taste ab 8 s beim Loslassen aktiviert Setup; 3 bis unter 8 s bleibt Pairing, beide 15 s Reset hat Vorrang. 120 s Fenster zum Verbindungsaufbau, authentifizierte Setup-Sitzung maximal 10 min (beides vorläufig), LED-Status ohne Alarmunterdrückung. Nur eine administrative Setup-Sitzung gleichzeitig. Bereits gekoppelte Peer-Identität prüfen; Erstkopplung über physisches Fenster plus vorhandenen QR-/Geräteschlüssel/Geheimnis mit etabliertem geprüftem Authentifizierungsprotokoll. Kein Vertrauen in Bluetooth-Namen/MAC oder Just Works allein. Transport-/Sicherheitsauswahl (z.B. authentifizierter TLS-Kanal über zuverlässige BLE-Byte-Strecke) im Spike prüfen, kein eigener Kryptoprimitiv-Entwurf.
+Beschlossen: vorhandene Pairing-Taste ab 8 s beim Loslassen aktiviert Setup; 3 bis unter 8 s bleibt Pairing, beide 15 s Reset hat Vorrang. 120 s Fenster zum Verbindungsaufbau, authentifizierte Setup-Sitzung maximal 10 min, LED-Status ohne Alarmunterdrückung. Nur eine administrative Setup-Sitzung gleichzeitig. Bereits gekoppelte Peer-Identität prüfen; Erstkopplung über physisches Fenster plus vorhandenen QR-/Geräteschlüssel/Geheimnis mit etabliertem geprüftem Authentifizierungsprotokoll. Kein Vertrauen in Bluetooth-Namen/MAC oder Just Works allein. Transport-/Sicherheitsauswahl (z.B. authentifizierter TLS-Kanal über zuverlässige BLE-Byte-Strecke) im Spike prüfen, kein eigener Kryptoprimitiv-Entwurf.
 
-Ablauf: physische Aktivierung, Scan, Authentifizierung, vom Kinderclient ausgeführter WLAN-Scan, Profil auswählen, Zugangsdaten verschlüsselt write-only übergeben, NetworkManager-D-Bus verbindet, IP-/Portal-/Peer-Status zurückmelden, bestätigen oder zurückrollen. BLE-Session beenden/Advertising stoppen. Kein Cloudbedarf. Bestehende WLAN-Medien möglichst weiterführen; Funkkoexistenz messen, Netzwerkwechsel kann Überwachung unterbrechen und muss angezeigt werden.
+Ablauf: physische Aktivierung, Scan, Authentifizierung, vom Kinderclient ausgeführter WLAN-Scan, Profil auswählen, Zugangsdaten verschlüsselt write-only übergeben, NetworkManager-D-Bus verbindet, IP-/Peer-Verbindungsstatus zurückmelden, bestätigen oder zurückrollen. BLE-Session beenden/Advertising stoppen. Kein Cloudbedarf. Bestehende WLAN-Medien möglichst weiterführen; Funkkoexistenz messen, Netzwerkwechsel kann Überwachung unterbrechen und muss angezeigt werden.
 
-## R24 – Captive Portal
+## R24 – Captive Portal (zurückgestellt)
+
+Die folgenden Varianten werden ausschließlich als Entwurf für eine spätere Erweiterung aufbewahrt. Kein Portal-Spike, Browser, Proxy, CAPPORT-Workflow oder Portal-Abnahme in der aktuellen Entwicklungsphase. Erst nach erneuter Nutzerfreigabe einplanen. Normale WLAN-Einrichtung, Profil-Rollback und lokale Überwachung ohne Internet bleiben Teil von R22/R23 bzw. R03/R05/R08.
 
 WLAN-Verbindung und Portal-Freigabe sind unterschiedliche Zustände. NetworkManager CheckConnectivity und CAPPORT (RFC 8910/8908, soweit vorhanden) als Hinweise; Zustände PORTAL_REQUIRED, LIMITED, INTERNET_AVAILABLE getrennt vom lokalen Peer-Status. Connectivity-Checks nur im geeigneten Modus mit dokumentiertem Ziel; LOCAL_ONLY ohne externe Kontakte. Portalanmeldung ist nicht standardisiert; ein Telefonlogin schaltet häufig nur das Telefon frei (IP/MAC/Sitzungsbindung). Eine Portal-URL auf dem Telefon zu öffnen oder Cookies zu kopieren genügt nicht generell.
 
@@ -28,7 +30,7 @@ C – auf Elternclient/Android gerenderter Browser über temporären authentifiz
 
 D – Betreiberfreigabe für Headless-/IoT-Gerät oder Voucher sofern angeboten; keine MAC-Imitation oder Umgehung. DIRECT als offline-Alternative, wenn Portal nicht nutzbar. Separat prüfen, ob Elternclient selbst Portal-Login benötigt und ob Client Isolation TURN erfordert. Relay hilft erst bei erreichbarem Internet, nicht beim Login selbst.
 
-Empfehlung: A/D als erlaubte Fallbacks dokumentieren, B/C im Labor vergleichen (einfache Nutzungsbedingungen, Voucher, HTTPS und JS, Gerätebindung, Ablauf, Isolation). Kein universelles Auto-Login versprechen. R24 erst nach integrierter unterstützter Portal-Anmeldung abnehmen. Keine zusätzliche Hardware oder Browsertechnik verbindlich entschieden.
+Empfehlung für eine spätere Wiederaufnahme: A/D als erlaubte Fallbacks dokumentieren, B/C im Labor vergleichen (einfache Nutzungsbedingungen, Voucher, HTTPS und JS, Gerätebindung, Ablauf, Isolation). Kein universelles Auto-Login versprechen. R24 erst nach integrierter unterstützter Portal-Anmeldung abnehmen. Keine zusätzliche Hardware oder Browsertechnik verbindlich entschieden.
 
 ## Referenzen
 

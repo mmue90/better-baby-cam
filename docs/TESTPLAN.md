@@ -185,10 +185,14 @@ D7-Nachtrag 06.12.2026: Nutzer schloss SSH kurz nach Start; Runner-Verlust plaus
 
 Status: geplant, nicht ausgeführt. Bestehende Zielwerte und verbindliche Anforderungen gelten weiter; keine Freigabe aus Ein-Empfänger-Tests ableiten.
 
-## R22–R24 – geplante Teilprüfungen (07.12.2026)
+## R22/R23 – geplante Teilprüfungen (07.12.2026)
 
 - R22: berechtigte Änderung und persistenter Neustart, ungültige Werte, unberechtigte/alte Anfragen, zwei Elternclients mit gleicher Revision, Media-Übernahmefehler und Rollback, geheime Felder nicht auslesbar; Ausfall-/Sicherheitsalarme bleiben wirksam.
 - R23: Setup ohne WLAN über Linux-Elternclient und Android-App, bereits gekoppelt und Erstkopplung, falsche Identität/Replay/MITM, Tastergrenzen/Reset-Konflikt, Timeout/Widerruf, beschädigte/zu große Nachrichten, Verbindungsabbruch und falsches WLAN-Passwort, Rückkehr zum alten Profil; WLAN/BLE-Koexistenz und Energie messen.
+Status R22/R23: offen. Lokalen Betrieb ohne Internet, Rollback und Alarm bei tatsächlichem Verbindungsverlust prüfen; keine Portal-Anmeldung als Voraussetzung.
+
+### R24 – zurückgestellte Teilprüfungen (nicht im aktuellen Abnahmeumfang)
+
 - R24: Laborportal mit HTTP-Redirect, HTTPS-Login, Nutzungsbedingungen/Voucher, getrennte Freigabe je Gerät, abgelaufene Sitzung, Client Isolation, kein Internet ohne Portal, CAPPORT soweit vorhanden, ungültiges Zertifikat, JavaScript/Cookies, Anmeldefehler, Reconnect/Rollback, kein offener Proxy/Geheimnisleck. Lokale Überwachung ohne Internet und Alarm bei tatsächlichem Verbindungsverlust prüfen; erlaubter Reiserouter/DIRECT als Alternativen. Ressourcen des Browserpfads messen. Keine universelle Portal-Kompatibilität unterstellen.
 
-Status: alle neuen Teilprüfungen offen; bestehende Test-IDs bleiben unverändert.
+Status R24: zurückgestellt, nicht ausgeführt; erst nach erneuter Freigabe einplanen. Bestehende Test-IDs bleiben unverändert.

@@ -64,6 +64,8 @@ Ergänzung zu R09/R10 (Nutzerwunsch, 04.12.2026): Normales Atmen und leichtes Be
 
 **R23 – Bluetooth-Konfiguration:** Durch eine definierte physische Tastenbetätigung muss der Kinderclient einen zeitlich begrenzten, lokal nutzbaren Bluetooth-Konfigurationsmodus bereitstellen. Ein Elternclient oder die Android-App muss nach sicherer Authentifizierung Einstellungen vornehmen können, insbesondere WLAN-Profile einrichten bzw. ändern, auch ohne bestehende WLAN-Verbindung. Bluetooth ersetzt nicht die WLAN-Medienübertragung.
 
-**R24 – Captive Portal:** WLAN mit vorgeschalteter browserbasierter Anmeldeseite muss nutzbar sein. Ein Benutzer muss erforderliche Anmeldeschritte für den Kinderclient durchführen können; Portalstatus, fehlende Freigabe und erneute Anmeldepflicht müssen angezeigt werden. Keine Umgehung von Netzrichtlinien oder Zertifikatsprüfung. R03/R04/R05/R06/R08 bleiben unverändert. Unterstützte Portaltypen, technische Umsetzung und Abnahme offen; bei inkompatiblen Netzen klarer Fehler und alternative Verbindung.
+### Zurückgestellte Erweiterung (nicht im aktuellen Pflichtumfang)
 
-R22–R24 beschlossen als Anforderungen; Lösungsvorschläge siehe CONFIGURATION_PROVISIONING.md. Implementierung und Abnahme offen.
+**R24 – Captive Portal (zurückgestellt):** WLAN mit vorgeschalteter browserbasierter Anmeldeseite muss nutzbar sein. Ein Benutzer muss erforderliche Anmeldeschritte für den Kinderclient durchführen können; Portalstatus, fehlende Freigabe und erneute Anmeldepflicht müssen angezeigt werden. Keine Umgehung von Netzrichtlinien oder Zertifikatsprüfung. R03/R04/R05/R06/R08 bleiben unverändert. Unterstützte Portaltypen, technische Umsetzung und Abnahme offen; bei inkompatiblen Netzen klarer Fehler und alternative Verbindung.
+
+R22 und R23 sind einschließlich des grundlegenden Umsetzungskonzepts durch den Nutzer beschlossen; Implementierung und Abnahme offen. R24 bleibt unter derselben ID als spätere Erweiterung erhalten, ist keine Abnahmebedingung der aktuellen Entwicklungsphase und wird erst nach gesonderter Freigabe wieder eingeplant. Siehe CONFIGURATION_PROVISIONING.md.
