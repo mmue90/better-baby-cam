@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D8d-Wiederholung, 07.12.2026
+
+- Nativer Opus-Test bestanden (100/100 Pakete). Kombinierter Betrieb teilweise bestanden: H.264-PTS-Fehler mit selektiver Recovery und unerwünschter Recovery-Hold nach normalem Stopp. Nacharbeit offen, nur Dokumentation, keine Produktfreigabe.
+
 ## 0.2.1-dev – D8d Caps-Korrektur, 07.12.2026
 
 - Erster nativer D8d-Test an StructureWrapper abgebrochen. Direkte Gst.Caps-Formatprüfung und sieben pull()-Regressionstests; Wiederholung auf Zielhardware offen.
