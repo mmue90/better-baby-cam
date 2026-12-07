@@ -90,6 +90,7 @@ class ComponentState:
                 "not_started",
                 "wait_source",
                 "camera_unavailable",
+                "opus_preparing",
             )
 
         return any(
@@ -120,6 +121,18 @@ class ComponentState:
             return False
         return True
 
+    def _preparing(self, now, usable, analyses):
+        records = self.status["components"]
+        opus = records["opus"]
+        return (
+            usable[0]
+            and analyses
+            and fresh(records["capture"], "capture", now)
+            and opus["state"] == "UNAVAILABLE"
+            and opus["reason"] == "opus_preparing"
+            and 0 <= now - opus["observed_at"] <= STATUS_MAX_AGE
+        )
+
     def _track(self, now):
         if not current(self.status, now):
             return
@@ -127,6 +140,9 @@ class ComponentState:
             return
         self._initial = False
         usable, analyses = self._health(now)
+        # Geplante Vorbereitung allein ist kein Recovery-Ereignis.
+        if self._preparing(now, usable, analyses):
+            return
         degraded = not all(usable) or not analyses
         if degraded:
             self._degraded = True
@@ -149,7 +165,8 @@ class ComponentState:
         self._track(now)
         if not any(usable):
             return DomainDecision("FAILED", "UNAVAILABLE", False, False)
-        if not all(usable) or not analyses:
+        preparing = self._preparing(now, usable, analyses)
+        if (not all(usable) or not analyses) and not preparing:
             return DomainDecision("DEGRADED", "FALLBACK", *(permitted and ok for ok in usable))
         records = self.status["components"]
         last = max(
@@ -172,13 +189,14 @@ class ComponentState:
             if self._recovered_at is None
             else max(0, self._events.hold_seconds - (now - self._recovered_at))
         )
+        state = "DEGRADED" if preparing else "MONITORING"
         if permitted and remaining > event.hold_remaining:
-            return DomainDecision("MONITORING", "RECOVERY_HOLD", True, True, remaining)
+            return DomainDecision(state, "RECOVERY_HOLD", True, not preparing, remaining)
         return DomainDecision(
-            "MONITORING",
+            state,
             event.state,
             event.encoding_requested,
-            event.encoding_requested,
+            event.encoding_requested and not preparing,
             event.hold_remaining,
         )
 

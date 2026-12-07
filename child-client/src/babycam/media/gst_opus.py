@@ -1,9 +1,16 @@
 """Lokale Opus-Pipeline; sämtliche GStreamer-Aufrufe im Besitzerthread."""
 
+import logging
 from dataclasses import dataclass
+from threading import Thread
+from time import monotonic
 
 from babycam.media.pcm_handoff import BLOCK_BYTES
 
+LOG = logging.getLogger(__name__)
+PREPARE_TIMEOUT = 5.0
+PREPARE_JOIN_TIMEOUT = 6.0
+REQUIRED_FACTORIES = ("appsrc", "audioconvert", "capsfilter", "opusenc", "appsink")
 FRAME_NS = 20_000_000
 PIPELINE = (
     "appsrc name=pcm is-live=true format=time block=false "
@@ -50,9 +57,111 @@ def bus_error_details(message):
         return {"bus_domain": None, "bus_code": None}
 
 
+def _import_gst():
+    import gi
+
+    gi.require_version("Gst", "1.0")
+    from gi.repository import Gst
+
+    return Gst
+
+
+def _initialize_gst(gst):
+    if not gst.is_initialized():
+        result = gst.init_check(None)
+        ok = result[0] if isinstance(result, tuple) else result
+        if not ok:
+            raise OpusPipelineError("opus_gst_init_failed", "GStreamer-Initialisierung fehlgeschlagen")
+
+
+def prepare_gstreamer():
+    """Nur Bibliotheken/Plugins laden; keine Pipeline und kein PCM-Verbraucher."""
+    started = monotonic()
+    gst = _import_gst()
+    imported = monotonic()
+    LOG.info("opus_prepare_import elapsed_ms=%.3f", (imported - started) * 1000)
+    _initialize_gst(gst)
+    initialized = monotonic()
+    LOG.info("opus_prepare_init elapsed_ms=%.3f", (initialized - imported) * 1000)
+    for name in REQUIRED_FACTORIES:
+        before = monotonic()
+        feature = gst.ElementFactory.find(name)
+        if feature is None or feature.load() is None:
+            raise OpusPipelineError(
+                "opus_gst_plugin_missing", "GStreamer-Plugin nicht verfügbar", factory=name
+            )
+        LOG.info("opus_prepare_plugin factory=%s elapsed_ms=%.3f", name, (monotonic() - before) * 1000)
+
+
+class GstPreparation:
+    """Einmalige, überwachte Vorbereitung ohne Blockieren des Steuerthreads."""
+
+    def __init__(self, prepare=prepare_gstreamer, *, clock=monotonic, timeout=PREPARE_TIMEOUT):
+        self.prepare = prepare
+        self.clock = clock
+        self.timeout = timeout
+        self.state = "NEW"
+        self.reason = None
+        self.thread = None
+        self.started_at = None
+        self.finished_at = None
+        self.error = None
+
+    def _run(self):
+        try:
+            self.prepare()
+        except Exception as exc:
+            self.error = "opus_prepare_failed"
+            LOG.warning(
+                "opus_prepare_error code=%s exception=%s",
+                exc.code if isinstance(exc, OpusPipelineError) else self.error,
+                type(exc).__name__,
+            )
+        finally:
+            self.finished_at = self.clock()
+
+    def poll(self, *, start_allowed):
+        if self.state == "NEW" and start_allowed:
+            self.started_at = self.clock()
+            self.state = "RUNNING"
+            self.thread = Thread(target=self._run, name="babycam-gst-prepare", daemon=True)
+            try:
+                self.thread.start()
+            except Exception:
+                self.state = "FAILED"
+                self.reason = "opus_prepare_thread_error"
+        if self.state != "RUNNING":
+            return self.state
+        # Thread-Ende ist die Freigabebarriere; kein paralleles Gst.init/Plugin-Laden.
+        if not self.thread.is_alive():
+            if self.finished_at is None or self.error is not None:
+                self.reason = self.error or "opus_prepare_failed"
+            elif self.finished_at - self.started_at >= self.timeout:
+                self.reason = "opus_prepare_timeout"
+            else:
+                self.state = "READY"
+                LOG.info(
+                    "opus_prepare_ready elapsed_ms=%.3f",
+                    (self.finished_at - self.started_at) * 1000,
+                )
+                return self.state
+        elif self.clock() - self.started_at >= self.timeout:
+            self.reason = "opus_prepare_timeout"
+        if self.reason is not None:
+            self.state = "FAILED"
+            LOG.warning("opus_prepare_failed code=%s", self.reason)
+        return self.state
+
+    def close(self):
+        if self.thread is not None and self.thread.ident is not None:
+            self.thread.join(timeout=PREPARE_JOIN_TIMEOUT)
+            if self.thread.is_alive():
+                raise RuntimeError("GStreamer-Vorbereitungs-Cleanup nicht bestätigt")
+
+
 class GstOpusPipeline:
     def __init__(self):
-        # Auch eine fehlende Bibliothek wird erst im freigegebenen Worker sichtbar.
+        # Die Pipeline selbst entsteht erst im freigegebenen Worker.
         self.pipeline = None
         self.gst = None
         self.origin = None
@@ -61,15 +170,13 @@ class GstOpusPipeline:
         self.appsink_level_supported = False
 
     def start(self):
-        import gi
-
-        gi.require_version("Gst", "1.0")
-        from gi.repository import Gst
-
-        Gst.init(None)
+        Gst = _import_gst()
+        _initialize_gst(Gst)
         self.gst = Gst
         self.expected_caps = Gst.Caps.from_string("audio/x-opus,channels=(int)1")
+        before = monotonic()
         self.pipeline = Gst.parse_launch(PIPELINE)
+        LOG.info("opus_pipeline_parse elapsed_ms=%.3f", (monotonic() - before) * 1000)
         self.src = self.pipeline.get_by_name("pcm")
         self.sink = self.pipeline.get_by_name("encoded")
         self.bus = self.pipeline.get_bus()
@@ -80,9 +187,13 @@ class GstOpusPipeline:
             )
         except Exception:
             self.appsink_level_supported = False
+        before = monotonic()
         if self.pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
             raise OpusPipelineError("opus_playing_failed", "Opus-Pipeline-Start fehlgeschlagen")
+        LOG.info("opus_pipeline_playing elapsed_ms=%.3f", (monotonic() - before) * 1000)
+        before = monotonic()
         result, state, _ = self.pipeline.get_state(Gst.SECOND // 2)
+        LOG.info("opus_pipeline_wait elapsed_ms=%.3f", (monotonic() - before) * 1000)
         if result == Gst.StateChangeReturn.FAILURE or state != Gst.State.PLAYING:
             raise OpusPipelineError("opus_playing_timeout", "Opus-Pipeline nicht PLAYING")
 

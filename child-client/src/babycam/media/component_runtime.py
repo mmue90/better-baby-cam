@@ -5,7 +5,7 @@ import logging
 from time import monotonic
 
 from babycam.media.audio_components import AudioComponents
-from babycam.media.gst_opus import GstOpusPipeline
+from babycam.media.gst_opus import GstOpusPipeline, GstPreparation, prepare_gstreamer
 from babycam.media.ipc_server import IpcServer
 from babycam.media.ipc_v5_bridge import ComponentBridge
 from babycam.media.opus_components import OpusSlot
@@ -124,6 +124,7 @@ class ComponentRuntime:
         video_factory=VideoComponents,
         audio_factory=AudioComponents,
         opus_factory=GstOpusPipeline,
+        opus_prepare=None,
     ):
         self.config = config
         self.bridge = ComponentBridge() if bridge is None else bridge
@@ -135,6 +136,11 @@ class ComponentRuntime:
         )
         self.audio = audio_factory(config.sound, startup_timeout=config.startup_timeout)
         self.opus = None if opus_factory is None else OpusSlot(self.bridge, opus_factory)
+        if opus_prepare is None and opus_factory is GstOpusPipeline:
+            opus_prepare = prepare_gstreamer
+        self.preparation = (
+            GstPreparation(opus_prepare) if self.opus is not None and opus_prepare else None
+        )
         self.publisher = StatusPublisher()
         self.audio_started = False
         self.startup_finished = False
@@ -173,10 +179,27 @@ class ComponentRuntime:
                 self.audio_started = True
         audio = self.audio.poll() if self.audio_started else None
         records.update(self.publisher.audio(audio, self.audio))
+        # Aufnahme und Analyse zuerst; Vorbereitung ist keine Encoderfreigabe.
+        if audio is not None and (
+            audio.source.recovery_phase not in ("INITIAL", "HEALTHY")
+            or audio.vox_phase in ("HEALTHY", "BACKOFF", "BLOCKED", "EXHAUSTED", "RESTARTING")
+        ):
+            self.startup_finished = True
+        source = self.audio._source.worker if records["capture"]["state"] == "HEALTHY" else None
+        preparation = (
+            "READY"
+            if self.preparation is None
+            else self.preparation.poll(start_allowed=self.startup_finished and source is not None)
+        )
         if self.opus is None:
             records["opus"] = self.publisher.missing("opus", "not_implemented")
+        elif preparation != "READY":
+            reason = (
+                self.preparation.reason if preparation == "FAILED" else "opus_preparing"
+            )
+            records["opus"] = self.publisher.missing("opus", reason)
+            self.failure_seen |= preparation == "FAILED"
         else:
-            source = self.audio._source.worker if records["capture"]["state"] == "HEALTHY" else None
             self.opus.poll(source)
             if source is None or self.opus.source is not source:
                 reason = "opus_blocked" if self.opus.state == "BLOCKED" else "wait_source"
@@ -191,13 +214,6 @@ class ComponentRuntime:
                     snapshot=self.opus.snapshot,
                 )
             self.failure_seen |= self.opus.failure_seen
-        # Keine zusätzliche Encoder-Startlast während der initialen Audioinitialisierung.
-        # Bei einem Audiofehler bleibt Video dagegen verfügbar.
-        if audio is not None and (
-            audio.source.recovery_phase not in ("INITIAL", "HEALTHY")
-            or audio.vox_phase in ("HEALTHY", "BACKOFF", "BLOCKED", "EXHAUSTED", "RESTARTING")
-        ):
-            self.startup_finished = True
         status = {"published_at": monotonic(), "components": records}
         self.bridge.publish(status)
         # Video zuerst quittieren, damit der Core den ersten Bildpfad bevorzugt.
@@ -228,7 +244,11 @@ class ComponentRuntime:
                 if self.opus is not None:
                     self.opus.close()
             finally:
-                self.audio.close()
+                try:
+                    self.audio.close()
+                finally:
+                    if self.preparation is not None:
+                        self.preparation.close()
 
 
 def run_components(config, stop, duration=None, *, ipc_socket):
