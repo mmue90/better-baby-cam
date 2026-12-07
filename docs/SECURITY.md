@@ -66,3 +66,7 @@ IPC-v3-Hardwareteilprüfung 04.12.2026: Bei Audiofehler bleibt Video unter beste
 IPC-v4-Recovery-Labor: neue Mediengeneration widerruft nur deren Freigabe; gültige gemeinsame Lease, individuelle Frische und neue generationstreue Anfrage erforderlich. Video-OFF-Quittierung pro Epoch/Generation. Kein autonomes Streaming bei IPC-Verlust. Kein Hardware-Reopen ohne Worker-Ende und Cleanup-Nachweis. BLOCKED bei unklarem Cleanup, keine erzwungene parallele Hardwareöffnung. Same-UID-Labor, keine Peer-Autorisierung, native Blockaden/Prozessabsturz bleiben gemeinsame Fehlerdomäne. CHILD_RECOVERY.md.
 
 Medien-Diagnose 05.12.2026: nur explizites Recovery-Labor, numerische Status-/Ressourcendaten, keine Medieninhalte oder neue IPC-/Netzfreigabe. Startvergleich nur initial, keine Freigabe vor gültigem Core-Abgleich. Cleanup-Bestätigung vor erneutem Start im Serienrunner. Keine automatische thermische Schutzfunktion. CHILD_MEDIA_DIAGNOSTICS.md.
+
+## R21 – Mehrere Elternclients (07.12.2026; Entwurf)
+
+Jeden Elternclient separat koppeln und autorisieren. Individuelle Identitäten, Sitzungsbindung, DTLS-Fingerprint-Prüfung, Schlüssel und Replay-Schutz je Peer; keine gemeinsamen privaten Schlüssel oder unverschlüsselte Medienweiterleitung. Entzug einer Peer-Zulassung beendet dessen Sitzungen und Medienfreigaben, nicht die des anderen berechtigten Peers. Ressourcenlimits, Missbrauchsschutz, parallele Konfigurationsbefehle und sichere Wiederverbindung prüfen. Keine Sicherheitsfreigabe.
