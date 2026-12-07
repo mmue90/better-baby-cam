@@ -122,9 +122,7 @@ class GstOpusPipeline:
         level = self.src.get_property("current-level-buffers")
         self.appsrc_peak = max(self.appsrc_peak or 0, level)
         if level >= 2:
-            raise OpusPipelineError(
-                "opus_appsrc_full", "Opus-appsrc überfüllt", appsrc_level=level
-            )
+            raise OpusPipelineError("opus_appsrc_full", "Opus-appsrc überfüllt", appsrc_level=level)
         Gst = self.gst
         if self.origin is None:
             self.origin = block.pts_ns
