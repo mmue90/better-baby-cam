@@ -20,3 +20,7 @@ GPIO21 reservieren. INMP441 VDD 3,3 V, L/R an GND (links), gemeinsame Masse. VEM
 IR-Laboraufbau: 5 V → PTC → vier parallele Zweige mit je 120 Ω und zwei TSAL6400 in Reihe → AO3400A Low-Side → GND. Gate GPIO24 über 100 Ω, 10 kΩ Pulldown; 470 µF und 100 nF an Versorgung. Nominell 20 mA je Zweig bei Vf 1,3 V, ca. 0,4 W gesamt. Worst-case Strom, thermische und optische Sicherheit prüfen. Keine Freigabe am Kind. Elternclient-Belegung offen.
 
 Audio-Laborkandidat 03.12.2026: adau7002-simple als reines Capture-Overlay prüfen; keine Pinänderung. INMP441 links, 3,3 V. BCM21 (physischer Pin 40) bleibt reserviert. googlevoicehat-soundcard nicht zusätzlich aktivieren (belegt BCM16). Siehe CHILD_AUDIO.md; elektrische und Treiberprüfung offen.
+
+## R23 – Bluetooth-Setup (Vorschlag, 07.12.2026)
+
+Keine neue GPIO-Belegung oder Hardwareänderung nötig. Bestehende Pairing-Taste BCM17: vorgeschlagen 3 bis unter 8 s für Kopplung, ab 8 s für BLE-Setup (ersetzt den bisherigen allgemeinen WLAN-Setup-Auslöser, sofern bestätigt); Shutdown BCM27 und beide Tasten 15 s Reset unverändert. Erst bei Loslassen eindeutig auslösen, Kombination priorisieren, keine versehentliche Einzelaktion; bestehende Alarmanzeige nicht verdecken. LED-Muster, Dauer (Vorschlag 120 s Anmeldefenster, max. 10 min aktive Setup-Sitzung) und Rückfall auf Setup-AP erst festlegen und testen. Nicht beschlossen.

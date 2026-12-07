@@ -149,3 +149,7 @@ Android Abschnitte 4/5 (06.12.2026): PR #24 gemergt, CI am Revert-Stand erfolgre
 ## R21 – Mehr-Empfänger-Betrieb (07.12.2026, offen)
 
 O03/O04/O07/O10/O11/O05/O06/O12/O20: Zwei unabhängige autorisierte Elternsitzungen, gemeinsamer Encoder (Machbarkeit), getrennte Warteschlangen, Heartbeat, Live-Leases, Peer-Widerruf, Konfigurationskonflikte, DIRECT-/Relay-Topologie und Ressourcenbudget spezifizieren. Ein- und Zwei-Empfänger-Betrieb auf Zielhardware vergleichen; Abnahme gemäß R21-Teilprüfungen in TESTPLAN.md. Bestehende Ein-Empfänger-Laborimplementierung nicht als R21-konform werten. Keine neue Aufgaben-ID.
+
+## R22–R24 – offene Arbeiten (07.12.2026)
+
+O05/O11: Konfigurationsschema, Rollen, Revisionskonflikte, persistente Transaktionen/Media-Übernahme, authentifiziertes BLE-Bootstrap; O14: eindeutige Taster-/LED-Logik; O03/O04/O18/O19/O20: BlueZ/Android/Linux-Interop, parallele WLAN-/BLE-Last und Rechte; O06/O12/O18: Portal-Erkennung, Anmeldepfad aus Netzkontext des Kinderclients, Isolation, Ablauf und Rollback, DIRECT-/Relay-Alternativen. Erst Laborspike, dann Architekturfreigabe. Keine neue Aufgaben-ID.

@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## R22–R24 – 07.12.2026
+
+- Nutzeranforderungen Fernkonfiguration, physisch aktivierbares BLE-Setup und Captive-Portal-WLAN ergänzt. Konfigurations-, Sicherheits-, Netzwerk- und Testentwürfe aktualisiert; keine technische Freigabe, kein Code, keine Tests. Details docs/CONFIGURATION_PROVISIONING.md.
+
 ## Anforderungsänderung R21 – 07.12.2026
 
 - Nutzeranforderung: ein Kinderclient kann wahlweise einen oder zwei Elternclients gleichzeitig zur Überwachung bedienen. R15 bleibt bestehen.

@@ -108,3 +108,7 @@ Nutzerentscheidung 06.12.2026 – D5 vorläufig beendet: Die beobachtete technis
 ## Ergänzung 07.12.2026 – R21 / D08
 
 Status: R21 durch Nutzer bestätigt, bisheriger Vorschlag D08 (ein aktiver Zuschauer je Kamera) verworfen als Zielarchitektur. Ein-Empfänger-Laborstufen bleiben als Zwischenschritte zulässig, erfüllen aber R21 nicht. Vorschlag: eine gemeinsame lokale Erkennung und möglichst ein gemeinsamer H.264-/Opus-Encoding-Pfad mit zwei unabhängigen autorisierten Medien- und Kontrollsitzungen. Alternativen und Ressourcenbedarf auf dem Zielgerät prüfen; konkrete GStreamer-/WebRTC-Topologie, Sitzungslimits, App-Kombinationen und Konfliktregeln noch nicht beschlossen. Keine Implementierung oder Abnahme.
+
+## R22–R24 – 07.12.2026
+
+Nutzerbestätigte Anforderungen: berechtigte Fernkonfiguration, physisch aktivierbares Bluetooth-Setup, Captive-Portal-WLAN. Technische Lösungsvorschläge (nicht beschlossen): gemeinsame Konfigurationsverwaltung, BlueZ/BLE-GATT, vorhandene Taste mit 8-s-Auslösung, browserbasierte Anmeldung über Kinderclient-Netzwerk bzw. privater Reiserouter als erlaubte Alternative. Auswahl des Portalpfads erst nach Ressourcen-/Sicherheits-Spike. Keine neue verbindliche Hardwareentscheidung, keine Implementierung. Details CONFIGURATION_PROVISIONING.md.
