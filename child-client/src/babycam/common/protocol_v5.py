@@ -82,7 +82,11 @@ def validate_status(status, now):
         if not isinstance(record, dict) or set(record) != KEYS:
             raise ValueError("Ungültige IPC-v5-Komponentenfelder")
         state = record["state"]
-        states = ("OFF", "STARTING", "ACTIVE") if name in ENCODERS else ("STARTING", "HEALTHY")
+        states = (
+            ("OFF", "STARTING", "ACTIVE", "STOPPING")
+            if name in ENCODERS
+            else ("STARTING", "HEALTHY")
+        )
         if state not in (*states, *FAULTS, "RECOVERING"):
             raise ValueError("Ungültiger IPC-v5-Komponentenzustand")
         gen = generation(record)
@@ -204,6 +208,7 @@ class StatusHistory:
             or (a == "RECOVERING" and b == "STARTING")
             or (a in ("HEALTHY", "ACTIVE") and b in ("STARTING", "RECOVERING", "OFF"))
             or (name in ENCODERS and a != "OFF" and b == "OFF")
+            or (a == "STOPPING" and b in ("STARTING", "ACTIVE"))
             or (old_progress is not None and (progress is None or progress < old_progress))
             or (new["count"] == old["count"] and progress != old_progress)
             or (

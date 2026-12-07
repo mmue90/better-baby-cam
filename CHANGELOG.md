@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D8d Start-/Stoppkoordination, 07.12.2026
+
+- Gestaffelte Opus-/H.264-Freigaben, STOPPING, begrenzte normale Stopptransaktion, zusätzliche PTS- und native Timing-Diagnose. Sechs Regressionstests; Hardwarewiederholung offen, keine Produktfreigabe.
+
 ## 0.2.1-dev – D8d-Wiederholung, 07.12.2026
 
 - Nativer Opus-Test bestanden (100/100 Pakete). Kombinierter Betrieb teilweise bestanden: H.264-PTS-Fehler mit selektiver Recovery und unerwünschter Recovery-Hold nach normalem Stopp. Nacharbeit offen, nur Dokumentation, keine Produktfreigabe.

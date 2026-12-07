@@ -171,7 +171,15 @@ class EncoderSession:
         if not self._permitted():
             return
         self._attempted = True
-        self._encoder.start()
+        started = monotonic()
+        try:
+            self._encoder.start()
+        finally:
+            LOG.info(
+                "h264_native_start generation=%s elapsed_ms=%.3f",
+                self.token,
+                (monotonic() - started) * 1000,
+            )
         self._thread = Thread(target=self._run, name="babycam-h264-d8", daemon=True)
         self._thread.start()
 
@@ -193,6 +201,13 @@ class EncoderSession:
                     self.health.fail(self.token, "encoder_first_keyframe")
                     break
                 if previous is not None and not 0 < pts - previous <= 120_000:
+                    LOG.warning(
+                        "h264_pts_gap generation=%s previous_us=%d current_us=%d delta_us=%d",
+                        self.token,
+                        previous,
+                        pts,
+                        pts - previous,
+                    )
                     self.health.fail(self.token, "encoder_pts_gap")
                     break
                 previous = pts
@@ -222,7 +237,15 @@ class EncoderSession:
             if self._thread.is_alive():
                 raise RuntimeError("Encoder-Verbraucher blockiert")
         if self._attempted:
-            self._encoder.stop()
+            started = monotonic()
+            try:
+                self._encoder.stop()
+            finally:
+                LOG.info(
+                    "h264_native_stop generation=%s elapsed_ms=%.3f",
+                    self.token,
+                    (monotonic() - started) * 1000,
+                )
         self.cleanup_safe = True
 
 
@@ -624,8 +647,12 @@ class VideoComponents:
                 source = self._source.poll()
                 worker = self._source.worker
                 motion = None
-            elif motion.snapshot.state == "MONITORING":
-                active, last_event = worker.motion.worker.event()
+            else:
+                # Native Start-/Stoppoperationen können den ersten Snapshot altern lassen.
+                # Erneut echte Worker-Zähler lesen, niemals Fortschritt vortäuschen.
+                source = replace(source, snapshot=self._source.health.snapshot())
+                if motion.snapshot.state == "MONITORING":
+                    active, last_event = worker.motion.worker.event()
         else:
             self._grant = None
         return VideoComponentsReport(source, motion, worker.encoder.report(), active, last_event)

@@ -40,6 +40,10 @@ class V5EncoderSlot(EncoderSlot):
         epoch, grant, spent = self._bridge.video_authorization()
         token = self._token()
         valid = grant == token and self._permitted(epoch, token)
+        if self._phase == "STOPPING":
+            if self._stop_session():
+                self._reserve()
+            return self.report()
         if self._session is not None:
             snapshot = self._session.snapshot()
             self.last_snapshot = snapshot
@@ -47,8 +51,8 @@ class V5EncoderSlot(EncoderSlot):
             if snapshot.state == "FAILED":
                 self._fail(snapshot.reason)
             elif not valid or epoch != self._epoch:
-                if self._stop_session():
-                    self._reserve()
+                # Vor dem blockierenden nativen Stopp einen Status publizieren.
+                self._phase = "STOPPING"
             elif snapshot.state == "HEALTHY":
                 self._phase = "ACTIVE"
                 now = self._clock()

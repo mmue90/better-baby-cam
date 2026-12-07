@@ -6,11 +6,12 @@ from copy import deepcopy
 from time import monotonic
 
 from babycam.common.ipc import encode_message, read_message
-from babycam.common.protocol import POLL_INTERVAL, TIMEOUT
+from babycam.common.protocol import POLL_INTERVAL, STATUS_MAX_AGE, TIMEOUT
 from babycam.common.protocol_v5 import (
     ANALYSES,
     CHANNELS,
     ENCODERS,
+    FAULTS,
     VERSION,
     StatusHistory,
     available,
@@ -54,6 +55,8 @@ class ComponentState:
         self._initial = True
         self._invalid = False
         self._recovered_at = None
+        self._stop_until = None
+        self._stop_generations = None
 
     def update(self, status, now):
         try:
@@ -98,10 +101,29 @@ class ComponentState:
             for n, r in records.items()
         )
 
+    def _normal_stop(self, now):
+        """Nur eigener IDLE-Widerruf; keine Frische- oder Freigabeausnahme."""
+        if self._stop_until is None:
+            return False
+        records = self.status["components"]
+        valid = (
+            now < self._stop_until
+            and all(item["state"] not in (*FAULTS, "RECOVERING") for item in records.values())
+            and all(
+                records[name]["generation"] == generation
+                for name, generation in self._stop_generations.items()
+            )
+        )
+        complete = all(records[name]["state"] == "OFF" for name in ENCODERS)
+        if not valid or (complete and all(fresh(r, n, now) for n, r in records.items())):
+            self._stop_until = self._stop_generations = None
+            return False
+        return True
+
     def _track(self, now):
         if not current(self.status, now):
             return
-        if self._starting(now):
+        if self._starting(now) or self._normal_stop(now):
             return
         self._initial = False
         usable, analyses = self._health(now)
@@ -118,6 +140,13 @@ class ComponentState:
             return DomainDecision("UNKNOWN", "UNAVAILABLE", False, False)
         if self._starting(now):
             return DomainDecision("STARTING", "UNAVAILABLE", False, False)
+        if self._normal_stop(now):
+            records = self.status["components"]
+            healthy = all(fresh(r, n, now) for n, r in records.items() if n not in ENCODERS)
+            # Stale Quellen/Analysen bleiben sichtbar; kein automatischer Neustart.
+            return DomainDecision(
+                "MONITORING" if healthy else "DEGRADED", "STOPPING", False, False
+            )
         usable, analyses = self._health(now)
         self._track(now)
         if not any(usable):
@@ -166,7 +195,34 @@ class ComponentState:
             # Ein gesunder Status allein stellt keine OFF-Quittierung dar.
             ready = self.status["granted"][channel] or self.status["off_ready"][channel]
             result.append(gen if enabled and ready is not None and token(ready) == gen else None)
-        return tuple(result)
+        records = self.status["components"]
+        if decision.event == "IDLE" and any(self.status["granted"].values()):
+            self._stop_until = now + STATUS_MAX_AGE
+            self._stop_generations = {
+                name: item["generation"] for name, item in records.items() if name not in ENCODERS
+            }
+
+        # Bei zwei neuen Zyklen Opus zuerst. Ein bereits laufender H.264-Zyklus
+        # bleibt unberührt; nach Opus-Fehler wird Video unabhängig angefordert.
+        video, audio = result
+        if (
+            video is not None
+            and self.status["granted"]["video"] is None
+            and records["h264"]["state"] == "OFF"
+            and audio is not None
+            and records["opus"]["state"] in ("OFF", "STARTING")
+        ):
+            video = None
+        # Ein später verfügbarer Audiopfad wartet nur während eines gültigen Videostarts.
+        if (
+            audio is not None
+            and self.status["granted"]["audio"] is None
+            and records["opus"]["state"] == "OFF"
+            and video is not None
+            and records["h264"]["state"] == "STARTING"
+        ):
+            audio = None
+        return video, audio
 
 
 async def run_core_v5(config, path, stop, duration=None):

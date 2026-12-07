@@ -329,7 +329,7 @@ def test_core_event_hold_and_recovery_hold():
     status["components"]["motion"].update(active=True, last_event_at=10.1)
     core.update(gate_status(status), 10.1)
     assert core.decision(10.1, permitted=True).event == "ACTIVE"
-    assert core.requests(10.1, permitted=True) == (PAIR, PAIR)
+    assert core.requests(10.1, permitted=True) == (None, PAIR)
     status = refreshed(status, 10.2)
     status["components"]["motion"]["active"] = False
     core.update(gate_status(status), 10.2)
@@ -415,4 +415,136 @@ def test_real_unix_socket_v5_and_no_v4_downgrade(tmp_path):
     finally:
         server.close()
     assert not path.exists()
+    assert bridge.desired()[1:3] == (None, None)
+
+
+def active_status(now):
+    status = publication(now)
+    for name in ENCODERS:
+        status["components"][name] = record(name, now, "ACTIVE")
+    result = gate_status(status, ready=False)
+    result["granted"] = {"video": [1, 1], "audio": [1, 1]}
+    return result
+
+
+def stop_status(status, now, *, stale=False, done=False):
+    result = refreshed(status, now, skip=("motion",) if stale else ())
+    result["granted"] = {"video": None, "audio": None}
+    for name in ENCODERS:
+        if done:
+            result["components"][name] = record(name, now, gen=(1, 2))
+        elif result["components"][name]["state"] != "STOPPING":
+            result["components"][name].update(state="STOPPING", state_since=now)
+    return result
+
+
+def test_normal_stop_stale_motion_does_not_create_recovery_hold():
+    core = ComponentState(30)
+    status = active_status(10.0)
+    core.update(status, 10.0)
+    assert core.requests(10.0, permitted=True) == (None, None)
+    # Noch dieselbe Publikation nach 400 ms: Motion-Frische verletzt.
+    assert core.decision(10.4, permitted=True).state == "DEGRADED"
+    assert core.requests(10.4, permitted=True) == (None, None)
+    stopped = stop_status(status, 10.5, stale=True)
+    core.update(stopped, 10.5)
+    assert core.decision(10.5, permitted=True).event == "STOPPING"
+    fresh_off = stop_status(stopped, 10.6, done=True)
+    core.update(fresh_off, 10.6)
+    assert core.decision(10.6, permitted=True).event == "IDLE"
+    assert core.requests(10.6, permitted=True) == (None, None)
+
+
+def test_real_fault_during_normal_stop_is_not_suppressed():
+    core = ComponentState(30)
+    status = active_status(10.0)
+    core.update(status, 10.0)
+    core.requests(10.0, permitted=True)
+    stopped = stop_status(status, 10.1)
+    stopped["components"]["motion"].update(
+        state="FAILED",
+        state_since=10.1,
+        reason="motion_analysis_error",
+        active=None,
+        last_event_at=None,
+    )
+    core.update(stopped, 10.1)
+    assert core.decision(10.1, permitted=True).state == "FAILED"
+    recovered = stop_status(stopped, 10.2, done=True)
+    recovered["components"]["motion"] = record("motion", 10.2, gen=(1, 2))
+    core.update(recovered, 10.2)
+    assert core.decision(10.2, permitted=True).event == "RECOVERY_HOLD"
+
+
+def test_stop_window_is_bounded_and_stale_status_never_authorizes():
+    core = ComponentState(30)
+    status = active_status(10.0)
+    core.update(status, 10.0)
+    core.requests(10.0, permitted=True)
+    stopped = stop_status(status, 10.5)
+    core.update(stopped, 10.5)
+    assert core.requests(10.5, permitted=True) == (None, None)
+    delayed = refreshed(stopped, 11.01)
+    core.update(delayed, 11.01)
+    assert core.decision(11.01, permitted=True).state == "FAILED"
+    assert core.requests(11.01, permitted=True) == (None, None)
+    assert core.decision(12.1, permitted=True).state == "UNKNOWN"
+
+
+def test_new_event_during_stop_is_retained_after_off():
+    core = ComponentState(30)
+    status = active_status(10.0)
+    core.update(status, 10.0)
+    core.requests(10.0, permitted=True)
+    stopped = stop_status(status, 10.1)
+    stopped["components"]["motion"].update(active=True, last_event_at=10.1)
+    core.update(stopped, 10.1)
+    assert core.requests(10.1, permitted=True) == (None, None)
+    done = stop_status(stopped, 10.2, done=True)
+    done["off_ready"] = {"video": [1, 2], "audio": [1, 2]}
+    done["components"]["motion"]["active"] = False
+    core.update(done, 10.2)
+    assert core.decision(10.2, permitted=True).event == "HOLD"
+    assert core.requests(10.2, permitted=True) == (None, (1, 2))
+
+
+def test_opus_first_then_h264_and_fallback_if_opus_fails():
+    for fail in (False, True):
+        status = publication()
+        status["components"]["motion"].update(active=True, last_event_at=10.0)
+        core = ComponentState(30)
+        initial = gate_status(status)
+        core.update(initial, 10.0)
+        assert core.requests(10.0, permitted=True) == (None, PAIR)
+        starting = refreshed(initial, 10.1)
+        starting["off_ready"]["audio"] = None
+        starting["granted"]["audio"] = [1, 1]
+        starting["components"]["opus"] = record("opus", 10.1, "STARTING")
+        core.update(starting, 10.1)
+        assert core.requests(10.1, permitted=True) == (None, PAIR)
+        result = refreshed(starting, 10.2)
+        if fail:
+            result["components"]["opus"] = record("opus", 10.2, "BACKOFF", reason="codec")
+            result["granted"]["audio"] = None
+        else:
+            result["components"]["opus"] = record("opus", 10.2, "ACTIVE")
+        core.update(result, 10.2)
+        assert core.requests(10.2, permitted=True) == (PAIR, None if fail else PAIR)
+
+
+def test_stopping_revokes_gate_and_same_token_cannot_revive():
+    status = publication()
+    bridge, clock, epoch = setup_gate(status)
+    grant_both(bridge, epoch)
+    clock.now += 0.1
+    status = refreshed(status, clock.now)
+    status["components"]["h264"] = record("h264", clock.now, "STOPPING")
+    bridge.publish(status)
+    assert bridge.desired()[1:3] == (None, PAIR)
+    assert not bridge.ack_off(epoch, "video", PAIR)
+    clock.now += 0.1
+    status = refreshed(status, clock.now)
+    status["components"]["h264"] = record("h264", clock.now, "ACTIVE")
+    with pytest.raises(ValueError):
+        bridge.publish(status)
     assert bridge.desired()[1:3] == (None, None)

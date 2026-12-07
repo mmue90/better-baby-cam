@@ -49,7 +49,15 @@ class OpusWorker:
             if not self.allowed():
                 return
             pipeline = self.factory()
-            pipeline.start()
+            started = monotonic()
+            try:
+                pipeline.start()
+            finally:
+                LOG.info(
+                    "opus_native_start generation=%s elapsed_ms=%.3f",
+                    self.token,
+                    (monotonic() - started) * 1000,
+                )
             if not self.allowed():
                 return
             if not self.source.attach(self.handoff, consumer="opus"):
@@ -98,7 +106,15 @@ class OpusWorker:
             self.source.detach(self.handoff)
             try:
                 if pipeline is not None:
-                    pipeline.close()
+                    started = monotonic()
+                    try:
+                        pipeline.close()
+                    finally:
+                        LOG.info(
+                            "opus_native_stop generation=%s elapsed_ms=%.3f",
+                            self.token,
+                            (monotonic() - started) * 1000,
+                        )
                 self.cleanup_safe.set()
             except Exception:
                 self.health.fail(self.token, "opus_cleanup_unverified")
@@ -202,6 +218,7 @@ class OpusSlot:
             if self.snapshot.state == "FAILED":
                 self._fail(self.snapshot.reason)
             elif not valid or epoch != self.epoch:
+                self.state = "STOPPING"
                 self._retire()
             elif self.worker.finished:
                 self._fail("opus_worker_ended")
