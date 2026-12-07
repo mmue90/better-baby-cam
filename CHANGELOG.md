@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D8c.2 Hardware-Smoke-Test, 07.12.2026
+
+- 90-s-Lauf, zwei IPC-v5-Freigabezyklen mit neuem Token, Quellen/Analysen ohne ungeplante Recovery; Timeout-Start erfolgreich, Cleanup/Exit-Codes/Throttling bestätigt. Opus fehlt erwartungsgemäß; D8d/D8e offen. Nur Dokumentation, keine Produktfreigabe.
+
 ## Android-UI – 07.12.2026 (Konzept, APP-R01–APP-R09)
 
 - Beschlossene Navigation, Liste/Raster, gerätespezifische Einstellungen, Kopplung, Statusfarben, Ereignisprotokoll und Verzicht auf ROI-UI dokumentiert.
