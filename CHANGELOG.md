@@ -1,5 +1,11 @@
 # Änderungshistorie
 
+## Android-UI – 07.12.2026 (Konzept, APP-R01–APP-R09)
+
+- Beschlossene Navigation, Liste/Raster, gerätespezifische Einstellungen, Kopplung, Statusfarben, Ereignisprotokoll und Verzicht auf ROI-UI dokumentiert.
+- Sperrbildschirm-Kameravorschau als plattformabhängiges Ziel; optionale spätere Videoaufzeichnung mit gemeinsamer Aufbewahrungsdauer, R18 unverändert.
+- Android-Konzept, Anforderungsindex, Entscheidungsregister, offene Aufgaben und Abnahmekriterien nachgeführt; R21–R24 berücksichtigt. Nur Dokumentation; keine Implementierung, Tests oder Freigabe.
+
 ## R22/R23 und zurückgestelltes R24 – 07.12.2026
 
 - Nutzer bestätigt R22/R23 und das grundlegende Umsetzungskonzept (gemeinsame Konfiguration, BLE, 8-s-Taste, Zeitlimits). R24 als spätere Erweiterung zurückgestellt, nicht verworfen und kein aktuelles Abnahmekriterium.
