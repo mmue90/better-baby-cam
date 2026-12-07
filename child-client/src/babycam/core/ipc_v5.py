@@ -89,16 +89,13 @@ class ComponentState:
                 "camera_unavailable",
             )
 
-        return (
-            any(
-                n not in ENCODERS and (r["state"] == "STARTING" or waiting(r))
-                for n, r in records.items()
-            )
-            and all(
-                0 <= now - r["observed_at"] <= 1.0
-                and (r["state"] == "STARTING" or waiting(r) or fresh(r, n, now))
-                for n, r in records.items()
-            )
+        return any(
+            n not in ENCODERS and (r["state"] == "STARTING" or waiting(r))
+            for n, r in records.items()
+        ) and all(
+            0 <= now - r["observed_at"] <= 1.0
+            and (r["state"] == "STARTING" or waiting(r) or fresh(r, n, now))
+            for n, r in records.items()
         )
 
     def _track(self, now):

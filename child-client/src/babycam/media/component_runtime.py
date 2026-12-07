@@ -175,9 +175,7 @@ class ComponentRuntime:
         audio = self.audio.poll() if self.audio_started else None
         records.update(self.publisher.audio(audio, self.audio))
         if self.opus is not None:
-            source = (
-                self.audio._source.worker if records["capture"]["state"] == "HEALTHY" else None
-            )
+            source = self.audio._source.worker if records["capture"]["state"] == "HEALTHY" else None
             self.opus.poll(source)
             if source is None or self.opus.source is not source:
                 reason = "opus_blocked" if self.opus.state == "BLOCKED" else "wait_source"
@@ -203,11 +201,7 @@ class ComponentRuntime:
         self.bridge.publish(status)
         if self.startup_finished and records["h264"]["state"] == "OFF":
             self.video._source.worker.encoder.ack_off()
-        if (
-            self.startup_finished
-            and self.opus is not None
-            and records["opus"]["state"] == "OFF"
-        ):
+        if self.startup_finished and self.opus is not None and records["opus"]["state"] == "OFF":
             self.opus.ack_off()
         self.failure_seen |= (
             any(

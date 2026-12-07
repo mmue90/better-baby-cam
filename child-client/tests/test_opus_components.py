@@ -68,9 +68,7 @@ def ready_both(runtime, devices, epoch):
 def both_active(runtime, devices, epoch, tokens):
     response = runtime.bridge.exchange(epoch, tokens)
     assert response["granted"] == {"video": list(tokens[0]), "audio": list(tokens[1])}
-    return wait(
-        runtime, devices, lambda r: r["h264"]["state"] == r["opus"]["state"] == "ACTIVE"
-    )
+    return wait(runtime, devices, lambda r: r["h264"]["state"] == r["opus"]["state"] == "ACTIVE")
 
 
 def test_d8d_both_encoders_and_fresh_tokens_after_reconnect():
@@ -168,9 +166,7 @@ def test_d8d_blocked_opus_queue_keeps_other_workers_and_latches():
         blocked = wait(runtime, devices, lambda r: r["opus"]["state"] == "BLOCKED")
         codecs.block = False
         codecs.release.set()
-        wait(
-            runtime, devices, lambda r: r["capture"]["count"] > blocked["capture"]["count"] + 4
-        )
+        wait(runtime, devices, lambda r: r["capture"]["count"] > blocked["capture"]["count"] + 4)
         assert poll(runtime, devices)["components"]["opus"]["state"] == "BLOCKED"
         assert captures.opened == devices.encoder_started == codecs.started == 1
     finally:
@@ -206,6 +202,25 @@ def test_d8d_native_cleanup_failure_is_not_safe():
         runtime.bridge.exchange(epoch, (tokens[0], None))
         blocked = wait(runtime, devices, lambda r: r["opus"]["state"] == "BLOCKED")
         assert blocked["capture"]["state"] == "HEALTHY"
+        assert blocked["h264"]["state"] == "ACTIVE"
+        assert codecs.started == 1
+    finally:
+        with pytest.raises(RuntimeError, match="Cleanup"):
+            runtime.close()
+
+
+def test_d8d_exhaustion_waits_for_confirmed_cleanup():
+    codecs = Codecs()
+    runtime, devices, _, _, _, _ = setup_runtime(opus_factory=codecs)
+    try:
+        poll(runtime, devices)
+        epoch = connect(runtime)
+        tokens = ready_both(runtime, devices, epoch)
+        both_active(runtime, devices, epoch, tokens)
+        runtime.opus.retries = 5
+        codecs.fail = codecs.cleanup_fail = True
+        wait(runtime, devices, lambda r: r["opus"]["state"] == "BACKOFF")
+        blocked = wait(runtime, devices, lambda r: r["opus"]["state"] == "BLOCKED")
         assert blocked["h264"]["state"] == "ACTIVE"
         assert codecs.started == 1
     finally:

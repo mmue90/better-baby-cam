@@ -163,11 +163,11 @@ class OpusSlot:
         self.failure_seen = True
         self.reason = reason
         self.healthy_since = None
-        if self.retries >= len(BACKOFF):
-            self.state = "EXHAUSTED"
-        else:
-            self.state = "BACKOFF"
-            self.retry_at = self.clock() + BACKOFF[self.retries]
+        # EXHAUSTED erst nach sicherem Cleanup publizieren; andernfalls BLOCKED.
+        self.state = "BACKOFF"
+        self.retry_at = (
+            None if self.retries >= len(BACKOFF) else self.clock() + BACKOFF[self.retries]
+        )
         self._retire()
 
     def poll(self, source):
@@ -216,7 +216,9 @@ class OpusSlot:
         if self.state == "EXHAUSTED":
             return
         if self.state == "BACKOFF":
-            if self.clock() >= self.retry_at:
+            if self.retry_at is None:
+                self.state = "EXHAUSTED"
+            elif self.clock() >= self.retry_at:
                 self._reserve(retry=True)
             return
         if valid:
