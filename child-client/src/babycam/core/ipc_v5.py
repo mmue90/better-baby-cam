@@ -144,9 +144,7 @@ class ComponentState:
             records = self.status["components"]
             healthy = all(fresh(r, n, now) for n, r in records.items() if n not in ENCODERS)
             # Stale Quellen/Analysen bleiben sichtbar; kein automatischer Neustart.
-            return DomainDecision(
-                "MONITORING" if healthy else "DEGRADED", "STOPPING", False, False
-            )
+            return DomainDecision("MONITORING" if healthy else "DEGRADED", "STOPPING", False, False)
         usable, analyses = self._health(now)
         self._track(now)
         if not any(usable):
