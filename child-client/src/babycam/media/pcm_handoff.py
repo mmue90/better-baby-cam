@@ -45,6 +45,9 @@ class PcmHandoff:
         self._next_sample = None
         self._closed = False
         self._fault = None
+        self._peak = 0
+        self._offered = 0
+        self._taken = 0
 
     @property
     def fault(self):
@@ -55,6 +58,15 @@ class PcmHandoff:
     def closed(self):
         with self._lock:
             return self._closed
+
+    def diagnostics(self):
+        with self._lock:
+            return {
+                "pcm_peak_blocks": self._peak,
+                "pcm_offered": self._offered,
+                "pcm_taken": self._taken,
+                "pcm_fault": self._fault,
+            }
 
     def _fail(self, reason):
         self._fault = reason
@@ -75,6 +87,8 @@ class PcmHandoff:
                 self._fail("pcm_queue_overflow")
                 return False
             self._blocks.append(block)
+            self._offered += 1
+            self._peak = max(self._peak, len(self._blocks))
             self._next_sample = block.sample_index + BLOCK_SAMPLES
             self._ready.notify()
             return True
@@ -90,6 +104,7 @@ class PcmHandoff:
                 )
             if self._closed or self._fault is not None or not self._blocks:
                 return None
+            self._taken += 1
             return self._blocks.popleft()
 
     def close(self):

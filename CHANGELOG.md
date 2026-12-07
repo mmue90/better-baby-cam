@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D8d Opus-Diagnostik, 07.12.2026
+
+- Spezifische Opus-Fehlercodes und datensparsame Zyklusdiagnosen, Queue-/Verarbeitungszeitmessungen. Acht Regressionstests; gezielte Hardware-Erststarts offen, keine Parameteränderung oder Betriebsfreigabe.
+
 ## 0.2.1-dev – D8d-r2 Hardwarewiederholung, 07.12.2026
 
 - Zwei reguläre Nachläufe ohne unbeabsichtigten Wiederanlauf; drei gestaffelte Starts ohne H.264-PTS-Fehler. Ein Opus-Fehler während erstem H.264-Start, selektive Recovery erfolgreich. Spezifische Codecdiagnose offen. Nur Dokumentation, keine Produktfreigabe.

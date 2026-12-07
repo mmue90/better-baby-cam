@@ -1,11 +1,12 @@
 """Eigenständiger Opus-Worker mit einmaligen IPC-v5-Freigaben."""
 
+import json
 import logging
 from threading import Event, Thread
 from time import monotonic
 
 from babycam.media.component_health import ComponentGeneration, ComponentHealth
-from babycam.media.gst_opus import FRAME_NS
+from babycam.media.gst_opus import FRAME_NS, GstOpusPipeline, OpusPipelineError
 from babycam.media.pcm_handoff import PcmHandoff
 from babycam.media.recovery import BACKOFF, CLEANUP_TIMEOUT, STABLE_SECONDS
 
@@ -45,10 +46,33 @@ class OpusWorker:
     def _run(self):
         pipeline = None
         previous = None
+        stage = "authorization"
+        reason = None
+        details = {}
+        last_packet_at = None
+        last_push_at = None
+        metrics = {
+            "push_calls": 0,
+            "pull_calls": 0,
+            "push_ok": 0,
+            "packets_received": 0,
+            "accepted_packets": 0,
+            "push_max_ms": None,
+            "pull_max_ms": None,
+            "push_gap_max_ms": None,
+            "packet_gap_max_ms": None,
+            "packet_pts_gap_max_ns": None,
+        }
+
+        def maximum(key, value):
+            metrics[key] = max(metrics[key] or 0, value)
+
         try:
             if not self.allowed():
                 return
+            stage = "factory"
             pipeline = self.factory()
+            stage = "start"
             started = monotonic()
             try:
                 pipeline.start()
@@ -60,13 +84,17 @@ class OpusWorker:
                 )
             if not self.allowed():
                 return
+            stage = "attach"
             if not self.source.attach(self.handoff, consumer="opus"):
                 if self.allowed():
-                    self.health.fail(self.token, "opus_attach_error")
+                    reason = "opus_attach_error"
+                    self.health.fail(self.token, reason)
                 return
             while self.allowed():
+                stage = "pcm"
                 if self.handoff.fault:
-                    self.health.fail(self.token, self.handoff.fault)
+                    reason = self.handoff.fault
+                    self.health.fail(self.token, reason)
                     break
                 if self.handoff.closed or self.health.snapshot().state == "FAILED":
                     break
@@ -74,18 +102,36 @@ class OpusWorker:
                 if not self.allowed():
                     break
                 if block is not None:
-                    pipeline.push(block)
+                    stage = "push"
+                    now = monotonic()
+                    if last_push_at is not None:
+                        maximum("push_gap_max_ms", (now - last_push_at) * 1000)
+                    last_push_at = now
+                    metrics["push_calls"] += 1
+                    try:
+                        pipeline.push(block)
+                        metrics["push_ok"] += 1
+                    finally:
+                        maximum("push_max_ms", (monotonic() - now) * 1000)
                 # Auch verzögerte Pakete abholen; kein 1:1-Verhältnis beim Preroll voraussetzen.
                 for _ in range(4):
                     if not self.allowed():
                         break
-                    packet = pipeline.pull()
+                    stage = "pull"
+                    now = monotonic()
+                    metrics["pull_calls"] += 1
+                    try:
+                        packet = pipeline.pull()
+                    finally:
+                        maximum("pull_max_ms", (monotonic() - now) * 1000)
                     if packet is None:
                         break
+                    metrics["packets_received"] += 1
                     if not self.allowed():
                         break
                     if self.handoff.fault:
-                        self.health.fail(self.token, self.handoff.fault)
+                        reason = self.handoff.fault
+                        self.health.fail(self.token, reason)
                         break
                     if (
                         not 0 <= packet.pts < 2**63
@@ -93,17 +139,62 @@ class OpusWorker:
                         or packet.size <= 0
                         or (previous is not None and not 0 < packet.pts - previous <= 2 * FRAME_NS)
                     ):
-                        self.health.fail(self.token, "opus_packet_invalid")
+                        reason = "opus_packet_invalid"
+                        details = {
+                            "previous_pts_ns": previous,
+                            "packet_pts_ns": packet.pts,
+                            "packet_duration_ns": packet.duration,
+                            "packet_size": packet.size,
+                        }
+                        self.health.fail(self.token, reason)
                         break
+                    now = monotonic()
+                    if not self.health.observe(self.token, now, initialized=True):
+                        break
+                    if previous is not None:
+                        maximum("packet_pts_gap_max_ns", packet.pts - previous)
+                    if last_packet_at is not None:
+                        maximum("packet_gap_max_ms", (now - last_packet_at) * 1000)
                     previous = packet.pts
-                    if not self.health.observe(self.token, monotonic(), initialized=True):
-                        break
+                    last_packet_at = now
+                    metrics["accepted_packets"] += 1
                     # Nur Metadaten; das native Paket wurde bereits verworfen.
         except Exception as exc:
-            self.health.fail(self.token, "opus_pipeline_error")
-            LOG.warning("Opus-Pipeline fehlgeschlagen (%s)", type(exc).__name__)
+            reason = exc.code if isinstance(exc, OpusPipelineError) else "opus_pipeline_error"
+            details = exc.details if isinstance(exc, OpusPipelineError) else {}
+            self.health.fail(self.token, reason)
+            LOG.warning(
+                "opus_fault generation=%s code=%s stage=%s exception=%s",
+                self.token,
+                reason,
+                stage,
+                type(exc).__name__,
+            )
         finally:
             self.source.detach(self.handoff)
+            # Einmal je Zyklus, vor potenziell blockierendem NULL-Cleanup.
+            # Nur skalare Metadaten; keine PCM-/Opus-Nutzdaten oder Fehlertexte.
+            try:
+                diagnostics = self.handoff.diagnostics()
+                if isinstance(pipeline, GstOpusPipeline):
+                    diagnostics.update(pipeline.diagnostics())
+                diagnostics.update(metrics)
+                diagnostics.update(
+                    reason=reason,
+                    stage=stage,
+                    details=details,
+                    last_packet_age_ms=(
+                        None if last_packet_at is None else (monotonic() - last_packet_at) * 1000
+                    ),
+                )
+                LOG.info(
+                    "opus_diagnostics generation=%s data=%s",
+                    self.token,
+                    json.dumps(diagnostics, separators=(",", ":"), allow_nan=False),
+                )
+            except Exception:
+                # Die Diagnose darf die nachfolgende Freigabe nicht verhindern.
+                LOG.warning("opus_diagnostics_failed generation=%s", self.token)
             try:
                 if pipeline is not None:
                     started = monotonic()
@@ -116,9 +207,14 @@ class OpusWorker:
                             (monotonic() - started) * 1000,
                         )
                 self.cleanup_safe.set()
-            except Exception:
+            except Exception as exc:
                 self.health.fail(self.token, "opus_cleanup_unverified")
-                LOG.error("Opus-Cleanup nicht bestätigt")
+                LOG.error(
+                    "Opus-Cleanup nicht bestätigt generation=%s code=%s exception=%s",
+                    self.token,
+                    exc.code if isinstance(exc, OpusPipelineError) else "opus_cleanup_unverified",
+                    type(exc).__name__,
+                )
 
 
 class OpusSlot:
@@ -176,6 +272,12 @@ class OpusSlot:
         return False
 
     def _fail(self, reason):
+        LOG.warning(
+            "opus_supervisor_fault generation=%s code=%s pcm=%s",
+            self.token,
+            reason,
+            self.worker.handoff.diagnostics(),
+        )
         self.failure_seen = True
         self.reason = reason
         self.healthy_since = None

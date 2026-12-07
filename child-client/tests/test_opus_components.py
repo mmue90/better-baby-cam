@@ -1,5 +1,6 @@
 """D8d: reale PCM- und IPC-Worker mit simuliertem Codec."""
 
+import json
 from collections import deque
 from threading import Event
 from time import monotonic
@@ -9,7 +10,7 @@ import pytest
 from test_component_runtime import connect, poll, setup_runtime, wait
 
 from babycam.core.ipc_v5 import ComponentState
-from babycam.media.gst_opus import FRAME_NS, PacketInfo
+from babycam.media.gst_opus import FRAME_NS, OpusPipelineError, PacketInfo
 
 
 class Codec:
@@ -226,3 +227,47 @@ def test_d8d_exhaustion_waits_for_confirmed_cleanup():
     finally:
         with pytest.raises(RuntimeError, match="Cleanup"):
             runtime.close()
+
+
+def test_diagnostic_error_code_and_cycle_summary_without_private_text(caplog):
+    class FaultCodec(Codec):
+        def push(self, block):
+            if self.owner.fail:
+                raise OpusPipelineError(
+                    "opus_appsrc_full", "private diagnostic text", appsrc_level=2
+                )
+            super().push(block)
+
+    class FaultCodecs(Codecs):
+        def __call__(self):
+            return FaultCodec(self)
+
+    codecs = FaultCodecs()
+    runtime, devices, _, _, _, _ = setup_runtime(opus_factory=codecs)
+    caplog.set_level("INFO", logger="babycam.media.opus_components")
+    try:
+        poll(runtime, devices)
+        epoch = connect(runtime)
+        tokens = ready_both(runtime, devices, epoch)
+        both_active(runtime, devices, epoch, tokens)
+        codecs.fail = True
+        failed = wait(runtime, devices, lambda r: r["opus"]["state"] == "BACKOFF")
+        assert failed["opus"]["reason"] == "opus_appsrc_full"
+        assert failed["h264"]["state"] == "ACTIVE"
+    finally:
+        runtime.close()
+    summaries = [
+        json.loads(item.message.split(" data=", 1)[1])
+        for item in caplog.records
+        if item.message.startswith("opus_diagnostics generation=")
+    ]
+    assert len(summaries) == 1
+    summary = summaries[0]
+    assert summary["reason"] == "opus_appsrc_full"
+    assert summary["stage"] == "push"
+    assert summary["details"] == {"appsrc_level": 2}
+    assert summary["push_calls"] == summary["push_ok"] + 1
+    assert summary["accepted_packets"] > 0
+    assert summary["pcm_peak_blocks"] >= 1
+    assert summary["push_max_ms"] >= 0
+    assert "private diagnostic text" not in caplog.text

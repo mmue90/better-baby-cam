@@ -161,3 +161,20 @@ def test_pcm_consumer_restart_rejects_previous_token():
 def test_pcm_block_rejects_invalid_payload(data):
     with pytest.raises(ValueError):
         PcmBlock(1, 0, data)
+
+
+def test_pcm_diagnostic_peak_survives_overflow_and_close():
+    token = ComponentGeneration(1, 1)
+    handoff = PcmHandoff(token)
+    for index in range(4):
+        assert handoff.offer(token, block(index))
+    assert handoff.take(token) == block(0)
+    assert handoff.offer(token, block(4))
+    assert not handoff.offer(token, block(5))
+    handoff.close()
+    assert handoff.diagnostics() == {
+        "pcm_peak_blocks": 4,
+        "pcm_offered": 5,
+        "pcm_taken": 1,
+        "pcm_fault": "pcm_queue_overflow",
+    }

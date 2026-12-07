@@ -23,12 +23,42 @@ class PacketInfo:
     size: int
 
 
+class OpusPipelineError(RuntimeError):
+    """Fest definierter Fehlercode und ausschließlich kontrollierte Metadaten."""
+
+    def __init__(self, code, message, **details):
+        super().__init__(message)
+        self.code = code
+        self.details = details
+
+
+def bus_error_details(message):
+    # Keine GError-Meldung, Debugtexte, Elementpfade oder Caps in Logs übernehmen.
+    try:
+        error, _ = message.parse_error()
+        domains = {
+            "gst-core-error-quark",
+            "gst-library-error-quark",
+            "gst-resource-error-quark",
+            "gst-stream-error-quark",
+        }
+        return {
+            "bus_domain": error.domain if error.domain in domains else "other",
+            "bus_code": int(error.code),
+        }
+    except Exception:
+        return {"bus_domain": None, "bus_code": None}
+
+
 class GstOpusPipeline:
     def __init__(self):
         # Auch eine fehlende Bibliothek wird erst im freigegebenen Worker sichtbar.
         self.pipeline = None
         self.gst = None
         self.origin = None
+        self.appsrc_peak = None
+        self.appsink_peak = None
+        self.appsink_level_supported = False
 
     def start(self):
         import gi
@@ -43,11 +73,18 @@ class GstOpusPipeline:
         self.src = self.pipeline.get_by_name("pcm")
         self.sink = self.pipeline.get_by_name("encoded")
         self.bus = self.pipeline.get_bus()
+        # Erst GStreamer 1.28 bietet diesen Appsink-Zähler. Optional, kein Betriebsfehler.
+        try:
+            self.appsink_level_supported = (
+                self.sink.find_property("current-level-buffers") is not None
+            )
+        except Exception:
+            self.appsink_level_supported = False
         if self.pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
-            raise RuntimeError("Opus-Pipeline-Start fehlgeschlagen")
+            raise OpusPipelineError("opus_playing_failed", "Opus-Pipeline-Start fehlgeschlagen")
         result, state, _ = self.pipeline.get_state(Gst.SECOND // 2)
         if result == Gst.StateChangeReturn.FAILURE or state != Gst.State.PLAYING:
-            raise RuntimeError("Opus-Pipeline nicht PLAYING")
+            raise OpusPipelineError("opus_playing_timeout", "Opus-Pipeline nicht PLAYING")
 
     def check(self):
         Gst = self.gst
@@ -56,26 +93,59 @@ class GstOpusPipeline:
             message = self.bus.pop()
             if message is None:
                 return
-            if message.type in (Gst.MessageType.ERROR, Gst.MessageType.EOS):
-                raise RuntimeError("Opus-Pipeline Busfehler oder unerwartetes EOS")
+            if message.type == Gst.MessageType.ERROR:
+                raise OpusPipelineError(
+                    "opus_bus_error", "Opus-Pipeline Busfehler", **bus_error_details(message)
+                )
+            if message.type == Gst.MessageType.EOS:
+                raise OpusPipelineError("opus_bus_eos", "Unerwartetes Opus-EOS")
+
+    def diagnostics(self):
+        return {
+            "appsrc_peak_sampled": self.appsrc_peak,
+            "appsink_peak_sampled": self.appsink_peak,
+            "appsink_level_supported": self.appsink_level_supported,
+        }
+
+    def _sample_sink_level(self):
+        if not self.appsink_level_supported:
+            return
+        try:
+            level = int(self.sink.get_property("current-level-buffers"))
+            self.appsink_peak = max(self.appsink_peak or 0, level)
+        except Exception:
+            # Optionale Messung darf niemals selbst eine Recovery auslösen.
+            self.appsink_level_supported = False
 
     def push(self, block):
         self.check()
-        if self.src.get_property("current-level-buffers") >= 2:
-            raise RuntimeError("Opus-appsrc überfüllt")
+        level = self.src.get_property("current-level-buffers")
+        self.appsrc_peak = max(self.appsrc_peak or 0, level)
+        if level >= 2:
+            raise OpusPipelineError(
+                "opus_appsrc_full", "Opus-appsrc überfüllt", appsrc_level=level
+            )
         Gst = self.gst
         if self.origin is None:
             self.origin = block.pts_ns
         buffer = Gst.Buffer.new_allocate(None, BLOCK_BYTES, None)
         if buffer.fill(0, block.data) != BLOCK_BYTES:
-            raise RuntimeError("Unvollständiger PCM-Puffer")
+            raise OpusPipelineError("opus_pcm_fill", "Unvollständiger PCM-Puffer")
         buffer.pts = block.pts_ns - self.origin
         buffer.duration = FRAME_NS
-        if self.src.emit("push-buffer", buffer) != Gst.FlowReturn.OK:
-            raise RuntimeError("Opus-PCM-Übergabe fehlgeschlagen")
+        flow = self.src.emit("push-buffer", buffer)
+        if flow != Gst.FlowReturn.OK:
+            try:
+                flow_code = int(flow)
+            except (TypeError, ValueError):
+                flow_code = None
+            raise OpusPipelineError(
+                "opus_push_flow", "Opus-PCM-Übergabe fehlgeschlagen", flow_code=flow_code
+            )
 
     def pull(self, timeout_ns=0):
         self.check()
+        self._sample_sink_level()
         sample = self.sink.emit("try-pull-sample", timeout_ns)
         if sample is None:
             return None
@@ -83,9 +153,9 @@ class GstOpusPipeline:
         # Caps direkt vergleichen: get_structure() kann einen StructureWrapper liefern.
         caps = sample.get_caps()
         if caps is None or not caps.is_fixed() or not caps.is_subset(self.expected_caps):
-            raise RuntimeError("Unerwartetes Opus-Ausgabeformat")
+            raise OpusPipelineError("opus_caps_invalid", "Unerwartetes Opus-Ausgabeformat")
         if buffer is None:
-            raise RuntimeError("Opus-Ausgabepuffer fehlt")
+            raise OpusPipelineError("opus_buffer_missing", "Opus-Ausgabepuffer fehlt")
         return PacketInfo(buffer.pts, buffer.duration, buffer.get_size())
 
     def close(self):
@@ -94,9 +164,9 @@ class GstOpusPipeline:
         Gst = self.gst
         # Kein EOS-Flush: nach Widerruf werden Restpuffer verworfen.
         if self.pipeline.set_state(Gst.State.NULL) == Gst.StateChangeReturn.FAILURE:
-            raise RuntimeError("Opus-NULL fehlgeschlagen")
+            raise OpusPipelineError("opus_null_failed", "Opus-NULL fehlgeschlagen")
         result, state, _ = self.pipeline.get_state(Gst.SECOND)
         if result != Gst.StateChangeReturn.SUCCESS or state != Gst.State.NULL:
-            raise RuntimeError("Opus-Cleanup nicht bestätigt")
+            raise OpusPipelineError("opus_null_unverified", "Opus-Cleanup nicht bestätigt")
         self.pipeline = None
         self.src = self.sink = self.bus = None
