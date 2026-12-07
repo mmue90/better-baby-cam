@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D8d Hardwarevergleich bestanden, 07.12.2026
+
+- Fünf fehlerfreie Erststarts mit Videopriorität und Vorinitialisierung; Opus-Nativstart durchschnittlich 25,129 ms. D8d im bisherigen Testumfang abgeschlossen, D8e offen. Langer H.264-Stopp als Prüfpunkt erhalten. Nur Dokumentation, keine Produktfreigabe.
+
 ## 0.2.1-dev – D8d Videopriorität und GStreamer-Vorbereitung, 07.12.2026
 
 - H.264 startet vor Opus; einmalige asynchrone GStreamer-Vorbereitung ohne Nutzdaten, explizite Nichtverfügbarkeit bis Erfolg. Separate Zeitdiagnose, keine Lockerung von Sicherheitsgrenzen. Zielhardwareprüfung offen.
