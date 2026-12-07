@@ -155,3 +155,21 @@ D8b.3 (06.12.2026): eigenständiger VideoComponents-Laborbaustein, dauerhafter K
 D8c.1 (06.12.2026): IPC-v5-Schema mit sechs Komponenten, Statushistorie, epoch-/quell-/encodergebundener einmaliger Freigabe und expliziter OFF-Quittierung; Core-Entscheidung mit Analyse-/Encoder-/Quell-Fallback und Nachlauf. Vorhandener Unix-Socket-Server um expliziten v5-Dispatch erweitert, v1–v4 unverändert. CHILD_IPC_V5.md beschreibt Vertrag und notwendige D8c.2-Laufzeitadapter. Simulierte Status-/Socket-Tests; CI-Nachweis im PR #34. Keine CLI-/Hardwareintegration, Opus oder Netzfreigabe. D8c.2 offen.
 
 D8c.2 (06.12.2026): gemeinsame v5-Laborlaufzeit mit dynamischem Start, echten Fortschrittszeitpunkten, reservierten H.264-Token, expliziter Core-/Media-CLI --lab-ipc-v5, Reconnect/Lease und Cleanup. Zehn Integrationstests; CI-Nachweis im PR #34. Opus UNAVAILABLE, DEGRADED/FALLBACK und Core Exit 1 erwartet; H.264 nur lokal verworfen. Zielhardwareprüfung offen; D8d folgt nach Smoke-Test. Keine Änderung von IPC-v4-Modus, Konfiguration oder Produktfreigabe. Details CHILD_IPC_V5.md.
+
+Android Abschnitte 4/5 (06.12.2026): PR #24 gemergt, CI am Revert-Stand erfolgreich. Härtung Discovery/Diagnose und 0.1.0-alpha.2 / VersionCode 2 als Labor-Prerelease vorbereitet; T36 Obtainium optional, keine automatische Installation während Überwachung. O17–O22 Geräteprüfung und Release offen; T39–T44 weiterhin keine Abnahme.
+
+## R21 – Mehr-Empfänger-Betrieb (07.12.2026, offen)
+
+O03/O04/O07/O10/O11/O05/O06/O12/O20: Zwei unabhängige autorisierte Elternsitzungen, gemeinsamer Encoder (Machbarkeit), getrennte Warteschlangen, Heartbeat, Live-Leases, Peer-Widerruf, Konfigurationskonflikte, DIRECT-/Relay-Topologie und Ressourcenbudget spezifizieren. Ein- und Zwei-Empfänger-Betrieb auf Zielhardware vergleichen; Abnahme gemäß R21-Teilprüfungen in TESTPLAN.md. Bestehende Ein-Empfänger-Laborimplementierung nicht als R21-konform werten. Keine neue Aufgaben-ID.
+
+## R22/R23 – offene Arbeiten (07.12.2026; beschlossen)
+
+O05/O11: Konfigurationsschema, Rollen, Revisionskonflikte, persistente Transaktionen/Media-Übernahme, authentifiziertes BLE-Bootstrap; O14: eindeutige Taster-/LED-Logik; O03/O04/O18/O19/O20: BlueZ/Android/Linux-Interop, parallele WLAN-/BLE-Last und Rechte. Konkrete Sicherheits-/Wire-Spezifikation vor Implementierung; Machbarkeit und Hardwaretests offen. Kein Internet als Voraussetzung für lokalen Betrieb; Profil-Rollback und sichtbare Verbindungsfehler.
+
+### Zurückgestellt – R24
+
+O06/O12/O18: Portal-Erkennung und -Anmeldung, Isolation/Ablauf und Browser-/Proxy-Ressourcenprüfung ausschließlich nach erneuter Nutzerfreigabe. Kein Blocker für R22/R23 oder aktuelle Meilensteine. Bestehende DIRECT-/Relay-Aufgaben bleiben aktiv. Keine neue Aufgaben-ID.
+
+## Android-UI – offene Arbeiten (07.12.2026)
+
+O17/O21: UI gemäß APP-R01–APP-R07 ausarbeiten, zunächst mit simulierten Zuständen; Ereignisprotokoll und Persistenz spezifizieren. O12/O17/O21: APP-R08 mit echten Android-Geräten prüfen (Sperrbildschirm, Bildalter, Datenschutz, Energiebedarf, Text-Fallback). O05/O11/O18/O19/O20: R22/R23 in Kopplung und gerätespezifische Einstellungen integrieren, keine ROI-Oberfläche im MVP. APP-R09 ist eine spätere Erweiterung; vor Implementierung Ereignis-/Medienzuordnung, Speicherort, Schutz, Löschung und Ressourcenbudget spezifizieren. Keine neue globale Aufgaben-ID, kein aktueller Aufnahmeumfang. Siehe [APP_REQUIREMENTS.md](APP_REQUIREMENTS.md) und [ANDROID_TESTPLAN.md](ANDROID_TESTPLAN.md).

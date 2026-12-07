@@ -53,3 +53,23 @@ Version 0.1.0 -- verbindlich gemäß Projektanweisungen.
 **R20 – Fehlertolerante Medienüberwachung:** Bei einem isolierten Ausfall des Audio- oder Videopfads bleibt der jeweils funktionsfähige Medienpfad zur Überwachung verfügbar und wird bei autorisierter Verbindung weiter übertragen. Ein isolierter Medienfehler darf keine gemeinsame Abschaltung erzwingen. Eingeschränkte Überwachung muss eindeutig angezeigt und gemeldet werden; R06/R07/R08/R18/R19 gelten unverändert. Kontinuierliche Übertragung des verbliebenen Mediums als Rückfallstrategie zu R10 vorgeschlagen. Technische Umsetzung und Abnahme offen; siehe CHILD_MEDIA_RESILIENCE.md.
 
 Ergänzung zu R09/R10 (Nutzerwunsch, 04.12.2026): Normales Atmen und leichtes Bettdeckenrascheln sollen keine akustische Ereignisauslösung verursachen. Relevante Geräusche sollen auch bei niedriger Lautstärke erkannt werden. Kalibrierung bei vorgesehenem Mikrofonabstand erforderlich; keine medizinische Atemüberwachung. Geräusch- und Bewegungserkennung bleiben getrennte Auslöser, Fehleralarme unverändert. Abnahme offen.
+
+## Ergänzung 07.12.2026 (durch Nutzer bestätigt)
+
+**R21 – Mehrere Elternclients je Kinderclient:** Ein Kinderclient muss wahlweise mit einem oder mit zwei unabhängig und sicher gekoppelten Elternclients gleichzeitig zur Überwachung betrieben werden können. Beide Elternclients müssen gleichzeitig Ereignisse, Bild und Ton gemäß R01/R02/R09/R10, Zustands- und Akkuinformationen sowie Verbindungs- und Medienfehler gemäß R08/R14/R20 empfangen können. Ein Verbindungsverlust, Abmelden oder Widerruf eines Elternclients darf die Überwachung durch den anderen autorisierten und weiterhin verbundenen Elternclient nicht unterbrechen. R03–R07, R15 und R18 bleiben unverändert. Zwei gleichzeitige Elternclients sind die verbindliche Mindestkapazität im Mehr-Empfänger-Betrieb; mehr als zwei sowie die Kombination mit Smartphone-Apps über diese Mindestkapazität hinaus sind noch nicht festgelegt. Implementierung und Abnahme offen.
+
+## Ergänzung 07.12.2026 – Konfiguration und Netzwerkeinrichtung (Nutzeranforderungen)
+
+**R22 – Fernkonfiguration:** Ein sicher gekoppelter, dazu berechtigter Elternclient muss die Benutzereinstellungen des Kinderclients lesen und ändern können. Änderungen sind zu validieren und ihr Ergebnis zu melden. R06/R07/R08/R19 bleiben unverändert.
+
+**R23 – Bluetooth-Konfiguration:** Durch eine definierte physische Tastenbetätigung muss der Kinderclient einen zeitlich begrenzten, lokal nutzbaren Bluetooth-Konfigurationsmodus bereitstellen. Ein Elternclient oder die Android-App muss nach sicherer Authentifizierung Einstellungen vornehmen können, insbesondere WLAN-Profile einrichten bzw. ändern, auch ohne bestehende WLAN-Verbindung. Bluetooth ersetzt nicht die WLAN-Medienübertragung.
+
+### Zurückgestellte Erweiterung (nicht im aktuellen Pflichtumfang)
+
+**R24 – Captive Portal (zurückgestellt):** WLAN mit vorgeschalteter browserbasierter Anmeldeseite muss nutzbar sein. Ein Benutzer muss erforderliche Anmeldeschritte für den Kinderclient durchführen können; Portalstatus, fehlende Freigabe und erneute Anmeldepflicht müssen angezeigt werden. Keine Umgehung von Netzrichtlinien oder Zertifikatsprüfung. R03/R04/R05/R06/R08 bleiben unverändert. Unterstützte Portaltypen, technische Umsetzung und Abnahme offen; bei inkompatiblen Netzen klarer Fehler und alternative Verbindung.
+
+R22 und R23 sind einschließlich des grundlegenden Umsetzungskonzepts durch den Nutzer beschlossen; Implementierung und Abnahme offen. R24 bleibt unter derselben ID als spätere Erweiterung erhalten, ist keine Abnahmebedingung der aktuellen Entwicklungsphase und wird erst nach gesonderter Freigabe wieder eingeplant. Siehe CONFIGURATION_PROVISIONING.md.
+
+## Ergänzung 07.12.2026 – Android-UI
+
+Die nutzerbestätigten Android-Anforderungen APP-R01–APP-R09 sind verbindlich in [APP_REQUIREMENTS.md](APP_REQUIREMENTS.md) dokumentiert. APP-R01–APP-R07 gelten für die erste App-Version, APP-R08 (Kameravorschau auf dem Sperrbildschirm) nach Plattformmachbarkeit; APP-R09 (ereignisbezogene Videoaufzeichnung mit derselben Aufbewahrungsdauer wie das Ereignisprotokoll) ist eine zukünftige Ausbaustufe, keine aktuelle Abnahmebedingung. R18 bleibt unverändert: keine standardmäßige Medienaufzeichnung. R21–R24 bleiben unverändert.

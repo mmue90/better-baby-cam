@@ -25,7 +25,7 @@ internal class RemoteCamera(
         val hb = supervisor.tick(now)
         return CameraReading(id,SimulationMode.NORMAL,hb,null,
             remote = true, endpoint = "${address.hostAddress}:${peer.port}", status = supervisor.confirmedStatus,
-            battery = batteryMonitor.observe(supervisor.confirmedStatus?.battery,now))
+            battery = batteryMonitor.observe(supervisor.confirmedStatus?.battery,now), diagnostics = supervisor.diagnostics)
     }
     fun retryNow(now: Long) = supervisor.retryNow(now)
     fun stop() = supervisor.stop()

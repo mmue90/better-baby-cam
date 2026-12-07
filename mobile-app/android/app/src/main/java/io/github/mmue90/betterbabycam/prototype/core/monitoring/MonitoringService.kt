@@ -70,6 +70,7 @@ class MonitoringService : Service() {
     private val batteryKeys = mutableMapOf<Int,BatteryLevel>()
     private var notificationKey = ""
     private val stateKeys = mutableMapOf<Int, String>()
+    private val diagnosticKeys = mutableMapOf<Int, SessionDiagnostics>()
     private val events = DiagnosticJournal()
     private var lastSample = 0L
 
@@ -162,6 +163,7 @@ class MonitoringService : Service() {
             events.clear()
             lastSample = startedAt
             stateKeys.clear()
+            diagnosticKeys.clear()
             batteryKeys.clear()
             record(startedAt,"Ausgabekategorie: ${AlarmSettings(this).category().label}")
             record(startedAt, if (networkMode) "WSS-Labortest gestartet" else "Testlauf gestartet – interne Simulation")
@@ -234,6 +236,12 @@ class MonitoringService : Service() {
         val readings = if (networkMode) remoteCameras.map { it.tick(now) } else cameras.map { it.tick(now) }
         readings.forEach {
             val hb = it.heartbeat
+            val d = it.diagnostics
+            if (diagnosticKeys.put(it.id,d) != d) {
+                record(now,"Kamera ${it.id}: Versuche ${d.attempts}, Sitzungsabbrüche ${d.failures}; " +
+                    "letzte Ursache: ${d.lastFailure?.label ?: "keine"}, Close ${d.lastCloseCode ?: "-"} " +
+                    "(HB ${hb.heartbeatAgeMs} ms, ACK ${hb.ackAgeMs} ms)")
+            }
             val key = "${hb.state}:${hb.reason}"
             if (stateKeys.put(it.id, key) != key) {
                 record(now, "Kamera ${it.id}: ${hb.state} / ${hb.reason} " +
@@ -387,6 +395,7 @@ class MonitoringService : Service() {
         previousAlarmKey = ""
         previousPriority = AlarmPriority.NONE
         batteryKeys.clear()
+        diagnosticKeys.clear()
         notificationKey = ""
         testUntil = 0
         lastOutput = null

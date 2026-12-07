@@ -70,3 +70,15 @@ Medien-Diagnose 05.12.2026: nur explizites Recovery-Labor, numerische Status-/Re
 D8c.1 (06.12.2026): IPC-v5-Schema mit sechs Komponenten, Statushistorie, epoch-/quell-/encodergebundener einmaliger Freigabe und expliziter OFF-Quittierung; Core-Entscheidung mit Analyse-/Encoder-/Quell-Fallback und Nachlauf. Vorhandener Unix-Socket-Server um expliziten v5-Dispatch erweitert, v1–v4 unverändert. CHILD_IPC_V5.md beschreibt Vertrag und notwendige D8c.2-Laufzeitadapter. Simulierte Status-/Socket-Tests; CI-Nachweis im PR #34. Keine CLI-/Hardwareintegration, Opus oder Netzfreigabe. D8c.2 offen.
 
 D8c.2 (06.12.2026): gemeinsame v5-Laborlaufzeit mit dynamischem Start, echten Fortschrittszeitpunkten, reservierten H.264-Token, expliziter Core-/Media-CLI --lab-ipc-v5, Reconnect/Lease und Cleanup. Zehn Integrationstests; CI-Nachweis im PR #34. Opus UNAVAILABLE, DEGRADED/FALLBACK und Core Exit 1 erwartet; H.264 nur lokal verworfen. Zielhardwareprüfung offen; D8d folgt nach Smoke-Test. Keine Änderung von IPC-v4-Modus, Konfiguration oder Produktfreigabe. Details CHILD_IPC_V5.md.
+
+## R21 – Mehrere Elternclients (07.12.2026; Entwurf)
+
+Jeden Elternclient separat koppeln und autorisieren. Individuelle Identitäten, Sitzungsbindung, DTLS-Fingerprint-Prüfung, Schlüssel und Replay-Schutz je Peer; keine gemeinsamen privaten Schlüssel oder unverschlüsselte Medienweiterleitung. Entzug einer Peer-Zulassung beendet dessen Sitzungen und Medienfreigaben, nicht die des anderen berechtigten Peers. Ressourcenlimits, Missbrauchsschutz, parallele Konfigurationsbefehle und sichere Wiederverbindung prüfen. Keine Sicherheitsfreigabe.
+
+## R22/R23 – Konfigurationssicherheit (Grundkonzept beschlossen; Review offen)
+
+Nur explizit berechtigte Peers ändern erlaubte Parameter. Revisionsprüfung und atomare Übernahme; keine Geheimnisse in Status, Logs oder Antworten. Physisches Setup-Fenster allein ist keine Authentifizierung. BLE Just Works allein schützt nicht vor MITM; etablierte authentifizierte Sitzung mit gebundener Geräteidentität und sicherem Erstkopplungsnachweis erforderlich. Rate-/Größenlimits, Ablauf, Widerruf, keine Hintergrund-Werbung außerhalb des Fensters. Kein externes Connectivity-Probing in LOCAL_ONLY ohne ausdrückliche Zustimmung; lokale Überwachung nicht von Internetstatus abhängig machen. R24-Portalbrowser/Proxy nicht im aktuellen Umfang; Sicherheitsanforderungen dafür im zurückgestellten Konzept CONFIGURATION_PROVISIONING.md aufbewahrt. Kein Sicherheitsreview oder Freigabe bestätigt.
+
+## Android-UI – APP-R08/APP-R09 (07.12.2026)
+
+Sperrbildschirmvorschau ist ein plattformabhängiges Ziel; Datenschutz, System-Sichtbarkeit und Text-Fallback prüfen. Explizite Freigabe sensibler Bilder und flüchtige Vorschauen sind Umsetzungsvorschläge. R18 bleibt verbindlich; spätere optionale Videoaufnahmen mit gemeinsamer Ereignis-Aufbewahrungsdauer erfordern vor Implementierung ein Speicherschutz-, Backup- und Löschkonzept. Keine Medien in Logs oder Repository. Siehe [APP_REQUIREMENTS.md](APP_REQUIREMENTS.md). Keine Sicherheitsfreigabe.

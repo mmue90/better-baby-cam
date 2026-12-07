@@ -1,5 +1,26 @@
 # Änderungshistorie
 
+## Android-UI – 07.12.2026 (Konzept, APP-R01–APP-R09)
+
+- Beschlossene Navigation, Liste/Raster, gerätespezifische Einstellungen, Kopplung, Statusfarben, Ereignisprotokoll und Verzicht auf ROI-UI dokumentiert.
+- Sperrbildschirm-Kameravorschau als plattformabhängiges Ziel; optionale spätere Videoaufzeichnung mit gemeinsamer Aufbewahrungsdauer, R18 unverändert.
+- Android-Konzept, Anforderungsindex, Entscheidungsregister, offene Aufgaben und Abnahmekriterien nachgeführt; R21–R24 berücksichtigt. Nur Dokumentation; keine Implementierung, Tests oder Freigabe.
+
+## R22/R23 und zurückgestelltes R24 – 07.12.2026
+
+- Nutzer bestätigt R22/R23 und das grundlegende Umsetzungskonzept (gemeinsame Konfiguration, BLE, 8-s-Taste, Zeitlimits). R24 als spätere Erweiterung zurückgestellt, nicht verworfen und kein aktuelles Abnahmekriterium.
+- Anforderungen, Architektur, Entscheidungen, Protokoll, Sicherheit, GPIO, Roadmap, TODO, Testplan und Konzept angepasst. Detailentwurf und Validierung offen; kein Code, keine Tests, keine Hardwareänderung.
+
+## Anforderungsänderung R21 – 07.12.2026
+
+- Nutzeranforderung: ein Kinderclient kann wahlweise einen oder zwei Elternclients gleichzeitig zur Überwachung bedienen. R15 bleibt bestehen.
+- D08 (ein aktiver Zuschauer je Kamera) als Zielarchitektur verworfen; gemeinsamer Encoder und unabhängige autorisierte Sitzungen als Vorschlag dokumentiert.
+- Architektur, Protokoll, Sicherheit, Testplan, offene Aufgaben und Roadmap angepasst. Kein Quellcode, keine Hardwareänderung, keine Tests ausgeführt; R21-Implementierung und Abnahme offen.
+
+## Android 0.1.0-alpha.2 (Entwicklungsstand, 06.12.2026)
+
+- PR #24 gemergt; mDNS-Härtung für unvollständige Auflösung und Routenwechsel, getrennte Sitzungsdiagnose (Versuche/Abbrüche/Kategorie/Close-Code), vier weitere JVM-Tests. Versionscode 2 für signierte Labor-Testbasis, Obtainium-Anleitung und Geräteprüfplan ergänzt. Bestehender manueller Release-Workflow, Signatur und App-ID bleiben; keine Veröffentlichung oder Gerätefreigabe.
+
 ## 0.2.1-dev – D8c.2, 06.12.2026
 
 - Gemeinsamer expliziter IPC-v5-Komponentenlabormodus, reservierter H.264-Token, dynamischer Start, reale Fortschrittszeiten und geregeltes Cleanup. Zehn Integrationstests, CI-Nachweis im PR #34. Opus noch nicht implementiert, Zielhardwareprüfung offen, keine Betriebsfreigabe.

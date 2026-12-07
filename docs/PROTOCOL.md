@@ -46,3 +46,11 @@ Lokaler Modus --lab-ipc-v3 auf beiden Prozessen implementiert. Exaktes Schema, i
 ## Lokales IPC v4 – Recovery-Labor
 
 Expliziter neuer Modus --lab-recovery, v3 unverändert. Video-/Audiofreigabe jeweils mit beobachteter Mediengeneration; neue Generation erfordert neue Freigabe, Video-OFF-Abgleich bindet Epoch und Generation. Status um Recovery-Phase, Retry-Zähler, Restwartezeit und recovered_at ergänzt. Strenge Versionierung, kein Downgrade; Transport und Lease wie v3. Exaktes Schema [CHILD_RECOVERY.md](CHILD_RECOVERY.md). Kein Produkt-Wire-Vertrag.
+
+## Mehr-Empfänger-Anforderungen R21 (07.12.2026; Entwurf, keine Wire-Änderung)
+
+Je Elternclient unabhängige authentifizierte Sitzung mit eigener session_id, Heartbeat-/ACK-Sequenzen, Zeitüberwachung und Live-Lease. Ereignis-, Status- und Fehlermeldungen an beide berechtigte Sitzungen; Live-Anforderungen, Stop, Reconnect und Widerruf nur für die betreffende Sitzung auswerten. Gemeinsame Gerätekonfiguration und Konfliktregeln für parallele Befehle gesondert spezifizieren. Medienfreigabe aus gültigen Autorisierungen und Anforderungen ableiten; keine globale Freigabe durch einen unberechtigten Peer. Zwei Empfänger auch bei LAN, DIRECT und konfiguriertem Relay vorsehen. Keine neue verbindliche Wire-Spezifikation; bestehende Laborprotokolle/IPC unverändert.
+
+## R22/R23 – Beschlossenes Konfigurationskonzept (07.12.2026)
+
+get_config/set_config mit Rollenprüfung, erwarteter Konfigurationsrevision, request_id, validierter erlaubter Feldliste, Übernahmeergebnis und Änderungshinweis an autorisierte Peers. Netzwerkwechsel als gesonderte bestätigte Transaktion mit Status, Timeout und Rollback; WLAN-Zugangsdaten write-only. BLE-GATT als begrenzter Setup-Transport mit gemeinsamer Konfigurationssemantik und authentifizierter verschlüsselter Sitzung; Framing/MTU, Replay-Schutz und Bootstrap noch zu spezifizieren. WLAN-Scan, Profilanlage, Verbindungsstatus und Abschluss getrennt abbilden. Portal-Anmeldebefehle und spezifischer Portalstatus (R24) zurückgestellt. Keine neue verbindliche Wire-Spezifikation und keine Änderung bestehender Laborprotokolle. Siehe CONFIGURATION_PROVISIONING.md.

@@ -185,3 +185,26 @@ D8b.3 (06.12.2026): eigenständiger VideoComponents-Laborbaustein, dauerhafter K
 D8c.1 (06.12.2026): IPC-v5-Schema mit sechs Komponenten, Statushistorie, epoch-/quell-/encodergebundener einmaliger Freigabe und expliziter OFF-Quittierung; Core-Entscheidung mit Analyse-/Encoder-/Quell-Fallback und Nachlauf. Vorhandener Unix-Socket-Server um expliziten v5-Dispatch erweitert, v1–v4 unverändert. CHILD_IPC_V5.md beschreibt Vertrag und notwendige D8c.2-Laufzeitadapter. Simulierte Status-/Socket-Tests; CI-Nachweis im PR #34. Keine CLI-/Hardwareintegration, Opus oder Netzfreigabe. D8c.2 offen.
 
 D8c.2 (06.12.2026): gemeinsame v5-Laborlaufzeit mit dynamischem Start, echten Fortschrittszeitpunkten, reservierten H.264-Token, expliziter Core-/Media-CLI --lab-ipc-v5, Reconnect/Lease und Cleanup. Zehn Integrationstests; CI-Nachweis im PR #34. Opus UNAVAILABLE, DEGRADED/FALLBACK und Core Exit 1 erwartet; H.264 nur lokal verworfen. Zielhardwareprüfung offen; D8d folgt nach Smoke-Test. Keine Änderung von IPC-v4-Modus, Konfiguration oder Produktfreigabe. Details CHILD_IPC_V5.md.
+
+## R21 – Zwei Elternclients je Kinderclient (offene Teilprüfungen zu T01/T02/T03/T04/T05/T06/T07/T08/T10/T12/T13/T17/T18/T19/T22)
+
+- Einen, danach zwei Elternclients separat koppeln; beide gleichzeitig überwachen denselben Kinderclient. Ereignisse, Bild/Ton (Full-HD), Akku- und Gesundheitszustand an beiden prüfen.
+- WLAN eines Elternclients trennen, Anwendung beenden, wiederverbinden und Peer widerrufen: anderer autorisierter Peer bleibt ohne Überwachungsunterbrechung aktiv; betroffener Elternclient meldet Verbindungsverlust gemäß R08, widerrufener Peer erhält keine Medien mehr.
+- Paralleler manueller Abruf, Stop/Lease-Ablauf eines Peers, langsamer Empfänger und gleichzeitige Ereignisse: kein unbeabsichtigtes Stoppen des anderen Peers, kein eingefrorenes Livebild. R20-Medienfehler an beiden Empfängern anzeigen; intakter Pfad bleibt verfügbar.
+- LAN ohne Internet, DIRECT mit beiden Elternclients, Relay bei Client Isolation und gemischte lokale/Relay-Routen prüfen; gemeinsame AP-/Serverausfälle gesondert bewerten und alarmieren.
+- R15 weiterhin prüfen: mehrere Kinderclients je Elternclient, darunter ein Kinderclient mit zwei Empfängern.
+- Auf Zielhardware CPU/RAM, Encoderanzahl, WLAN-Uplink, Paketverluste, Startlatenz, A/V-Versatz, Temperatur und Akkulaufzeit im Ein- und Zwei-Empfänger-Betrieb messen; 72-h-Dauerlauf wiederholen. Keine Verschlechterung der Sicherheits- und Alarmanforderungen akzeptieren.
+
+Status: geplant, nicht ausgeführt. Bestehende Zielwerte und verbindliche Anforderungen gelten weiter; keine Freigabe aus Ein-Empfänger-Tests ableiten.
+
+## R22/R23 – geplante Teilprüfungen (07.12.2026)
+
+- R22: berechtigte Änderung und persistenter Neustart, ungültige Werte, unberechtigte/alte Anfragen, zwei Elternclients mit gleicher Revision, Media-Übernahmefehler und Rollback, geheime Felder nicht auslesbar; Ausfall-/Sicherheitsalarme bleiben wirksam.
+- R23: Setup ohne WLAN über Linux-Elternclient und Android-App, bereits gekoppelt und Erstkopplung, falsche Identität/Replay/MITM, Tastergrenzen/Reset-Konflikt, Timeout/Widerruf, beschädigte/zu große Nachrichten, Verbindungsabbruch und falsches WLAN-Passwort, Rückkehr zum alten Profil; WLAN/BLE-Koexistenz und Energie messen.
+Status R22/R23: offen. Lokalen Betrieb ohne Internet, Rollback und Alarm bei tatsächlichem Verbindungsverlust prüfen; keine Portal-Anmeldung als Voraussetzung.
+
+### R24 – zurückgestellte Teilprüfungen (nicht im aktuellen Abnahmeumfang)
+
+- R24: Laborportal mit HTTP-Redirect, HTTPS-Login, Nutzungsbedingungen/Voucher, getrennte Freigabe je Gerät, abgelaufene Sitzung, Client Isolation, kein Internet ohne Portal, CAPPORT soweit vorhanden, ungültiges Zertifikat, JavaScript/Cookies, Anmeldefehler, Reconnect/Rollback, kein offener Proxy/Geheimnisleck. Lokale Überwachung ohne Internet und Alarm bei tatsächlichem Verbindungsverlust prüfen; erlaubter Reiserouter/DIRECT als Alternativen. Ressourcen des Browserpfads messen. Keine universelle Portal-Kompatibilität unterstellen.
+
+Status R24: zurückgestellt, nicht ausgeführt; erst nach erneuter Freigabe einplanen. Bestehende Test-IDs bleiben unverändert.

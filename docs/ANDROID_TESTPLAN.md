@@ -69,3 +69,22 @@ Labor-Schwellen: niedrig bei <=20 %, kritisch bei <=10 %, bei validem Wert >20 %
 ## Alpha 2 – Abschnitte 4/5 (Aufgabenbranch)
 
 [ANDROID_LAB_CHECKOUT.md](ANDROID_LAB_CHECKOUT.md) enthält den priorisierten Geräteablauf und die Mess-/Ergebnisvorlage. Drei neue Discovery-Logiktests, vier Diagnose-/Einstellungstests und zwei echte Python-WSS-Interop-Methoden (zwei Server, unabhängiger Fehler/Recovery; abstrahierter Routenverlust). Android NSD, Alarmton/Vibration, Doze, Persistenz und Export sind weiterhin echte Gerätetests. T39–T44 bleiben offen bis dokumentierter Abnahme. T32: 8-h-Laborlauf vorgeschlagen, vollständiger 72-h-Produktlauf später. Keine Gerätestatusänderung durch CI allein.
+
+## Alpha 2 – Integrationshärtung (06.12.2026)
+
+Vier weitere JVM-Methoden: T40 unvollständige Discovery/Netzwechsel ohne Adressübernahme, T41 getrennte ACK-Frist- und Routenwechseldiagnose, T44 Statusalter >=30 s trotz frischem HB/ACK und erneuter korrelierter Status. UI/Diagnosezähler und echte Android-NSD-/Routing-/Doze-Prüfung offen. T36 signierter Labor-Prerelease mit höherem VersionCode vorbereitet, Obtainium als optionaler Abruf; keine Hintergrundupdates. Reale Geräteprüfung, Release und Erhalt von Alpha-2-Identität bei Folgeupdate offen.
+
+## Android-UI – Abnahmekriterien zu APP-R01–APP-R09 (07.12.2026)
+
+Alle folgenden Prüfungen sind offen; Zuordnung über vorhandene Anforderungs-IDs, keine neuen globalen Test-IDs.
+
+| Bezug | Prüfung und Erwartung |
+|---|---|
+| APP-R01/02 | Genau drei untere Hauptnavigationseinträge; Liste und Raster umschaltbar, keine Fokusansicht oder separate Geräteverwaltung. Mehrere Kinderclients und gleichzeitige Fehler in beiden Ansichten prüfen. |
+| APP-R03/04/07, R22/R23 | Kinderclient-Einstellungen aus Detailansicht erreichbar; Kopplung aus App-Einstellungen, Ersteinrichtungsassistent bleibt. Keine ROI-Einstellung im MVP, gesamtes Bild als Erkennungsbereich. Autorisierung, bestätigte Übernahme und BLE-Setup gemäß R22/R23 prüfen. |
+| APP-R05 | Sechs Statusfarben gemäß Anforderungsdatei mit Text und Symbol; kritische Fehler bleiben sichtbar; Kontrast in hellen/dunklen Ansichten und TalkBack prüfen. |
+| APP-R06 | Ereignisverlauf, Filter nach Gerät/Typ/Zeitraum/Priorität und Ereignisdetails; Löschen, Persistenz und Aufbewahrung gemäß später bestätigten Einstellungen; im MVP keine Medienaufnahmen (T31). |
+| APP-R08, T14/T30/T38 | Bewegung und Geräusch bei gesperrtem Display: sofortige Ereignisbenachrichtigung, frisches Kamerabild sofern Plattform und Berechtigungen es erlauben, Zeitbezug und Text-Fallback bei fehlendem Bild. Datenschutz bei gesperrtem Display, Bildalter/Verbindungsverlust, Bildaktualisierung ohne erneuten Signalton, mehrere Kameras, Energiebedarf und unveränderte kritische Alarmierung prüfen. Kein kontinuierliches Video in Standardbenachrichtigung voraussetzen. |
+| APP-R09, R18 (zukünftig) | Erst bei gesonderter Umsetzung: Aufzeichnung aus als Standard, korrekte Ereigniszuordnung und Wiedergabe, gleiche Aufbewahrungsdauer, automatische und manuelle Löschung einschließlich verkürzter Frist; Speicherschutz/Backup, Speichergrenzen und Fehlerfälle. Keine Abnahmebedingung der ersten Version. |
+
+Details und offene Umsetzungsvorschläge: [APP_REQUIREMENTS.md](APP_REQUIREMENTS.md). Keine Tests aufgrund dieser Dokumentationsänderung als bestanden gewertet.
