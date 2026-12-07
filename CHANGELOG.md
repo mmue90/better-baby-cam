@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D8d-diag Hardwareauswertung, 07.12.2026
+
+- Fünf Erststarts, vier fehlerfrei; Starttimeout vor erster PCM-Übergabe in Lauf 1, Recovery erfolgreich. Keine Queuefehler. Vorinitialisierung vorgeschlagen, nur Dokumentation, keine Produktfreigabe.
+
 ## 0.2.1-dev – D8d Opus-Diagnostik, 07.12.2026
 
 - Spezifische Opus-Fehlercodes und datensparsame Zyklusdiagnosen, Queue-/Verarbeitungszeitmessungen. Acht Regressionstests; gezielte Hardware-Erststarts offen, keine Parameteränderung oder Betriebsfreigabe.
