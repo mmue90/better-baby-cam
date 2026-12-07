@@ -173,3 +173,14 @@ D6g 06.12.2026 bestanden: zehn zusätzliche Softwarefälle für permanente Initi
 D7b 06.12.2026: 2-h-Medienlauf unter natürlicher Haushaltslast vollständig durch Rohlogs belegt, 40 Encoderzyklen/159748 Frames, ca. 88 % Encoderlast im nominalen Messfenster, 25,000 fps, Analyse 10/50 Hz, keine ungeplante Recovery/Xruns, gen 1/epoch 1, finales Worker-Cleanup bestätigt. Media-RSS +272 KiB (5-min-Mediane), Swap 0, Tmax 54,23 °C. Ein Clipping-Sample; Runner-Abschluss fehlt, nur initiales Throttling 0x0, keine weiteren Marker/Exitcodes/End-Konfigurationsprüfung. Ursache des Runner-Abbruchs offen; formaler D7-Abschluss nicht bestätigt, D7a nicht separat ausgeführt. Nachträgliche Rohlog-Auswertung, Systemlogs/Throttling prüfen, keine 2-h-Wiederholung allein wegen unregelmäßiger Reize empfohlen. Keine Laufzeitcodeänderung oder Betriebsfreigabe. Details CHILD_MEDIA_DIAGNOSTICS.md.
 
 D7-Nachtrag 06.12.2026: Nutzer schloss SSH kurz nach Start; Runner-Verlust plausibel, kein OOM-Kill laut Nutzer. Boot 16:08:22 vor Test, nachgereicht get_throttled=0x0 im selben Boot. Technische Dauerlaufprüfung abgeschlossen, formaler Runner-Nachweis weiterhin unvollständig (Exitcodes/Endhash/Marker fehlen; Clipping 1, D7a nicht separat). D8 folgt separat; keine Betriebsfreigabe. Details CHILD_MEDIA_DIAGNOSTICS.md.
+
+## R21 – Zwei Elternclients je Kinderclient (offene Teilprüfungen zu T01/T02/T03/T04/T05/T06/T07/T08/T10/T12/T13/T17/T18/T19/T22)
+
+- Einen, danach zwei Elternclients separat koppeln; beide gleichzeitig überwachen denselben Kinderclient. Ereignisse, Bild/Ton (Full-HD), Akku- und Gesundheitszustand an beiden prüfen.
+- WLAN eines Elternclients trennen, Anwendung beenden, wiederverbinden und Peer widerrufen: anderer autorisierter Peer bleibt ohne Überwachungsunterbrechung aktiv; betroffener Elternclient meldet Verbindungsverlust gemäß R08, widerrufener Peer erhält keine Medien mehr.
+- Paralleler manueller Abruf, Stop/Lease-Ablauf eines Peers, langsamer Empfänger und gleichzeitige Ereignisse: kein unbeabsichtigtes Stoppen des anderen Peers, kein eingefrorenes Livebild. R20-Medienfehler an beiden Empfängern anzeigen; intakter Pfad bleibt verfügbar.
+- LAN ohne Internet, DIRECT mit beiden Elternclients, Relay bei Client Isolation und gemischte lokale/Relay-Routen prüfen; gemeinsame AP-/Serverausfälle gesondert bewerten und alarmieren.
+- R15 weiterhin prüfen: mehrere Kinderclients je Elternclient, darunter ein Kinderclient mit zwei Empfängern.
+- Auf Zielhardware CPU/RAM, Encoderanzahl, WLAN-Uplink, Paketverluste, Startlatenz, A/V-Versatz, Temperatur und Akkulaufzeit im Ein- und Zwei-Empfänger-Betrieb messen; 72-h-Dauerlauf wiederholen. Keine Verschlechterung der Sicherheits- und Alarmanforderungen akzeptieren.
+
+Status: geplant, nicht ausgeführt. Bestehende Zielwerte und verbindliche Anforderungen gelten weiter; keine Freigabe aus Ein-Empfänger-Tests ableiten.
