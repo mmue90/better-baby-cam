@@ -19,7 +19,7 @@ D02, D11, D12 und D16 sind beschlossen; übrige Entscheidungen sind vorgeschlage
 
   D07                     LAN vor TURN, optional Direkt-AP               Offline-Fähigkeit; Isolation und Discovery testen
 
-  D08                     Ein Zuschauer je Kamera zunächst               Ressourcen begrenzen; Mehrkamera am Elternclient Pflicht
+  D08                     Ein Zuschauer je Kamera (historisch)           Durch R21 überholt; siehe Ergänzung 07.12.2026
 
   D09                     Ereignisgesteuertes Encoding, kein Prebuffer   Datenschutz und Energie; Startlatenz prüfen
 
@@ -104,3 +104,7 @@ D5 (06.12.2026): 6 Teiltests bei -55 dBFS/50 cm, alle Media Exit 0, kein Xrun/Re
 
 
 Nutzerentscheidung 06.12.2026 – D5 vorläufig beendet: Die beobachtete technische Encoderstabilität genügt für die Fortsetzung der Entwicklung. Keine Wiederholung D5b/c/d/e (D5.2) oder D5f in dieser Phase. Bestehende Motion-Parameter und lokal konfigurierte VOX-Schwelle -55 dBFS unverändert; Anpassung der Auslöseempfindlichkeit bei Bedarf anhand späterer praktischer Erfahrungen nach sicherer Produktvalidierung. D5a und technische D5g-Lastprüfung bestanden; übrige Ereignisprüfungen behalten ihren tatsächlich erreichten Teilstatus, Empfindlichkeits-/Fehlalarmnachweis zurückgestellt, nicht bestanden erklärt. R09/R10/R20 unverändert, keine vollständige Abnahme oder Einsatzfreigabe. Nächster Entwicklungsschritt D6 (IPC-/Recovery-Randfälle), danach D7/D8. Nur Dokumentation; keine Code-/Konfigurationsänderung, kein Merge/Deployment.
+
+## Ergänzung 07.12.2026 – R21 / D08
+
+Status: R21 durch Nutzer bestätigt, bisheriger Vorschlag D08 (ein aktiver Zuschauer je Kamera) verworfen als Zielarchitektur. Ein-Empfänger-Laborstufen bleiben als Zwischenschritte zulässig, erfüllen aber R21 nicht. Vorschlag: eine gemeinsame lokale Erkennung und möglichst ein gemeinsamer H.264-/Opus-Encoding-Pfad mit zwei unabhängigen autorisierten Medien- und Kontrollsitzungen. Alternativen und Ressourcenbedarf auf dem Zielgerät prüfen; konkrete GStreamer-/WebRTC-Topologie, Sitzungslimits, App-Kombinationen und Konfliktregeln noch nicht beschlossen. Keine Implementierung oder Abnahme.
