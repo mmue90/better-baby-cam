@@ -38,6 +38,7 @@ class GstOpusPipeline:
 
         Gst.init(None)
         self.gst = Gst
+        self.expected_caps = Gst.Caps.from_string("audio/x-opus,channels=(int)1")
         self.pipeline = Gst.parse_launch(PIPELINE)
         self.src = self.pipeline.get_by_name("pcm")
         self.sink = self.pipeline.get_by_name("encoded")
@@ -79,9 +80,12 @@ class GstOpusPipeline:
         if sample is None:
             return None
         buffer = sample.get_buffer()
-        caps = sample.get_caps().get_structure(0)
-        if caps.get_name() != "audio/x-opus" or caps.get_value("channels") != 1:
+        # Caps direkt vergleichen: get_structure() kann einen StructureWrapper liefern.
+        caps = sample.get_caps()
+        if caps is None or not caps.is_fixed() or not caps.is_subset(self.expected_caps):
             raise RuntimeError("Unerwartetes Opus-Ausgabeformat")
+        if buffer is None:
+            raise RuntimeError("Opus-Ausgabepuffer fehlt")
         return PacketInfo(buffer.pts, buffer.duration, buffer.get_size())
 
     def close(self):

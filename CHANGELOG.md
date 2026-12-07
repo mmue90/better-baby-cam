@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D8d Caps-Korrektur, 07.12.2026
+
+- Erster nativer D8d-Test an StructureWrapper abgebrochen. Direkte Gst.Caps-Formatprüfung und sieben pull()-Regressionstests; Wiederholung auf Zielhardware offen.
+
 ## 0.2.1-dev – D8d, 07.12.2026
 
 - Lokale Opus-Pipeline mit separater PCM-Queue, generationsgebundener IPC-v5-Freigabe und unabhängiger Recovery. Softwaretests mit Codec-Double; native Zielhardwareprüfung offen. Keine Netzwerk- oder Betriebsfreigabe.
