@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D8e.3 gezielte Komponentenfehler, 07.12.2026
+
+- Erststartoptimierung auf Nutzerentscheidung zurückgestellt, D8e.1 teilweise bestanden. Explizite einmalige v5-Laborfehler und zehn neue Softwaretestfälle, separater Hardware-Runner. CI-/Hardwarevalidierung offen, keine Produktfreigabe.
+
 ## 0.2.1-dev – D8e.1/2 Hardwareauswertung, 07.12.2026
 
 - Frühereignis während GStreamer-Vorbereitung bestätigt, H.264-PTS-Lücke 240,033 ms mit selektiver Recovery; D8e.1 teilweise bestanden. D8e.2 sechs vollständige fehlerfreie Nachläufe bestanden. Startkoordination erneut prüfen, keine Laufzeitcodeänderung oder Produktfreigabe.
