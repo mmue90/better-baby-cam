@@ -4,6 +4,8 @@ from queue import Empty, Full, Queue
 from threading import Event, Thread
 from time import monotonic_ns
 
+from babycam.media.camera import copy_luma
+
 
 class AnalysisWorker:
     def __init__(self, camera, detector, health):
@@ -39,9 +41,7 @@ class AnalysisWorker:
             # 10 Hz im Mittel bei 25 FPS, ohne nachträgliche Aufarbeitung.
             period = 100_000_000
             self._next_sensor += ((sensor - self._next_sensor) // period + 1) * period
-            pixels = request.make_array("lores")[:180, :320].copy()
-            if pixels.shape != (180, 320):
-                raise RuntimeError("Unerwartete Lores-Auflösung")
+            pixels = copy_luma(request)
             if not self._shutdown.is_set():
                 self._queue.put_nowait((received, pixels))
         except Full:

@@ -11,7 +11,7 @@ def load(tmp_path, text):
     return load_config(path)
 
 
-def test_defaults_and_legacy(tmp_path):
+def test_fixed_video_and_defaults(tmp_path):
     config = load(
         tmp_path,
         """
@@ -19,8 +19,8 @@ config_version: 1
 network_mode: LOCAL_ONLY
 relay_enabled: false
 video:
-  width: 1920
-  height: 1080
+  width: 1640
+  height: 1232
   fps: 25
   bitrate: 3000000
 streaming:
@@ -40,6 +40,7 @@ streaming:
         "config_version: 1",
         "relay_enabled: true",
         "video: {fps: 30}",
+        "video: {width: 1440, height: 1080}",
         "motion_detection: {ratio: .nan}",
         "motion_detection: {threshold: true}",
         "motion_detection: {max_gap: 0.8}",
@@ -70,3 +71,8 @@ health:
     assert config.motion.threshold == 25
     assert config.motion.ratio == 0.01
     assert config.startup_timeout == 9
+
+
+def test_old_video_requires_explicit_migration(tmp_path):
+    with pytest.raises(ConfigError, match="alte Auflösung"):
+        load(tmp_path, "config_version: 1\nvideo: {width: 1920, height: 1080}\n")

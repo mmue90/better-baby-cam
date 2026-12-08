@@ -3,6 +3,29 @@
 from dataclasses import dataclass
 from time import monotonic_ns
 
+import numpy as np
+
+from babycam.common.video_format import (
+    FRAME_DURATION_US,
+    LORES_SIZE,
+    SENSOR_CROP,
+    VIDEO_SIZE,
+)
+
+
+def copy_luma(request):
+    """Nur den vollständigen Y-Kanal kopieren, ohne Chroma oder Zeilenpadding."""
+    pixels = request.make_array("lores")
+    width, height = LORES_SIZE
+    if (
+        pixels.ndim != 2
+        or pixels.dtype != np.uint8
+        or pixels.shape[0] != height * 3 // 2
+        or pixels.shape[1] < width
+    ):
+        raise RuntimeError("Ungültiges Lores-YUV420-Format")
+    return pixels[:height, :width].copy()
+
 
 @dataclass(frozen=True)
 class LumaFrame:
@@ -30,10 +53,13 @@ class Camera:
         camera = factory()
         try:
             config = camera.create_video_configuration(
-                main={"size": (1920, 1080), "format": "YUV420"},
-                lores={"size": (320, 180), "format": "YUV420"},
-                sensor={"output_size": (1920, 1080), "bit_depth": 10},
-                controls={"FrameDurationLimits": (40000, 40000)},
+                main={"size": VIDEO_SIZE, "format": "YUV420"},
+                lores={"size": LORES_SIZE, "format": "YUV420"},
+                sensor={"output_size": VIDEO_SIZE, "bit_depth": 10},
+                controls={
+                    "FrameDurationLimits": (FRAME_DURATION_US, FRAME_DURATION_US),
+                    "ScalerCrop": SENSOR_CROP,
+                },
                 buffer_count=4,
             )
             camera.configure(config)
@@ -58,9 +84,7 @@ class Camera:
             timestamp = int(request.get_metadata()["SensorTimestamp"])
             if timestamp <= self._last_sensor_ns:
                 raise RuntimeError("Kein neuer Kameraframe")
-            pixels = request.make_array("lores")[:180, :320].copy()
-            if pixels.shape != (180, 320):
-                raise RuntimeError("Unerwartete Lores-Auflösung")
+            pixels = copy_luma(request)
             self._last_sensor_ns = timestamp
             return LumaFrame(pixels, timestamp, monotonic_ns())
         finally:

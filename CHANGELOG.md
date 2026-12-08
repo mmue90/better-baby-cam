@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D9c feste Vollsensor-Geometrie
+
+- Main/Sensor 1640×1232, Lores 320×240, aktiver Vollcrop; gemeinsame Y-Kanal-Kopie und Motion/ROI angepasst. Feste YAML-Werte migrieren, übrige Einstellungen unverändert. D9b entfällt; CI/Hardware noch offen, keine Produktfreigabe.
+
 ## 0.2.1-dev – D9a Kamerabildfeld, 08.12.2026
 
 - R01 auf großes unverzerrtes Kamerabildfeld statt zwingend Full-HD geändert. D9b konfigurierbare Auflösungen/Bildausschnitte gestrichen; D9a isolierter Hardware-Runner vorbereitet, lokale SPS-/Syntaxprüfung bestanden. Laufzeit unverändert, Hardware offen.

@@ -203,3 +203,5 @@ D8e.3 (07.12.2026): Nutzer stellt Erststartoptimierung zurück; D8e.1 bleibt tei
 D8e.5 im lokalen Messumfang bestanden; D8e.6 zweistündiger natürlicher Haushaltsdauerlauf vorbereitet, Hardware und Auswertung offen. Keine externe Ereignisauslösung. T18 entfällt (Nutzerentscheidung 08.12.2026); übrige Zuverlässigkeitsprüfungen bleiben offen. Siehe CHILD_MEDIA_D8.md.
 
 D9a isolierter Sensormodusvergleich vorbereitet (Hardware offen), D9b gestrichen, D9c feste Kamera-/Motion-Integration, D9d lange H.264-Stopps/Statusalterung, D9e Validierung offen. R01 geändert, kein Deployment. Siehe CHILD_CAMERA_D9.md.
+
+D9a isolierter Vollsensor-Hardwaretest bestanden, D9c feste Geometrie und Luma/Motion/ROI integriert; CI und AV-/IPC-Hardwarevalidierung offen. D9b entfällt, D9d Stoppanalyse und D9e Regression offen. Bestehende config.yaml gezielt migrieren; keine automatische Migration.

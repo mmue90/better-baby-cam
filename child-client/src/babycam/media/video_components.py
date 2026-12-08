@@ -10,9 +10,7 @@ from queue import Empty, Full, Queue
 from threading import Event, Lock, Thread, get_ident
 from time import monotonic
 
-import numpy as np
-
-from babycam.media.camera import Camera
+from babycam.media.camera import Camera, copy_luma
 from babycam.media.component_health import ComponentGeneration, ComponentHealth
 from babycam.media.motion_detector import MotionDetector
 from babycam.media.recovery import (
@@ -463,9 +461,7 @@ class CameraGeneration:
                     return
                 period = 100_000_000
                 self._next_sensor += ((sensor - self._next_sensor) // period + 1) * period
-                pixels = request.make_array("lores")[:180, :320].copy()
-                if pixels.shape != (180, 320) or pixels.dtype != np.uint8:
-                    raise RuntimeError("Ungültiges Lores-Format")
+                pixels = copy_luma(request)
                 worker.offer(received, pixels)
             except Exception:
                 # Native Callback-/Pufferfehler konservativ der Kamera zuordnen.

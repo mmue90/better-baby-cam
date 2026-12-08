@@ -148,3 +148,5 @@ D8d.2 (07.12.2026, Nutzerentscheidung): H.264 vor Opus bei gemeinsamem Start, da
 ### D9 – Änderung des Kamerabildfelds (08.12.2026)
 
 Die oben dokumentierte 1920×1080-Konfiguration ist der implementierte D8-Referenzstand, nicht mehr die verbindliche Zielauflösung. R01 priorisiert unverzerrtes großes Bildfeld; Kandidat 1640×1232 2×2-Binning mit Main 1640×1232 bzw. 1440×1080 als Rückfall und Lores 320×240, 25 FPS. Hardwarevalidierung D9a vor fester Integration; keine konfigurierbaren Kameraprofile oder Zoom (D9b gestrichen). Empfänger müssen das tatsächlich ausgehandelte Seitenverhältnis unverzerrt darstellen. D9c–e offen, keine Laufzeitänderung. Siehe CHILD_CAMERA_D9.md.
+
+D9c: feste Vollsensor-Geometrie im Kinderclient implementiert (1640×1232 Main/Sensor, 320×240 Lores, ScalerCrop 8/8/3280/2464, 25 FPS, vier Puffer). D8-Geometrie oben ist historischer Referenzstand. Gemeinsame Y-Kanal-Kopie und Motion/ROI-Form angepasst, Schwellen und Encoder unverändert. CI/Hardware offen; keine Betriebsfreigabe.

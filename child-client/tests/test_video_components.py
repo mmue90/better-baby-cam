@@ -44,7 +44,7 @@ class CameraDouble:
             return
         if not repeated:
             self.sensor += 40_000_000
-        pixels = np.zeros((270, 320), dtype=np.uint8)
+        pixels = np.zeros((360, 320), dtype=np.uint8)
         # Ein lokaler Bildwechsel bleibt auch im 10-Hz-Abtastraster sichtbar.
         if self.owner.moving:
             pixels[:100, :100] = 100
@@ -127,7 +127,7 @@ class Detectors:
         return SimpleNamespace(update=self.update)
 
     def update(self, pixels, received):
-        assert pixels.shape == (180, 320)
+        assert pixels.shape == (240, 320)
         if self.block:
             self.entered.set()
             if not self.release.wait(5):
