@@ -6,7 +6,7 @@ Stand 08.12.2026. R01 geändert: großer unverzerrter Bildausschnitt vor festem 
 |---|---|---|
 | D9a | Vollständigen 2×2-Binning-Sensormodus und H.264-Hardwareencoder prüfen | Isolierter Hardwaretest bestanden |
 | D9b | Kameraprofile/Auflösung konfigurierbar machen | Entfallen, Nutzerentscheidung; ID reserviert |
-| D9c | Gewählte feste Kamerakonfiguration integrieren, Motion/ROI anpassen | Implementiert; CI und Hardware offen |
+| D9c | Gewählte feste Kamerakonfiguration integrieren, Motion/ROI anpassen | Implementiert; CI bestanden, Hardware offen |
 | D9d | Lange native H.264-Stopps und Statusalterung untersuchen | Offen |
 | D9e | Bildqualität, Ressourcen, Medien- und Zuverlässigkeitsregression | Offen |
 
@@ -49,3 +49,10 @@ Implementierung: gemeinsame Konstanten in common/video_format.py, Kamera Main/Se
 Konfigurationsmigration: config_version 1 und Schema bleiben erhalten; video.width/height der Beispiel-YAML auf 1640/1232 geändert, explizite alte 1920×1080-Werte werden mit Migrationshinweis abgelehnt, andere abweichende Auflösungen ebenfalls. Bestehende Datei sichern und nur diese beiden Werte ändern, insbesondere VOX- und übrige Parameter erhalten. Installer überschreibt vorhandene Datei nicht. Keine automatische Migration, kein Deployment.
 
 Tests: bestehende Kamera-/Motion-/Analyse-/Videokomponenten-Fixtures angepasst, zusätzliche Prüfungen für vollständige Kamerakonfiguration, untere 60 Luma-Zeilen, Kopie ohne Chroma/Stride, ungültige Form/Datentyp, Motion und ROI im neuen Bildbereich, alte Geometrie und Konfigurationsmigration. CI und Zielhardwareausführung noch offen. Hardwareprüfung mit tatsächlichem Core/Media (kurzer natürlicher oder kontrollierter Ereignis-/Ruhetest), ScalerCrop und SPS im isolierten D9a bereits bestätigt; reale Detektionsqualität/Empfindlichkeit, AV/IPC-Zyklen, Ressourcen und Empfänger-Seitenverhältnis erneut prüfen. Kein pauschales Absenken der Schwellen. Lange H.264-Stopps und Opus-Erststartauffälligkeit nicht behoben; D9d/e offen, D8e.6 weiterhin teilweise bestanden. Keine Produkt-/Netzfreigabe.
+
+
+### D9c – CI und Hardwareprüfvorbereitung
+
+Implementierungscommit a4bf1844fa65febddc4977d9d53be50f92dc5409, Python CI PR-Run 48136244900: 381/381 Tests je Python 3.11 (41,38 s) und 3.13 (41,09 s), Ruff-Lint erfolgreich, 88 Dateien korrekt formatiert. Push-CI 48136234012 ebenfalls erfolgreich. Kein nativer Hardwaretest.
+
+Separater test_D9c.sh D9c-r1 (SHA256 01927fb75584350e1bacb676961b1dfd57814290232c69b374339f17a971446c), abgeleitet vom D8e6-r1-Runner, Standard 10 min, --minutes 1..120, --interval 1/2/5 s. Echte IPC-v5-Prozesse, keine direkten Grants, keine Aufzeichnung/Netzübertragung, natürliche oder kontrollierte Bewegung/Geräusche, mindestens ein vollständiger Zyklus und Ereigniszeitstempel beider Detektoren als Mindestabdeckung. Beaufsichtigter Laborbetrieb ohne Kind. Bestehende Abbruch-, Frische-, Cleanup- und Ressourcenprüfungen unverändert, auch bei erneutem DEGRADED keine nachträgliche Fehlerfreigabe. Prüft installierte feste Geometriekonstanten und validierte YAML; 23 Modulhashes inkl. neuer Geometrie, Kamera, Motion, AnalysisWorker und Config; Archiv babycam-D9c.*.tar.gz. geometry-log.json: tatsächliche Main/Lores/Raw-/Sensorgrößen aus libcamera-Log; fehlende oder abweichende Videokonfiguration verhindert observed_pass. Kein erneuter direkter ScalerCrop-/SPS-Nachweis im integrierten Runner; D9a-Hardwarebefund bleibt separat. Bash/Python-Syntax und lokaler Selbsttest bestanden; Logparser mit echten D9a-Logs aller drei Modi und D8e6-Log geprüft, nur Vollsensormodus akzeptiert. Zielhardwareprüfung offen. Kurzer kontrollierter Reiz im unteren/äußeren Bildbereich, danach Ruhe über 30-s-Hold, separater Geräuschreiz und erneut Ruhe empfohlen; keine quantitative Sensitivitäts- oder Nachtsichtabnahme. D9d/e offen; kein Merge/Deployment.
