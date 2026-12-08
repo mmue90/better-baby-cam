@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D9a Kamerabildfeld, 08.12.2026
+
+- R01 auf großes unverzerrtes Kamerabildfeld statt zwingend Full-HD geändert. D9b konfigurierbare Auflösungen/Bildausschnitte gestrichen; D9a isolierter Hardware-Runner vorbereitet, lokale SPS-/Syntaxprüfung bestanden. Laufzeit unverändert, Hardware offen.
+
 ## 0.2.1-dev – D8e.6 und T18, 08.12.2026
 
 - Nutzerentscheidung: feste 72-h-Dauerlaufvorgabe T18 gestrichen, ID reserviert; abgeleitete Prüfpläne angepasst. D8e.6 als 2-h-Laborlauf mit natürlichen Ereignissen vorbereitet, Runner separat lokal geprüft, Hardware offen. Keine Laufzeitcodeänderung oder Produktfreigabe.

@@ -4,7 +4,7 @@ Keine Termine festgelegt. Alle Phasen offen.
 
 1.  Hardwarevalidierung: Pi, Kamera, I²S, UPS-Revision, mechanische Passprobe der beschlossenen Direktmontage (T20), Strommessung und GPIO. Gate: bestandene Passprobe, stabile Versorgung und Sensorzugriffe.
 2.  Lokale Erkennung: Dualstream, Bewegung, VOX, IR-Steuerung zunächst ohne Einsatz am Kind. Gate: reproduzierbare Ereignisse.
-3.  Medien: H.264/Opus/WebRTC im isolierten Testnetz, Zeitstempel und Latenz. Gate: Full-HD stabil, keine Medien im Leerlauf.
+3.  Medien: H.264/Opus/WebRTC im isolierten Testnetz, Zeitstempel und Latenz. Gate: gewähltes Kamerabildfeld stabil, keine Medien im Leerlauf.
 4.  Sicherheit und Netz: Pairing, Authentifizierung, mDNS, Direkt-AP, Relay. Gate: negative Sicherheitstests und Offlinebetrieb.
 5.  Zuverlässigkeit: Heartbeats, Watchdogs, Akkustatus, Fehlerbehandlung. Gate: Ausfalltests bestanden.
 6.  Elternclient und App: Hardwareauswahl, Mehrkamera, Alarmierung, Android; iOS separat.
@@ -41,3 +41,5 @@ Konfigurationsvertrag und Autorisierungsmodell vor Produkt-WLAN-/BLE-Integration
 ### Spätere Erweiterungen
 
 R24 – Captive Portal zurückgestellt. Kein paralleler Portal-Spike und keine Portal-Abnahme im aktuellen Entwicklungsumfang. Entwurf erhalten; Portalpfad erst nach erneuter Nutzerentscheidung auswählen. R22/R23 dürfen dadurch nicht verzögert werden.
+
+D9: D9a Sensormodusvergleich, D9b entfällt (keine konfigurierbare Auflösung), D9c feste Kamerakonfiguration/Motion, D9d H.264-Stopp/Status, D9e Validierung. Siehe CHILD_CAMERA_D9.md.

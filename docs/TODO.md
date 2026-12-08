@@ -201,3 +201,5 @@ D8e12-r1 Hardwareauswertung (07.12.2026): D8e.1 teilweise bestanden (Frühereign
 D8e.3 (07.12.2026): Nutzer stellt Erststartoptimierung zurück; D8e.1 bleibt teilweise bestanden. Einmalige gezielte Health-Fehler für sechs Komponenten und Vorbereitungs-Exception im expliziten zeitbegrenzten v5-Labor implementiert. Zehn neue Softwaretestfälle, CI noch zu bestätigen. Separater Runner test_D8e_3.sh r1, Bash/Python-Syntax geprüft, Hardware offen. PTS-/Frische-/Lease-/Recovery- und Startparameter unverändert; Details CHILD_MEDIA_D8.md. Keine Produktfreigabe.
 
 D8e.5 im lokalen Messumfang bestanden; D8e.6 zweistündiger natürlicher Haushaltsdauerlauf vorbereitet, Hardware und Auswertung offen. Keine externe Ereignisauslösung. T18 entfällt (Nutzerentscheidung 08.12.2026); übrige Zuverlässigkeitsprüfungen bleiben offen. Siehe CHILD_MEDIA_D8.md.
+
+D9a isolierter Sensormodusvergleich vorbereitet (Hardware offen), D9b gestrichen, D9c feste Kamera-/Motion-Integration, D9d lange H.264-Stopps/Statusalterung, D9e Validierung offen. R01 geändert, kein Deployment. Siehe CHILD_CAMERA_D9.md.

@@ -5,7 +5,7 @@ Vollständige Abnahmetests offen; Teilnachweise siehe Laborprotokolle. Zielwerte
   -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
   ID                Bezug             Test                                               Erwartung
   ----------------- ----------------- -------------------------------------------------- --------------------------------------------------------------------------------------
-  T01               R01/R02           1080p25 H.264 und Opus                             Auflösung, FPS und Audio am Empfänger messen
+  T01               R01/R02           Gewähltes Kamerabildfeld, H.264 und Opus                             Bildfeld, Auflösung, FPS und Audio am Empfänger messen
 
   T02               R03               Internet trennen                                   LAN vollständig funktionsfähig; kein externer Verkehr in LOCAL_ONLY
 
@@ -56,7 +56,7 @@ Offen auf Zielhardware: leere SD-Karte mit Imager vorbereiten; arm64/Trixie prü
 
 ## T22 – Ressourcenreserve arm64 (D11/O03)
 
-Offen: MemAvailable, PSS, CPU, Temperatur, Swap und Energie im Leerlauf, bei lokaler Erkennung, Full-HD-WebRTC und TURN sowie im repräsentativen Betriebsprofil messen. Vorläufiges Ziel: mindestens 80 MiB MemAvailable unter regulärer Maximallast; kein OOM oder latenzerhöhendes Swapping. 32 Bit nur bei Bedarf unter identischen Bedingungen vergleichen.
+Offen: MemAvailable, PSS, CPU, Temperatur, Swap und Energie im Leerlauf, bei lokaler Erkennung, WebRTC im gewählten Kameramodus und TURN sowie im repräsentativen Betriebsprofil messen. Vorläufiges Ziel: mindestens 80 MiB MemAvailable unter regulärer Maximallast; kein OOM oder latenzerhöhendes Swapping. 32 Bit nur bei Bedarf unter identischen Bedingungen vergleichen.
 ## Android-Erweiterung T23–T38
 
 Siehe [Android-Testplan](ANDROID_TESTPLAN.md). Vollständige Abnahmetests offen; konkretisiert T14 sowie Netzwerk-, Sicherheits-, Medien- und Dauertests. Erster manueller Laborlauf auf Pixel 9a: siehe [Android-Testresultate](ANDROID_TESTRESULTS.md). T37/T38 ersetzen ausschließlich die früher kollidierenden Android-IDs T21/T22.
@@ -188,7 +188,7 @@ D8c.2 (06.12.2026): gemeinsame v5-Laborlaufzeit mit dynamischem Start, echten Fo
 
 ## R21 – Zwei Elternclients je Kinderclient (offene Teilprüfungen zu T01/T02/T03/T04/T05/T06/T07/T08/T10/T12/T13/T17/T19/T22)
 
-- Einen, danach zwei Elternclients separat koppeln; beide gleichzeitig überwachen denselben Kinderclient. Ereignisse, Bild/Ton (Full-HD), Akku- und Gesundheitszustand an beiden prüfen.
+- Einen, danach zwei Elternclients separat koppeln; beide gleichzeitig überwachen denselben Kinderclient. Ereignisse, Bild/Ton (gewähltes Kamerabildfeld), Akku- und Gesundheitszustand an beiden prüfen.
 - WLAN eines Elternclients trennen, Anwendung beenden, wiederverbinden und Peer widerrufen: anderer autorisierter Peer bleibt ohne Überwachungsunterbrechung aktiv; betroffener Elternclient meldet Verbindungsverlust gemäß R08, widerrufener Peer erhält keine Medien mehr.
 - Paralleler manueller Abruf, Stop/Lease-Ablauf eines Peers, langsamer Empfänger und gleichzeitige Ereignisse: kein unbeabsichtigtes Stoppen des anderen Peers, kein eingefrorenes Livebild. R20-Medienfehler an beiden Empfängern anzeigen; intakter Pfad bleibt verfügbar.
 - LAN ohne Internet, DIRECT mit beiden Elternclients, Relay bei Client Isolation und gemischte lokale/Relay-Routen prüfen; gemeinsame AP-/Serverausfälle gesondert bewerten und alarmieren.
@@ -236,3 +236,5 @@ D8e12-r1 Hardwareauswertung (07.12.2026): D8e.1 teilweise bestanden (Frühereign
 D8e.3 (07.12.2026): Nutzer stellt Erststartoptimierung zurück; D8e.1 bleibt teilweise bestanden. Einmalige gezielte Health-Fehler für sechs Komponenten und Vorbereitungs-Exception im expliziten zeitbegrenzten v5-Labor implementiert. Zehn neue Softwaretestfälle, CI noch zu bestätigen. Separater Runner test_D8e_3.sh r1, Bash/Python-Syntax geprüft, Hardware offen. PTS-/Frische-/Lease-/Recovery- und Startparameter unverändert; Details CHILD_MEDIA_D8.md. Keine Produktfreigabe.
 
 D8e.6 (08.12.2026): zweistündiger lokaler Haushaltsdauerlauf mit natürlicher unregelmäßiger Auslösung, keine feste Zykluszahl oder künstliche Reize. Runner separat, Details CHILD_MEDIA_D8.md; Hardwareprüfung offen. T18 entfällt; Sicherheits- und Funktionsanforderungen bleiben bestehen.
+
+D9a (08.12.2026): isolierter Sensormodusvergleich 1920×1080/1640×1232/1440×1080 bei 25 fps, ScalerCrop/SPS/PTS/Lores und Hardwareencoding. R01 priorisiert Bildfeld, D9b entfällt. Hardwareprüfung offen; T01 insgesamt weiterhin offen. Details CHILD_CAMERA_D9.md.

@@ -130,3 +130,8 @@ Beim Einschalten ist der Nutzer ohnehin beim Kind; eine kurze Verzögerung bis z
 ### Nutzerentscheidung 08.12.2026 – Betriebsdauer und D8e.6
 
 T18 (72-h-Dauerlauf) entfällt auf ausdrücklichen Nutzerwunsch; die ID wird nicht erneut vergeben. Keine feste 72-h-Abnahme auch in abgeleiteten Integrations-/Relay-/Android-Prüfungen; übrige Funktions-, Sicherheits-, Akku- und Nachtprofilprüfungen bleiben unverändert. D8e.6: zweistündiger beaufsichtigter lokaler Entwicklungsdauerlauf bei natürlicher Haushaltslast; keine externe oder künstliche Reizerzeugung, keine feste Ereignisanzahl. Keine neue verbindliche Mindestbetriebsdauer oder Produktfreigabe.
+
+
+### Nutzerentscheidung 08.12.2026 – Kamerabildfeld (R01, D9)
+
+Ein möglichst großer unverzerrter Bildausschnitt hat Vorrang vor festem Full-HD-Format (1920×1080); Auflösung und Seitenverhältnis dürfen davon abweichen. D9a prüft den vollständigen IMX219-Modus 1640×1232 mit 2×2-Binning bei 25 fps und hardwarebeschleunigtem H.264. Bevorzugte Ausgabe 1640×1232, technische Rückfalloption 1440×1080; bisherige 1920×1080-Ausgabe nur Testreferenz. Auswahl einer festen Auflösung nach Hardwarevalidierung. D9b (konfigurierbare Bildausschnitte/Auflösungen, auswählbare Kameraprofile) auf ausdrücklichen Nutzerwunsch gestrichen, keine Implementierung. D9c–e bleiben geplant. R22/R23 und übrige Anforderungen bleiben unverändert; keine neue Fernsteueroption für Auflösung/Zoom. Keine Laufzeitänderung oder Freigabe.

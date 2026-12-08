@@ -143,3 +143,8 @@ D8d (07.12.2026): lokale GStreamer-Opus-Kodierung im IPC-v5-Labor, eigene PCM-Qu
 D8d.2-Nacharbeit (07.12.2026): Opus-vor-H.264-Core-Freigabestaffelung, expliziter STOPPING-Status, begrenzte IDLE-Stopptransaktion ohne künstlichen Recovery-Hold, echte Fortschrittszeitpunkte nach nativen Operationen, PTS-/Start-/Stoppdiagnosen. Sechs neue Regressionstests; CI-Nachweis im PR #34. Frische-/PTS-/Lease-Grenzen unverändert; echte Fehler weiterhin sichtbar, keine neue Freigabe ohne sichere OFF-Quittierung. Zielhardwarewiederholung offen; v5 Media/Core gemeinsam aktualisieren. Details CHILD_IPC_V5.md. Keine Produktfreigabe.
 
 D8d.2 (07.12.2026, Nutzerentscheidung): H.264 vor Opus bei gemeinsamem Start, danach einmalige GStreamer-Vorinitialisierung (GI/init_check/Plugin-Laden, keine Pipeline oder PCM). Video bei Vorbereitung/Fehler weiterhin verfügbar, keine neue Freigabe bei unbestätigter Vorbereitung. Separates Vorbereitungsbudget 5 s, alle bisherigen Encoder-/Frische-/Lease-/Puffergrenzen unverändert. Softwaretests und Hardwarevergleich, Details CHILD_IPC_V5.md. Keine Produktfreigabe.
+
+
+### D9 – Änderung des Kamerabildfelds (08.12.2026)
+
+Die oben dokumentierte 1920×1080-Konfiguration ist der implementierte D8-Referenzstand, nicht mehr die verbindliche Zielauflösung. R01 priorisiert unverzerrtes großes Bildfeld; Kandidat 1640×1232 2×2-Binning mit Main 1640×1232 bzw. 1440×1080 als Rückfall und Lores 320×240, 25 FPS. Hardwarevalidierung D9a vor fester Integration; keine konfigurierbaren Kameraprofile oder Zoom (D9b gestrichen). Empfänger müssen das tatsächlich ausgehandelte Seitenverhältnis unverzerrt darstellen. D9c–e offen, keine Laufzeitänderung. Siehe CHILD_CAMERA_D9.md.

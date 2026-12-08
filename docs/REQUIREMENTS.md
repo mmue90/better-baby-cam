@@ -5,7 +5,7 @@ Version 0.1.0 -- verbindlich gemäß Projektanweisungen.
   ------------------------------------------------------------------------------------------------------
   ID                                  Anforderung
   ----------------------------------- ------------------------------------------------------------------
-  R01                                 Full-HD 1920 × 1080
+  R01                                 Möglichst großes unverzerrtes Kamerabildfeld; Auflösung und Seitenverhältnis nach Hardwarevalidierung
 
   R02                                 Bild und Ton über WLAN
 
@@ -46,7 +46,7 @@ Version 0.1.0 -- verbindlich gemäß Projektanweisungen.
 
 ## Vorgeschlagene Zielwerte (nicht verbindlich bestätigt)
 
-1080p25, H.264 2--4 Mbit/s, Opus mono 48 kHz/32 kbit/s; Nachtlaufzeit ≥8 h; Heartbeat 2 s, Warnung 4 s, Alarm 6 s; Ereignisnachlauf 30 s; Startlatenz \<1 s bei bestehender Sitzung. Siehe TESTPLAN.md.
+25 FPS als Ziel, H.264 2--4 Mbit/s, Opus mono 48 kHz/32 kbit/s; Nachtlaufzeit ≥8 h; Heartbeat 2 s, Warnung 4 s, Alarm 6 s; Ereignisnachlauf 30 s; Startlatenz \<1 s bei bestehender Sitzung. Siehe TESTPLAN.md.
 
 ## Ergänzung 04.12.2026 (durch Nutzer bestätigt)
 
@@ -77,3 +77,5 @@ Die nutzerbestätigten Android-Anforderungen APP-R01–APP-R09 sind verbindlich 
 ## Klarstellung 08.12.2026
 
 Keine verbindliche 72-h-Dauerlaufvorgabe (T18 entfällt). R08, R12, R19 und übrige Anforderungen sowie bestehendes Nachtprofil bleiben unverändert. Der zweistündige D8e.6-Laborlauf ist eine Entwicklungsprüfung, keine neue Mindestbetriebsdauer.
+
+R01 (Nutzerentscheidung 08.12.2026): Full-HD und 16:9 sind nicht mehr verbindlich; Bildausschnitt hat Vorrang. Feste Kameraauflösung nach D9a auswählen; keine zur Laufzeit konfigurierbaren Auflösungen/Bildausschnitte (D9b entfällt). Siehe CHILD_CAMERA_D9.md.
