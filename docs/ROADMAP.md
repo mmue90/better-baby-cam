@@ -8,7 +8,7 @@ Keine Termine festgelegt. Alle Phasen offen.
 4.  Sicherheit und Netz: Pairing, Authentifizierung, mDNS, Direkt-AP, Relay. Gate: negative Sicherheitstests und Offlinebetrieb.
 5.  Zuverlässigkeit: Heartbeats, Watchdogs, Akkustatus, Fehlerbehandlung. Gate: Ausfalltests bestanden.
 6.  Elternclient und App: Hardwareauswahl, Mehrkamera, Alarmierung, Android; iOS separat.
-7.  Integration: Laufzeit, 72-h-Dauerlauf, thermische/elektrische/photobiologische Prüfung. Gate: dokumentierte Abnahme; bis dahin Laborprototyp.
+7.  Integration: Laufzeit, repräsentative Betriebsprofile, thermische/elektrische/photobiologische Prüfung. Gate: dokumentierte Abnahme; bis dahin Laborprototyp.
 
 Abhängigkeiten: Stromversorgung vor Akkutests; Protokoll und Rollen vor produktiver App; IR-Sicherheitsbewertung vor Einsatz am Kind.
 

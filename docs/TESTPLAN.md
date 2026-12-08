@@ -39,7 +39,7 @@ Vollständige Abnahmetests offen; Teilnachweise siehe Laborprotokolle. Zielwerte
 
   T17               R08/R09           Kamera/Mikrofon/Prozess gezielt ausfallen lassen   Fehler ≤3 s Ziel; Wiederanlauf, kein falscher READY-Status
 
-  T18               R02/R08           72 h Dauerlauf                                     Keine unbeabsichtigten Ausfälle; Ressourcen und Temperatur protokolliert
+  T18               —                 Entfallen (Nutzerentscheidung 08.12.2026)        Keine feste 72-h-Dauerlaufvorgabe; ID bleibt reserviert
 
   T19               R02               AV-Latenz messen                                   Video \<500 ms und AV-Versatz \<100 ms als Ziel
   -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -56,7 +56,7 @@ Offen auf Zielhardware: leere SD-Karte mit Imager vorbereiten; arm64/Trixie prü
 
 ## T22 – Ressourcenreserve arm64 (D11/O03)
 
-Offen: MemAvailable, PSS, CPU, Temperatur, Swap und Energie im Leerlauf, bei lokaler Erkennung, Full-HD-WebRTC und TURN sowie im 72-h-Dauerlauf messen. Vorläufiges Ziel: mindestens 80 MiB MemAvailable unter regulärer Maximallast; kein OOM oder latenzerhöhendes Swapping. 32 Bit nur bei Bedarf unter identischen Bedingungen vergleichen.
+Offen: MemAvailable, PSS, CPU, Temperatur, Swap und Energie im Leerlauf, bei lokaler Erkennung, Full-HD-WebRTC und TURN sowie im repräsentativen Betriebsprofil messen. Vorläufiges Ziel: mindestens 80 MiB MemAvailable unter regulärer Maximallast; kein OOM oder latenzerhöhendes Swapping. 32 Bit nur bei Bedarf unter identischen Bedingungen vergleichen.
 ## Android-Erweiterung T23–T38
 
 Siehe [Android-Testplan](ANDROID_TESTPLAN.md). Vollständige Abnahmetests offen; konkretisiert T14 sowie Netzwerk-, Sicherheits-, Medien- und Dauertests. Erster manueller Laborlauf auf Pixel 9a: siehe [Android-Testresultate](ANDROID_TESTRESULTS.md). T37/T38 ersetzen ausschließlich die früher kollidierenden Android-IDs T21/T22.
@@ -67,7 +67,7 @@ T36 (D16): GitHub-Prerelease und Installation teilweise nachgewiesen; unabhängi
 
 Siehe [Android-Testplan](ANDROID_TESTPLAN.md) und [Netzwerkspezifikation](NETWORK_SECURITY_ALPHA2.md). Alle offen; mTLS/Discovery, echte HB-/ACK-Verbindungen, Replay-/Schema-/Limit-Prüfungen, reale Hintergrundtests und Schlüsselablage. Keine Produktabnahme.
 
-## Externer Relay – Teiltests zu T03/T05/T06/T18
+## Externer Relay – Teiltests zu T03/T05/T06
 
 Relay CI: Konfiguration, Authentifizierung, Routing, Spoofing, Credential-Ausgabe, Docker-Start, STUN-Binding, WSS/TLS und coturn-Prozessausfall. Ergebnisse im Aufgabenbranch; echte TURN-Allokation/Medienweiterleitung, ACL/Firewall-Negativtests, WLAN-Isolation, Peer-E2E, Dauerlauf bleiben offen. Keine Abnahme.
 
@@ -75,7 +75,7 @@ TURN-Protokollintegration (T03/T05/T06): [Testmatrix und Ausführung](../server/
 
 Coturn-Versionswechsel: sämtliche TURN-Integrationstests als Regression, tatsächliche Binary-Version und geschlossene administrative Ports zusätzlich prüfen. [Testmatrix](../server/tests/README.md). AMD64-CI; keine Abnahme.
 
-Ressourcenbenchmark des externen Relays (Teilnachweis T03/T18/T19, R17): [Benchmark-Suite](../server/benchmarks/README.md), CPU/RAM/Durchsatz/RTT/Verlust über synthetische Nutzdaten, Leerlauf und 1/2/4/8 Streams, UDP/TCP/TLS und einfache/doppelte Relay-Pfade. CI-Ergebnisse getrennt von Zielhardwaremessung; keine Abnahme.
+Ressourcenbenchmark des externen Relays (Teilnachweis T03/T19, R17): [Benchmark-Suite](../server/benchmarks/README.md), CPU/RAM/Durchsatz/RTT/Verlust über synthetische Nutzdaten, Leerlauf und 1/2/4/8 Streams, UDP/TCP/TLS und einfache/doppelte Relay-Pfade. CI-Ergebnisse getrennt von Zielhardwaremessung; keine Abnahme.
 
 Erste CI-Messreferenz: [RELAY_BENCHMARK.md](RELAY_BENCHMARK.md). 27 messbare Profile erfolgreich, drei 8-Dual-Profile durch Allocation-Quote abgewiesen. Keine Abnahme; Zielhardware und Langzeittest offen.
 
@@ -186,14 +186,14 @@ D8c.1 (06.12.2026): IPC-v5-Schema mit sechs Komponenten, Statushistorie, epoch-/
 
 D8c.2 (06.12.2026): gemeinsame v5-Laborlaufzeit mit dynamischem Start, echten Fortschrittszeitpunkten, reservierten H.264-Token, expliziter Core-/Media-CLI --lab-ipc-v5, Reconnect/Lease und Cleanup. Zehn Integrationstests; CI-Nachweis im PR #34. Opus UNAVAILABLE, DEGRADED/FALLBACK und Core Exit 1 erwartet; H.264 nur lokal verworfen. Zielhardwareprüfung offen; D8d folgt nach Smoke-Test. Keine Änderung von IPC-v4-Modus, Konfiguration oder Produktfreigabe. Details CHILD_IPC_V5.md.
 
-## R21 – Zwei Elternclients je Kinderclient (offene Teilprüfungen zu T01/T02/T03/T04/T05/T06/T07/T08/T10/T12/T13/T17/T18/T19/T22)
+## R21 – Zwei Elternclients je Kinderclient (offene Teilprüfungen zu T01/T02/T03/T04/T05/T06/T07/T08/T10/T12/T13/T17/T19/T22)
 
 - Einen, danach zwei Elternclients separat koppeln; beide gleichzeitig überwachen denselben Kinderclient. Ereignisse, Bild/Ton (Full-HD), Akku- und Gesundheitszustand an beiden prüfen.
 - WLAN eines Elternclients trennen, Anwendung beenden, wiederverbinden und Peer widerrufen: anderer autorisierter Peer bleibt ohne Überwachungsunterbrechung aktiv; betroffener Elternclient meldet Verbindungsverlust gemäß R08, widerrufener Peer erhält keine Medien mehr.
 - Paralleler manueller Abruf, Stop/Lease-Ablauf eines Peers, langsamer Empfänger und gleichzeitige Ereignisse: kein unbeabsichtigtes Stoppen des anderen Peers, kein eingefrorenes Livebild. R20-Medienfehler an beiden Empfängern anzeigen; intakter Pfad bleibt verfügbar.
 - LAN ohne Internet, DIRECT mit beiden Elternclients, Relay bei Client Isolation und gemischte lokale/Relay-Routen prüfen; gemeinsame AP-/Serverausfälle gesondert bewerten und alarmieren.
 - R15 weiterhin prüfen: mehrere Kinderclients je Elternclient, darunter ein Kinderclient mit zwei Empfängern.
-- Auf Zielhardware CPU/RAM, Encoderanzahl, WLAN-Uplink, Paketverluste, Startlatenz, A/V-Versatz, Temperatur und Akkulaufzeit im Ein- und Zwei-Empfänger-Betrieb messen; 72-h-Dauerlauf wiederholen. Keine Verschlechterung der Sicherheits- und Alarmanforderungen akzeptieren.
+- Auf Zielhardware CPU/RAM, Encoderanzahl, WLAN-Uplink, Paketverluste, Startlatenz, A/V-Versatz, Temperatur und Akkulaufzeit im Ein- und Zwei-Empfänger-Betrieb messen; repräsentatives Nutzungsprofil prüfen. Keine Verschlechterung der Sicherheits- und Alarmanforderungen akzeptieren.
 
 Status: geplant, nicht ausgeführt. Bestehende Zielwerte und verbindliche Anforderungen gelten weiter; keine Freigabe aus Ein-Empfänger-Tests ableiten.
 
@@ -234,3 +234,5 @@ D8e gestartet (07.12.2026): D8e.1 Kalt-/Neustart und früher Core mit natürlich
 D8e12-r1 Hardwareauswertung (07.12.2026): D8e.1 teilweise bestanden (Frühereignis und H.264 ACTIVE während Vorbereitung nachgewiesen, PTS-Lücke 240,033 ms bei Grenze 120 ms, selektive Recovery, Video-Fortschrittsunterbrechung 1,829 s; Media Exit 1). D8e.2 6/6 reguläre 30-s-Nachläufe und stabiles IDLE in gleicher Epoch, Motion/VOX abwechselnd nachgewiesen, keine Fehler, Media/Core Exit 0. Langer H.264-Stopp early 425/412 ms, reguläre Stopps cycles 27–38 ms. Beide Cleanup bestätigt, Hash/Throttling sauber, Runner Exit 1. Vorschlag Vorinitialisierung vor Aufnahme-Anlauf zur Vermeidung der Überlappung, keine Grenzwertlockerung; noch nicht umgesetzt. D8e.1 Nacharbeit, D8e.3–6 offen. Details CHILD_MEDIA_D8.md. Nur Dokumentation, keine Produktfreigabe.
 
 D8e.3 (07.12.2026): Nutzer stellt Erststartoptimierung zurück; D8e.1 bleibt teilweise bestanden. Einmalige gezielte Health-Fehler für sechs Komponenten und Vorbereitungs-Exception im expliziten zeitbegrenzten v5-Labor implementiert. Zehn neue Softwaretestfälle, CI noch zu bestätigen. Separater Runner test_D8e_3.sh r1, Bash/Python-Syntax geprüft, Hardware offen. PTS-/Frische-/Lease-/Recovery- und Startparameter unverändert; Details CHILD_MEDIA_D8.md. Keine Produktfreigabe.
+
+D8e.6 (08.12.2026): zweistündiger lokaler Haushaltsdauerlauf mit natürlicher unregelmäßiger Auslösung, keine feste Zykluszahl oder künstliche Reize. Runner separat, Details CHILD_MEDIA_D8.md; Hardwareprüfung offen. T18 entfällt; Sicherheits- und Funktionsanforderungen bleiben bestehen.

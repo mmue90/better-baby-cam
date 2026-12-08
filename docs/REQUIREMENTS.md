@@ -73,3 +73,7 @@ R22 und R23 sind einschließlich des grundlegenden Umsetzungskonzepts durch den 
 ## Ergänzung 07.12.2026 – Android-UI
 
 Die nutzerbestätigten Android-Anforderungen APP-R01–APP-R09 sind verbindlich in [APP_REQUIREMENTS.md](APP_REQUIREMENTS.md) dokumentiert. APP-R01–APP-R07 gelten für die erste App-Version, APP-R08 (Kameravorschau auf dem Sperrbildschirm) nach Plattformmachbarkeit; APP-R09 (ereignisbezogene Videoaufzeichnung mit derselben Aufbewahrungsdauer wie das Ereignisprotokoll) ist eine zukünftige Ausbaustufe, keine aktuelle Abnahmebedingung. R18 bleibt unverändert: keine standardmäßige Medienaufzeichnung. R21–R24 bleiben unverändert.
+
+## Klarstellung 08.12.2026
+
+Keine verbindliche 72-h-Dauerlaufvorgabe (T18 entfällt). R08, R12, R19 und übrige Anforderungen sowie bestehendes Nachtprofil bleiben unverändert. Der zweistündige D8e.6-Laborlauf ist eine Entwicklungsprüfung, keine neue Mindestbetriebsdauer.

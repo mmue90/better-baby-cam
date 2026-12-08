@@ -1,6 +1,6 @@
 # Diagnose und Abschlussplan der lokalen Medienpfade
 
-Stand 05.12.2026, PR #33, Basis main 83f5811. R09/R10/R20, T07/T08/T17/T18/T19/T22. Recovery-Kernprüfungen A/B bereits bestanden, zwei frühere ALSA-Start-Xruns (mind. 192,931 bzw. 109,972 ms) noch nicht ursächlich geklärt. Keine vollständige Produktabnahme; Audioencoding, Transport, Authentifizierung, Nachtbetrieb, physische Fehler und Empfängeralarm sind weitere Entwicklungsschritte.
+Stand 05.12.2026, PR #33, Basis main 83f5811. R09/R10/R20, T07/T08/T17/T19/T22. Recovery-Kernprüfungen A/B bereits bestanden, zwei frühere ALSA-Start-Xruns (mind. 192,931 bzw. 109,972 ms) noch nicht ursächlich geklärt. Keine vollständige Produktabnahme; Audioencoding, Transport, Authentifizierung, Nachtbetrieb, physische Fehler und Empfängeralarm sind weitere Entwicklungsschritte.
 
 ## 1. Neue Diagnose
 
@@ -140,7 +140,7 @@ D6e: PID des tatsächlichen eigenen Core-Prozesses mit ps prüfen, nicht timeout
 
 ## 6. Dauerlauf und Abschlusskriterien (D7/D8)
 
-D7: nach Auswahl einer stabilen Konfiguration 30 min beaufsichtigter lokaler Test (--duration 1800, timeout 1830s; Core Dauer 1810, timeout 1840s). Alle 5 min geplante Bewegung/Geräusch, dazwischen Standby. Danach 2 h Laborlauf (--duration 7200, ausreichend Timeout, beaufsichtigt, gleiche Versorgung). Trends RSS/MemAvailable/Swap/Temperatur, keine ungewollten Fehler, saubere Abschaltung; Logvolumen prüfen. Vergleich mit Diagnose aus/an getrennt, falls Mess-Overhead vermutet. 72 h End-to-End-Prüfung T18, Akku-/IR-/Gehäuse- und Sicherheitsabnahme erst im späteren integrierten Aufbau.
+D7: nach Auswahl einer stabilen Konfiguration 30 min beaufsichtigter lokaler Test (--duration 1800, timeout 1830s; Core Dauer 1810, timeout 1840s). Alle 5 min geplante Bewegung/Geräusch, dazwischen Standby. Danach 2 h Laborlauf (--duration 7200, ausreichend Timeout, beaufsichtigt, gleiche Versorgung). Trends RSS/MemAvailable/Swap/Temperatur, keine ungewollten Fehler, saubere Abschaltung; Logvolumen prüfen. Vergleich mit Diagnose aus/an getrennt, falls Mess-Overhead vermutet. Feste 72-h-End-to-End-Prüfung T18 entfällt (08.12.2026); Akku-/IR-/Gehäuse- und Sicherheitsabnahme erst im späteren integrierten Aufbau. D8e.6 nutzt natürliche Haushaltsereignisse ohne Reizerzeugung.
 
 D8: Nach den Messungen konkrete Auswahl Startreihenfolge/Puffer mit Nutzer abstimmen. Regressionstests und Hardware-Kurztests A/B/normaler Nachlauf nach tatsächlicher Code-/Standardänderung wiederholen. Feinere Isolation von Quelle, Analyse und Encoder separat umsetzen/prüfen: gesunde Quell-/Medienpfade bei isoliertem Analysefehler soweit möglich weiter verfügbar, Encoderfehler getrennt, kein unbelegter READY. GStreamer/Opus als nächster Medienbaustein: tatsächliche PCM-Quelle, expliziter Kanal, bounded queues, Zeitstempel, Opus-Start/Stopp und fehlerisolierte Ausgabe, zunächst RAM-Verbraucher. Dann AV-Synchronität, authentifiziertes WebRTC und Elternclientalarm. Kein lokaler Diagnose-/Recovery-Erfolg ersetzt diese Abnahme.
 

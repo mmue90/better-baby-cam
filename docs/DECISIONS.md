@@ -125,3 +125,8 @@ D8d.2 (07.12.2026, Nutzerentscheidung): H.264 vor Opus bei gemeinsamem Start, da
 ### Nutzerentscheidung D8e.1 – Erststartoptimierung zurückgestellt (07.12.2026)
 
 Beim Einschalten ist der Nutzer ohnehin beim Kind; eine kurze Verzögerung bis zur vollständigen Überwachungsbereitschaft wird akzeptiert. Die vorgeschlagene Vorverlegung der GStreamer-Vorinitialisierung und weitere Erststartoptimierungen werden vorerst zurückgestellt. Der beobachtete H.264-PTS-Fehler und die Unterbrechung von 1,829 s bleiben dokumentiert; D8e.1 bleibt teilweise bestanden, nicht nachträglich als fehlerfrei abgenommen. Keine Abschwächung der Fehler-/Bereitschaftsanzeige, PTS-/Frische-/Lease-Grenzen, Recovery oder der Anforderungen im regulären Betrieb. D8e.2 bestanden, D8e.3 fortsetzen.
+
+
+### Nutzerentscheidung 08.12.2026 – Betriebsdauer und D8e.6
+
+T18 (72-h-Dauerlauf) entfällt auf ausdrücklichen Nutzerwunsch; die ID wird nicht erneut vergeben. Keine feste 72-h-Abnahme auch in abgeleiteten Integrations-/Relay-/Android-Prüfungen; übrige Funktions-, Sicherheits-, Akku- und Nachtprofilprüfungen bleiben unverändert. D8e.6: zweistündiger beaufsichtigter lokaler Entwicklungsdauerlauf bei natürlicher Haushaltslast; keine externe oder künstliche Reizerzeugung, keine feste Ereignisanzahl. Keine neue verbindliche Mindestbetriebsdauer oder Produktfreigabe.

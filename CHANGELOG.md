@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D8e.6 und T18, 08.12.2026
+
+- Nutzerentscheidung: feste 72-h-Dauerlaufvorgabe T18 gestrichen, ID reserviert; abgeleitete Prüfpläne angepasst. D8e.6 als 2-h-Laborlauf mit natürlichen Ereignissen vorbereitet, Runner separat lokal geprüft, Hardware offen. Keine Laufzeitcodeänderung oder Produktfreigabe.
+
 ## 0.2.1-dev – D8e.3 gezielte Komponentenfehler, 07.12.2026
 
 - Erststartoptimierung auf Nutzerentscheidung zurückgestellt, D8e.1 teilweise bestanden. Explizite einmalige v5-Laborfehler und zehn neue Softwaretestfälle, separater Hardware-Runner. CI-/Hardwarevalidierung offen, keine Produktfreigabe.
