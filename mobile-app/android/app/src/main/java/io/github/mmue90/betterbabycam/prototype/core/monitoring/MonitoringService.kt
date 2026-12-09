@@ -43,8 +43,10 @@ class MonitoringService : Service() {
         const val CAMERA_ID = "camera_id"
         const val SIM_MODE = "simulation_mode"
         const val CONFIRM_STOP = "lab.confirm_stop"
+        const val SHOW_EVENTS = "lab.show_events"
         private const val STATUS_ID = 101
         private const val ALARM_ID = 102
+        private const val EVENT_ID_BASE = 200
     }
 
     // Sitzungslogik auf dem Service-Looper; Socket-I/O und Identitätsladen auf Worker-Threads.
@@ -237,7 +239,8 @@ class MonitoringService : Service() {
         }
         val readings = if (networkMode) remoteCameras.map { it.tick(now) } else cameras.map { it.tick(now) }
         readings.forEach {
-            eventHistory.observe(it,(now-startedAt).coerceAtLeast(0))
+            val newEvents = eventHistory.observe(it,(now-startedAt).coerceAtLeast(0))
+            if (newEvents.isNotEmpty()) notifyEvent(it.id,newEvents,now)
             val hb = it.heartbeat
             val d = it.diagnostics
             if (diagnosticKeys.put(it.id,d) != d) {
@@ -341,6 +344,30 @@ class MonitoringService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
+    @SuppressLint("MissingPermission")
+    private fun notifyEvent(id: Int, kinds: List<EventKind>, now: Long) {
+        // Kein Ereignisbenachrichtigungsfehler darf die Überwachung stoppen.
+        try {
+            val manager = getSystemService(NotificationManager::class.java)
+            if (!manager.areNotificationsEnabled() ||
+                (manager.getNotificationChannel(AlarmChannels.EVENT)?.importance ?: 0) == NotificationManager.IMPORTANCE_NONE) return
+            val intent = Intent(this,MainActivity::class.java).setAction(SHOW_EVENTS)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            val open = PendingIntent.getActivity(this,3,intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            manager.notify(EVENT_ID_BASE+id,Notification.Builder(this,AlarmChannels.EVENT)
+                .setSmallIcon(R.drawable.ic_monitor)
+                .setContentTitle("LABOR – simuliertes Ereignis")
+                .setContentText("Kamera $id: ${kinds.joinToString(" / ") { it.label }}")
+                .setCategory(Notification.CATEGORY_EVENT)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setAutoCancel(true)
+                .setContentIntent(open)
+                .build())
+        } catch (_: Exception) {
+            record(now,"Kamera $id: Ereignisbenachrichtigung fehlgeschlagen")
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun statusNotification(message: String): Notification =
         Notification.Builder(this, AlarmChannels.STATUS)
@@ -387,7 +414,10 @@ class MonitoringService : Service() {
         output.release()
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
-        getSystemService(NotificationManager::class.java).cancel(ALARM_ID)
+        getSystemService(NotificationManager::class.java).apply {
+            cancel(ALARM_ID)
+            (1..4).forEach { cancel(EVENT_ID_BASE+it) }
+        }
         stopForeground(STOP_FOREGROUND_REMOVE)
         cameras.forEach { it.stop() }
         cameras = emptyList()

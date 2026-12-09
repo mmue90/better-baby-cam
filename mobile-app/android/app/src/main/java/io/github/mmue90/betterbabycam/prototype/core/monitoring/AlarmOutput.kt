@@ -18,6 +18,7 @@ import android.os.VibratorManager
 internal object AlarmChannels {
     const val STATUS = "lab_status_v1"
     const val ALARM = "lab_alarm_v1"
+    const val EVENT = "lab_events_v1"
 
     fun create(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -29,6 +30,12 @@ internal object AlarmChannels {
                 // Der separate Alarmgenerator erzeugt wiederholte Töne ohne Doppelton.
                 setSound(null, null)
                 enableVibration(false)
+            }
+        )
+        // Ereignisse separat, ohne den kritischen Alarmkanal umzudefinieren.
+        manager.createNotificationChannel(
+            NotificationChannel(EVENT, "Labor – Bewegungs- und Geräuschereignisse", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
             }
         )
     }

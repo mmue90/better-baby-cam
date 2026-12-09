@@ -21,12 +21,21 @@ class CameraPresentationTest {
     }
     @Test fun repeatedEventsAreNotDuplicatedAndUnknownIsNotRecovery() {
         val history = LabEventHistory()
-        history.observe(camera(),1); history.observe(camera(),2)
+        assertEquals(listOf(EventKind.MOTION,EventKind.SOUND),history.observe(camera(),1))
+        assertTrue(history.observe(camera(),2).isEmpty())
         assertEquals(listOf(EventKind.MOTION,EventKind.SOUND),history.snapshot().map { it.kind })
         history.observe(camera(LabState.ALARM,null),3)
         assertEquals(EventKind.ERROR,history.snapshot().last().kind)
         history.observe(camera(LabState.WAITING,null),4)
         assertFalse(history.snapshot().any { it.kind == EventKind.RECOVERY })
+    }
+    @Test fun eventsAreIndependentPerCameraAndRestartAfterFalse() {
+        val history = LabEventHistory()
+        assertEquals(listOf(EventKind.MOTION),history.observe(camera(event=LabEvent(true,false)),1))
+        assertEquals(listOf(EventKind.MOTION),history.observe(camera(event=LabEvent(true,false)).copy(id=2),2))
+        assertTrue(history.observe(camera(event=LabEvent(false,false)),3).isEmpty())
+        assertEquals(listOf(EventKind.MOTION),history.observe(camera(event=LabEvent(true,false)),4))
+        assertEquals(listOf(1,2,1),history.snapshot().map { it.cameraId })
     }
     @Test fun historyIsBoundedAndResetBetweenRuns() {
         val history = LabEventHistory(2)

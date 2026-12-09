@@ -78,6 +78,8 @@ class MainActivity : Activity() {
     private var kindFilter: EventKind? = null
     private var cameraFilter: Int? = null
     private var renderedEvents: List<LabHistoryEntry>? = null
+    private var eventPageSize = 100
+    private lateinit var connectionSettingsButton: Button
     private var detailCamera: Int? = null
     private var detailStatus: TextView? = null
     private var detailDialog: AlertDialog? = null
@@ -111,6 +113,9 @@ class MainActivity : Activity() {
         if (intent.action == MonitoringService.CONFIRM_STOP) {
             intent.action = null
             confirmStop()
+        } else if (intent.action == MonitoringService.SHOW_EVENTS) {
+            intent.action = null
+            showPage(1)
         }
     }
 
@@ -131,7 +136,12 @@ class MainActivity : Activity() {
         content = header
         label("Better Baby Cam · LABOR",22f)
         label("Nur Simulation – nicht zur Überwachung eines Kindes",13f).setTextColor(0xFFEAB308.toInt())
-        summary = label("",16f)
+        summary = label("",16f).apply {
+            maxLines = 4
+            setOnClickListener { showAlarmOverview() }
+            isClickable = true
+        }
+        label("Alarmdetails · Status antippen",12f).setTextColor(0xFF94A3B8.toInt())
         phoneBattery = label("",13f)
         val frame = android.widget.FrameLayout(this)
         root.addView(frame,LinearLayout.LayoutParams(-1,0,1f))
@@ -183,13 +193,13 @@ class MainActivity : Activity() {
             val kinds = listOf(null)+EventKind.entries
             AlertDialog.Builder(this).setTitle("Ereignisart")
                 .setItems(kinds.map { it?.label ?: "Alle" }.toTypedArray()) { _,i ->
-                    kindFilter = kinds[i]; renderedEvents = null; renderEvents()
+                    kindFilter = kinds[i]; eventPageSize = 100; renderedEvents = null; renderEvents()
                 }.show()
         }
         button("Kinderclient filtern") {
             AlertDialog.Builder(this).setTitle("Kinderclient")
                 .setItems(arrayOf("Alle","Kamera 1","Kamera 2","Kamera 3","Kamera 4")) { _,i ->
-                    cameraFilter = i.takeIf { it != 0 }; renderedEvents = null; renderEvents()
+                    cameraFilter = i.takeIf { it != 0 }; eventPageSize = 100; renderedEvents = null; renderEvents()
                 }.show()
         }
         eventList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -207,6 +217,15 @@ class MainActivity : Activity() {
         button("Benachrichtigungseinstellungen") {
             startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName))
         }
+        label("Benachrichtigungen",18f)
+        button("Ereignisbenachrichtigungen") {
+            startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE,packageName)
+                .putExtra(Settings.EXTRA_CHANNEL_ID,AlarmChannels.EVENT))
+        }
+        label("Testereignisse als Text; keine Kamerabilder auf dem Sperrbildschirm.",13f)
+        label("Verbindung und Server",18f)
+        connectionSettingsButton = button("WSS-Server / Adressen") { networkSetup() }
         label("Hintergrundbetrieb und Energie",18f)
         button("Android-App-Einstellungen") {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:$packageName")))
@@ -287,7 +306,7 @@ class MainActivity : Activity() {
         })
         val filtered = items.asReversed().filter { (kindFilter == null || it.kind == kindFilter) && (cameraFilter == null || it.cameraId == cameraFilter) }
         if (filtered.isEmpty()) eventList.addView(TextView(this).apply { text = "Keine passenden Ereignisse." })
-        filtered.take(100).forEach { entry ->
+        filtered.take(eventPageSize).forEach { entry ->
             eventList.addView(Button(this).apply {
                 isAllCaps = false
                 text = "${seconds(entry.elapsedMs)} · Kamera ${entry.cameraId} · ${entry.kind.label}"
@@ -298,7 +317,26 @@ class MainActivity : Activity() {
                 }
             })
         }
-        if (filtered.size > 100) eventList.addView(TextView(this).apply { text = "Neueste 100 von ${filtered.size}; Filter einschränken." })
+        if (filtered.size > eventPageSize) eventList.addView(Button(this).apply {
+            isAllCaps = false
+            text = "Weitere Ereignisse (${filtered.size-eventPageSize})"
+            setOnClickListener { eventPageSize = (eventPageSize+100).coerceAtMost(512); renderedEvents = null; renderEvents() }
+        })
+    }
+
+    private fun showAlarmOverview() {
+        val state = LabRuntime.state
+        val lines = state.cameras.mapNotNull { camera ->
+            val warning = listOfNotNull(
+                camera.heartbeat.reason.takeIf { camera.heartbeat.state in listOf(LabState.WARNING,LabState.ALARM) },
+                camera.battery?.warning).joinToString(" · ")
+            warning.takeIf { it.isNotBlank() }?.let { "Kamera ${camera.id}: $it" }
+        }
+        val issues = listOfNotNull(state.message,state.outputIssue,AlarmChannels.blockingIssue(this),
+            AlarmChannels.dndWarning(this),AlarmChannels.vibrationWarning(this))
+        AlertDialog.Builder(this).setTitle("Alarme · Labor")
+            .setMessage((issues+lines).distinct().joinToString("\n\n"))
+            .setPositiveButton("Schließen",null).show()
     }
 
     private fun showCamera(id: Int) {
@@ -587,14 +625,15 @@ class MainActivity : Activity() {
 
     private fun render() {
         val state = LabRuntime.state
-        summary.text = state.message
+        val outputWarning = state.outputIssue ?: AlarmChannels.blockingIssue(this)
+        summary.text = state.message + if(outputWarning != null) "\n▲ Alarmausgabe eingeschränkt – Details antippen" else ""
         val alarm = state.cameras.any { statusTone(it) == StatusTone.ERROR } ||
             state.schedulerState == TimingState.ALARM
         val warning = state.cameras.any { it.heartbeat.state == LabState.WARNING || it.battery?.warning != null } ||
             state.schedulerState == TimingState.WARNING
         summary.setTextColor(when {
             alarm -> 0xFFEF4444.toInt()
-            warning || state.outputIssue != null -> 0xFFF97316.toInt()
+            warning || outputWarning != null -> 0xFFF97316.toInt()
             else -> Color.WHITE
         })
         preflight.text = listOfNotNull(AlarmChannels.blockingIssue(this),
@@ -609,6 +648,7 @@ class MainActivity : Activity() {
             if (battery.isCharging) " · Laden" else ""
         start.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running
         startNetwork.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running
+        connectionSettingsButton.isEnabled = startNetwork.isEnabled
         webRtcButton.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running
         webRtcStatus.text = WebRtcReceiverProbe.result
         alarmSettingsButton.isEnabled = !state.running && !setupLoading

@@ -18,16 +18,16 @@ internal class LabEventHistory(private val limit: Int = 512) {
         entries.addLast(LabHistoryEntry(id,kind,elapsed,detail))
         cached = null
     }
-    fun observe(camera: CameraReading, elapsed: Long) {
+    fun observe(camera: CameraReading, elapsed: Long): List<EventKind> {
         val hb = camera.heartbeat
         // Status bei Transportverlust nicht als aktuelle Beobachtung behandeln.
         val event = camera.status?.event
         val old = previous[camera.id]
         val next = Previous(event?.motion,event?.sound,hb.state,hb.reason,camera.battery?.level)
-        if (next.motion == true && old?.motion != true)
-            add(camera.id,EventKind.MOTION,elapsed,"Simulierte Bewegung gemeldet")
-        if (next.sound == true && old?.sound != true)
-            add(camera.id,EventKind.SOUND,elapsed,"Simuliertes Geräusch gemeldet")
+        val motionStarted = next.motion == true && old?.motion != true
+        val soundStarted = next.sound == true && old?.sound != true
+        if (motionStarted) add(camera.id,EventKind.MOTION,elapsed,"Simulierte Bewegung gemeldet")
+        if (soundStarted) add(camera.id,EventKind.SOUND,elapsed,"Simuliertes Geräusch gemeldet")
         if (old?.state != next.state || old?.reason != next.reason) {
             when (next.state) {
                 LabState.ALARM -> add(camera.id,EventKind.ERROR,elapsed,hb.reason)
@@ -42,6 +42,7 @@ internal class LabEventHistory(private val limit: Int = 512) {
             if (warning != null) add(camera.id,if(next.battery == BatteryLevel.CRITICAL) EventKind.ERROR else EventKind.WARNING,elapsed,warning)
         }
         previous[camera.id] = next
+        return listOfNotNull(EventKind.MOTION.takeIf { motionStarted },EventKind.SOUND.takeIf { soundStarted })
     }
     fun snapshot(): List<LabHistoryEntry> = cached ?: entries.toList().also { cached = it }
 }
