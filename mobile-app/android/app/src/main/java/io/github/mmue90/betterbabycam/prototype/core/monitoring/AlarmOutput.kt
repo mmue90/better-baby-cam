@@ -52,19 +52,26 @@ internal object AlarmChannels {
             }
     }
 
-    fun blockingIssue(context: Context): String? {
-        if (!notificationsAllowed(context)) return "Benachrichtigungen oder Alarmkanal deaktiviert."
+    fun availability(context: Context): AlarmAvailability {
         val audio = context.getSystemService(AudioManager::class.java)
         val category = AlarmSettings(context).category()
-        val stream = if (category == AlarmCategory.ALARM) AudioManager.STREAM_ALARM else AudioManager.STREAM_NOTIFICATION
-        if (audio.getStreamVolume(stream) == 0) return "${category.label}: Lautstärke ist 0."
-        return null
+        val stream = alarmStream(category)
+        val ringerMode = audio.ringerMode
+        val toneEnabled = audio.getStreamVolume(stream) > 0 && !audio.isStreamMute(stream) &&
+            (category == AlarmCategory.ALARM || ringerMode == AudioManager.RINGER_MODE_NORMAL)
+        val vibrationIssue = vibrationWarning(context)
+        return AlarmAvailability(notificationsAllowed(context), toneEnabled, vibrationIssue)
     }
+
+    fun blockingIssue(context: Context): String? = availability(context).blockingIssue
+
+    fun modeDescription(context: Context): String = availability(context).description
 
     fun vibrationWarning(context: Context): String? = try {
         when {
             context.checkSelfPermission(Manifest.permission.VIBRATE) != PackageManager.PERMISSION_GRANTED -> VibrationResult.NO_PERMISSION.issue
             !alarmVibratorAvailable(context) -> VibrationResult.NO_VIBRATOR.issue
+            notificationSilenced(context, AlarmSettings(context).category()) -> VibrationResult.SILENT_MODE.issue
             else -> null
         }
     } catch (_: Exception) { VibrationResult.FAILED.issue }
@@ -75,6 +82,13 @@ internal object AlarmChannels {
             "Nicht stören/Alarmfilter aktiv oder unbekannt. Ton und Vibration prüfen." else null
     }
 }
+
+private fun alarmStream(category: AlarmCategory): Int =
+    if (category == AlarmCategory.ALARM) AudioManager.STREAM_ALARM else AudioManager.STREAM_NOTIFICATION
+
+private fun notificationSilenced(context: Context, category: AlarmCategory): Boolean =
+    category == AlarmCategory.NOTIFICATION &&
+        context.getSystemService(AudioManager::class.java).ringerMode == AudioManager.RINGER_MODE_SILENT
 
 // Ab Android 12 den Standardvibrator über den Manager beziehen.
 @Suppress("DEPRECATION")
@@ -98,14 +112,17 @@ internal class AlarmOutput(private val context: Context) {
 
     fun pulse(): AlarmPulseResult {
         val category = AlarmSettings(context).category()
+        // Bei jedem Puls neu prüfen: auch Lautstärkeänderungen im laufenden Betrieb gelten.
+        val toneEnabled = AlarmChannels.availability(context).toneEnabled
+        if (!toneEnabled) runCatching { tone?.stopTone() }
         return attemptAlarmPulse(
-        tone = {
-            if (toneCategory != category) { tone?.release(); tone = null; toneCategory = category }
-            val stream = if (category == AlarmCategory.ALARM) AudioManager.STREAM_ALARM else AudioManager.STREAM_NOTIFICATION
-            val generator = tone ?: ToneGenerator(stream, 85).also { tone = it }
-            generator.startTone(ToneGenerator.TONE_PROP_BEEP2, 700)
-        },
-        vibration = { requestVibration(category) },
+            tone = {
+                if (toneCategory != category) { tone?.release(); tone = null; toneCategory = category }
+                val generator = tone ?: ToneGenerator(alarmStream(category), 85).also { tone = it }
+                generator.startTone(ToneGenerator.TONE_PROP_BEEP2, 700)
+            },
+            vibration = { requestVibration(category) },
+            toneEnabled = toneEnabled,
         )
     }
 
@@ -114,6 +131,7 @@ internal class AlarmOutput(private val context: Context) {
         if (context.checkSelfPermission(Manifest.permission.VIBRATE) != PackageManager.PERMISSION_GRANTED) {
             return VibrationResult.NO_PERMISSION
         }
+        if (notificationSilenced(context, category)) return VibrationResult.SILENT_MODE
         val effect = VibrationEffect.createOneShot(350,VibrationEffect.DEFAULT_AMPLITUDE)
         // Ab API 33 direkt über den Manager anfordern, nicht über defaultVibrator.
         // Alarmklassifizierung beibehalten; keine Umgehung von Benutzereinstellungen.

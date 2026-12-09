@@ -643,8 +643,9 @@ class MainActivity : Activity() {
         })
         preflight.text = listOfNotNull(AlarmChannels.blockingIssue(this),
             AlarmChannels.dndWarning(this), AlarmChannels.vibrationWarning(this), state.outputIssue).distinct().joinToString("\n").ifBlank {
-            "Vorprüfung: Kanäle aktiv, gewählte Lautstärke > 0. Hörbarkeit mit Testalarm prüfen."
+            "Vorprüfung: Kanäle aktiv."
         }
+        preflight.append("\n" + AlarmChannels.modeDescription(this))
         preflight.append("\n" + (state.vibrationStatus ?: "Alarmvibration: noch nicht getestet."))
         val battery = getSystemService(BatteryManager::class.java)
         val capacity = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)

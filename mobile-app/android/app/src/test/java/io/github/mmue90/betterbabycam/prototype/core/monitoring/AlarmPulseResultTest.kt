@@ -39,6 +39,28 @@ class AlarmPulseResultTest {
         assertEquals(VibrationResult.NO_PERMISSION,result.vibration)
         assertEquals(2,result.issues.size)
     }
+    @Test fun vibrationOnlySkipsToneWithoutReportingFailure() {
+        var toneCalled = false
+        var vibrationCalled = false
+        val result = attemptAlarmPulse(
+            { toneCalled = true; true },
+            { vibrationCalled = true; VibrationResult.REQUESTED_NOTIFICATION_MANAGER },
+            toneEnabled = false,
+        )
+        assertFalse(toneCalled)
+        assertTrue(vibrationCalled)
+        assertFalse(result.toneStarted)
+        assertTrue(result.toneMuted)
+        assertTrue(result.issues.isEmpty())
+        assertTrue(result.toneDescription.contains("stumm"))
+    }
+
+    @Test fun vibrationOnlyFailureRemainsVisible() {
+        val result = attemptAlarmPulse({ error("Ton darf nicht starten") },
+            { VibrationResult.NO_VIBRATOR }, toneEnabled = false)
+        assertEquals(listOf(VibrationResult.NO_VIBRATOR.issue),result.issues)
+    }
+
     @Test fun missingHardwareIsNotReportedAsSuccess() {
         val result = attemptAlarmPulse({ true }, { VibrationResult.NO_VIBRATOR })
         assertEquals(VibrationResult.NO_VIBRATOR,result.vibration)
