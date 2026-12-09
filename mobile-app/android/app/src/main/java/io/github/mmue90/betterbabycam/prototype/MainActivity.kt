@@ -24,6 +24,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import android.view.View
+import io.github.mmue90.betterbabycam.prototype.core.media.WebRtcReceiverProbe
 import android.graphics.drawable.GradientDrawable
 import io.github.mmue90.betterbabycam.prototype.ui.StatusTone
 import io.github.mmue90.betterbabycam.prototype.ui.statusTone
@@ -69,6 +70,9 @@ class MainActivity : Activity() {
     private val navButtons = mutableListOf<Button>()
     private lateinit var eventList: LinearLayout
     private lateinit var gridButton: Button
+    private lateinit var webRtcStatus: TextView
+    private lateinit var webRtcButton: Button
+    private val cameraDetails = MutableList(4) { "Nicht verfügbar" }
     private var page = 0
     private var gridMode = false
     private var kindFilter: EventKind? = null
@@ -211,7 +215,8 @@ class MainActivity : Activity() {
         label("Keine Medienaufzeichnung. Keine Sperrbildschirmvorschau. Ereignisse nur im RAM.",14f)
         label("Diagnose / App-Informationen",18f)
         label("Build: ${BuildConfig.LAB_BUILD_REVISION.take(12)}",13f)
-        button("WebRTC-Empfängerprüfung (Labor)") { runWebRtcProbe() }
+        webRtcButton = button("WebRTC-Empfängerprüfung (Labor)") { runWebRtcProbe() }
+        webRtcStatus = label("",14f)
         timing = label("",15f)
         history = label("",13f)
         button("Diagnoseprotokoll exportieren") { exportLog() }
@@ -319,7 +324,7 @@ class MainActivity : Activity() {
 
     private fun updateDetail() {
         val id = detailCamera ?: return
-        detailStatus?.text = cameraStatus.getOrNull(id-1)?.text ?: "Nicht verfügbar"
+        detailStatus?.text = cameraDetails.getOrNull(id-1) ?: "Nicht verfügbar"
         val state = LabRuntime.state
         val allow = state.running && !state.networkMode && state.cameras.any { it.id == id }
         if (allow == detailControlMode) return
@@ -351,7 +356,14 @@ class MainActivity : Activity() {
         content.addView(this)
     }
 
+    private fun runWebRtcProbe() {
+        if (LabRuntime.state.running || setupLoading) return
+        WebRtcReceiverProbe.start(applicationContext)
+        render()
+    }
+
     private fun startMonitoring(ids: ArrayList<String>? = null, ips: ArrayList<String>? = null) {
+        if (WebRtcReceiverProbe.running) { Toast.makeText(this,"WebRTC-Prüfung zuerst beenden lassen.",Toast.LENGTH_SHORT).show(); return }
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
@@ -376,7 +388,7 @@ class MainActivity : Activity() {
     }
 
     private fun networkSetup() {
-        if (setupLoading || LabRuntime.state.running) return
+        if (setupLoading || LabRuntime.state.running || WebRtcReceiverProbe.running) return
         setupLoading = true; render()
         Thread({
             val result = runCatching {
@@ -576,13 +588,13 @@ class MainActivity : Activity() {
     private fun render() {
         val state = LabRuntime.state
         summary.text = state.message
-        val alarm = state.cameras.any { it.heartbeat.state == LabState.ALARM } ||
+        val alarm = state.cameras.any { statusTone(it) == StatusTone.ERROR } ||
             state.schedulerState == TimingState.ALARM
         val warning = state.cameras.any { it.heartbeat.state == LabState.WARNING || it.battery?.warning != null } ||
             state.schedulerState == TimingState.WARNING
         summary.setTextColor(when {
-            alarm -> Color.rgb(255, 120, 120)
-            warning || state.outputIssue != null -> Color.rgb(255, 202, 105)
+            alarm -> 0xFFEF4444.toInt()
+            warning || state.outputIssue != null -> 0xFFF97316.toInt()
             else -> Color.WHITE
         })
         preflight.text = listOfNotNull(AlarmChannels.blockingIssue(this),
@@ -595,8 +607,10 @@ class MainActivity : Activity() {
         phoneBattery.text = "Smartphone-Akku: " +
             (if (capacity in 0..100) "$capacity %" else "unbekannt") +
             if (battery.isCharging) " · Laden" else ""
-        start.isEnabled = !state.running && !setupLoading
-        startNetwork.isEnabled = !state.running && !setupLoading
+        start.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running
+        startNetwork.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running
+        webRtcButton.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running
+        webRtcStatus.text = WebRtcReceiverProbe.result
         alarmSettingsButton.isEnabled = !state.running && !setupLoading
         alarmSettingsButton.text = "Alarmierung: ${AlarmSettings(this).category().label}"
         identityButton.isEnabled = !state.running && !setupLoading
@@ -610,7 +624,8 @@ class MainActivity : Activity() {
             cameraTitles[index].visibility = view.visibility
             cameraTitles[index].text = if (state.networkMode) "WSS-Testserver ${index+1}" else "Simulierte Kamera ${index+1}"
             if (camera == null) {
-                view.text = "Gestoppt – keine Kameraüberwachung"
+                cameraDetails[index] = "Gestoppt – keine Kameraüberwachung"
+                view.text = "○ Inaktiv – keine Kameraüberwachung"
                 view.setTextColor(0xFF94A3B8.toInt())
             } else {
                 val hb = camera.heartbeat
@@ -629,13 +644,16 @@ class MainActivity : Activity() {
                         (battery.warning?.let { "\nAKKUWARNUNG: $it" } ?: "")
                 val eventText = camera.status?.event?.let { "\nBewegung: ${if(it.motion) "ja" else "nein"} · Geräusch: ${if(it.sound) "ja" else "nein"}" } ?: ""
                 val tone = statusTone(camera)
-                view.text = "${tone.symbol} ${tone.label}\n$name\n$source · ${hb.reason}\n" +
+                cameraDetails[index] = "${tone.symbol} ${tone.label}\n$name\n$source · ${hb.reason}\n" +
                     "HB: ${seconds(hb.heartbeatAgeMs)}${if (hb.heartbeatSeen) "" else " (seit Start)"} · " +
                     "ACK: ${seconds(hb.ackAgeMs)}${if (hb.ackSeen) "" else " (seit Start)"}" +
                     "\nVersuche: ${camera.diagnostics.attempts} · Abbrüche: ${camera.diagnostics.failures}" +
                     (camera.diagnostics.lastFailure?.let { "\nLetzter Abbruch: ${it.label}" } ?: "") +
                     "\nKamera-Akku: $batteryText$eventText$scheduled"
-                view.setTextColor(statusTone(camera).hex or 0xFF000000.toInt())
+                view.text = "${tone.symbol} ${tone.label}\n${hb.reason}\nAkku: ${battery?.capacityText ?: "nicht gemessen"}" +
+                    (battery?.let { "\nNetz: ${it.externalPowerText} · Laden: ${it.chargingText}" } ?: "") +
+                    (battery?.warning?.let { "\n$it" } ?: "") + eventText
+                view.setTextColor(tone.hex or 0xFF000000.toInt())
             }
         }
         cameraRows.forEachIndexed { i,row -> row.visibility = if(cameraCards.drop(i*2).take(2).any { it.visibility == View.VISIBLE }) View.VISIBLE else View.GONE }

@@ -28,7 +28,7 @@ internal class LabEventHistory(private val limit: Int = 512) {
             add(camera.id,EventKind.MOTION,elapsed,"Simulierte Bewegung gemeldet")
         if (next.sound == true && old?.sound != true)
             add(camera.id,EventKind.SOUND,elapsed,"Simuliertes Geräusch gemeldet")
-        if (old?.state != next.state || old.reason != next.reason) {
+        if (old?.state != next.state || old?.reason != next.reason) {
             when (next.state) {
                 LabState.ALARM -> add(camera.id,EventKind.ERROR,elapsed,hb.reason)
                 LabState.WARNING -> add(camera.id,EventKind.WARNING,elapsed,hb.reason)
