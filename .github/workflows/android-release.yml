@@ -60,6 +60,12 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
           gradle --no-daemon :app:assembleRelease
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions app/build/outputs/apk/release/app-release.apk > "$RUNNER_TEMP/babycam-release-permissions.txt"
+          if grep -Eq 'android\.permission\.(CAMERA|RECORD_AUDIO)' "$RUNNER_TEMP/babycam-release-permissions.txt"; then
+            echo "Unerwartete Aufnahmeberechtigung in der Release-APK" >&2; exit 1
+          fi
+          unzip -Z1 app/build/outputs/apk/release/app-release.apk > "$RUNNER_TEMP/babycam-release-files.txt"
+          grep -Fxq 'lib/arm64-v8a/libjingle_peerconnection_so.so' "$RUNNER_TEMP/babycam-release-files.txt"
       - name: APK mit Prüfsumme veröffentlichen
         shell: bash
         env:
@@ -84,4 +90,4 @@ jobs:
           gh release create "$tag" "$asset" "$asset.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
             --title "Android $version – Laborprototyp" \
-            --notes "Laborprototyp mit interner Simulation und lokalem mTLS/WSS-Testserver. Keine echten Kameras oder Medien. Überwachung vor Aktualisierung stoppen. Nicht zur Überwachung eines Kindes verwenden. Geräte- und Hintergrundtests ausstehend."
+            --notes "Laborprototyp mit interner Simulation, lokalem mTLS/WSS-Testserver und nativer WebRTC-Empfängerprüfung. Keine echte Medienübertragung. Überwachung vor Aktualisierung stoppen. Nicht zur Überwachung eines Kindes verwenden. Geräte- und Hintergrundtests ausstehend."

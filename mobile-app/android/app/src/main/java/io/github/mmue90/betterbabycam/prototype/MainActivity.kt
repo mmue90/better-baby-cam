@@ -83,6 +83,7 @@ class MainActivity : Activity() {
     private var detailCamera: Int? = null
     private var detailStatus: TextView? = null
     private var detailDialog: AlertDialog? = null
+    private var alarmOverviewDialog: AlertDialog? = null
     private var detailControls: LinearLayout? = null
     private var detailControlMode: Boolean? = null
     private val uiPreferences by lazy { getSharedPreferences("app-ui-v1",MODE_PRIVATE) }
@@ -324,7 +325,7 @@ class MainActivity : Activity() {
         })
     }
 
-    private fun showAlarmOverview() {
+    private fun alarmOverviewMessage(): String {
         val state = LabRuntime.state
         val lines = state.cameras.mapNotNull { camera ->
             val warning = listOfNotNull(
@@ -334,9 +335,13 @@ class MainActivity : Activity() {
         }
         val issues = listOfNotNull(state.message,state.outputIssue,AlarmChannels.blockingIssue(this),
             AlarmChannels.dndWarning(this),AlarmChannels.vibrationWarning(this))
-        AlertDialog.Builder(this).setTitle("Alarme · Labor")
-            .setMessage((issues+lines).distinct().joinToString("\n\n"))
-            .setPositiveButton("Schließen",null).show()
+        return (issues+lines).distinct().joinToString("\n\n")
+    }
+
+    private fun showAlarmOverview() {
+        alarmOverviewDialog = AlertDialog.Builder(this).setTitle("Alarme · Labor")
+            .setMessage(alarmOverviewMessage()).setPositiveButton("Schließen",null)
+            .create().also { dialog -> dialog.setOnDismissListener { alarmOverviewDialog = null }; dialog.show() }
     }
 
     private fun showCamera(id: Int) {
@@ -628,7 +633,7 @@ class MainActivity : Activity() {
         val outputWarning = state.outputIssue ?: AlarmChannels.blockingIssue(this)
         summary.text = state.message + if(outputWarning != null) "\n▲ Alarmausgabe eingeschränkt – Details antippen" else ""
         val alarm = state.cameras.any { statusTone(it) == StatusTone.ERROR } ||
-            state.schedulerState == TimingState.ALARM
+            state.schedulerState == TimingState.ALARM || state.message.startsWith("LABORALARM:")
         val warning = state.cameras.any { it.heartbeat.state == LabState.WARNING || it.battery?.warning != null } ||
             state.schedulerState == TimingState.WARNING
         summary.setTextColor(when {
@@ -698,6 +703,7 @@ class MainActivity : Activity() {
         }
         cameraRows.forEachIndexed { i,row -> row.visibility = if(cameraCards.drop(i*2).take(2).any { it.visibility == View.VISIBLE }) View.VISIBLE else View.GONE }
         updateDetail()
+        alarmOverviewDialog?.setMessage(alarmOverviewMessage())
         if (page == 1) renderEvents()
         timing.text = if (state.running)
             "Laufzeit ${seconds(state.elapsedMs)} · größte Tick-Lücke ${state.maxTickGapMs} ms · " +
@@ -717,6 +723,7 @@ class MainActivity : Activity() {
         discovery?.cancel()
         networkDialog?.dismiss()
         detailDialog?.dismiss()
+        alarmOverviewDialog?.dismiss()
         handler.removeCallbacks(refresh)
         super.onStop()
     }
