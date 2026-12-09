@@ -72,9 +72,7 @@ def validate_sdp(sdp):
     ):
         raise LabError("SHA-256-DTLS-Fingerprint fehlt oder ungültig")
     candidates = [line.split() for line in lines if line.startswith("a=candidate:")]
-    if not candidates or any(
-        len(line) < 8 or line[6:8] != ["typ", "host"] for line in candidates
-    ):
+    if not candidates or any(len(line) < 8 or line[6:8] != ["typ", "host"] for line in candidates):
         raise LabError("Nur direkte ICE-Hostkandidaten erlaubt")
     if any(line.startswith(("a=crypto:", "a=key-mgmt:")) for line in lines):
         raise LabError("Unerwartete SDP-Schlüsselaushandlung")
@@ -295,8 +293,10 @@ class Peer:
         desc = self.promise("create-" + kind, None, key=kind)
         self.promise("set-local-description", desc)
         self.wait(
-            lambda: self.peer.get_property("ice-gathering-state")
-            == self.rtc.WebRTCICEGatheringState.COMPLETE,
+            lambda: (
+                self.peer.get_property("ice-gathering-state")
+                == self.rtc.WebRTCICEGatheringState.COMPLETE
+            ),
             10,
             "ICE-Gathering-Zeitlimit",
         )
