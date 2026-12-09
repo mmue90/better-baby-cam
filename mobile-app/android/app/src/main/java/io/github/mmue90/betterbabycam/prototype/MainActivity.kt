@@ -23,6 +23,12 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.view.View
+import android.graphics.drawable.GradientDrawable
+import io.github.mmue90.betterbabycam.prototype.ui.StatusTone
+import io.github.mmue90.betterbabycam.prototype.ui.statusTone
+import io.github.mmue90.betterbabycam.prototype.core.monitoring.EventKind
+import io.github.mmue90.betterbabycam.prototype.core.monitoring.LabHistoryEntry
 import io.github.mmue90.betterbabycam.prototype.core.network.DiscoveryManager
 import io.github.mmue90.betterbabycam.prototype.core.monitoring.AlarmCategory
 import io.github.mmue90.betterbabycam.prototype.core.monitoring.AlarmSettings
@@ -57,7 +63,23 @@ class MainActivity : Activity() {
     private lateinit var stop: Button
     private lateinit var test: Button
     private val cameraStatus = mutableListOf<TextView>()
-    private val testControls = mutableListOf<Button>()
+    private val cameraCards = mutableListOf<LinearLayout>()
+    private val cameraRows = mutableListOf<LinearLayout>()
+    private val pages = mutableListOf<ScrollView>()
+    private val navButtons = mutableListOf<Button>()
+    private lateinit var eventList: LinearLayout
+    private lateinit var gridButton: Button
+    private var page = 0
+    private var gridMode = false
+    private var kindFilter: EventKind? = null
+    private var cameraFilter: Int? = null
+    private var renderedEvents: List<LabHistoryEntry>? = null
+    private var detailCamera: Int? = null
+    private var detailStatus: TextView? = null
+    private var detailDialog: AlertDialog? = null
+    private var detailControls: LinearLayout? = null
+    private var detailControlMode: Boolean? = null
+    private val uiPreferences by lazy { getSharedPreferences("app-ui-v1",MODE_PRIVATE) }
     private val refresh = object : Runnable {
         override fun run() {
             render()
@@ -68,8 +90,11 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AlarmChannels.create(this)
+        gridMode = uiPreferences.getBoolean("grid",false)
         buildUi()
+        showPage(savedInstanceState?.getInt("page",0)?.coerceIn(0,2) ?: 0)
         handleIntent(intent)
+        if (!uiPreferences.getBoolean("setup_seen",false)) showSetup()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -85,64 +110,231 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("page",page)
+        super.onSaveInstanceState(outState)
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 
     @Suppress("DEPRECATION")
     private fun buildUi() {
-        val scroll = ScrollView(this).apply { isFillViewport = true }
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(20))
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(17,24,39)) }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16),dp(10),dp(16),dp(6))
         }
-        scroll.addView(content)
-        scroll.setOnApplyWindowInsetsListener { view, insets ->
-            if (Build.VERSION.SDK_INT >= 30) {
-                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            } else {
-                view.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
-                    insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+        root.addView(header)
+        content = header
+        label("Better Baby Cam · LABOR",22f)
+        label("Nur Simulation – nicht zur Überwachung eines Kindes",13f).setTextColor(0xFFEAB308.toInt())
+        summary = label("",16f)
+        phoneBattery = label("",13f)
+        val frame = android.widget.FrameLayout(this)
+        root.addView(frame,LinearLayout.LayoutParams(-1,0,1f))
+        fun newPage() {
+            val scroll = ScrollView(this).apply { isFillViewport = true }
+            content = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16),dp(8),dp(16),dp(16))
             }
-            insets
+            scroll.addView(content); pages.add(scroll); frame.addView(scroll)
         }
-        setContentView(scroll)
-        scroll.requestApplyInsets()
-        label("Better Baby Cam", 26f)
-        label("Build: ${BuildConfig.LAB_BUILD_REVISION.take(12)}", 13f)
-        label("LABOR – NUR SIMULATION", 20f).setTextColor(Color.rgb(255, 202, 105))
-        label("Keine echte Kamera verbunden. Nicht zur Überwachung eines Kindes verwenden.", 17f)
-        summary = label("", 18f)
-        preflight = label("", 15f)
-        phoneBattery = label("", 15f)
+        newPage()
+        label("Überwachung",24f)
         start = button("Interne Simulation starten") { startMonitoring() }
         startNetwork = button("WSS-Labortest / Geräte suchen") { networkSetup() }
         stop = button("Testüberwachung stoppen") { confirmStop() }
-        test = button("Testalarm (3 s)") { command(MonitoringService.TEST_ALARM) }
-        identityButton = button("Labor-Zertifikate verwalten") {
-            startActivity(Intent(this, IdentityActivity::class.java))
+        gridButton = button("") {
+            gridMode = !gridMode
+            uiPreferences.edit().putBoolean("grid",gridMode).apply()
+            updateCameraLayout()
         }
+        for (rowIndex in 0..1) {
+            val row = LinearLayout(this)
+            content.addView(row,LinearLayout.LayoutParams(-1,-2))
+            cameraRows.add(row)
+            for (column in 0..1) {
+                val id = rowIndex*2+column+1
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(10),dp(8),dp(10),dp(8))
+                    background = GradientDrawable().apply { setColor(0xFF202C3D.toInt()); cornerRadius = dp(12).toFloat() }
+                    isClickable = true
+                    setOnClickListener { showCamera(id) }
+                }
+                row.addView(card); cameraCards.add(card)
+                val old = content; content = card
+                cameraTitles.add(label("Testkamera $id",18f))
+                label("Kein Livebild · Labor",13f).setTextColor(0xFF94A3B8.toInt())
+                cameraStatus.add(label("",14f))
+                button("Details") { showCamera(id) }
+                content = old
+            }
+        }
+        updateCameraLayout()
+        newPage()
+        label("Ereignisse",24f)
+        label("Simulierte Ereignisse des letzten Testlaufs · flüchtig, max. 512 Einträge",14f)
+        button("Ereignisart filtern") {
+            val kinds = listOf(null)+EventKind.entries
+            AlertDialog.Builder(this).setTitle("Ereignisart")
+                .setItems(kinds.map { it?.label ?: "Alle" }.toTypedArray()) { _,i ->
+                    kindFilter = kinds[i]; renderedEvents = null; renderEvents()
+                }.show()
+        }
+        button("Kinderclient filtern") {
+            AlertDialog.Builder(this).setTitle("Kinderclient")
+                .setItems(arrayOf("Alle","Kamera 1","Kamera 2","Kamera 3","Kamera 4")) { _,i ->
+                    cameraFilter = i.takeIf { it != 0 }; renderedEvents = null; renderEvents()
+                }.show()
+        }
+        eventList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(eventList)
+        newPage()
+        label("Einstellungen",24f)
+        label("Kinderclient hinzufügen / koppeln",18f)
+        identityButton = button("Labor-Zertifikate verwalten") { startActivity(Intent(this,IdentityActivity::class.java)) }
+        label("Produktkopplung, BLE und Fernkonfiguration noch nicht verfügbar.",13f)
+        button("Einrichtungsassistent") { showSetup() }
+        label("Audio und Alarmierung",18f)
         alarmSettingsButton = button("Alarmierung einstellen") { chooseAlarmCategory() }
+        test = button("Testalarm (3 s)") { command(MonitoringService.TEST_ALARM) }
+        preflight = label("",14f)
         button("Benachrichtigungseinstellungen") {
-            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName))
         }
-        for (id in 1..4) {
-            cameraTitles.add(label("Testkamera $id", 21f))
-            cameraStatus.add(label("", 16f))
-            if (id > 2) continue
-            testControls += button("Verbindung $id trennen") { mode(id, SimulationMode.LINK_LOSS) }
-            testControls += button("ACK $id unterdrücken") { mode(id, SimulationMode.ACK_LOSS) }
-            testControls += button("Sensorfehler $id auslösen") { mode(id, SimulationMode.SENSOR_FAULT) }
-            testControls += button("Verzögerten Ausfall $id planen") { chooseDelay(id) }
-            testControls += button("Kamera $id wiederverbinden") { mode(id, SimulationMode.NORMAL) }
+        label("Hintergrundbetrieb und Energie",18f)
+        button("Android-App-Einstellungen") {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:$packageName")))
         }
-        label("Zeitmessung und Testprotokoll", 21f)
-        timing = label("", 15f)
-        history = label("", 14f)
+        label("Datenschutz und Speicherung",18f)
+        label("Keine Medienaufzeichnung. Keine Sperrbildschirmvorschau. Ereignisse nur im RAM.",14f)
+        label("Diagnose / App-Informationen",18f)
+        label("Build: ${BuildConfig.LAB_BUILD_REVISION.take(12)}",13f)
+        button("WebRTC-Empfängerprüfung (Labor)") { runWebRtcProbe() }
+        timing = label("",15f)
+        history = label("",13f)
         button("Diagnoseprotokoll exportieren") { exportLog() }
-        label("Alarmton und Vibration sind Testsignale. Doze, DND, Audioausgabe und OEM-Verhalten " +
-            "müssen am realen Gerät geprüft werden. Keine Aufzeichnung. WSS nur im Labormodus.", 14f)
+        val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        root.addView(nav,LinearLayout.LayoutParams(-1,-2))
+        listOf("Überwachung","Ereignisse","Einstellungen").forEachIndexed { index,name ->
+            navButtons.add(Button(this).apply {
+                text = name; isAllCaps = false
+                setOnClickListener { showPage(index) }
+                nav.addView(this,LinearLayout.LayoutParams(0,-2,1f))
+            })
+        }
+        root.setOnApplyWindowInsetsListener { view,insets ->
+            if (Build.VERSION.SDK_INT >= 30) {
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                view.setPadding(bars.left,bars.top,bars.right,bars.bottom)
+            } else view.setPadding(insets.systemWindowInsetLeft,insets.systemWindowInsetTop,
+                insets.systemWindowInsetRight,insets.systemWindowInsetBottom)
+            insets
+        }
+        setContentView(root); root.requestApplyInsets()
+        showPage(0)
         render()
+    }
+
+    private fun showPage(index: Int) {
+        page = index
+        pages.forEachIndexed { i,v -> v.visibility = if(i == page) View.VISIBLE else View.GONE }
+        navButtons.forEachIndexed { i,b ->
+            b.isSelected = i == page
+            b.setTextColor(if(i == page) 0xFF93C5FD.toInt() else Color.WHITE)
+            b.contentDescription = if(i == page) "${b.text}, ausgewählt" else b.text
+        }
+        if (page == 1) renderEvents()
+    }
+
+    private fun updateCameraLayout() {
+        gridButton.text = if(gridMode) "Ansicht: Raster · zur Liste wechseln" else "Ansicht: Liste · zum Raster wechseln"
+        cameraRows.forEach { it.orientation = if(gridMode) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL }
+        cameraCards.forEach {
+            it.layoutParams = LinearLayout.LayoutParams(if(gridMode) 0 else -1,-2,if(gridMode) 1f else 0f)
+                .apply { setMargins(dp(3),dp(4),dp(3),dp(4)) }
+        }
+    }
+
+    private fun showSetup() {
+        if (LabRuntime.state.running) { Toast.makeText(this,"Bitte Testüberwachung zuerst stoppen.",Toast.LENGTH_SHORT).show(); return }
+        AlertDialog.Builder(this).setTitle("Einrichtung · Labor")
+            .setMessage("Für interne Simulation sind keine Zertifikate nötig. Für WSS zuerst eine Laboridentität importieren, danach im WLAN suchen. Produktkopplung ist noch nicht verfügbar.")
+            .setPositiveButton("Laboridentität importieren") { _,_ ->
+                uiPreferences.edit().putBoolean("setup_seen",true).apply()
+                showPage(2); startActivity(Intent(this,IdentityActivity::class.java))
+            }
+            .setNeutralButton("Interne Simulation") { _,_ ->
+                uiPreferences.edit().putBoolean("setup_seen",true).apply(); showPage(0); startMonitoring()
+            }
+            .setNegativeButton("Später") { _,_ -> uiPreferences.edit().putBoolean("setup_seen",true).apply() }
+            .show()
+    }
+
+    private fun renderEvents() {
+        val items = LabRuntime.state.eventHistory
+        if (renderedEvents === items) return
+        renderedEvents = items
+        eventList.removeAllViews()
+        eventList.addView(TextView(this).apply {
+            text = "Filter: ${kindFilter?.label ?: "Alle Arten"} · ${cameraFilter?.let { "Kamera $it" } ?: "Alle Kameras"}"
+        })
+        val filtered = items.asReversed().filter { (kindFilter == null || it.kind == kindFilter) && (cameraFilter == null || it.cameraId == cameraFilter) }
+        if (filtered.isEmpty()) eventList.addView(TextView(this).apply { text = "Keine passenden Ereignisse." })
+        filtered.take(100).forEach { entry ->
+            eventList.addView(Button(this).apply {
+                isAllCaps = false
+                text = "${seconds(entry.elapsedMs)} · Kamera ${entry.cameraId} · ${entry.kind.label}"
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity).setTitle(entry.kind.label)
+                        .setMessage("Kamera ${entry.cameraId} · ${seconds(entry.elapsedMs)} seit Teststart\n${entry.detail}\nNur simuliert; keine Aufzeichnung.")
+                        .setPositiveButton("Schließen",null).show()
+                }
+            })
+        }
+        if (filtered.size > 100) eventList.addView(TextView(this).apply { text = "Neueste 100 von ${filtered.size}; Filter einschränken." })
+    }
+
+    private fun showCamera(id: Int) {
+        detailCamera = id
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16),dp(8),dp(16),dp(8)) }
+        detailStatus = TextView(this).apply { textSize = 16f; panel.addView(this) }
+        panel.addView(TextView(this).apply { text = "Kein Livebild verfügbar. WebRTC noch im Laboraufbau."; setPadding(0,dp(8),0,dp(8)) })
+        panel.addView(Button(this).apply {
+            text = "Kinderclient-Einstellungen"; isAllCaps = false
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity).setTitle("Kinderclient $id")
+                    .setMessage("Fernkonfiguration (R22) noch nicht verfügbar. Keine Einstellungen wurden an den Kinderclient übertragen.")
+                    .setPositiveButton("Schließen",null).show()
+            }
+        })
+        detailControls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; panel.addView(this) }
+        detailControlMode = null
+        detailDialog = AlertDialog.Builder(this).setTitle("Kinderclient $id · Labor")
+            .setView(ScrollView(this).apply { addView(panel) }).setPositiveButton("Schließen",null)
+            .create().also { d -> d.setOnDismissListener { detailCamera = null; detailStatus = null; detailControls = null; detailDialog = null }; d.show() }
+        updateDetail()
+    }
+
+    private fun updateDetail() {
+        val id = detailCamera ?: return
+        detailStatus?.text = cameraStatus.getOrNull(id-1)?.text ?: "Nicht verfügbar"
+        val state = LabRuntime.state
+        val allow = state.running && !state.networkMode && state.cameras.any { it.id == id }
+        if (allow == detailControlMode) return
+        detailControlMode = allow
+        val panel = detailControls ?: return
+        panel.removeAllViews()
+        if (!allow) return
+        fun control(name: String, action: () -> Unit) {
+            panel.addView(Button(this).apply { text = name; isAllCaps = false; setOnClickListener { action() } })
+        }
+        control("Verbindung trennen") { mode(id,SimulationMode.LINK_LOSS) }
+        control("ACK unterdrücken") { mode(id,SimulationMode.ACK_LOSS) }
+        control("Sensorfehler auslösen") { mode(id,SimulationMode.SENSOR_FAULT) }
+        control("Verzögerten Ausfall planen") { chooseDelay(id) }
+        control("Kamera wiederverbinden") { mode(id,SimulationMode.NORMAL) }
     }
 
     private fun label(value: String, size: Float): TextView = TextView(this).apply {
@@ -410,16 +602,16 @@ class MainActivity : Activity() {
         identityButton.isEnabled = !state.running && !setupLoading
         stop.isEnabled = state.running
         test.isEnabled = state.running
-        testControls.forEach { it.isEnabled = state.running && !state.networkMode; it.visibility = if(state.networkMode) android.view.View.GONE else android.view.View.VISIBLE }
         cameraStatus.forEachIndexed { index, view ->
             val camera = state.cameras.getOrNull(index)
             val visible = if (state.networkMode) camera != null else index < 2
             view.visibility = if (visible) android.view.View.VISIBLE else android.view.View.GONE
+            cameraCards[index].visibility = view.visibility
             cameraTitles[index].visibility = view.visibility
             cameraTitles[index].text = if (state.networkMode) "WSS-Testserver ${index+1}" else "Simulierte Kamera ${index+1}"
             if (camera == null) {
                 view.text = "Gestoppt – keine Kameraüberwachung"
-                view.setTextColor(Color.WHITE)
+                view.setTextColor(0xFF94A3B8.toInt())
             } else {
                 val hb = camera.heartbeat
                 val name = when (hb.state) {
@@ -436,19 +628,19 @@ class MainActivity : Activity() {
                         "\nAkku wird geladen: " + battery.chargingText +
                         (battery.warning?.let { "\nAKKUWARNUNG: $it" } ?: "")
                 val eventText = camera.status?.event?.let { "\nBewegung: ${if(it.motion) "ja" else "nein"} · Geräusch: ${if(it.sound) "ja" else "nein"}" } ?: ""
-                view.text = "$name\n$source · ${hb.reason}\n" +
+                val tone = statusTone(camera)
+                view.text = "${tone.symbol} ${tone.label}\n$name\n$source · ${hb.reason}\n" +
                     "HB: ${seconds(hb.heartbeatAgeMs)}${if (hb.heartbeatSeen) "" else " (seit Start)"} · " +
                     "ACK: ${seconds(hb.ackAgeMs)}${if (hb.ackSeen) "" else " (seit Start)"}" +
                     "\nVersuche: ${camera.diagnostics.attempts} · Abbrüche: ${camera.diagnostics.failures}" +
                     (camera.diagnostics.lastFailure?.let { "\nLetzter Abbruch: ${it.label}" } ?: "") +
                     "\nKamera-Akku: $batteryText$eventText$scheduled"
-                view.setTextColor(when (hb.state) {
-                    LabState.ALARM -> Color.rgb(255, 120, 120)
-                    LabState.WARNING -> Color.rgb(255, 202, 105)
-                    else -> if (battery?.warning != null) Color.rgb(255, 202, 105) else Color.WHITE
-                })
+                view.setTextColor(statusTone(camera).hex or 0xFF000000.toInt())
             }
         }
+        cameraRows.forEachIndexed { i,row -> row.visibility = if(cameraCards.drop(i*2).take(2).any { it.visibility == View.VISIBLE }) View.VISIBLE else View.GONE }
+        updateDetail()
+        if (page == 1) renderEvents()
         timing.text = if (state.running)
             "Laufzeit ${seconds(state.elapsedMs)} · größte Tick-Lücke ${state.maxTickGapMs} ms · " +
                 "Zeitgeber: ${state.schedulerState}"
@@ -466,6 +658,7 @@ class MainActivity : Activity() {
         lifecycleActive = false
         discovery?.cancel()
         networkDialog?.dismiss()
+        detailDialog?.dismiss()
         handler.removeCallbacks(refresh)
         super.onStop()
     }

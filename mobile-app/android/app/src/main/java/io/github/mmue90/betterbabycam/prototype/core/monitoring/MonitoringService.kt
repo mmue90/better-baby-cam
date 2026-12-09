@@ -72,6 +72,7 @@ class MonitoringService : Service() {
     private val stateKeys = mutableMapOf<Int, String>()
     private val diagnosticKeys = mutableMapOf<Int, SessionDiagnostics>()
     private val events = DiagnosticJournal()
+    private val eventHistory = LabEventHistory()
     private var lastSample = 0L
 
     private val tickTask = object : Runnable {
@@ -161,6 +162,7 @@ class MonitoringService : Service() {
             if (endpoints == null) cameras = (1..2).map { SimulatedCamera(it, startedAt, labClientId, labBootId) }
             running = true
             events.clear()
+            eventHistory.clear()
             lastSample = startedAt
             stateKeys.clear()
             diagnosticKeys.clear()
@@ -235,6 +237,7 @@ class MonitoringService : Service() {
         }
         val readings = if (networkMode) remoteCameras.map { it.tick(now) } else cameras.map { it.tick(now) }
         readings.forEach {
+            eventHistory.observe(it,(now-startedAt).coerceAtLeast(0))
             val hb = it.heartbeat
             val d = it.diagnostics
             if (diagnosticKeys.put(it.id,d) != d) {
@@ -325,6 +328,7 @@ class MonitoringService : Service() {
             vibrationStatus = lastOutput?.vibration?.description,
             log = events.snapshot(),
             droppedEvents = events.dropped,
+            eventHistory = eventHistory.snapshot(),
             message = visibleStatus,
         ))
     }
