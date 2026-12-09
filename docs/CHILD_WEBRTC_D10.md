@@ -6,7 +6,7 @@ Stand 09.12.2026. D9e teilweise bestanden, für Fortsetzung ausreichend; D9d zur
 
 | Stufe | Inhalt | Stand |
 |---|---|---|
-| D10a | Synthetischer H.264-/Opus-WebRTC-Transport, lokaler und direkter Zwei-Host-Labortest | Implementiert; native Prüfung offen |
+| D10a | Synthetischer H.264-/Opus-WebRTC-Transport, lokaler und direkter Zwei-Host-Labortest | Implementiert; native CI bestanden, Pi/WLAN offen |
 | D10b | Begrenzte Übergabe tatsächlicher kodierter H.264-AUs und Opus-Pakete, Zeitbasis, Start/Stopp und Schlüsselbild | Offen |
 | D10c | Echte Medien mit IPC-v5-Ereignissteuerung, authentifizierte Sitzungsfreigabe und unabhängige Fehlerpfade | Offen |
 | D10d | Zwei autorisierte Empfänger (R21), getrennte Warteschlangen, kein zweiter Encoder, Ressourcen/Fehler | Offen |
@@ -40,3 +40,8 @@ USER@PI_IP ersetzen. Ausgabe und etwaige Fehlermeldungen für Auswertung erfasse
 ### Softwareprüfung und Branch
 
 D10a wurde zunächst als Commit e3b11828907bd8f6425286c423fce9c0aec633fc erstellt. Die Aktualisierung von feature/child-media-components schlug mit Connectorfehler fehl; daher separater Folgebranch feature/child-webrtc-d10a auf D9e-Stand 67d5932853e30c66a336ee5a78437dcf15b6a980. PR #34 unverändert; Anlegen eines Folge-PR gegen den bisherigen Branch wurde mit HTTP 422 (base invalid) abgelehnt. Kein Merge. Für D10a Checkout des neuen Folgebranches. Python CI 48383134791 nach Formatkorrektur: 400/400 Tests je Python 3.11/3.13, Ruff-Lint und Format bestanden. CI-Formatprüfung gibt zusätzlich Diff aus; keine Lockerung. Separater Workflow webrtc-lab-ci.yml installiert native GStreamer-Pakete in GitHub CI und prüft lokalen Zweiprozess-Rundlauf. Initiale native Tests 48383226856/48383453801 fehlgeschlagen: Sender-Segfault beim Setzen der lokalen SDP-Beschreibung (C-Stack gst_webrtc_session_description_copy/gst_sdp_message_copy). Lebensdauer des geliehenen Promise-Werts als plausible Ursache identifiziert; Fix 54338219b6c4239df6f14a1fd050f45f8203f05a kopiert die SDP-Beschreibung vor Freigabe des Promise. Native Wiederholungsprüfung und Zielhardware offen. Kontrollierte Phasendiagnose und faulthandler nur im synthetischen Test. Kein Rückgriff auf reale Medien oder Abschalten von Sicherheitsprüfungen.
+
+
+### Native CI nach SDP-Lebensdauerfix
+
+Commit 54338219b6c4239df6f14a1fd050f45f8203f05a: WebRTC lab CI 48383679557 erfolgreich (Ubuntu x86_64, GStreamer 1.28.2, System-Python 3.14). Zwei separate Prozesse, lokale private Signaling-Pipes, ICE/DTLS-SRTP-Verbindungszustand CONNECTED beider Peers, 10,009 s Messdauer, 251 dekodierte Videoframes (25,079 fps), 482880 PCM-Samples (48246,832 Samples/s), Sender Exit 0, beide NULL-Cleanup bestätigt. Python CI 48383679318 beide Versionen erfolgreich (Lint, Format, pytest); native Test behebt den beobachteten SDP-Crash in diesem Aufbau. Kein WLAN-, Pi- oder realer Kamera-/Mikrofonnachweis. D10a nächster Schritt lokal auf Ziel-Pi, danach optional zwei Hosts im isolierten LAN. Erst danach D10b echte Encoderdaten mit eigener Autorisierungs-/Zeitbasisprüfung. D9-Implementierung unverändert; keine Produktfreigabe. 
