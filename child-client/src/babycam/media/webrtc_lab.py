@@ -266,7 +266,8 @@ class Peer:
         if key is not None:
             if reply is None or not reply.has_field(key):
                 raise LabError("SDP-Antwort fehlt")
-            return reply.get_value(key)
+            # Der Promise besitzt die Antwort; SDP vor dessen Freigabe tief kopieren.
+            return reply.get_value(key).copy()
         return None
 
     def start(self):
