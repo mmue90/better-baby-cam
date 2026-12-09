@@ -3,8 +3,9 @@ config_version: 1
 network_mode: LOCAL_ONLY
 relay_enabled: false
 video:
-  width: 1920
-  height: 1080
+  # Feste, hardwarevalidierte Vollsensorauflösung (keine Auswahlprofile).
+  width: 1640
+  height: 1232
   fps: 25
   bitrate: 3000000
 audio:

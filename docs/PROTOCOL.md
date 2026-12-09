@@ -54,3 +54,6 @@ Je Elternclient unabhängige authentifizierte Sitzung mit eigener session_id, He
 ## R22/R23 – Beschlossenes Konfigurationskonzept (07.12.2026)
 
 get_config/set_config mit Rollenprüfung, erwarteter Konfigurationsrevision, request_id, validierter erlaubter Feldliste, Übernahmeergebnis und Änderungshinweis an autorisierte Peers. Netzwerkwechsel als gesonderte bestätigte Transaktion mit Status, Timeout und Rollback; WLAN-Zugangsdaten write-only. BLE-GATT als begrenzter Setup-Transport mit gemeinsamer Konfigurationssemantik und authentifizierter verschlüsselter Sitzung; Framing/MTU, Replay-Schutz und Bootstrap noch zu spezifizieren. WLAN-Scan, Profilanlage, Verbindungsstatus und Abschluss getrennt abbilden. Portal-Anmeldebefehle und spezifischer Portalstatus (R24) zurückgestellt. Keine neue verbindliche Wire-Spezifikation und keine Änderung bestehender Laborprotokolle. Siehe CONFIGURATION_PROVISIONING.md.
+
+
+Klarstellung R01 (08.12.2026): Die Auflösung 1920×1080 im Statusbeispiel ist ein historisches Beispiel, keine feste Protokoll- oder Abnahmevorgabe. Tatsächliche Auflösung und Seitenverhältnis sind zu melden bzw. per SDP auszuhandeln; keine Remote-Konfigurationsoption für Auflösung/Bildausschnitt vorgesehen. Wire-Schema unverändert.

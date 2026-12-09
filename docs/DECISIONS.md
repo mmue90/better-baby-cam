@@ -118,3 +118,29 @@ R24 Captive-Portal-WLAN wird ausdrücklich als spätere Erweiterung zurückgeste
 ## Android-UI – Nutzerentscheidung 07.12.2026
 
 APP-R01–APP-R07 beschlossen: drei untere Navigationspunkte, Liste/Raster, Kinderclient-Einstellungen in Detailansicht, Kopplung über App-Einstellungen, Statusfarben, Ereignisprotokoll, keine ROI-Einstelloberfläche im MVP. APP-R08 beschlossen als plattformabhängiges Ziel: aktuelles Kamerabild in Bewegungs-/Geräuschbenachrichtigung auf dem Sperrbildschirm, Machbarkeit offen. APP-R09 beschlossen als zukünftige Erweiterung: ereignisbezogene Videoaufnahmen mit gleicher Aufbewahrungsdauer wie Ereignisprotokoll. R18 bleibt gültig. BigPictureStyle, Aktualisierungsintervall, Freigabeoptionen, Speicherort, Verschlüsselung, Tonaufzeichnung und konkrete Aufbewahrungsfristen bleiben technische Vorschläge/offen; keine Änderung des Wire-Vertrags. R21–R24 unverändert. Siehe [APP_REQUIREMENTS.md](APP_REQUIREMENTS.md). Keine Implementierung oder Abnahme.
+
+D8d.2 (07.12.2026, Nutzerentscheidung): H.264 vor Opus bei gemeinsamem Start, danach einmalige GStreamer-Vorinitialisierung (GI/init_check/Plugin-Laden, keine Pipeline oder PCM). Video bei Vorbereitung/Fehler weiterhin verfügbar, keine neue Freigabe bei unbestätigter Vorbereitung. Separates Vorbereitungsbudget 5 s, alle bisherigen Encoder-/Frische-/Lease-/Puffergrenzen unverändert. Softwaretests und Hardwarevergleich, Details CHILD_IPC_V5.md. Keine Produktfreigabe.
+
+
+### Nutzerentscheidung D8e.1 – Erststartoptimierung zurückgestellt (07.12.2026)
+
+Beim Einschalten ist der Nutzer ohnehin beim Kind; eine kurze Verzögerung bis zur vollständigen Überwachungsbereitschaft wird akzeptiert. Die vorgeschlagene Vorverlegung der GStreamer-Vorinitialisierung und weitere Erststartoptimierungen werden vorerst zurückgestellt. Der beobachtete H.264-PTS-Fehler und die Unterbrechung von 1,829 s bleiben dokumentiert; D8e.1 bleibt teilweise bestanden, nicht nachträglich als fehlerfrei abgenommen. Keine Abschwächung der Fehler-/Bereitschaftsanzeige, PTS-/Frische-/Lease-Grenzen, Recovery oder der Anforderungen im regulären Betrieb. D8e.2 bestanden, D8e.3 fortsetzen.
+
+
+### Nutzerentscheidung 08.12.2026 – Betriebsdauer und D8e.6
+
+T18 (72-h-Dauerlauf) entfällt auf ausdrücklichen Nutzerwunsch; die ID wird nicht erneut vergeben. Keine feste 72-h-Abnahme auch in abgeleiteten Integrations-/Relay-/Android-Prüfungen; übrige Funktions-, Sicherheits-, Akku- und Nachtprofilprüfungen bleiben unverändert. D8e.6: zweistündiger beaufsichtigter lokaler Entwicklungsdauerlauf bei natürlicher Haushaltslast; keine externe oder künstliche Reizerzeugung, keine feste Ereignisanzahl. Keine neue verbindliche Mindestbetriebsdauer oder Produktfreigabe.
+
+
+### Nutzerentscheidung 08.12.2026 – Kamerabildfeld (R01, D9)
+
+Ein möglichst großer unverzerrter Bildausschnitt hat Vorrang vor festem Full-HD-Format (1920×1080); Auflösung und Seitenverhältnis dürfen davon abweichen. D9a prüft den vollständigen IMX219-Modus 1640×1232 mit 2×2-Binning bei 25 fps und hardwarebeschleunigtem H.264. Bevorzugte Ausgabe 1640×1232, technische Rückfalloption 1440×1080; bisherige 1920×1080-Ausgabe nur Testreferenz. Auswahl einer festen Auflösung nach Hardwarevalidierung. D9b (konfigurierbare Bildausschnitte/Auflösungen, auswählbare Kameraprofile) auf ausdrücklichen Nutzerwunsch gestrichen, keine Implementierung. D9c–e bleiben geplant. R22/R23 und übrige Anforderungen bleiben unverändert; keine neue Fernsteueroption für Auflösung/Zoom. Keine Laufzeitänderung oder Freigabe.
+
+
+### Nutzerentscheidung 09.12.2026 – DEGRADED-Alarm und D9d
+
+Bei einem bestehenden DEGRADED-Zustand löst der Elternclient den zugehörigen aktiven Medienfehleralarm erst aus, wenn der Zustand mindestens 1,000 s ununterbrochen anhält. Die Regel betrifft nur diesen Alarm, nicht die unmittelbare wahrheitsgemäße Statusanzeige, Diagnose, Ereignisbenachrichtigung, Medienfreigabe, Recovery oder andere Fehler-/Verbindungs-/Akku-Alarme. Keine Lockerung von Frische-, Lease- oder Authentifizierungsgrenzen.
+
+Umsetzungsvorschlag: gleicher Alarmfilter für dedizierten Elternclient und Smartphone-App, getrennt je Kinderclient/Sitzung, monotone Zeit ab erstem gültigen DEGRADED-Status; Wiederholungsmeldungen starten den Timer nicht neu, bestätigte Erholung vor 1 s löscht ihn, getrennte Phasen nicht addieren, Sitzung/boot_id-Wechsel verwerfen alte Timer. Unbekannter/veralteter Status ist nicht gesund und folgt der eigenständigen Verbindungs-/Fehlerlogik. Statuswechsel zeitnah übertragen und an der Alarmgrenze hinreichend aktuelle gültige Zustandsinformation sicherstellen; reine Stille beweist kein fortbestehendes DEGRADED. Bei zu langsamer Statusübertragung muss die zuverlässige Unterdrückung kurzer Phasen geprüft werden. Keine Wire- oder Laufzeitänderung in diesem Schritt.
+
+D9d (H.264-Stoppoptimierung einschließlich möglicher Statusentkopplung) zurückgestellt, nicht als behoben bewerten. D9e gezielte lokale Regression zuerst; kein erneuter identischer D8e.6-Dauerlauf ohne Befund. D8e.6 teilweise bestanden, frühere Opus-Startauffälligkeit offen. T18 bleibt entfallen. Siehe CHILD_CAMERA_D9.md.

@@ -62,3 +62,11 @@ R18 bleibt unverändert: keine standardmäßige Medienaufzeichnung. Vorschlag: s
 ## Versionshistorie
 
 - 0.2.0 (07.12.2026): Hauptnavigation auf drei Punkte reduziert, Fokusansicht und ROI-UI gestrichen, Geräteverwaltung verlagert, Statusfarben und Ereignisseite bestätigt, Sperrbildschirmvorschau und spätere Videoaufzeichnung als Anforderungen ergänzt.
+
+## Ergänzung 09.12.2026 – Alarmierung bei eingeschränkter Überwachung (R08/R20)
+
+Abgeleitete Vorgabe für die App entsprechend dem beschlossenen Elternclient-Verhalten: Bei einem bestehenden DEGRADED-Zustand löst der Elternclient den zugehörigen aktiven Medienfehleralarm erst aus, wenn der Zustand mindestens 1,000 s ununterbrochen anhält. Die Regel betrifft nur diesen Alarm, nicht die unmittelbare wahrheitsgemäße Statusanzeige, Diagnose, Ereignisbenachrichtigung, Medienfreigabe, Recovery oder andere Fehler-/Verbindungs-/Akku-Alarme. Keine Lockerung von Frische-, Lease- oder Authentifizierungsgrenzen.
+
+Umsetzungsvorschlag: gleicher Alarmfilter für dedizierten Elternclient und Smartphone-App, getrennt je Kinderclient/Sitzung, monotone Zeit ab erstem gültigen DEGRADED-Status; Wiederholungsmeldungen starten den Timer nicht neu, bestätigte Erholung vor 1 s löscht ihn, getrennte Phasen nicht addieren, Sitzung/boot_id-Wechsel verwerfen alte Timer. Unbekannter/veralteter Status ist nicht gesund und folgt der eigenständigen Verbindungs-/Fehlerlogik. Statuswechsel zeitnah übertragen und an der Alarmgrenze hinreichend aktuelle gültige Zustandsinformation sicherstellen; reine Stille beweist kein fortbestehendes DEGRADED. Bei zu langsamer Statusübertragung muss die zuverlässige Unterdrückung kurzer Phasen geprüft werden. Keine Wire- oder Laufzeitänderung in diesem Schritt.
+
+Implementierung und Abnahme offen. Keine Änderung der APP-R01–09, keine zusätzliche Verzögerung der bestehenden Link-/kritischen Alarmierung.

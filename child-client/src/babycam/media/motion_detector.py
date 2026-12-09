@@ -5,6 +5,8 @@ from math import isfinite
 
 import numpy as np
 
+from babycam.common.video_format import LUMA_SHAPE
+
 
 @dataclass(frozen=True)
 class MotionResult:
@@ -45,8 +47,8 @@ class MotionDetector:
         self.warmup = warmup
         self.temporal_window = temporal_window
         self.roi = None if roi is None else np.array(roi, dtype=bool, copy=True)
-        if self.roi is not None and (self.roi.shape != (180, 320) or not self.roi.any()):
-            raise ValueError("ROI muss 180×320 groß und nicht leer sein")
+        if self.roi is not None and (self.roi.shape != LUMA_SHAPE or not self.roi.any()):
+            raise ValueError("ROI muss 240×320 groß und nicht leer sein")
         self.reset()
 
     def reset(self):
@@ -66,8 +68,8 @@ class MotionDetector:
         return float(np.mean(selected)), changed
 
     def update(self, pixels, now):
-        if pixels.shape != (180, 320) or pixels.dtype != np.uint8:
-            raise ValueError("Y-Kanal muss 180×320 uint8 sein")
+        if pixels.shape != LUMA_SHAPE or pixels.dtype != np.uint8:
+            raise ValueError("Y-Kanal muss 240×320 uint8 sein")
         if not isfinite(now) or (self._last is not None and now <= self._last):
             raise ValueError("Zeitstempel muss streng monoton steigen")
         if self._last is not None and now - self._last > self.max_gap:

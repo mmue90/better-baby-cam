@@ -14,7 +14,7 @@ Stand 30.11.2026. Vollständige Abnahmetests offen; Ziele vorgeschlagen. Android
 | T29 | R14 | Telefonakku, Ladebetrieb, ungültige/30 s alte Kamerawerte; unbekannt statt 0, Warnstufen getrennt. |
 | T30 | R08/R16 | Notification verweigert, Kanal stumm, DND, Headset/Bluetooth, Anruf, AudioFocus-Verlust; Testalarm und sichtbare Einschränkung; keine falsche Freigabe. |
 | T31 | R18 | Dateisystem, Backup, Logs, Crashberichte und Netzwerk nach Ereignissen prüfen; keine Aufnahmen, Geheimnisse oder Telemetrie. |
-| T32 | R08/R12/R16 | 72 h Dauerlauf und 8 h Nachtprofil, Display aus, zwei Kameras; Akkuverbrauch, RAM, CPU, Temperatur, Wiederverbindungen, Alarmzeiten protokollieren. |
+| T32 | R08/R12/R16 | 8 h Nachtprofil, Display aus, zwei Kameras; Akkuverbrauch, RAM, CPU, Temperatur, Wiederverbindungen, Alarmzeiten protokollieren. |
 | T33 | R08/R16 | Rotation, UI-Neustart, Binder-Neuverbindung, schnelle Netzwechsel; Service bleibt Besitzer, keine doppelten Sitzungen, alte Callbacks ignoriert. |
 | T34 | R08/R09/R10 | Sensorfehler bei intaktem Link, eingefrorene Frames im Stream, Medienpause im Leerlauf; Fehler sichtbar/akustisch, kein falsches Livebild. |
 | T35 | R05/R16 | API 29, 33, 34/35 und aktuelle Zielplattform inkl. lokaler Netzberechtigung; Rechte entziehen, Setup abbrechen; verständliche Fehler und kein stilles Ausweichen. |
@@ -68,7 +68,7 @@ Labor-Schwellen: niedrig bei <=20 %, kritisch bei <=10 %, bei validem Wert >20 %
 
 ## Alpha 2 – Abschnitte 4/5 (Aufgabenbranch)
 
-[ANDROID_LAB_CHECKOUT.md](ANDROID_LAB_CHECKOUT.md) enthält den priorisierten Geräteablauf und die Mess-/Ergebnisvorlage. Drei neue Discovery-Logiktests, vier Diagnose-/Einstellungstests und zwei echte Python-WSS-Interop-Methoden (zwei Server, unabhängiger Fehler/Recovery; abstrahierter Routenverlust). Android NSD, Alarmton/Vibration, Doze, Persistenz und Export sind weiterhin echte Gerätetests. T39–T44 bleiben offen bis dokumentierter Abnahme. T32: 8-h-Laborlauf vorgeschlagen, vollständiger 72-h-Produktlauf später. Keine Gerätestatusänderung durch CI allein.
+[ANDROID_LAB_CHECKOUT.md](ANDROID_LAB_CHECKOUT.md) enthält den priorisierten Geräteablauf und die Mess-/Ergebnisvorlage. Drei neue Discovery-Logiktests, vier Diagnose-/Einstellungstests und zwei echte Python-WSS-Interop-Methoden (zwei Server, unabhängiger Fehler/Recovery; abstrahierter Routenverlust). Android NSD, Alarmton/Vibration, Doze, Persistenz und Export sind weiterhin echte Gerätetests. T39–T44 bleiben offen bis dokumentierter Abnahme. T32: 8-h-Laborlauf vorgeschlagen; feste 72-h-Vorgabe entfällt (Nutzerentscheidung 08.12.2026). Keine Gerätestatusänderung durch CI allein.
 
 ## Alpha 2 – Integrationshärtung (06.12.2026)
 
@@ -88,3 +88,5 @@ Alle folgenden Prüfungen sind offen; Zuordnung über vorhandene Anforderungs-ID
 | APP-R09, R18 (zukünftig) | Erst bei gesonderter Umsetzung: Aufzeichnung aus als Standard, korrekte Ereigniszuordnung und Wiedergabe, gleiche Aufbewahrungsdauer, automatische und manuelle Löschung einschließlich verkürzter Frist; Speicherschutz/Backup, Speichergrenzen und Fehlerfälle. Keine Abnahmebedingung der ersten Version. |
 
 Details und offene Umsetzungsvorschläge: [APP_REQUIREMENTS.md](APP_REQUIREMENTS.md). Keine Tests aufgrund dieser Dokumentationsänderung als bestanden gewertet.
+
+09.12.2026 – Ergänzung T30/T34/T37/T38: DEGRADED-Medienfehleralarm erst nach mindestens 1 s durchgehender gültiger Zustandsbeobachtung; FakeClock 999/1000 ms, Rückkehr vor Grenze, Wiederholungsstatus, getrennte Phasen, Reconnect/alte Nachrichten, mehrere Kameras, paralleler kritischer/Link-Alarm, unmittelbare Statusanzeige und tatsächliche Ausgabe im Hintergrund prüfen. Bei unzureichend aktueller Statusübertragung keine erfolgreiche Unterdrückung kurzer Phasen behaupten. Keine neue Test-ID, Umsetzung und Abnahme offen.

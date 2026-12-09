@@ -7,6 +7,8 @@ from re import fullmatch
 
 import yaml
 
+from babycam.common.video_format import VIDEO_FPS, VIDEO_SIZE
+
 
 class ConfigError(ValueError):
     """Ungültige oder noch nicht unterstützte Einstellung."""
@@ -107,13 +109,16 @@ def load_config(path="/etc/babycam/config.yaml"):
         raise ConfigError("Laborprozess unterstützt nur LOCAL_ONLY")
     if root.get("relay_enabled", False) is not False:
         raise ConfigError("Relay im Labor nicht unterstützt")
+    video = root.get("video", {})
+    if isinstance(video, dict) and (video.get("width"), video.get("height")) == (1920, 1080):
+        raise ConfigError("video: alte Auflösung; width=1640 und height=1232 eintragen")
     _fixed(
-        root.get("video", {}),
+        video,
         "video",
         {
-            "width": 1920,
-            "height": 1080,
-            "fps": 25,
+            "width": VIDEO_SIZE[0],
+            "height": VIDEO_SIZE[1],
+            "fps": VIDEO_FPS,
             "bitrate": 3000000,
         },
     )

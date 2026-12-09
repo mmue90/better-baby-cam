@@ -1,5 +1,73 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D9e und DEGRADED-Alarm, 09.12.2026
+
+- Nutzerentscheidung: Elternclient-DEGRADED-Alarm erst nach 1 s ununterbrochenem Zustand; Status und andere Fehlerregeln unverändert. D9d zurückgestellt; D9e gezielte lokale Regression mit vorhandenem Runner geplant. Nur Dokumentation, keine Implementierung der Alarmregel oder Produktfreigabe.
+
+## 0.2.1-dev – D9c feste Vollsensor-Geometrie
+
+- Main/Sensor 1640×1232, Lores 320×240, aktiver Vollcrop; gemeinsame Y-Kanal-Kopie und Motion/ROI angepasst. Feste YAML-Werte migrieren, übrige Einstellungen unverändert. D9b entfällt; CI/Hardware noch offen, keine Produktfreigabe.
+
+## 0.2.1-dev – D9a Kamerabildfeld, 08.12.2026
+
+- R01 auf großes unverzerrtes Kamerabildfeld statt zwingend Full-HD geändert. D9b konfigurierbare Auflösungen/Bildausschnitte gestrichen; D9a isolierter Hardware-Runner vorbereitet, lokale SPS-/Syntaxprüfung bestanden. Laufzeit unverändert, Hardware offen.
+
+## 0.2.1-dev – D8e.6 und T18, 08.12.2026
+
+- Nutzerentscheidung: feste 72-h-Dauerlaufvorgabe T18 gestrichen, ID reserviert; abgeleitete Prüfpläne angepasst. D8e.6 als 2-h-Laborlauf mit natürlichen Ereignissen vorbereitet, Runner separat lokal geprüft, Hardware offen. Keine Laufzeitcodeänderung oder Produktfreigabe.
+
+## 0.2.1-dev – D8e.3 gezielte Komponentenfehler, 07.12.2026
+
+- Erststartoptimierung auf Nutzerentscheidung zurückgestellt, D8e.1 teilweise bestanden. Explizite einmalige v5-Laborfehler und zehn neue Softwaretestfälle, separater Hardware-Runner. CI-/Hardwarevalidierung offen, keine Produktfreigabe.
+
+## 0.2.1-dev – D8e.1/2 Hardwareauswertung, 07.12.2026
+
+- Frühereignis während GStreamer-Vorbereitung bestätigt, H.264-PTS-Lücke 240,033 ms mit selektiver Recovery; D8e.1 teilweise bestanden. D8e.2 sechs vollständige fehlerfreie Nachläufe bestanden. Startkoordination erneut prüfen, keine Laufzeitcodeänderung oder Produktfreigabe.
+
+## 0.2.1-dev – D8e Prüfvorbereitung, 07.12.2026
+
+- Kalt-/Frühstart- und Sechs-Zyklen-Prüfplan; separater Runner lokal syntaktisch und per Log-Fixture geprüft. Hardwaretests offen, keine Laufzeitcodeänderung oder Produktfreigabe.
+
+## 0.2.1-dev – D8d Hardwarevergleich bestanden, 07.12.2026
+
+- Fünf fehlerfreie Erststarts mit Videopriorität und Vorinitialisierung; Opus-Nativstart durchschnittlich 25,129 ms. D8d im bisherigen Testumfang abgeschlossen, D8e offen. Langer H.264-Stopp als Prüfpunkt erhalten. Nur Dokumentation, keine Produktfreigabe.
+
+## 0.2.1-dev – D8d Videopriorität und GStreamer-Vorbereitung, 07.12.2026
+
+- H.264 startet vor Opus; einmalige asynchrone GStreamer-Vorbereitung ohne Nutzdaten, explizite Nichtverfügbarkeit bis Erfolg. Separate Zeitdiagnose, keine Lockerung von Sicherheitsgrenzen. Zielhardwareprüfung offen.
+
+## 0.2.1-dev – D8d-diag Hardwareauswertung, 07.12.2026
+
+- Fünf Erststarts, vier fehlerfrei; Starttimeout vor erster PCM-Übergabe in Lauf 1, Recovery erfolgreich. Keine Queuefehler. Vorinitialisierung vorgeschlagen, nur Dokumentation, keine Produktfreigabe.
+
+## 0.2.1-dev – D8d Opus-Diagnostik, 07.12.2026
+
+- Spezifische Opus-Fehlercodes und datensparsame Zyklusdiagnosen, Queue-/Verarbeitungszeitmessungen. Acht Regressionstests; gezielte Hardware-Erststarts offen, keine Parameteränderung oder Betriebsfreigabe.
+
+## 0.2.1-dev – D8d-r2 Hardwarewiederholung, 07.12.2026
+
+- Zwei reguläre Nachläufe ohne unbeabsichtigten Wiederanlauf; drei gestaffelte Starts ohne H.264-PTS-Fehler. Ein Opus-Fehler während erstem H.264-Start, selektive Recovery erfolgreich. Spezifische Codecdiagnose offen. Nur Dokumentation, keine Produktfreigabe.
+
+## 0.2.1-dev – D8d Start-/Stoppkoordination, 07.12.2026
+
+- Gestaffelte Opus-/H.264-Freigaben, STOPPING, begrenzte normale Stopptransaktion, zusätzliche PTS- und native Timing-Diagnose. Sechs Regressionstests; Hardwarewiederholung offen, keine Produktfreigabe.
+
+## 0.2.1-dev – D8d-Wiederholung, 07.12.2026
+
+- Nativer Opus-Test bestanden (100/100 Pakete). Kombinierter Betrieb teilweise bestanden: H.264-PTS-Fehler mit selektiver Recovery und unerwünschter Recovery-Hold nach normalem Stopp. Nacharbeit offen, nur Dokumentation, keine Produktfreigabe.
+
+## 0.2.1-dev – D8d Caps-Korrektur, 07.12.2026
+
+- Erster nativer D8d-Test an StructureWrapper abgebrochen. Direkte Gst.Caps-Formatprüfung und sieben pull()-Regressionstests; Wiederholung auf Zielhardware offen.
+
+## 0.2.1-dev – D8d, 07.12.2026
+
+- Lokale Opus-Pipeline mit separater PCM-Queue, generationsgebundener IPC-v5-Freigabe und unabhängiger Recovery. Softwaretests mit Codec-Double; native Zielhardwareprüfung offen. Keine Netzwerk- oder Betriebsfreigabe.
+
+## 0.2.1-dev – D8c.2 Hardware-Smoke-Test, 07.12.2026
+
+- 90-s-Lauf, zwei IPC-v5-Freigabezyklen mit neuem Token, Quellen/Analysen ohne ungeplante Recovery; Timeout-Start erfolgreich, Cleanup/Exit-Codes/Throttling bestätigt. Opus fehlt erwartungsgemäß; D8d/D8e offen. Nur Dokumentation, keine Produktfreigabe.
+
 ## Android-UI – 07.12.2026 (Konzept, APP-R01–APP-R09)
 
 - Beschlossene Navigation, Liste/Raster, gerätespezifische Einstellungen, Kopplung, Statusfarben, Ereignisprotokoll und Verzicht auf ROI-UI dokumentiert.
@@ -20,6 +88,31 @@
 ## Android 0.1.0-alpha.2 (Entwicklungsstand, 06.12.2026)
 
 - PR #24 gemergt; mDNS-Härtung für unvollständige Auflösung und Routenwechsel, getrennte Sitzungsdiagnose (Versuche/Abbrüche/Kategorie/Close-Code), vier weitere JVM-Tests. Versionscode 2 für signierte Labor-Testbasis, Obtainium-Anleitung und Geräteprüfplan ergänzt. Bestehender manueller Release-Workflow, Signatur und App-ID bleiben; keine Veröffentlichung oder Gerätefreigabe.
+
+## 0.2.1-dev – D8c.2, 06.12.2026
+
+- Gemeinsamer expliziter IPC-v5-Komponentenlabormodus, reservierter H.264-Token, dynamischer Start, reale Fortschrittszeiten und geregeltes Cleanup. Zehn Integrationstests, CI-Nachweis im PR #34. Opus noch nicht implementiert, Zielhardwareprüfung offen, keine Betriebsfreigabe.
+
+## 0.2.1-dev – D8c.1, 06.12.2026
+
+- IPC-v5-Schema, Statushistorie, Core-Entscheidung und generationsgebundene Encoderfreigaben mit OFF-Abgleich; expliziter Socket-Dispatch, v1–v4 unverändert. Laufzeitadapter D8c.2 offen. CI-Nachweis im PR #34, keine Betriebsfreigabe.
+
+## 0.2.1-dev – D8b.3, 06.12.2026
+
+- Getrennte Kamera-/Motion-/H.264-Lebenszyklen im isolierten Laborbaustein, selektive Recovery und konservative Sperre bei unsicherer nativer Freigabe. Neun neue Softwaretests, CI-Nachweis im PR #34. Keine Änderung der bestehenden IPC-v4-Laufzeit oder Produktfreigabe.
+
+## 0.2.1-dev – D8b.2, 06.12.2026
+
+- Getrennte ALSA-/VOX-Worker mit eigener Fortschrittsüberwachung, begrenzter PCM-Queue und selektiver Recovery im isolierten Laborbaustein. 11 neue Softwaretestfälle; CI-Ergebnis im PR #34. Keine Änderung der IPC-v4-Laufzeit oder Produktfreigabe.
+
+## 0.2.1-dev – D8a bestanden / D8b.1, 06.12.2026
+
+- GStreamer 1.26.2 und synthetischer Opus-Rundlauf auf Zielhardware bestätigt; PR #33 gemergt, PR #34 Entwurf.
+- Isolierte Fortschrittsmonitore und begrenzte generationsgebundene PCM-Übergabe; CI 47691912893 mit 257/257 je Python-Version, 18 neue Fälle. Noch nicht in die Laufzeit integriert, keine Betriebsfreigabe.
+
+## 0.2.1-dev – D8a Entwurf, 06.12.2026
+
+- Feinere Medienfehlerisolation und Opus-Arbeitspakete entworfen, synthetischer GStreamer-Preflight bereitgestellt. Zielhardwareprüfung offen; keine Runtime-/IPC-Änderung oder Betriebsfreigabe.
 
 ## 0.2.1-dev – D7-Nachtrag, 06.12.2026
 

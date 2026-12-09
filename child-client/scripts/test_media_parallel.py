@@ -6,7 +6,7 @@ from queue import Empty, Full, Queue
 from threading import Event, Thread
 from time import monotonic, monotonic_ns
 
-from babycam.media.camera import Camera
+from babycam.media.camera import Camera, copy_luma
 from babycam.media.motion_detector import MotionDetector
 from babycam.media.video_encoder import VideoEncoder
 
@@ -65,7 +65,7 @@ def main():
             # 10 Hz im Mittel; keine nachträgliche Aufarbeitung alter Frames.
             next_sensor_ns += ((sensor - next_sensor_ns) // period_ns + 1) * period_ns
             received = monotonic_ns()
-            pixels = request.make_array("lores")[:180, :320].copy()
+            pixels = copy_luma(request)
             luma.put_nowait((received, sensor, pixels))
         except Exception as exc:
             fail(exc)

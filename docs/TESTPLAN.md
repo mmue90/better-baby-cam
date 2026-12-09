@@ -5,7 +5,7 @@ Vollständige Abnahmetests offen; Teilnachweise siehe Laborprotokolle. Zielwerte
   -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
   ID                Bezug             Test                                               Erwartung
   ----------------- ----------------- -------------------------------------------------- --------------------------------------------------------------------------------------
-  T01               R01/R02           1080p25 H.264 und Opus                             Auflösung, FPS und Audio am Empfänger messen
+  T01               R01/R02           Gewähltes Kamerabildfeld, H.264 und Opus                             Bildfeld, Auflösung, FPS und Audio am Empfänger messen
 
   T02               R03               Internet trennen                                   LAN vollständig funktionsfähig; kein externer Verkehr in LOCAL_ONLY
 
@@ -39,7 +39,7 @@ Vollständige Abnahmetests offen; Teilnachweise siehe Laborprotokolle. Zielwerte
 
   T17               R08/R09           Kamera/Mikrofon/Prozess gezielt ausfallen lassen   Fehler ≤3 s Ziel; Wiederanlauf, kein falscher READY-Status
 
-  T18               R02/R08           72 h Dauerlauf                                     Keine unbeabsichtigten Ausfälle; Ressourcen und Temperatur protokolliert
+  T18               —                 Entfallen (Nutzerentscheidung 08.12.2026)        Keine feste 72-h-Dauerlaufvorgabe; ID bleibt reserviert
 
   T19               R02               AV-Latenz messen                                   Video \<500 ms und AV-Versatz \<100 ms als Ziel
   -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -56,7 +56,7 @@ Offen auf Zielhardware: leere SD-Karte mit Imager vorbereiten; arm64/Trixie prü
 
 ## T22 – Ressourcenreserve arm64 (D11/O03)
 
-Offen: MemAvailable, PSS, CPU, Temperatur, Swap und Energie im Leerlauf, bei lokaler Erkennung, Full-HD-WebRTC und TURN sowie im 72-h-Dauerlauf messen. Vorläufiges Ziel: mindestens 80 MiB MemAvailable unter regulärer Maximallast; kein OOM oder latenzerhöhendes Swapping. 32 Bit nur bei Bedarf unter identischen Bedingungen vergleichen.
+Offen: MemAvailable, PSS, CPU, Temperatur, Swap und Energie im Leerlauf, bei lokaler Erkennung, WebRTC im gewählten Kameramodus und TURN sowie im repräsentativen Betriebsprofil messen. Vorläufiges Ziel: mindestens 80 MiB MemAvailable unter regulärer Maximallast; kein OOM oder latenzerhöhendes Swapping. 32 Bit nur bei Bedarf unter identischen Bedingungen vergleichen.
 ## Android-Erweiterung T23–T38
 
 Siehe [Android-Testplan](ANDROID_TESTPLAN.md). Vollständige Abnahmetests offen; konkretisiert T14 sowie Netzwerk-, Sicherheits-, Medien- und Dauertests. Erster manueller Laborlauf auf Pixel 9a: siehe [Android-Testresultate](ANDROID_TESTRESULTS.md). T37/T38 ersetzen ausschließlich die früher kollidierenden Android-IDs T21/T22.
@@ -67,7 +67,7 @@ T36 (D16): GitHub-Prerelease und Installation teilweise nachgewiesen; unabhängi
 
 Siehe [Android-Testplan](ANDROID_TESTPLAN.md) und [Netzwerkspezifikation](NETWORK_SECURITY_ALPHA2.md). Alle offen; mTLS/Discovery, echte HB-/ACK-Verbindungen, Replay-/Schema-/Limit-Prüfungen, reale Hintergrundtests und Schlüsselablage. Keine Produktabnahme.
 
-## Externer Relay – Teiltests zu T03/T05/T06/T18
+## Externer Relay – Teiltests zu T03/T05/T06
 
 Relay CI: Konfiguration, Authentifizierung, Routing, Spoofing, Credential-Ausgabe, Docker-Start, STUN-Binding, WSS/TLS und coturn-Prozessausfall. Ergebnisse im Aufgabenbranch; echte TURN-Allokation/Medienweiterleitung, ACL/Firewall-Negativtests, WLAN-Isolation, Peer-E2E, Dauerlauf bleiben offen. Keine Abnahme.
 
@@ -75,7 +75,7 @@ TURN-Protokollintegration (T03/T05/T06): [Testmatrix und Ausführung](../server/
 
 Coturn-Versionswechsel: sämtliche TURN-Integrationstests als Regression, tatsächliche Binary-Version und geschlossene administrative Ports zusätzlich prüfen. [Testmatrix](../server/tests/README.md). AMD64-CI; keine Abnahme.
 
-Ressourcenbenchmark des externen Relays (Teilnachweis T03/T18/T19, R17): [Benchmark-Suite](../server/benchmarks/README.md), CPU/RAM/Durchsatz/RTT/Verlust über synthetische Nutzdaten, Leerlauf und 1/2/4/8 Streams, UDP/TCP/TLS und einfache/doppelte Relay-Pfade. CI-Ergebnisse getrennt von Zielhardwaremessung; keine Abnahme.
+Ressourcenbenchmark des externen Relays (Teilnachweis T03/T19, R17): [Benchmark-Suite](../server/benchmarks/README.md), CPU/RAM/Durchsatz/RTT/Verlust über synthetische Nutzdaten, Leerlauf und 1/2/4/8 Streams, UDP/TCP/TLS und einfache/doppelte Relay-Pfade. CI-Ergebnisse getrennt von Zielhardwaremessung; keine Abnahme.
 
 Erste CI-Messreferenz: [RELAY_BENCHMARK.md](RELAY_BENCHMARK.md). 27 messbare Profile erfolgreich, drei 8-Dual-Profile durch Allocation-Quote abgewiesen. Keine Abnahme; Zielhardware und Langzeittest offen.
 
@@ -174,14 +174,26 @@ D7b 06.12.2026: 2-h-Medienlauf unter natürlicher Haushaltslast vollständig dur
 
 D7-Nachtrag 06.12.2026: Nutzer schloss SSH kurz nach Start; Runner-Verlust plausibel, kein OOM-Kill laut Nutzer. Boot 16:08:22 vor Test, nachgereicht get_throttled=0x0 im selben Boot. Technische Dauerlaufprüfung abgeschlossen, formaler Runner-Nachweis weiterhin unvollständig (Exitcodes/Endhash/Marker fehlen; Clipping 1, D7a nicht separat). D8 folgt separat; keine Betriebsfreigabe. Details CHILD_MEDIA_DIAGNOSTICS.md.
 
-## R21 – Zwei Elternclients je Kinderclient (offene Teilprüfungen zu T01/T02/T03/T04/T05/T06/T07/T08/T10/T12/T13/T17/T18/T19/T22)
+D8a (06.12.2026): separater Branch feature/child-media-components auf PR-33-Basis 2c9dd88. Entwurf für getrennte Quellen-/Analyse-/Encoderzustände, selektive Recovery und explizit versionierte Freigaben; IPC v4 bleibt unverändert. CHILD_MEDIA_D8.md enthält Arbeitspakete D8a–e. scripts/check_d8.sh prüft GStreamer-/PyGObject-Verfügbarkeit und synthetischen Opus-Rundlauf ausschließlich lokal; Zielhardwaretest offen. Kein Runtime-Umbau, keine neue verbindliche Entscheidung, keine Betriebsfreigabe.
 
-- Einen, danach zwei Elternclients separat koppeln; beide gleichzeitig überwachen denselben Kinderclient. Ereignisse, Bild/Ton (Full-HD), Akku- und Gesundheitszustand an beiden prüfen.
+D8a Zielhardware 06.12.2026 bestanden: GStreamer 1.26.2, sieben Plugins vorhanden, synthetischer 2-s-Opus-Rundlauf mit EOS/NULL in 0,22749 s gst-launch-Ausführungszeit (nicht Codec-Latenz). PR #33 gemergt, D8-Branch mit main abgeglichen, PR #34 Entwurf. D8b.1 isolierte Komponentenmonitore/PCM-Queues implementiert, 18 neue Tests; CI 47691912893 je 257/257 Python 3.11/3.13, Ruff/70 Dateien bestanden. Noch keine Laufzeitintegration oder selektive Recovery, keine IPC-/Konfigurationsänderung, kein Deployment. D8b.2 folgt, siehe CHILD_MEDIA_D8.md.
+
+D8b.2 (06.12.2026): eigenständiger AudioSourceWorker/VoxWorker mit begrenzter PCM-Übergabe, unabhängigen RecoveryPath-Budgets und Quell-/VOX-Generationsabgleich. 11 zusätzliche Tests mit simulierten Quellen und echten Threads. Bestehende IPC-v4-Laufzeit und Konfiguration unverändert; noch keine CLI-/Hardwareintegration oder Opus-Ausgabe. CI-Nachweis im PR #34, Details CHILD_MEDIA_D8.md. Keine Betriebsfreigabe.
+
+D8b.3 (06.12.2026): eigenständiger VideoComponents-Laborbaustein, dauerhafter Kamera-Callback, separater Motion-Worker mit 2-Frame-Queue, selektive Motion-/Encoder-Recovery, explizites Encoder-OFF, Quellgeneration und kurze lokale Laborfreigabe. Gemeinsame native Hardwaredomäne bei unbestätigtem Cleanup gesperrt. Neun neue Softwaretests; CI-Nachweis im PR #34. Noch keine CLI-/IPC-/Hardwareintegration, keine Netzfreigabe. Details CHILD_MEDIA_D8.md; D8c folgt.
+
+D8c.1 (06.12.2026): IPC-v5-Schema mit sechs Komponenten, Statushistorie, epoch-/quell-/encodergebundener einmaliger Freigabe und expliziter OFF-Quittierung; Core-Entscheidung mit Analyse-/Encoder-/Quell-Fallback und Nachlauf. Vorhandener Unix-Socket-Server um expliziten v5-Dispatch erweitert, v1–v4 unverändert. CHILD_IPC_V5.md beschreibt Vertrag und notwendige D8c.2-Laufzeitadapter. Simulierte Status-/Socket-Tests; CI-Nachweis im PR #34. Keine CLI-/Hardwareintegration, Opus oder Netzfreigabe. D8c.2 offen.
+
+D8c.2 (06.12.2026): gemeinsame v5-Laborlaufzeit mit dynamischem Start, echten Fortschrittszeitpunkten, reservierten H.264-Token, expliziter Core-/Media-CLI --lab-ipc-v5, Reconnect/Lease und Cleanup. Zehn Integrationstests; CI-Nachweis im PR #34. Opus UNAVAILABLE, DEGRADED/FALLBACK und Core Exit 1 erwartet; H.264 nur lokal verworfen. Zielhardwareprüfung offen; D8d folgt nach Smoke-Test. Keine Änderung von IPC-v4-Modus, Konfiguration oder Produktfreigabe. Details CHILD_IPC_V5.md.
+
+## R21 – Zwei Elternclients je Kinderclient (offene Teilprüfungen zu T01/T02/T03/T04/T05/T06/T07/T08/T10/T12/T13/T17/T19/T22)
+
+- Einen, danach zwei Elternclients separat koppeln; beide gleichzeitig überwachen denselben Kinderclient. Ereignisse, Bild/Ton (gewähltes Kamerabildfeld), Akku- und Gesundheitszustand an beiden prüfen.
 - WLAN eines Elternclients trennen, Anwendung beenden, wiederverbinden und Peer widerrufen: anderer autorisierter Peer bleibt ohne Überwachungsunterbrechung aktiv; betroffener Elternclient meldet Verbindungsverlust gemäß R08, widerrufener Peer erhält keine Medien mehr.
 - Paralleler manueller Abruf, Stop/Lease-Ablauf eines Peers, langsamer Empfänger und gleichzeitige Ereignisse: kein unbeabsichtigtes Stoppen des anderen Peers, kein eingefrorenes Livebild. R20-Medienfehler an beiden Empfängern anzeigen; intakter Pfad bleibt verfügbar.
 - LAN ohne Internet, DIRECT mit beiden Elternclients, Relay bei Client Isolation und gemischte lokale/Relay-Routen prüfen; gemeinsame AP-/Serverausfälle gesondert bewerten und alarmieren.
 - R15 weiterhin prüfen: mehrere Kinderclients je Elternclient, darunter ein Kinderclient mit zwei Empfängern.
-- Auf Zielhardware CPU/RAM, Encoderanzahl, WLAN-Uplink, Paketverluste, Startlatenz, A/V-Versatz, Temperatur und Akkulaufzeit im Ein- und Zwei-Empfänger-Betrieb messen; 72-h-Dauerlauf wiederholen. Keine Verschlechterung der Sicherheits- und Alarmanforderungen akzeptieren.
+- Auf Zielhardware CPU/RAM, Encoderanzahl, WLAN-Uplink, Paketverluste, Startlatenz, A/V-Versatz, Temperatur und Akkulaufzeit im Ein- und Zwei-Empfänger-Betrieb messen; repräsentatives Nutzungsprofil prüfen. Keine Verschlechterung der Sicherheits- und Alarmanforderungen akzeptieren.
 
 Status: geplant, nicht ausgeführt. Bestehende Zielwerte und verbindliche Anforderungen gelten weiter; keine Freigabe aus Ein-Empfänger-Tests ableiten.
 
@@ -196,3 +208,41 @@ Status R22/R23: offen. Lokalen Betrieb ohne Internet, Rollback und Alarm bei tat
 - R24: Laborportal mit HTTP-Redirect, HTTPS-Login, Nutzungsbedingungen/Voucher, getrennte Freigabe je Gerät, abgelaufene Sitzung, Client Isolation, kein Internet ohne Portal, CAPPORT soweit vorhanden, ungültiges Zertifikat, JavaScript/Cookies, Anmeldefehler, Reconnect/Rollback, kein offener Proxy/Geheimnisleck. Lokale Überwachung ohne Internet und Alarm bei tatsächlichem Verbindungsverlust prüfen; erlaubter Reiserouter/DIRECT als Alternativen. Ressourcen des Browserpfads messen. Keine universelle Portal-Kompatibilität unterstellen.
 
 Status R24: zurückgestellt, nicht ausgeführt; erst nach erneuter Freigabe einplanen. Bestehende Test-IDs bleiben unverändert.
+
+D8c.2 Zielhardware-Smoke-Test 07.12.2026 bestanden: Runner D8c2-r1, 90 s, zwei IPC-Epochen mit zwei H.264-Zyklen (~25 fps in Stichproben), reservierte Token [1,1]→[1,2]→[1,3], keine Quellen-/Analyse-Recovery, Timeout-Start 4065,651 ms, alle vier Aufnahme-/Analysekomponenten gesund nach 6,244 s, Opus erwartungsgemäß UNAVAILABLE. Media/Runner Exit 0, Core zweimal Exit 1 erwartungsgemäß, Cleanup bestätigt, Throttling vor/nach 0x0, Konfiguration unverändert. Keine vollständigen Last-/Latenzstatistiken, gezielte Fehler-/Lease-Prüfung und Gesamtabnahme offen. D8d folgt; Details CHILD_IPC_V5.md. Keine Codeänderung oder Betriebsfreigabe.
+
+D8d (07.12.2026): lokale GStreamer-Opus-Kodierung im IPC-v5-Labor, eigene PCM-Queue und Encoder-/Recovery-Token, separate Codec-Worker, keine Medienaufzeichnung/Netzausgabe. Initialer Warmup ohne künstlichen Recovery-Hold. Softwaretests mit Codec-Double; CI-Nachweis im PR #34. Native Python-GStreamer-/Zielhardwareprüfung und D8e offen. Details CHILD_IPC_V5.md. Keine Produktfreigabe.
+
+D8d Hardwareversuch 07.12.2026: synthetischer Python-GStreamer-Test mit 1.26.2 an StructureWrapper.get_name() abgebrochen, D8d.2 nicht gestartet; Runner Exit 1, Konfiguration unverändert, Throttling 0x0 vor/nach. Korrektur mittels fester Gst.Caps und is_subset(Mono-Opus), sieben direkte pull()-Regressionstests. Nativer Wiederholungstest erforderlich, CI-Nachweis im PR #34. Details CHILD_IPC_V5.md. Keine Produktfreigabe.
+
+D8d-Wiederholung 07.12.2026: D8d.1 bestanden (100/100 echte Opus-Pakete, 7914 Byte, Cleanup bestätigt, GStreamer 1.26.2). D8d.2 teilweise bestanden: beide Encoder auf Zielhardware aktiv, selektive H.264-Recovery nach encoder_pts_gap bei Erststart, Opus bleibt aktiv. Regulärer HOLD-Ablauf erzeugt kurz DEGRADED und unbeabsichtigten RECOVERY_HOLD/Neustart ohne protokolliertes neues Ereignis. Beide Core Exit 0, Media/Runner Exit 1; Cleanup/Throttling 0x0/Konfigurationshash bestätigt. Nacharbeit Startkoordination, Stopp-/Frischeauswertung und Diagnose vorgeschlagen; keine Grenzwertlockerung. D8d.2/D8e offen. Details CHILD_IPC_V5.md. Keine Codeänderung oder Produktfreigabe.
+
+D8d.2-Nacharbeit (07.12.2026): Opus-vor-H.264-Core-Freigabestaffelung, expliziter STOPPING-Status, begrenzte IDLE-Stopptransaktion ohne künstlichen Recovery-Hold, echte Fortschrittszeitpunkte nach nativen Operationen, PTS-/Start-/Stoppdiagnosen. Sechs neue Regressionstests; CI-Nachweis im PR #34. Frische-/PTS-/Lease-Grenzen unverändert; echte Fehler weiterhin sichtbar, keine neue Freigabe ohne sichere OFF-Quittierung. Zielhardwarewiederholung offen; v5 Media/Core gemeinsam aktualisieren. Details CHILD_IPC_V5.md. Keine Produktfreigabe.
+
+D8d-r2 (07.12.2026): nativer Opus-Test erneut bestanden; drei gestaffelte Starts ohne H.264-PTS-Fehler; zwei vollständige Nachläufe STOPPING→IDLE ohne unbeabsichtigten Neustart. Ein Opus-Pipelinefehler (RuntimeError) während erstem nativem H.264-Start (298,517 ms), selektive Recovery erfolgreich, Media/Runner Exit 1, Core zweimal Exit 0. Alle neun Modulhashes stimmen mit 96f3497 überein; Cleanup/Throttling/Konfiguration bestätigt. Stoppkoordination im Testumfang bestanden, D8d.2 wegen Opus-Fehler offen; spezifische Codecdiagnosen und wiederholte Erststarts vorgeschlagen, keine Grenzwertänderung. Details CHILD_IPC_V5.md. Keine Codeänderung/Produktfreigabe.
+
+D8d.2 erweiterte Opus-Diagnostik (07.12.2026): spezifische Pipeline-/Bus-/Flow-Fehlercodes, PCM-/appsrc-Spitzenbelegung, optionaler appsink-Zähler, kompakte Zyklusmetadaten und Push/Pull-/Paket-Timing; keine Rohdaten. Appsink-Füllstand auf GStreamer 1.26.2 nicht verfügbar. Acht neue Softwaretestfälle; CI-Nachweis im PR #34. Parameter unverändert; gezielte frische Erststarttests offen. Details CHILD_IPC_V5.md. Keine Produktfreigabe.
+
+D8d-diag-r1 (07.12.2026): fünf frische Media-Prozesse, vier fehlerfrei, alle fünf gemeinsame AV-Kodierung und Cleanup bestätigt. Lauf 1 component_startup_timeout vor erstem PCM (Opus-Nativstart 1598,256 ms), selektive Recovery 16,599 ms, Opus ACTIVE 2,620 s nach erstem Core-ACTIVE. Weitere Erststarts 509–595 ms, keine Queuefehler, PCM-Peak 1/4, appsrc 0–1/2, 3639 akzeptierte Opus-Pakete, mindestens 1815 H.264-Frames. Zehn Modulhashes stimmen mit 27b1ae8 überein; Runner Exit 1, Konfiguration/Throttling sauber. Ursprünglicher D8d-r2-Pipelinefehler nicht reproduziert. Vorinitialisierung ohne reale PCM und getrennte Startzeitmessung vorgeschlagen, keine Grenzwert-/Codeänderung. D8d.2/D8e offen. Details CHILD_IPC_V5.md.
+
+D8d.2 (07.12.2026, Nutzerentscheidung): H.264 vor Opus bei gemeinsamem Start, danach einmalige GStreamer-Vorinitialisierung (GI/init_check/Plugin-Laden, keine Pipeline oder PCM). Video bei Vorbereitung/Fehler weiterhin verfügbar, keine neue Freigabe bei unbestätigter Vorbereitung. Separates Vorbereitungsbudget 5 s, alle bisherigen Encoder-/Frische-/Lease-/Puffergrenzen unverändert. Softwaretests und Hardwarevergleich, Details CHILD_IPC_V5.md. Keine Produktfreigabe.
+
+D8d-diag zweite Messreihe (07.12.2026): fünf frische Media-Prozesse 5/5 fehlerfrei, H.264 fünfmal vor Opus, Vorinitialisierung Mittel 491,835 ms, Opus-Nativstart Mittel 25,129 ms (−95,4 % gegenüber bisherigen erfolgreichen Erststarts). Core-Ereignis bis Media-ACTIVE Video/Audio im Mittel 345/637,2 ms; 3760 Opus-Pakete, mindestens 1917 H.264-Frames, keine Recovery/PTS-/Queuefehler. Alle Exits 0, Cleanup, Modulhashes 10/10 zu 9f1bb63, Konfig/Throttling sauber. H.264-Stopp 415,444 ms nach IPC-Trennung in Lauf 4 erneut beobachtet. D8d im bisherigen Testumfang abgeschlossen, D8e folgt (u. a. Kaltboot, vollständige Nachläufe, Fehler/Lease/Last). Ursprünglicher RuntimeError nicht reproduziert; keine vollständige Produktfreigabe. Details CHILD_IPC_V5.md. Nur Dokumentation.
+
+D8e gestartet (07.12.2026): D8e.1 Kalt-/Neustart und früher Core mit natürlichem Vorbereitungsfenster, D8e.2 sechs vollständige Nachläufe in einer IPC-Epoch, neue Token und stabiles IDLE. Separater Runner test_D8e_1_2.sh r1, Syntax und Logparser lokal geprüft, Hardwarelauf offen. D8e.3 selektive Komponentenfehler, D8e.4 Lease/Reconnect, D8e.5 Ressourcen/Timing, D8e.6 Dauerlauf geplant. Referenz 9f1bb63 mit 361/361 Tests; keine Laufzeitcodeänderung. Details CHILD_MEDIA_D8.md. Keine Produktfreigabe.
+
+D8e12-r1 Hardwareauswertung (07.12.2026): D8e.1 teilweise bestanden (Frühereignis und H.264 ACTIVE während Vorbereitung nachgewiesen, PTS-Lücke 240,033 ms bei Grenze 120 ms, selektive Recovery, Video-Fortschrittsunterbrechung 1,829 s; Media Exit 1). D8e.2 6/6 reguläre 30-s-Nachläufe und stabiles IDLE in gleicher Epoch, Motion/VOX abwechselnd nachgewiesen, keine Fehler, Media/Core Exit 0. Langer H.264-Stopp early 425/412 ms, reguläre Stopps cycles 27–38 ms. Beide Cleanup bestätigt, Hash/Throttling sauber, Runner Exit 1. Vorschlag Vorinitialisierung vor Aufnahme-Anlauf zur Vermeidung der Überlappung, keine Grenzwertlockerung; noch nicht umgesetzt. D8e.1 Nacharbeit, D8e.3–6 offen. Details CHILD_MEDIA_D8.md. Nur Dokumentation, keine Produktfreigabe.
+
+D8e.3 (07.12.2026): Nutzer stellt Erststartoptimierung zurück; D8e.1 bleibt teilweise bestanden. Einmalige gezielte Health-Fehler für sechs Komponenten und Vorbereitungs-Exception im expliziten zeitbegrenzten v5-Labor implementiert. Zehn neue Softwaretestfälle, CI noch zu bestätigen. Separater Runner test_D8e_3.sh r1, Bash/Python-Syntax geprüft, Hardware offen. PTS-/Frische-/Lease-/Recovery- und Startparameter unverändert; Details CHILD_MEDIA_D8.md. Keine Produktfreigabe.
+
+D8e.6 (08.12.2026): zweistündiger lokaler Haushaltsdauerlauf mit natürlicher unregelmäßiger Auslösung, keine feste Zykluszahl oder künstliche Reize. Runner separat, Details CHILD_MEDIA_D8.md; Hardwareprüfung offen. T18 entfällt; Sicherheits- und Funktionsanforderungen bleiben bestehen.
+
+D9a (08.12.2026): isolierter Sensormodusvergleich 1920×1080/1640×1232/1440×1080 bei 25 fps, ScalerCrop/SPS/PTS/Lores und Hardwareencoding. R01 priorisiert Bildfeld, D9b entfällt. Hardwareprüfung offen; T01 insgesamt weiterhin offen. Details CHILD_CAMERA_D9.md.
+
+## Ergänzung 09.12.2026 – DEGRADED-Alarm und D9e
+
+R08/R20, T08/T17 und entsprechende App-Prüfungen: mit monotone FakeClock und später realer Statusübertragung prüfen: 0,999 s DEGRADED ohne Alarm; anhaltend ab 1,000 s Alarm fällig (reale Ausgabeverzögerung separat messen); mehrere getrennte kurze Phasen ohne kumulierten Alarm; Wiederholungsstatus ohne Timer-Neustart; Statusanzeige sofort; Erholung, Sitzung/boot_id-Wechsel, alte/fehlende Statusmeldungen, unabhängige Kinderclients und gleichzeitiger Link-/Totalausfall/sonstiger Alarm. Zustandswechsel zeitnah, aktuelle gültige Statusgrundlage an der Alarmgrenze; keine zusätzliche Verzögerung anderer Alarme. Umsetzung und Hardware offen, keine neue Test-ID.
+
+D9e: gezielte 30-min-Regression mit vorhandenem D9c-Runner und manueller Ereigniszeit-/Positionsnotiz; Details CHILD_CAMERA_D9.md. Bekannte Stoppabweichung separat dokumentieren, keine Lockerung von Test-/Laufzeitgrenzen. D9d zurückgestellt, T18 entfällt.
+
+09.12.2026: D9e 30-min-Regression vollständig gelaufen, 16 vollständige AV-Zyklen plus Abschlusszyklus, keine Prozess-/Komponenten-Recovery oder Pufferfehler, fünf bekannte kurze DEGRADED/STOPPING-Abweichungen (Runner Exit 1). Strikt teilweise bestanden, gemäß D9d-Rückstellung ausreichend zur Prototypfortsetzung; lokale Entwicklung vorläufig abgeschlossen, WebRTC-Laboranbindung als nächster Schritt. Bildqualität/Empfindlichkeit, isolierte VOX-Regressionsabdeckung, Stopp-Ereignisrandfall, Alarmregel, Netz-/Sicherheits-/Langzeitabnahme offen. Siehe CHILD_CAMERA_D9.md. Keine Produktfreigabe.

@@ -67,6 +67,10 @@ IPC-v4-Recovery-Labor: neue Mediengeneration widerruft nur deren Freigabe; gült
 
 Medien-Diagnose 05.12.2026: nur explizites Recovery-Labor, numerische Status-/Ressourcendaten, keine Medieninhalte oder neue IPC-/Netzfreigabe. Startvergleich nur initial, keine Freigabe vor gültigem Core-Abgleich. Cleanup-Bestätigung vor erneutem Start im Serienrunner. Keine automatische thermische Schutzfunktion. CHILD_MEDIA_DIAGNOSTICS.md.
 
+D8c.1 (06.12.2026): IPC-v5-Schema mit sechs Komponenten, Statushistorie, epoch-/quell-/encodergebundener einmaliger Freigabe und expliziter OFF-Quittierung; Core-Entscheidung mit Analyse-/Encoder-/Quell-Fallback und Nachlauf. Vorhandener Unix-Socket-Server um expliziten v5-Dispatch erweitert, v1–v4 unverändert. CHILD_IPC_V5.md beschreibt Vertrag und notwendige D8c.2-Laufzeitadapter. Simulierte Status-/Socket-Tests; CI-Nachweis im PR #34. Keine CLI-/Hardwareintegration, Opus oder Netzfreigabe. D8c.2 offen.
+
+D8c.2 (06.12.2026): gemeinsame v5-Laborlaufzeit mit dynamischem Start, echten Fortschrittszeitpunkten, reservierten H.264-Token, expliziter Core-/Media-CLI --lab-ipc-v5, Reconnect/Lease und Cleanup. Zehn Integrationstests; CI-Nachweis im PR #34. Opus UNAVAILABLE, DEGRADED/FALLBACK und Core Exit 1 erwartet; H.264 nur lokal verworfen. Zielhardwareprüfung offen; D8d folgt nach Smoke-Test. Keine Änderung von IPC-v4-Modus, Konfiguration oder Produktfreigabe. Details CHILD_IPC_V5.md.
+
 ## R21 – Mehrere Elternclients (07.12.2026; Entwurf)
 
 Jeden Elternclient separat koppeln und autorisieren. Individuelle Identitäten, Sitzungsbindung, DTLS-Fingerprint-Prüfung, Schlüssel und Replay-Schutz je Peer; keine gemeinsamen privaten Schlüssel oder unverschlüsselte Medienweiterleitung. Entzug einer Peer-Zulassung beendet dessen Sitzungen und Medienfreigaben, nicht die des anderen berechtigten Peers. Ressourcenlimits, Missbrauchsschutz, parallele Konfigurationsbefehle und sichere Wiederverbindung prüfen. Keine Sicherheitsfreigabe.
@@ -78,3 +82,11 @@ Nur explizit berechtigte Peers ändern erlaubte Parameter. Revisionsprüfung und
 ## Android-UI – APP-R08/APP-R09 (07.12.2026)
 
 Sperrbildschirmvorschau ist ein plattformabhängiges Ziel; Datenschutz, System-Sichtbarkeit und Text-Fallback prüfen. Explizite Freigabe sensibler Bilder und flüchtige Vorschauen sind Umsetzungsvorschläge. R18 bleibt verbindlich; spätere optionale Videoaufnahmen mit gemeinsamer Ereignis-Aufbewahrungsdauer erfordern vor Implementierung ein Speicherschutz-, Backup- und Löschkonzept. Keine Medien in Logs oder Repository. Siehe [APP_REQUIREMENTS.md](APP_REQUIREMENTS.md). Keine Sicherheitsfreigabe.
+
+D8d (07.12.2026): lokale GStreamer-Opus-Kodierung im IPC-v5-Labor, eigene PCM-Queue und Encoder-/Recovery-Token, separate Codec-Worker, keine Medienaufzeichnung/Netzausgabe. Initialer Warmup ohne künstlichen Recovery-Hold. Softwaretests mit Codec-Double; CI-Nachweis im PR #34. Native Python-GStreamer-/Zielhardwareprüfung und D8e offen. Details CHILD_IPC_V5.md. Keine Produktfreigabe.
+
+D8d.2-Nacharbeit (07.12.2026): Opus-vor-H.264-Core-Freigabestaffelung, expliziter STOPPING-Status, begrenzte IDLE-Stopptransaktion ohne künstlichen Recovery-Hold, echte Fortschrittszeitpunkte nach nativen Operationen, PTS-/Start-/Stoppdiagnosen. Sechs neue Regressionstests; CI-Nachweis im PR #34. Frische-/PTS-/Lease-Grenzen unverändert; echte Fehler weiterhin sichtbar, keine neue Freigabe ohne sichere OFF-Quittierung. Zielhardwarewiederholung offen; v5 Media/Core gemeinsam aktualisieren. Details CHILD_IPC_V5.md. Keine Produktfreigabe.
+
+D8d.2 (07.12.2026, Nutzerentscheidung): H.264 vor Opus bei gemeinsamem Start, danach einmalige GStreamer-Vorinitialisierung (GI/init_check/Plugin-Laden, keine Pipeline oder PCM). Video bei Vorbereitung/Fehler weiterhin verfügbar, keine neue Freigabe bei unbestätigter Vorbereitung. Separates Vorbereitungsbudget 5 s, alle bisherigen Encoder-/Frische-/Lease-/Puffergrenzen unverändert. Softwaretests und Hardwarevergleich, Details CHILD_IPC_V5.md. Keine Produktfreigabe.
+
+D8e.3 (07.12.2026): Nutzer stellt Erststartoptimierung zurück; D8e.1 bleibt teilweise bestanden. Einmalige gezielte Health-Fehler für sechs Komponenten und Vorbereitungs-Exception im expliziten zeitbegrenzten v5-Labor implementiert. Zehn neue Softwaretestfälle, CI noch zu bestätigen. Separater Runner test_D8e_3.sh r1, Bash/Python-Syntax geprüft, Hardware offen. PTS-/Frische-/Lease-/Recovery- und Startparameter unverändert; Details CHILD_MEDIA_D8.md. Keine Produktfreigabe.

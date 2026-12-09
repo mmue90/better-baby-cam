@@ -1,0 +1,308 @@
+"""Lokale D8c.2-Laufzeit mit echten Komponentenstatus und IPC-v5-Gate."""
+
+import json
+import logging
+from time import monotonic
+
+from babycam.media.audio_components import AudioComponents
+from babycam.media.gst_opus import GstOpusPipeline, GstPreparation, prepare_gstreamer
+from babycam.media.ipc_server import IpcServer
+from babycam.media.ipc_v5_bridge import ComponentBridge
+from babycam.media.opus_components import OpusSlot
+from babycam.media.v5_encoder import V5EncoderSlot
+from babycam.media.video_components import VideoComponents
+
+LOG = logging.getLogger(__name__)
+
+
+def _token(generation):
+    return [generation.source, generation.component]
+
+
+class StatusPublisher:
+    """Zustandswechselzeit getrennt vom tatsächlichen Worker-Fortschritt."""
+
+    def __init__(self):
+        self._states = {}
+
+    def record(
+        self, name, generation, state, reason, observed, *, snapshot=None, active=None, last=None
+    ):
+        previous = self._states.get(name)
+        key = (generation, state)
+        since = previous[1] if previous is not None and previous[0] == key else observed
+        self._states[name] = (key, since)
+        return {
+            "generation": generation,
+            "state": state,
+            "reason": reason,
+            "observed_at": observed,
+            "state_since": since,
+            "progress_at": None if snapshot is None else snapshot.progress_at,
+            "count": 0 if snapshot is None else snapshot.count,
+            "active": active,
+            "last_event_at": last,
+        }
+
+    def missing(self, name, reason):
+        return self.record(name, None, "UNAVAILABLE", reason, monotonic())
+
+    def path(self, name, report, *, worker=None):
+        snapshot = report.snapshot
+        active = last = None
+        if worker is not None and snapshot.state == "MONITORING":
+            # Health und Ereignis aus demselben Ergebnis-Lock, nicht aus zwei Polls.
+            snapshot, active, last = worker.event_snapshot()
+        state = snapshot.state
+        reason = snapshot.reason
+        if state in ("MONITORING", "HEALTHY"):
+            state = "HEALTHY"
+        elif state == "FAILED" and report.recovery_phase in ("BACKOFF", "BLOCKED", "EXHAUSTED"):
+            state = report.recovery_phase
+        if state != "HEALTHY":
+            active = last = None
+        return self.record(
+            name,
+            _token(snapshot.generation),
+            state,
+            reason,
+            snapshot.observed_at,
+            snapshot=snapshot,
+            active=active,
+            last=last,
+        )
+
+    def video(self, report, worker):
+        source = self.path("camera", report.source)
+        motion = (
+            self.path("motion", report.motion, worker=worker.motion.worker)
+            if report.motion is not None and source["state"] == "HEALTHY"
+            else self.missing("motion", "camera_unavailable")
+        )
+        encoder = report.encoder
+        if source["state"] != "HEALTHY" and encoder.state != "BLOCKED":
+            h264 = self.missing("h264", "camera_unavailable")
+        else:
+            snapshot = worker.encoder.last_snapshot
+            if encoder.state == "OFF":
+                snapshot = None
+            h264 = self.record(
+                "h264",
+                _token(encoder.generation),
+                encoder.state,
+                encoder.reason,
+                monotonic(),
+                snapshot=snapshot,
+            )
+        return {"camera": source, "motion": motion, "h264": h264}
+
+    def audio(self, report, supervisor):
+        if report is None:
+            return {
+                "capture": self.missing("capture", "not_started"),
+                "vox": self.missing("vox", "not_started"),
+            }
+        source = self.path("capture", report.source)
+        vox = (
+            self.path("vox", report.vox, worker=supervisor._vox.worker)
+            if report.vox is not None and source["state"] == "HEALTHY"
+            else self.missing(
+                "vox", "vox_blocked" if report.vox_phase == "BLOCKED" else "wait_source"
+            )
+        )
+        return {"capture": source, "vox": vox}
+
+
+class ComponentRuntime:
+    """Besitzerthread für Kamera und Supervisor; Audioaufnahme in eigenem Thread."""
+
+    def __init__(
+        self,
+        config,
+        *,
+        bridge=None,
+        video_factory=VideoComponents,
+        audio_factory=AudioComponents,
+        opus_factory=GstOpusPipeline,
+        opus_prepare=None,
+    ):
+        self.config = config
+        self.bridge = ComponentBridge() if bridge is None else bridge
+        self.video = video_factory(
+            config,
+            slot_factory=lambda source, factory, clock: V5EncoderSlot(
+                source, factory, clock, self.bridge
+            ),
+        )
+        self.audio = audio_factory(config.sound, startup_timeout=config.startup_timeout)
+        self.opus = None if opus_factory is None else OpusSlot(self.bridge, opus_factory)
+        if opus_prepare is None and opus_factory is GstOpusPipeline:
+            opus_prepare = prepare_gstreamer
+        self.preparation = (
+            GstPreparation(opus_prepare) if self.opus is not None and opus_prepare else None
+        )
+        self.publisher = StatusPublisher()
+        self.audio_started = False
+        self.startup_finished = False
+        self.started_at = None
+        self.audio_start_reason = None
+        self.failure_seen = False
+
+    def start(self):
+        self.started_at = monotonic()
+        self.video.start()
+
+    def poll(self):
+        video = self.video.poll()
+        records = self.publisher.video(video, self.video._source.worker)
+        now = monotonic()
+        if not self.audio_started:
+            motion = records["motion"]
+            if records["camera"]["state"] in ("FAILED", "BACKOFF", "BLOCKED", "EXHAUSTED"):
+                reason = "video_failed"
+            elif motion["state"] in ("FAILED", "BACKOFF", "BLOCKED", "EXHAUSTED"):
+                reason = "motion_failed"
+            elif motion["state"] == "HEALTHY" and 0 <= now - motion["progress_at"] <= 0.35:
+                reason = "motion_healthy"
+            elif now - self.started_at >= self.config.audio_start_timeout:
+                reason = "timeout"
+            else:
+                reason = None
+            if reason is not None:
+                self.audio_start_reason = reason
+                LOG.info(
+                    "v5_startup audio_start_reason=%s video_wait_ms=%.3f",
+                    reason,
+                    (now - self.started_at) * 1000,
+                )
+                self.audio.start()
+                self.audio_started = True
+        audio = self.audio.poll() if self.audio_started else None
+        records.update(self.publisher.audio(audio, self.audio))
+        # Aufnahme und Analyse zuerst; Vorbereitung ist keine Encoderfreigabe.
+        if audio is not None and (
+            audio.source.recovery_phase not in ("INITIAL", "HEALTHY")
+            or audio.vox_phase in ("HEALTHY", "BACKOFF", "BLOCKED", "EXHAUSTED", "RESTARTING")
+        ):
+            self.startup_finished = True
+        source = self.audio._source.worker if records["capture"]["state"] == "HEALTHY" else None
+        preparation = (
+            "READY"
+            if self.preparation is None
+            else self.preparation.poll(start_allowed=self.startup_finished and source is not None)
+        )
+        if self.opus is None:
+            records["opus"] = self.publisher.missing("opus", "not_implemented")
+        elif preparation != "READY":
+            reason = self.preparation.reason if preparation == "FAILED" else "opus_preparing"
+            records["opus"] = self.publisher.missing("opus", reason)
+            self.failure_seen |= preparation == "FAILED"
+        else:
+            self.opus.poll(source)
+            if source is None or self.opus.source is not source:
+                reason = "opus_blocked" if self.opus.state == "BLOCKED" else "wait_source"
+                records["opus"] = self.publisher.missing("opus", reason)
+            else:
+                records["opus"] = self.publisher.record(
+                    "opus",
+                    list(self.opus.token),
+                    self.opus.state,
+                    self.opus.reason,
+                    monotonic(),
+                    snapshot=self.opus.snapshot,
+                )
+            self.failure_seen |= self.opus.failure_seen
+        status = {"published_at": monotonic(), "components": records}
+        self.bridge.publish(status)
+        # Video zuerst quittieren, damit der Core den ersten Bildpfad bevorzugt.
+        if self.startup_finished and records["h264"]["state"] == "OFF":
+            self.video._source.worker.encoder.ack_off()
+        if self.startup_finished and self.opus is not None and records["opus"]["state"] == "OFF":
+            self.opus.ack_off()
+        self.failure_seen |= (
+            any(
+                records[name]["state"]
+                in ("FAILED", "BACKOFF", "BLOCKED", "EXHAUSTED", "RECOVERING")
+                for name in ("camera", "motion", "capture", "vox", "h264")
+            )
+            or records["vox"]["reason"] == "vox_blocked"
+        )
+        return status
+
+    def close(self):
+        # Widerruf vor allen möglicherweise blockierenden nativen Operationen.
+        self.bridge.disconnect()
+        try:
+            try:
+                self.audio.request_stop()
+            finally:
+                self.video.close()
+        finally:
+            try:
+                if self.opus is not None:
+                    self.opus.close()
+            finally:
+                try:
+                    self.audio.close()
+                finally:
+                    if self.preparation is not None:
+                        self.preparation.close()
+
+
+def run_components(config, stop, duration=None, *, ipc_socket, lab_fault=None):
+    fault = None
+    if lab_fault is not None:
+        from babycam.media.lab_fault import LabFault
+
+        fault = LabFault(lab_fault)
+    runtime = ComponentRuntime(
+        config, opus_prepare=fault.prepare if lab_fault == "preparation" else None
+    )
+    server = IpcServer(ipc_socket, runtime.bridge)
+    deadline = None if duration is None else monotonic() + duration
+    previous = None
+    next_report = 0.0
+    try:
+        if stop.is_set():
+            return 0
+        runtime.start()
+        if stop.is_set() or (deadline is not None and monotonic() >= deadline):
+            return 1
+        runtime.poll()
+        server.start()
+        while not stop.is_set() and (deadline is None or monotonic() < deadline):
+            if server.failed.is_set():
+                raise RuntimeError("IPC-v5-Server fehlgeschlagen")
+            status = runtime.poll()
+            if fault is not None:
+                fault.poll(runtime, status)
+            epoch, video, audio, link = runtime.bridge.desired()
+            states = tuple(
+                (name, value["state"], value["generation"], value["reason"])
+                for name, value in status["components"].items()
+            )
+            signature = (epoch, video, audio, link, states)
+            now = monotonic()
+            if signature != previous or now >= next_report:
+                LOG.info(
+                    "v5_media ipc=%s epoch=%d video_grant=%s audio_grant=%s status=%s",
+                    link,
+                    epoch,
+                    video,
+                    audio,
+                    json.dumps(status, separators=(",", ":"), allow_nan=False),
+                )
+                previous = signature
+                next_report = now + 5.0
+            stop.wait(0.05)
+    finally:
+        server.revoke()
+        try:
+            runtime.close()
+            LOG.info("v5_cleanup worker_finished=true cleanup_safe=true")
+        finally:
+            server.close()
+    if fault is not None and not fault.injected:
+        LOG.error("lab_v5_fault_not_injected target=%s", fault.target)
+        return 2
+    return int(runtime.failure_seen or (fault is not None and fault.injected))

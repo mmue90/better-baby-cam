@@ -5,7 +5,7 @@ Version 0.1.0 -- verbindlich gemäß Projektanweisungen.
   ------------------------------------------------------------------------------------------------------
   ID                                  Anforderung
   ----------------------------------- ------------------------------------------------------------------
-  R01                                 Full-HD 1920 × 1080
+  R01                                 Möglichst großes unverzerrtes Kamerabildfeld; Auflösung und Seitenverhältnis nach Hardwarevalidierung
 
   R02                                 Bild und Ton über WLAN
 
@@ -46,7 +46,7 @@ Version 0.1.0 -- verbindlich gemäß Projektanweisungen.
 
 ## Vorgeschlagene Zielwerte (nicht verbindlich bestätigt)
 
-1080p25, H.264 2--4 Mbit/s, Opus mono 48 kHz/32 kbit/s; Nachtlaufzeit ≥8 h; Heartbeat 2 s, Warnung 4 s, Alarm 6 s; Ereignisnachlauf 30 s; Startlatenz \<1 s bei bestehender Sitzung. Siehe TESTPLAN.md.
+25 FPS als Ziel, H.264 2--4 Mbit/s, Opus mono 48 kHz/32 kbit/s; Nachtlaufzeit ≥8 h; Heartbeat 2 s, Warnung 4 s, Alarm 6 s; Ereignisnachlauf 30 s; Startlatenz \<1 s bei bestehender Sitzung. Siehe TESTPLAN.md.
 
 ## Ergänzung 04.12.2026 (durch Nutzer bestätigt)
 
@@ -73,3 +73,15 @@ R22 und R23 sind einschließlich des grundlegenden Umsetzungskonzepts durch den 
 ## Ergänzung 07.12.2026 – Android-UI
 
 Die nutzerbestätigten Android-Anforderungen APP-R01–APP-R09 sind verbindlich in [APP_REQUIREMENTS.md](APP_REQUIREMENTS.md) dokumentiert. APP-R01–APP-R07 gelten für die erste App-Version, APP-R08 (Kameravorschau auf dem Sperrbildschirm) nach Plattformmachbarkeit; APP-R09 (ereignisbezogene Videoaufzeichnung mit derselben Aufbewahrungsdauer wie das Ereignisprotokoll) ist eine zukünftige Ausbaustufe, keine aktuelle Abnahmebedingung. R18 bleibt unverändert: keine standardmäßige Medienaufzeichnung. R21–R24 bleiben unverändert.
+
+## Klarstellung 08.12.2026
+
+Keine verbindliche 72-h-Dauerlaufvorgabe (T18 entfällt). R08, R12, R19 und übrige Anforderungen sowie bestehendes Nachtprofil bleiben unverändert. Der zweistündige D8e.6-Laborlauf ist eine Entwicklungsprüfung, keine neue Mindestbetriebsdauer.
+
+R01 (Nutzerentscheidung 08.12.2026): Full-HD und 16:9 sind nicht mehr verbindlich; Bildausschnitt hat Vorrang. Feste Kameraauflösung nach D9a auswählen; keine zur Laufzeit konfigurierbaren Auflösungen/Bildausschnitte (D9b entfällt). Siehe CHILD_CAMERA_D9.md.
+
+## Ergänzung 09.12.2026 – DEGRADED-Alarm (R08/R20, Nutzerentscheidung)
+
+Bei einem bestehenden DEGRADED-Zustand löst der Elternclient den zugehörigen aktiven Medienfehleralarm erst aus, wenn der Zustand mindestens 1,000 s ununterbrochen anhält. Die Regel betrifft nur diesen Alarm, nicht die unmittelbare wahrheitsgemäße Statusanzeige, Diagnose, Ereignisbenachrichtigung, Medienfreigabe, Recovery oder andere Fehler-/Verbindungs-/Akku-Alarme. Keine Lockerung von Frische-, Lease- oder Authentifizierungsgrenzen.
+
+Dedizierter Elternclient: verbindlich. Gleiche Regel als abgeleitete Vorgabe für Smartphone-App; Implementierung und Abnahme offen. Umsetzungsvorschlag: gleicher Alarmfilter für dedizierten Elternclient und Smartphone-App, getrennt je Kinderclient/Sitzung, monotone Zeit ab erstem gültigen DEGRADED-Status; Wiederholungsmeldungen starten den Timer nicht neu, bestätigte Erholung vor 1 s löscht ihn, getrennte Phasen nicht addieren, Sitzung/boot_id-Wechsel verwerfen alte Timer. Unbekannter/veralteter Status ist nicht gesund und folgt der eigenständigen Verbindungs-/Fehlerlogik. Statuswechsel zeitnah übertragen und an der Alarmgrenze hinreichend aktuelle gültige Zustandsinformation sicherstellen; reine Stille beweist kein fortbestehendes DEGRADED. Bei zu langsamer Statusübertragung muss die zuverlässige Unterdrückung kurzer Phasen geprüft werden. Keine Wire- oder Laufzeitänderung in diesem Schritt.

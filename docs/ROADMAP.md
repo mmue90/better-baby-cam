@@ -4,11 +4,11 @@ Keine Termine festgelegt. Alle Phasen offen.
 
 1.  Hardwarevalidierung: Pi, Kamera, I²S, UPS-Revision, mechanische Passprobe der beschlossenen Direktmontage (T20), Strommessung und GPIO. Gate: bestandene Passprobe, stabile Versorgung und Sensorzugriffe.
 2.  Lokale Erkennung: Dualstream, Bewegung, VOX, IR-Steuerung zunächst ohne Einsatz am Kind. Gate: reproduzierbare Ereignisse.
-3.  Medien: H.264/Opus/WebRTC im isolierten Testnetz, Zeitstempel und Latenz. Gate: Full-HD stabil, keine Medien im Leerlauf.
+3.  Medien: H.264/Opus/WebRTC im isolierten Testnetz, Zeitstempel und Latenz. Gate: gewähltes Kamerabildfeld stabil, keine Medien im Leerlauf.
 4.  Sicherheit und Netz: Pairing, Authentifizierung, mDNS, Direkt-AP, Relay. Gate: negative Sicherheitstests und Offlinebetrieb.
 5.  Zuverlässigkeit: Heartbeats, Watchdogs, Akkustatus, Fehlerbehandlung. Gate: Ausfalltests bestanden.
 6.  Elternclient und App: Hardwareauswahl, Mehrkamera, Alarmierung, Android; iOS separat.
-7.  Integration: Laufzeit, 72-h-Dauerlauf, thermische/elektrische/photobiologische Prüfung. Gate: dokumentierte Abnahme; bis dahin Laborprototyp.
+7.  Integration: Laufzeit, repräsentative Betriebsprofile, thermische/elektrische/photobiologische Prüfung. Gate: dokumentierte Abnahme; bis dahin Laborprototyp.
 
 Abhängigkeiten: Stromversorgung vor Akkutests; Protokoll und Rollen vor produktiver App; IR-Sicherheitsbewertung vor Einsatz am Kind.
 
@@ -41,3 +41,9 @@ Konfigurationsvertrag und Autorisierungsmodell vor Produkt-WLAN-/BLE-Integration
 ### Spätere Erweiterungen
 
 R24 – Captive Portal zurückgestellt. Kein paralleler Portal-Spike und keine Portal-Abnahme im aktuellen Entwicklungsumfang. Entwurf erhalten; Portalpfad erst nach erneuter Nutzerentscheidung auswählen. R22/R23 dürfen dadurch nicht verzögert werden.
+
+D9: D9a Sensormodusvergleich, D9b entfällt (keine konfigurierbare Auflösung), D9c feste Kamerakonfiguration/Motion, D9d H.264-Stopp/Status zurückgestellt, D9e gezielte Regression. Siehe CHILD_CAMERA_D9.md.
+
+09.12.2026: D9e vor weiterer Prototypintegration, D9d bei relevantem Fehler erneut priorisieren. Elternclient/App: 1-s-DEGRADED-Alarmfilter getrennt von Status, Link und kritischen Fehlern umsetzen und testen (R08/R20).
+
+09.12.2026: D9e 30-min-Regression vollständig gelaufen, 16 vollständige AV-Zyklen plus Abschlusszyklus, keine Prozess-/Komponenten-Recovery oder Pufferfehler, fünf bekannte kurze DEGRADED/STOPPING-Abweichungen (Runner Exit 1). Strikt teilweise bestanden, gemäß D9d-Rückstellung ausreichend zur Prototypfortsetzung; lokale Entwicklung vorläufig abgeschlossen, WebRTC-Laboranbindung als nächster Schritt. Bildqualität/Empfindlichkeit, isolierte VOX-Regressionsabdeckung, Stopp-Ereignisrandfall, Alarmregel, Netz-/Sicherheits-/Langzeitabnahme offen. Siehe CHILD_CAMERA_D9.md. Keine Produktfreigabe.
