@@ -238,3 +238,9 @@ D8e.3 (07.12.2026): Nutzer stellt Erststartoptimierung zurück; D8e.1 bleibt tei
 D8e.6 (08.12.2026): zweistündiger lokaler Haushaltsdauerlauf mit natürlicher unregelmäßiger Auslösung, keine feste Zykluszahl oder künstliche Reize. Runner separat, Details CHILD_MEDIA_D8.md; Hardwareprüfung offen. T18 entfällt; Sicherheits- und Funktionsanforderungen bleiben bestehen.
 
 D9a (08.12.2026): isolierter Sensormodusvergleich 1920×1080/1640×1232/1440×1080 bei 25 fps, ScalerCrop/SPS/PTS/Lores und Hardwareencoding. R01 priorisiert Bildfeld, D9b entfällt. Hardwareprüfung offen; T01 insgesamt weiterhin offen. Details CHILD_CAMERA_D9.md.
+
+## Ergänzung 09.12.2026 – DEGRADED-Alarm und D9e
+
+R08/R20, T08/T17 und entsprechende App-Prüfungen: mit monotone FakeClock und später realer Statusübertragung prüfen: 0,999 s DEGRADED ohne Alarm; anhaltend ab 1,000 s Alarm fällig (reale Ausgabeverzögerung separat messen); mehrere getrennte kurze Phasen ohne kumulierten Alarm; Wiederholungsstatus ohne Timer-Neustart; Statusanzeige sofort; Erholung, Sitzung/boot_id-Wechsel, alte/fehlende Statusmeldungen, unabhängige Kinderclients und gleichzeitiger Link-/Totalausfall/sonstiger Alarm. Zustandswechsel zeitnah, aktuelle gültige Statusgrundlage an der Alarmgrenze; keine zusätzliche Verzögerung anderer Alarme. Umsetzung und Hardware offen, keine neue Test-ID.
+
+D9e: gezielte 30-min-Regression mit vorhandenem D9c-Runner und manueller Ereigniszeit-/Positionsnotiz; Details CHILD_CAMERA_D9.md. Bekannte Stoppabweichung separat dokumentieren, keine Lockerung von Test-/Laufzeitgrenzen. D9d zurückgestellt, T18 entfällt.

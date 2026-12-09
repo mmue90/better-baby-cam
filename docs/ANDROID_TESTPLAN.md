@@ -68,7 +68,7 @@ Labor-Schwellen: niedrig bei <=20 %, kritisch bei <=10 %, bei validem Wert >20 %
 
 ## Alpha 2 – Abschnitte 4/5 (Aufgabenbranch)
 
-[ANDROID_LAB_CHECKOUT.md](ANDROID_LAB_CHECKOUT.md) enthält den priorisierten Geräteablauf und die Mess-/Ergebnisvorlage. Drei neue Discovery-Logiktests, vier Diagnose-/Einstellungstests und zwei echte Python-WSS-Interop-Methoden (zwei Server, unabhängiger Fehler/Recovery; abstrahierter Routenverlust). Android NSD, Alarmton/Vibration, Doze, Persistenz und Export sind weiterhin echte Gerätetests. T39–T44 bleiben offen bis dokumentierter Abnahme. T32: 8-h-Laborlauf vorgeschlagen, vollständiger 72-h-Produktlauf später. Keine Gerätestatusänderung durch CI allein.
+[ANDROID_LAB_CHECKOUT.md](ANDROID_LAB_CHECKOUT.md) enthält den priorisierten Geräteablauf und die Mess-/Ergebnisvorlage. Drei neue Discovery-Logiktests, vier Diagnose-/Einstellungstests und zwei echte Python-WSS-Interop-Methoden (zwei Server, unabhängiger Fehler/Recovery; abstrahierter Routenverlust). Android NSD, Alarmton/Vibration, Doze, Persistenz und Export sind weiterhin echte Gerätetests. T39–T44 bleiben offen bis dokumentierter Abnahme. T32: 8-h-Laborlauf vorgeschlagen; feste 72-h-Vorgabe entfällt (Nutzerentscheidung 08.12.2026). Keine Gerätestatusänderung durch CI allein.
 
 ## Alpha 2 – Integrationshärtung (06.12.2026)
 
@@ -88,3 +88,5 @@ Alle folgenden Prüfungen sind offen; Zuordnung über vorhandene Anforderungs-ID
 | APP-R09, R18 (zukünftig) | Erst bei gesonderter Umsetzung: Aufzeichnung aus als Standard, korrekte Ereigniszuordnung und Wiedergabe, gleiche Aufbewahrungsdauer, automatische und manuelle Löschung einschließlich verkürzter Frist; Speicherschutz/Backup, Speichergrenzen und Fehlerfälle. Keine Abnahmebedingung der ersten Version. |
 
 Details und offene Umsetzungsvorschläge: [APP_REQUIREMENTS.md](APP_REQUIREMENTS.md). Keine Tests aufgrund dieser Dokumentationsänderung als bestanden gewertet.
+
+09.12.2026 – Ergänzung T30/T34/T37/T38: DEGRADED-Medienfehleralarm erst nach mindestens 1 s durchgehender gültiger Zustandsbeobachtung; FakeClock 999/1000 ms, Rückkehr vor Grenze, Wiederholungsstatus, getrennte Phasen, Reconnect/alte Nachrichten, mehrere Kameras, paralleler kritischer/Link-Alarm, unmittelbare Statusanzeige und tatsächliche Ausgabe im Hintergrund prüfen. Bei unzureichend aktueller Statusübertragung keine erfolgreiche Unterdrückung kurzer Phasen behaupten. Keine neue Test-ID, Umsetzung und Abnahme offen.

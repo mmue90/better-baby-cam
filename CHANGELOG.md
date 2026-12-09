@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 0.2.1-dev – D9e und DEGRADED-Alarm, 09.12.2026
+
+- Nutzerentscheidung: Elternclient-DEGRADED-Alarm erst nach 1 s ununterbrochenem Zustand; Status und andere Fehlerregeln unverändert. D9d zurückgestellt; D9e gezielte lokale Regression mit vorhandenem Runner geplant. Nur Dokumentation, keine Implementierung der Alarmregel oder Produktfreigabe.
+
 ## 0.2.1-dev – D9c feste Vollsensor-Geometrie
 
 - Main/Sensor 1640×1232, Lores 320×240, aktiver Vollcrop; gemeinsame Y-Kanal-Kopie und Motion/ROI angepasst. Feste YAML-Werte migrieren, übrige Einstellungen unverändert. D9b entfällt; CI/Hardware noch offen, keine Produktfreigabe.

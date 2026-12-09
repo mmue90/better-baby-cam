@@ -42,4 +42,6 @@ Konfigurationsvertrag und Autorisierungsmodell vor Produkt-WLAN-/BLE-Integration
 
 R24 – Captive Portal zurückgestellt. Kein paralleler Portal-Spike und keine Portal-Abnahme im aktuellen Entwicklungsumfang. Entwurf erhalten; Portalpfad erst nach erneuter Nutzerentscheidung auswählen. R22/R23 dürfen dadurch nicht verzögert werden.
 
-D9: D9a Sensormodusvergleich, D9b entfällt (keine konfigurierbare Auflösung), D9c feste Kamerakonfiguration/Motion, D9d H.264-Stopp/Status, D9e Validierung. Siehe CHILD_CAMERA_D9.md.
+D9: D9a Sensormodusvergleich, D9b entfällt (keine konfigurierbare Auflösung), D9c feste Kamerakonfiguration/Motion, D9d H.264-Stopp/Status zurückgestellt, D9e gezielte Regression. Siehe CHILD_CAMERA_D9.md.
+
+09.12.2026: D9e vor weiterer Prototypintegration, D9d bei relevantem Fehler erneut priorisieren. Elternclient/App: 1-s-DEGRADED-Alarmfilter getrennt von Status, Link und kritischen Fehlern umsetzen und testen (R08/R20).
