@@ -45,3 +45,5 @@ R24 – Captive Portal zurückgestellt. Kein paralleler Portal-Spike und keine P
 D9: D9a Sensormodusvergleich, D9b entfällt (keine konfigurierbare Auflösung), D9c feste Kamerakonfiguration/Motion, D9d H.264-Stopp/Status zurückgestellt, D9e gezielte Regression. Siehe CHILD_CAMERA_D9.md.
 
 09.12.2026: D9e vor weiterer Prototypintegration, D9d bei relevantem Fehler erneut priorisieren. Elternclient/App: 1-s-DEGRADED-Alarmfilter getrennt von Status, Link und kritischen Fehlern umsetzen und testen (R08/R20).
+
+09.12.2026: D9e 30-min-Regression vollständig gelaufen, 16 vollständige AV-Zyklen plus Abschlusszyklus, keine Prozess-/Komponenten-Recovery oder Pufferfehler, fünf bekannte kurze DEGRADED/STOPPING-Abweichungen (Runner Exit 1). Strikt teilweise bestanden, gemäß D9d-Rückstellung ausreichend zur Prototypfortsetzung; lokale Entwicklung vorläufig abgeschlossen, WebRTC-Laboranbindung als nächster Schritt. Bildqualität/Empfindlichkeit, isolierte VOX-Regressionsabdeckung, Stopp-Ereignisrandfall, Alarmregel, Netz-/Sicherheits-/Langzeitabnahme offen. Siehe CHILD_CAMERA_D9.md. Keine Produktfreigabe.
