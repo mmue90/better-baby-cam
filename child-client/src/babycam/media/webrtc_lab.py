@@ -1,6 +1,7 @@
 """D10a: ausschließlich synthetischer WebRTC-Labortest mit vertrauenswürdigem Signaling."""
 
 import argparse
+import faulthandler
 import json
 import os
 import re
@@ -322,10 +323,14 @@ class Peer:
 
 
 def sender_main(channel):
+    print("D10a sender: pipeline", file=sys.stderr, flush=True)
     peer = Peer(True)
     try:
+        print("D10a sender: start", file=sys.stderr, flush=True)
         peer.start()
+        print("D10a sender: offer", file=sys.stderr, flush=True)
         channel.send("offer", peer.local("offer"))
+        print("D10a sender: answer", file=sys.stderr, flush=True)
         peer.remote("answer", channel.receive("answer", NEGOTIATION_TIMEOUT, peer.tick))
         peer.wait(peer.connected, 15, "Sender nicht CONNECTED")
 
@@ -376,6 +381,7 @@ def receiver_main(host, seconds):
     process = None
     try:
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        print("D10a receiver: offer", file=sys.stderr, flush=True)
         channel = Channel(process.stdout, process.stdin)
         peer.start()
         peer.remote("offer", channel.receive("offer", NEGOTIATION_TIMEOUT, peer.tick))
@@ -406,6 +412,8 @@ def receiver_main(host, seconds):
             if process is not None:
                 if process.stdin:
                     process.stdin.close()
+                if process.poll() is not None and process.returncode != 0:
+                    print(f"D10a sender exit={process.returncode}", file=sys.stderr, flush=True)
                 if process.poll() is None:
                     process.terminate()
                     try:
@@ -437,6 +445,7 @@ def receiver_main(host, seconds):
 
 
 def main(argv=None):
+    faulthandler.enable()
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--sender", action="store_true", help=argparse.SUPPRESS)
