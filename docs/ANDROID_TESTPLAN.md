@@ -90,3 +90,7 @@ Alle folgenden Prüfungen sind offen; Zuordnung über vorhandene Anforderungs-ID
 Details und offene Umsetzungsvorschläge: [APP_REQUIREMENTS.md](APP_REQUIREMENTS.md). Keine Tests aufgrund dieser Dokumentationsänderung als bestanden gewertet.
 
 09.12.2026 – Ergänzung T30/T34/T37/T38: DEGRADED-Medienfehleralarm erst nach mindestens 1 s durchgehender gültiger Zustandsbeobachtung; FakeClock 999/1000 ms, Rückkehr vor Grenze, Wiederholungsstatus, getrennte Phasen, Reconnect/alte Nachrichten, mehrere Kameras, paralleler kritischer/Link-Alarm, unmittelbare Statusanzeige und tatsächliche Ausgabe im Hintergrund prüfen. Bei unzureichend aktueller Statusübertragung keine erfolgreiche Unterdrückung kurzer Phasen behaupten. Keine neue Test-ID, Umsetzung und Abnahme offen.
+
+## UI und WebRTC-Empfängerbasis (09.12.2026)
+
+Sieben weitere JVM-Methoden (lokale SDP-Validierung H.264/Opus, unvollständiger/unsicherer SDP, Statuspriorität, Ereignisflanken/Isolation/Begrenzung). CI prüft ARM64-native WebRTC-Bibliothek und keine CAMERA/RECORD_AUDIO in APK. APP-R01–07 Labor-UI-Regression (Navigation, Liste/Raster, Detail, Filter, Rotation, Alarmzustände auf allen Seiten), APP-R08 Textbenachrichtigung, R18 keine Medien, native Probe auf Pixel sowie bisherige Abschnitt-5-Gerätetests offen. D10a echte Medieninterop, Authentifizierung/ICE-Routing und R20/21 offen (T26/T27/T28/T30/T31/T33/T35/T39–T44 je nach Umfang). [ANDROID_WEBRTC_LAB.md](ANDROID_WEBRTC_LAB.md). Kein Abnahmenachweis durch lokale SDP-Prüfung.

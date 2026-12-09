@@ -1,0 +1,105 @@
+package io.github.mmue90.betterbabycam.prototype.core.media
+
+import android.content.Context
+import org.webrtc.DataChannel
+import org.webrtc.DefaultVideoDecoderFactory
+import org.webrtc.EglBase
+import org.webrtc.IceCandidate
+import org.webrtc.MediaConstraints
+import org.webrtc.MediaStream
+import org.webrtc.MediaStreamTrack
+import org.webrtc.PeerConnection
+import org.webrtc.PeerConnectionFactory
+import org.webrtc.RtpReceiver
+import org.webrtc.RtpTransceiver
+import org.webrtc.SdpObserver
+import org.webrtc.SessionDescription
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+
+// Native Empfängerbasis; nur explizit und bei gestoppter Überwachung.
+// Keine setLocalDescription/setRemoteDescription, ICE-Kandidaten, Tracks,
+// Signaling-Verbindung oder Kamera-/Mikrofonaufnahme in diesem Schritt.
+internal object WebRtcReceiverProbe {
+    private val busy = AtomicBoolean(false)
+    private var initialized = false
+    val running: Boolean get() = busy.get()
+    @Volatile var result: String = "Noch nicht ausgeführt. Kein Medienempfang."
+        private set
+    fun start(context: Context): Boolean {
+        if (!busy.compareAndSet(false,true)) return false
+        result = "Native Empfängerprüfung läuft …"
+        val app = context.applicationContext
+        Thread({
+            var egl: EglBase? = null
+            var factory: PeerConnectionFactory? = null
+            var peer: PeerConnection? = null
+            var outcome = "Empfängerprüfung fehlgeschlagen."
+            var cleaned = true
+            try {
+                if (!initialized) {
+                    PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(app)
+                        .setEnableInternalTracer(false).createInitializationOptions())
+                    initialized = true
+                }
+                egl = EglBase.create()
+                factory = PeerConnectionFactory.builder()
+                    .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
+                    .createPeerConnectionFactory()
+                val configuration = PeerConnection.RTCConfiguration(emptyList()).apply {
+                    sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+                }
+                val connection = factory.createPeerConnection(configuration, EmptyObserver())
+                    ?: error("PeerConnection fehlt")
+                peer = connection
+                val direction = RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY)
+                checkNotNull(connection.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO,direction))
+                checkNotNull(connection.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO,direction))
+                val completed = CountDownLatch(1)
+                val offer = AtomicReference<String?>(null)
+                connection.createOffer(object : SdpObserver {
+                    override fun onCreateSuccess(description: SessionDescription) {
+                        if (description.type == SessionDescription.Type.OFFER) offer.set(description.description)
+                        completed.countDown()
+                    }
+                    override fun onCreateFailure(error: String) { completed.countDown() }
+                    override fun onSetSuccess() = Unit
+                    override fun onSetFailure(error: String) = Unit
+                },MediaConstraints())
+                check(completed.await(10,TimeUnit.SECONDS)) { "SDP-Frist" }
+                val caps = ReceiverSdp.inspect(checkNotNull(offer.getAndSet(null)))
+                outcome = if (caps.h264 && caps.opus)
+                    "Empfänger-Offer erstellt: H.264 und Opus, nur Empfang. Kein Netzwerk-/Dekodiertest."
+                else "Empfänger-Offer unvollständig: H.264 ${caps.h264}, Opus ${caps.opus}. Kein Medienempfang."
+            } catch (error: Exception) {
+                outcome = "Empfängerprüfung fehlgeschlagen (${error.javaClass.simpleName}). Kein Medienempfang."
+            } catch (error: LinkageError) {
+                outcome = "Native Bibliothek nicht verfügbar (${error.javaClass.simpleName})."
+            } finally {
+                // Keine native Freigabe aus einem WebRTC-Callback heraus.
+                try { peer?.dispose() } catch (_: Exception) { cleaned = false }
+                try { factory?.dispose() } catch (_: Exception) { cleaned = false }
+                try { egl?.release() } catch (_: Exception) { cleaned = false }
+                result = if (cleaned) outcome else "Native Bereinigung fehlgeschlagen. App vor weiteren Tests neu starten."
+                if (cleaned) busy.set(false)
+            }
+        },"babycam-webrtc-probe").apply { isDaemon = true; start() }
+        return true
+    }
+
+    private class EmptyObserver : PeerConnection.Observer {
+        override fun onSignalingChange(state: PeerConnection.SignalingState) = Unit
+        override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) = Unit
+        override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
+        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) = Unit
+        override fun onIceCandidate(candidate: IceCandidate) = Unit
+        override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) = Unit
+        override fun onAddStream(stream: MediaStream) = Unit
+        override fun onRemoveStream(stream: MediaStream) = Unit
+        override fun onDataChannel(channel: DataChannel) = Unit
+        override fun onRenegotiationNeeded() = Unit
+        override fun onAddTrack(receiver: RtpReceiver, streams: Array<out MediaStream>) = Unit
+    }
+}

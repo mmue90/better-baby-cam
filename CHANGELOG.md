@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## Android 0.1.0-alpha.3 (Entwicklungsstand, 09.12.2026)
+
+- UI gemäß APP_REQUIREMENTS: drei Navigationen, persistente Liste/Raster, Kameradetails, Statusfarben mit Vorrang für Fehler, globaler Alarmstatus, flüchtiger gefilterter Ereignisverlauf und separater Text-Ereigniskanal. Produkt-Pairing/R22/R23, Live-/Vollbild und Vorschau offen. Keine Aufzeichnung.
+- Native WebRTC-Empfängerbasis A3a mit gepinntem AAR, recvonly H.264/Opus SDP-Prüfung ohne ICE/Medien; sieben weitere JVM-Methoden, APK-ARM64-/Berechtigungsprüfung. Vorbereitete VersionCode 3, bestehende Release-Signatur unverändert. Zwischenstände hatten fehlende Probe-Methode bzw. Manifest-Lint-Fehler, Korrekturen im Folgecommit. Finale CI und native Gerätetests getrennt. Kein Release.
+
 ## 0.2.1-dev – D9e und DEGRADED-Alarm, 09.12.2026
 
 - Nutzerentscheidung: Elternclient-DEGRADED-Alarm erst nach 1 s ununterbrochenem Zustand; Status und andere Fehlerregeln unverändert. D9d zurückgestellt; D9e gezielte lokale Regression mit vorhandenem Runner geplant. Nur Dokumentation, keine Implementierung der Alarmregel oder Produktfreigabe.

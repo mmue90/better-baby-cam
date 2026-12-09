@@ -70,3 +70,19 @@ Abgeleitete Vorgabe für die App entsprechend dem beschlossenen Elternclient-Ver
 Umsetzungsvorschlag: gleicher Alarmfilter für dedizierten Elternclient und Smartphone-App, getrennt je Kinderclient/Sitzung, monotone Zeit ab erstem gültigen DEGRADED-Status; Wiederholungsmeldungen starten den Timer nicht neu, bestätigte Erholung vor 1 s löscht ihn, getrennte Phasen nicht addieren, Sitzung/boot_id-Wechsel verwerfen alte Timer. Unbekannter/veralteter Status ist nicht gesund und folgt der eigenständigen Verbindungs-/Fehlerlogik. Statuswechsel zeitnah übertragen und an der Alarmgrenze hinreichend aktuelle gültige Zustandsinformation sicherstellen; reine Stille beweist kein fortbestehendes DEGRADED. Bei zu langsamer Statusübertragung muss die zuverlässige Unterdrückung kurzer Phasen geprüft werden. Keine Wire- oder Laufzeitänderung in diesem Schritt.
 
 Implementierung und Abnahme offen. Keine Änderung der APP-R01–09, keine zusätzliche Verzögerung der bestehenden Link-/kritischen Alarmierung.
+
+## Implementierungsstand 09.12.2026 – UI-Labor und WebRTC-Basis
+
+| Anforderung | Stand |
+|---|---|
+| APP-R01 | Drei Navigationsbereiche implementiert, globale Alarmdetails; keine Geräteverwaltungsseite |
+| APP-R02 | Liste/Raster umschaltbar und gespeichert, Detailansicht; kein Medienbild/Fokusansicht |
+| APP-R03 | Kinderclient-Einstellungen in Detailansicht erreichbar, R22-Backend offen |
+| APP-R04 | Laborimport/Kopplungseinstieg in Einstellungen, erster Einrichtungsdialog; Produkt-Pairing/BLE (R23) offen |
+| APP-R05 | Beschlossene Statusfarben/Symbole/Text, Fehlerpriorität, Live-Blau erst bei Medienfortschritt; Kontrast/Gerätetest offen |
+| APP-R06 | Flüchtiges gefiltertes Laborjournal mit Details, max. 512 Einträge; persistenter Produktverlauf offen |
+| APP-R07 | Keine ROI-UI |
+| APP-R08 | Separater Text-Ereigniskanal, Sperrbildschirm-Bilder noch nicht implementiert |
+| APP-R09 | Zukunft, keine Aufzeichnung |
+
+Native Views für diesen Schritt; Compose und vollständige Produktfunktionen bleiben offen. Native WebRTC-Empfängerprüfung ohne ICE/Medien als A3a implementiert. Die DEGRADED-1-s-Regel benötigt einen frischen produktspezifischen Medienstatus; bestehende Alpha-2-Alarme unverändert. [Details und Testplan](ANDROID_WEBRTC_LAB.md). Keine Abnahme.
