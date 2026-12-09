@@ -1,0 +1,47 @@
+# D10 – WebRTC-Medienübertragung
+
+Stand 09.12.2026. D9e teilweise bestanden, für Fortsetzung ausreichend; D9d zurückgestellt. R01, R06/R07/R08/R10/R18/R20/R21 unverändert. Kein Produktbetrieb.
+
+## Entwicklungsstufen
+
+| Stufe | Inhalt | Stand |
+|---|---|---|
+| D10a | Synthetischer H.264-/Opus-WebRTC-Transport, lokaler und direkter Zwei-Host-Labortest | Implementiert; native CI bestanden, Pi/WLAN offen |
+| D10b | Begrenzte Übergabe tatsächlicher kodierter H.264-AUs und Opus-Pakete, Zeitbasis, Start/Stopp und Schlüsselbild | Offen |
+| D10c | Echte Medien mit IPC-v5-Ereignissteuerung, authentifizierte Sitzungsfreigabe und unabhängige Fehlerpfade | Offen |
+| D10d | Zwei autorisierte Empfänger (R21), getrennte Warteschlangen, kein zweiter Encoder, Ressourcen/Fehler | Offen |
+| D10e | Empfängerinteroperabilität, Alarmregel, Latenz, AV-Sync, Netz-/Sicherheitsregression | Offen |
+
+Stufen können nach Befund angepasst werden. Produkt-Pairing, mDNS, Direkt-AP und Relay/TURN bleiben nach bestehender Planung offen. D10a nutzt ausschließlich synthetische Quellen; keine Kamera-/Mikrofonfreigabe und kein IPC. D10b erfordert explizite Sicherheitsgrenze vor echten Daten. Das bestehende H.264-VideoEncoder-Objekt liefert EncodedFrame-Bytes mit Zeitstempel; der Opus-Pfad liefert aktuell nur PacketInfo-Metadaten (keine Nutzdaten). D10b muss Nutzdaten sicher und begrenzt übergeben, ohne die vorhandene lokale Überwachung durch Rückstau zu blockieren. Keine Rohmedien über IPC v5. Epoch-/Generation-/Lease- und Quellenfrische sowie gesonderte autorisierte Peer-Sitzung vor Ausgabe prüfen; nach Widerruf Queues verwerfen. Ein Peer darf keinen anderen blockieren. Gemeinsame monotone Zeitbasis für AV erforderlich (Opus-PTS derzeit relativ zur PCM-Ursprungszeit, H.264-Zeitstempel in µs; nicht einfach beide auf null setzen und Synchronität annehmen). Empfänger bei neuer Sitzung erst ab geeigneter SPS/PPS/IDR-Grenze; H.264 1640×1232/25 fps, Baseline Level 4.0, kein Re-Encoding als Normalpfad. Konkrete Schnittstelle und Nebenläufigkeit vor D10b festlegen.
+
+## D10a – Transport-Spike
+
+Modul babycam.media.webrtc_lab, explizite CLI, keine Dienstaktivierung. Sender: bewegtes 320×240-Testbild 25 fps (OpenH264 Software nur im synthetischen Test), 440-Hz-Ton 48 kHz mono, H.264/Opus → RTP → webrtcbin (ICE/DTLS-SRTP). Empfänger: webrtcbin → Depay/Decode → fakesink; Bildzahl und PCM-Samplezahl, kein Audio-/Video-Playback, keine Dateien. SDP Offer/Answer nach vollständigem ICE Gathering, zwei verschlüsselte RTP-Medien, SHA-256-Fingerprint, nur Host-Kandidaten, kein STUN/TURN-Server. Native DTLS-Prüfung durch GStreamer. Keine manuelle Zertifikatsprüfung als Ersatz für das spätere Produkt-Pairing.
+
+--local: zwei Prozesse auf einem Host, Signaling über private Prozesspipes. --ssh USER@HOST: SSH-stdin/stdout als authentifizierter vertraulicher Signaling-Kanal, Host-Key muss vorher vertrauenswürdig bekannt sein, BatchMode und StrictHostKeyChecking, kein neuer Signaling-Server und keine Portweiterleitung. Gegenseitige Identität im Labor über vorhandenen SSH-Hostkey und SSH-Anmeldung, nicht über Babycam-Pairing. Medien laufen direkt über ICE, nicht durch SSH. Host-Kandidaten können mehrere lokale Interfaces umfassen; WLAN-Pfad und ausgewähltes Interface nicht allein durch Testresultat belegt. Nur im isolierten, vertrauenswürdigen Labor-LAN ohne weitere Netzrouten verwenden. WSL2-NAT kann direkte ICE-Erreichbarkeit verhindern; lokaler Pi-Test zuerst, für Zwei-Host-Test Linux mit direkter LAN-Erreichbarkeit (WSL ggf. mirrored networking). Keine Weiterleitung oder unsichere SSH-Ausnahme als Workaround. Kein externes Signaling.
+
+Framing: begrenzte JSON-Zeilen (max. 64 KiB), erwartete Sequenz offer→answer→stop→done, doppelte/unbekannte Schlüssel und unzulässige SDP-Profile abweisen. SDP/ICE-Geheimnisse nicht ausgeben, keine Medien speichern. Kontrollierte Fristen und Cleanup, zusätzlich äußerer timeout (SIGKILL/Stromausfall keine garantierte Bereinigung). Passkriterien: beide CONNECTED, beide dekodierten Medien vorhanden, 20–30 Bilder/s und 40000–56000 PCM-Samples/s im 5–60-s-Fenster, bestätigtes Sender-/Empfänger-Cleanup. Keine Aussage zu echter A/V-Synchronität, lückenloser Medienübertragung, tatsächlichem WLAN-Interface, Sicherheit gegenüber einem bereits autorisierten SSH-Peer oder Produkt-Pairing. D10a nutzt weder echte Sensoren noch den Pi-Hardwareencoder; kein Nachweis der realen Ressourcenlast.
+
+### Ausführung auf Pi
+
+Bestehende Babycam-Prozesse beenden; beaufsichtigtes Labor. Checkout des Entwicklungsbranches aktualisieren und wie bei D9c installieren (pip --no-build-isolation --no-deps ./child-client). Vorhandene YAML bleibt unverändert. Prüfe erforderliche GStreamer-Plugins und GI-Typelibs; insbesondere openh264enc/dec aus plugins-bad. Bei fehlenden Plugins nicht auf ein ungeprüftes Paket ausweichen. Dann:
+
+```bash
+timeout --kill-after=5s 120s /opt/babycam/venv/bin/python -m babycam.media.webrtc_lab --local --seconds 15
+```
+
+Zwei Hosts: gleicher Modulstand auf Linux-Empfänger (Checkout genügt, Python3 mit GI und Plugins), etablierter SSH-Login auf Pi, echte Host-Key-Prüfung. Vom Repo-Stamm:
+```bash
+PYTHONPATH=child-client/src timeout --kill-after=5s 120s python3 -m babycam.media.webrtc_lab --ssh USER@PI_IP --seconds 15
+```
+USER@PI_IP ersetzen. Ausgabe und etwaige Fehlermeldungen für Auswertung erfassen. Keine Schlüssel/SDP in Logs. Keine weitere Konfiguration, kein Reboot nötig. Native Prüfung offen; lokale Entwicklungsumgebung ohne GI/GStreamer. Referenzen: https://gstreamer.freedesktop.org/documentation/webrtc/ und https://gstreamer.freedesktop.org/documentation/openh264/openh264enc.html .
+
+
+### Softwareprüfung und Branch
+
+D10a wurde zunächst als Commit e3b11828907bd8f6425286c423fce9c0aec633fc erstellt. Die Aktualisierung von feature/child-media-components schlug mit Connectorfehler fehl; daher separater Folgebranch feature/child-webrtc-d10a auf D9e-Stand 67d5932853e30c66a336ee5a78437dcf15b6a980. PR #34 unverändert; Anlegen eines Folge-PR gegen den bisherigen Branch wurde mit HTTP 422 (base invalid) abgelehnt. Kein Merge. Für D10a Checkout des neuen Folgebranches. Python CI 48383134791 nach Formatkorrektur: 400/400 Tests je Python 3.11/3.13, Ruff-Lint und Format bestanden. CI-Formatprüfung gibt zusätzlich Diff aus; keine Lockerung. Separater Workflow webrtc-lab-ci.yml installiert native GStreamer-Pakete in GitHub CI und prüft lokalen Zweiprozess-Rundlauf. Initiale native Tests 48383226856/48383453801 fehlgeschlagen: Sender-Segfault beim Setzen der lokalen SDP-Beschreibung (C-Stack gst_webrtc_session_description_copy/gst_sdp_message_copy). Lebensdauer des geliehenen Promise-Werts als plausible Ursache identifiziert; Fix 54338219b6c4239df6f14a1fd050f45f8203f05a kopiert die SDP-Beschreibung vor Freigabe des Promise. Native Wiederholungsprüfung und Zielhardware offen. Kontrollierte Phasendiagnose und faulthandler nur im synthetischen Test. Kein Rückgriff auf reale Medien oder Abschalten von Sicherheitsprüfungen.
+
+
+### Native CI nach SDP-Lebensdauerfix
+
+Commit 54338219b6c4239df6f14a1fd050f45f8203f05a: WebRTC lab CI 48383679557 erfolgreich (Ubuntu x86_64, GStreamer 1.28.2, System-Python 3.14). Zwei separate Prozesse, lokale private Signaling-Pipes, ICE/DTLS-SRTP-Verbindungszustand CONNECTED beider Peers, 10,009 s Messdauer, 251 dekodierte Videoframes (25,079 fps), 482880 PCM-Samples (48246,832 Samples/s), Sender Exit 0, beide NULL-Cleanup bestätigt. Python CI 48383679318 beide Versionen erfolgreich (Lint, Format, pytest); native Test behebt den beobachteten SDP-Crash in diesem Aufbau. Kein WLAN-, Pi- oder realer Kamera-/Mikrofonnachweis. D10a nächster Schritt lokal auf Ziel-Pi, danach optional zwei Hosts im isolierten LAN. Erst danach D10b echte Encoderdaten mit eigener Autorisierungs-/Zeitbasisprüfung. D9-Implementierung unverändert; keine Produktfreigabe. 
