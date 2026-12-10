@@ -527,3 +527,7 @@ Künftige Änderungen mit Versionsnummer, Datum, betroffenen IDs und Migrationsh
 ## Android Alpha 3 – Gerätebefund (10.12.2026)
 
 - A3a lokale WebRTC-Empfängerprobe auf dem Nutzergerät erfolgreich laut Screenshot (Build eb28cf7403f7, H.264/Opus recvonly). Kein Netzwerk-/Dekodiertest. Ergebnis dokumentiert, keine Laufzeit-/Versionsänderung, A3b inzwischen implementiert (PR #44); Android/Pi- und übrige Geräteprüfungen offen.
+
+## Android Alpha 5 – Update-Befund (10.12.2026)
+
+- PR #45 gemergt, Alpha 5 veröffentlicht. Emulator-Update-Test vollständig bestanden (Lauf 48531913325, seed/verify/verify/faults erfolgreich); Nutzer bestätigt Erhalt der gespeicherten Laboridentität beim Update. T36-Teilprüfung bestanden; übrige Geräteprüfungen und ursprüngliche Verlustursache offen. Nur Dokumentation, keine neue App-Version oder Release.
