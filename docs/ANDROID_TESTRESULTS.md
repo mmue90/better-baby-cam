@@ -54,3 +54,11 @@ Nutzer meldet auch nach dem direkten Manager-Aufruf weiterhin keine Vibration. U
 ## Obtainium / Folgestufe (09.12.2026)
 
 Nutzer meldete erfolgreiche Installation über Obtainium; in der zuletzt sichtbaren Testcheckliste waren K01 (Installation) und K02 (Update signierter Alpha 1 auf Alpha 2 ohne Deinstallation) als bestanden markiert. Qualitative Teilnachweise, kein vollständiger Messbericht oder unabhängig verifizierter Signatur-/Versions-/Persistenznachweis. GitHub-Prerelease android-v0.1.0-alpha.2 ist vorhanden. T36 bleibt für Folgeupdate mit Erhalt der Laboridentität/Einstellungen offen; übrige Geräteprüfungen aus Abschnitt 5 nicht als bestanden angenommen.
+
+## A3a – native WebRTC-Empfängerprüfung (Rückmeldung 10.12.2026)
+
+- Quelle: Nutzer-Screenshot der laufenden App, bei gestoppter Simulation. Gerät laut bisherigem Testkontext Pixel 9a/GrapheneOS; exakter OS-Build und ABI nicht im Screenshot belegt.
+- Angezeigte Build-Revision `eb28cf7403f7` stimmt mit dem Merge-Commit `eb28cf7403f7d740d4f730905c2fbfced6cec3ab` von PR #40 überein. GitHub-Prerelease android-v0.1.0-alpha.3 vorhanden; die Versionsanzeige selbst ist im Screenshot nicht sichtbar.
+- Angezeigtes Ergebnis: „Empfänger-Offer erstellt: H.264 und Opus, nur Empfang. Kein Netzwerk-/Dekodiertest.“
+- Bewertung: A3a lokale native Empfängerprobe auf dem gemeldeten Gerät bestanden. Native Initialisierung, EGL/Decoder-Factory, PeerConnection, recvonly-Audio-/Video-Transceiver, SDP-Offer und implementierte SDP-Prüfung mit beiden Codecs erfolgreich laut App-Ausgabe. Kein separater Nachweis einzelner nativer Operationen durch Instrumentierung.
+- Offen: Wiederholung und nachfolgender WSS-Regressionstest, Paketmitschnitt/Netzruhe, tatsächlicher H.264-/Opus-Decode und Hardwarebeschleunigung, Audioausgabe, ICE/DTLS-SRTP und authentifiziertes D10a-Signaling, native WLAN-Routenbindung, Ressourcen-/Gerätematrix und produktive Medienfreigabe. Keine vollständige T27-/Sicherheitsabnahme. A3b inzwischen implementiert und gemergt (PR #44); Android/Pi-Geräteprüfung offen, siehe ANDROID_A3B_MEDIA_LAB.md. Kein Einsatz am Kind.

@@ -519,3 +519,7 @@ Audio-Laborstufe 1 (03.12.2026): PCM-Aufnahme, adaptive Geräuscherkennung und F
 -   Keine Implementierung, keine Hardwaremessung, keine Abnahme.
 
 Künftige Änderungen mit Versionsnummer, Datum, betroffenen IDs und Migrationshinweisen erfassen.
+
+## Android Alpha 3 – Gerätebefund (10.12.2026)
+
+- A3a lokale WebRTC-Empfängerprobe auf dem Nutzergerät erfolgreich laut Screenshot (Build eb28cf7403f7, H.264/Opus recvonly). Kein Netzwerk-/Dekodiertest. Ergebnis dokumentiert, keine Laufzeit-/Versionsänderung, A3b inzwischen implementiert (PR #44); Android/Pi- und übrige Geräteprüfungen offen.
