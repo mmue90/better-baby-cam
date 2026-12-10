@@ -15,7 +15,18 @@ internal class IdentityStore(context: Context) {
         private const val ALIAS = "babycam.lab.identity.aes.v1"
         private val lock = Any()
     }
-    private val file = AtomicFile(File(context.noBackupFilesDir,"lab-identity.v1"))
+    // Persistenter Vertrag seit Alpha 2: App-ID, Alias, Dateiname und AAD
+    // niemals an App-Version, Build-Revision oder Installationszeit koppeln.
+    private val file = AtomicFile(File(this.context.noBackupFilesDir,"lab-identity.v1"))
+    private val metadata = this.context.getSharedPreferences("lab-identity-metadata-v1",Context.MODE_PRIVATE)
+    private fun committedFileExists() = file.baseFile.exists() || File(file.baseFile.path+".bak").exists()
+    private fun pendingFileExists() = File(file.baseFile.path+".new").exists()
+    private fun rememberStored() {
+        // Nur nicht geheime Diagnosemarkierung, kein Vertrauensnachweis.
+        if (!metadata.getBoolean("stored",false)) metadata.edit().putBoolean("stored",true).commit()
+    }
+    private fun readKey(): SecretKey? = try { existing() }
+        catch (_: Exception) { throw IdentityReadException(IdentityLoadIssue.KEY_UNAVAILABLE) }
     private fun keystore() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     private fun existing(): SecretKey? = keystore().getKey(ALIAS,null) as? SecretKey
     private fun newKey(): SecretKey = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore").run {
@@ -26,15 +37,23 @@ internal class IdentityStore(context: Context) {
         generateKey()
     }
     fun load(): LabIdentity? = synchronized(lock) {
-        if (!file.baseFile.exists() && !File(file.baseFile.path+".bak").exists()) return@synchronized null
-        val key = existing() ?: throw IdentityException("Keystore-Schlüssel fehlt. Identität ausdrücklich löschen.")
-        val bytes = file.openRead().use { readBounded(it,IdentityEnvelope.LIMIT) }
-        IdentityEnvelope.open(bytes,key)
+        if (!committedFileExists()) {
+            if (pendingFileExists()) throw IdentityReadException(IdentityLoadIssue.INCOMPLETE)
+            if (metadata.getBoolean("stored",false) || readKey() != null)
+                throw IdentityReadException(IdentityLoadIssue.FILE_MISSING)
+            return@synchronized null
+        }
+        val key = readKey() ?: throw IdentityReadException(IdentityLoadIssue.KEY_MISSING)
+        try {
+            val bytes = file.openRead().use { readBounded(it,IdentityEnvelope.LIMIT) }
+            IdentityEnvelope.open(bytes,key).also { rememberStored() }
+        } catch(e: Exception) { throw IdentityReadException(classifyIdentityRead(e)) }
     }
+    fun requireStored(): LabIdentity = load() ?: throw IdentityReadException(IdentityLoadIssue.MISSING)
     fun save(identity: LabIdentity) = synchronized(lock) {
         val validated = CertificateImporter.validate(identity)
         val key = existing() ?: run {
-            requireIdentity(!file.baseFile.exists() && !File(file.baseFile.path+".bak").exists(),
+            requireIdentity(!committedFileExists() && !pendingFileExists(),
                 "Vorhandene Identität kann nicht entschlüsselt werden. Ausdrücklich löschen.")
             newKey()
         }
@@ -51,8 +70,9 @@ internal class IdentityStore(context: Context) {
         io.github.mmue90.betterbabycam.prototype.core.storage.ServerAddressStore(context).clear()
         keystore().deleteEntry(ALIAS)
         file.delete()
-        requireIdentity(!file.baseFile.exists() && !File(file.baseFile.path+".bak").exists(),
+        requireIdentity(!committedFileExists() && !pendingFileExists(),
             "Identität konnte nicht vollständig gelöscht werden.")
+        requireIdentity(metadata.edit().clear().commit(),"Identitätsmarkierung konnte nicht gelöscht werden.")
     }
 }
 internal fun readBounded(input: java.io.InputStream, max: Int = MAX_IMPORT_BYTES): ByteArray {

@@ -17,6 +17,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.text.InputType
 import io.github.mmue90.betterbabycam.prototype.core.security.IdentityStore
+import io.github.mmue90.betterbabycam.prototype.core.security.identityReadDescription
 import io.github.mmue90.betterbabycam.prototype.core.network.LocalAddress
 import io.github.mmue90.betterbabycam.prototype.core.storage.ServerAddressStore
 import android.widget.LinearLayout
@@ -54,6 +55,8 @@ class MainActivity : Activity() {
     private lateinit var start: Button
     private lateinit var startNetwork: Button
     private lateinit var identityButton: Button
+    private lateinit var identityStatus: TextView
+    private var identityCheckGeneration = 0L
     private var setupLoading = false
     private var discovery: DiscoveryManager? = null
     private var networkDialog: AlertDialog? = null
@@ -103,7 +106,6 @@ class MainActivity : Activity() {
         buildUi()
         showPage(savedInstanceState?.getInt("page",0)?.coerceIn(0,2) ?: 0)
         handleIntent(intent)
-        if (!uiPreferences.getBoolean("setup_seen",false)) showSetup()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -211,6 +213,7 @@ class MainActivity : Activity() {
         label("Einstellungen",24f)
         label("Kinderclient hinzufügen / koppeln",18f)
         identityButton = button("Labor-Zertifikate verwalten") { startActivity(Intent(this,IdentityActivity::class.java)) }
+        identityStatus = label("Laboridentität wird geprüft …",14f)
         label("Produktkopplung, BLE und Fernkonfiguration noch nicht verfügbar.",13f)
         button("Einrichtungsassistent") { showSetup() }
         label("Audio und Alarmierung",18f)
@@ -409,7 +412,7 @@ class MainActivity : Activity() {
         setupLoading = true; render()
         Thread({
             val result = runCatching {
-                val manifest = checkNotNull(IdentityStore(applicationContext).load()).manifest
+                val manifest = IdentityStore(applicationContext).requireStored().manifest
                 manifest to ServerAddressStore(applicationContext).load(manifest)
             }
             runOnUiThread {
@@ -417,7 +420,7 @@ class MainActivity : Activity() {
                 if(isDestroyed || isFinishing || !lifecycleActive || page != 2 || LabRuntime.state.running) return@runOnUiThread
                 render()
                 val (manifest,addresses) = result.getOrElse {
-                    Toast.makeText(this,"Laboridentität und Serveradresse zuerst einrichten.",Toast.LENGTH_LONG).show()
+                    Toast.makeText(this,identityReadDescription(it),Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
                 val peers = manifest.peers.filter { it.id in addresses }
@@ -473,8 +476,7 @@ class MainActivity : Activity() {
         setupLoading = true; render()
         Thread({
             val result = runCatching {
-                val manifest = IdentityStore(applicationContext).load()?.manifest
-                    ?: error("Keine Laboridentität.")
+                val manifest = IdentityStore(applicationContext).requireStored().manifest
                 manifest to ServerAddressStore(applicationContext).load(manifest)
             }
             runOnUiThread {
@@ -482,7 +484,7 @@ class MainActivity : Activity() {
                 if (isFinishing || isDestroyed || !lifecycleActive || LabRuntime.state.running) return@runOnUiThread
                 render()
                 val (manifest,savedAddresses) = result.getOrElse {
-                    Toast.makeText(this,"Labor-Zertifikate oder gespeicherte Adressen nicht lesbar.",Toast.LENGTH_LONG).show()
+                    Toast.makeText(this,identityReadDescription(it),Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
                 val panel = LinearLayout(this).apply {
@@ -753,14 +755,41 @@ class MainActivity : Activity() {
         history.text = state.log.takeLast(12).joinToString("\n").ifBlank { "Noch keine Testereignisse." }
     }
 
+    private fun checkStoredIdentity() {
+        val generation = ++identityCheckGeneration
+        identityStatus.text = "Laboridentität wird geprüft …"
+        Thread({
+            val result = runCatching { IdentityStore(applicationContext).load() }
+            runOnUiThread {
+                if(!lifecycleActive || isFinishing || isDestroyed || generation != identityCheckGeneration) return@runOnUiThread
+                result.fold(onSuccess = { identity ->
+                    if(identity != null) {
+                        identityStatus.text = "Laboridentität gespeichert · ${identity.manifest.peers.size} Server zugelassen (kein TLS-Test)."
+                        // Auch bei einem Update von einer Version ohne Einrichtungsdialog.
+                        uiPreferences.edit().putBoolean("setup_seen",true).apply()
+                    } else {
+                        identityStatus.text = "Keine Laboridentität gespeichert."
+                        if(!uiPreferences.getBoolean("setup_seen",false) && !LabRuntime.state.running &&
+                            !setupLoading && !WebRtcReceiverProbe.running && page == 0) showSetup()
+                    }
+                },onFailure = { error ->
+                    identityStatus.text = identityReadDescription(error) + " Details unter Labor-Zertifikate."
+                    // Ein vorhandener, aber nicht nutzbarer Bestand ist kein Erststart.
+                })
+            }
+        },"babycam-identity-status").apply { isDaemon = true; start() }
+    }
+
     override fun onStart() {
         super.onStart()
         lifecycleActive = true
+        checkStoredIdentity()
         handler.post(refresh)
     }
 
     override fun onStop() {
         lifecycleActive = false
+        identityCheckGeneration++
         WebRtcReceiverProbe.cancelMedia()
         discovery?.cancel()
         networkDialog?.dismiss()

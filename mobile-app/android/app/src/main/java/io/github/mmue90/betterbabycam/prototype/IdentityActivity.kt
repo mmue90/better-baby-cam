@@ -123,7 +123,9 @@ class IdentityActivity : Activity() {
             val text = try {
                 store.load()?.let { "Laboridentität lokal gespeichert (kein TLS-Test).\n"+summary(it) }
                     ?: "Keine Laboridentität gespeichert."
-            } catch (_: Exception) { "Gespeicherte Identität ungültig oder nicht lesbar. Neu importieren oder ausdrücklich löschen." }
+            } catch (e: Exception) {
+                identityReadDescription(e) + "\nKeine automatische Löschung. Originaldateien sichern; bei Bedarf geprüften Neuimport oder ausdrücklich Löschen wählen."
+            }
             showOnUi { status.text = prefix+text; busy(false) }
         }
     }
@@ -168,7 +170,7 @@ class IdentityActivity : Activity() {
             val result = try {
                 check(!io.github.mmue90.betterbabycam.prototype.core.monitoring.LabRuntime.state.running)
                 action(); message
-            } catch (_: Exception) { "Aktion nicht bestätigt. Speicher prüfen." }
+            } catch (e: Exception) { "Aktion nicht bestätigt. " + identityReadDescription(e) }
             showOnUi { refresh("$result\n") }
         }
     }
