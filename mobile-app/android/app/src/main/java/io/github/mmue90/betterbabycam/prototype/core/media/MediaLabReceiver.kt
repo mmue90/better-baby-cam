@@ -41,7 +41,7 @@ internal class MediaLabReceiver(private val context: Context) {
     }
 
     @Suppress("DEPRECATION")
-    fun run(serverId: String, address: String, progress: (String) -> Unit): String {
+    fun run(serverId: String, address: String, trace: IceTrace, progress: (String) -> Unit): String {
         val ip = mediaPrepare(MediaPrepIssue.ADDRESS) { LocalAddress.parse(address) }
         val selector = NetworkSelector(context)
         val cm = context.getSystemService(ConnectivityManager::class.java)
@@ -254,7 +254,8 @@ internal class MediaLabReceiver(private val context: Context) {
                         ")." + (if(e is MediaSdpException && e.issue == SdpIssue.NO_CANDIDATES)
                             " ICE-Callbacks: ${iceCallbacks.get()}; UDP-Lokaltest: " +
                                 (if(udpProbePassed) "OK" else "nicht bestätigt") +
-                                "; Standardrouten-Fallback: " + (if(allowDefaultIce) "aktiv." else "inaktiv.")
+                                "; Standardrouten-Fallback: " + (if(allowDefaultIce) "aktiv." else "inaktiv.") +
+                                "\nNative ICE-Diagnose: " + trace.summary()
                             else "") + " Keine reale Überwachung."
         } finally {
             finished.set(true); guard.interrupt()
