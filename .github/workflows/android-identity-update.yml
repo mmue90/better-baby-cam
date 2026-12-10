@@ -98,6 +98,20 @@ jobs:
           fixture=mobile-app/android/app/src/androidTest/assets/identity-update
           mkdir -p "$fixture"
           cp "$RUNNER_TEMP/identity-update-pki/client-1/"{client.p12,ca.pem,peers.json} "$fixture/"
+          # Zweite Wegwerf-PKI mit derselben cryptography-Version wie auf dem Pi.
+          python3 -m venv "$RUNNER_TEMP/identity-pi43-venv"
+          "$RUNNER_TEMP/identity-pi43-venv/bin/python" -m pip install 'cryptography==43.0.0'
+          PYTHONPATH=simulator "$RUNNER_TEMP/identity-pi43-venv/bin/python" - <<'PY'
+          import os
+          from pathlib import Path
+          from lab.pki import generate
+          p = Path(os.environ["RUNNER_TEMP"]) / "identity-pi43-pki"
+          password = b"temporary-identity-update-fixture"
+          generate(p,"192.168.10.50",8443,1,[password],password,False)
+          PY
+          fixture43=mobile-app/android/app/src/androidTest/assets/identity-pi43
+          mkdir -p "$fixture43"
+          cp "$RUNNER_TEMP/identity-pi43-pki/client-1/"{client.p12,ca.pem,peers.json} "$fixture43/"
           git worktree add --detach "$RUNNER_TEMP/babycam-alpha4" refs/tags/android-v0.1.0-alpha.4
           gradle --no-daemon -p "$RUNNER_TEMP/babycam-alpha4/mobile-app/android" :app:assembleDebug
           gradle --no-daemon -p mobile-app/android :app:assembleDebug :app:assembleDebugAndroidTest
@@ -161,6 +175,7 @@ jobs:
           run_phase verify
           adb shell am force-stop "$pkg"
           run_phase verify
+          run_phase import43
           run_phase faults
       - name: Emulator-Startdiagnose bei Fehler
         if: failure()
@@ -180,4 +195,4 @@ jobs:
         shell: bash
         run: |
           adb emu kill || true
-          rm -rf "$RUNNER_TEMP/identity-update-pki" mobile-app/android/app/src/androidTest/assets/identity-update
+          rm -rf "$RUNNER_TEMP/identity-update-pki" "$RUNNER_TEMP/identity-pi43-pki" mobile-app/android/app/src/androidTest/assets/identity-update mobile-app/android/app/src/androidTest/assets/identity-pi43

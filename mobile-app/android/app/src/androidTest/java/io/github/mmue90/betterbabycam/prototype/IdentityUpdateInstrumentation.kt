@@ -32,7 +32,8 @@ class IdentityUpdateInstrumentation : Instrumentation() {
             val store = IdentityStore(target)
             val addresses = ServerAddressStore(target)
             val evidence = target.getSharedPreferences("identity-update-ci-fixture",Context.MODE_PRIVATE)
-            fun asset(name: String) = context.assets.open("identity-update/$name").use { it.readBytes() }
+            fun asset(name: String, folder: String = "identity-update") =
+                context.assets.open("$folder/$name").use { it.readBytes() }
             val pass = "temporary-identity-update-fixture".toCharArray()
             val expected = try {
                 CertificateImporter.import(asset("client.p12"),pass,asset("ca.pem"),asset("peers.json"))
@@ -59,6 +60,19 @@ class IdentityUpdateInstrumentation : Instrumentation() {
                 }
                 "verify" -> {
                     check(version > 4)
+                    verify()
+                }
+                "import43" -> {
+                    verify()
+                    val chars = "temporary-identity-update-fixture".toCharArray()
+                    val folder = "identity-pi43"
+                    val piIdentity = try {
+                        CertificateImporter.import(asset("client.p12",folder),chars,
+                            asset("ca.pem",folder),asset("peers.json",folder))
+                    } finally { chars.fill('\u0000') }
+                    CertificateRules.keyMatches(piIdentity.privateKey,piIdentity.leaf)
+                    check(piIdentity.manifest != expected.manifest)
+                    // Nur prüfen, nicht speichern: der alte Bestand muss unverändert bleiben.
                     verify()
                 }
                 "faults" -> {
@@ -92,6 +106,8 @@ class IdentityUpdateInstrumentation : Instrumentation() {
             // Keine Schlüssel, Identitäten oder rohen Fehlertexte in CI-Ausgabe.
             result.putString("identity_update",phase+"_failed")
             result.putString("failure_class",e.javaClass.simpleName)
+            if(e is io.github.mmue90.betterbabycam.prototype.core.security.IdentityImportException)
+                result.putString("import_stage",e.stage.name)
             finish(Activity.RESULT_CANCELED,result)
         }
     }
