@@ -40,35 +40,57 @@ internal class MediaLabReceiver(private val context: Context) {
 
     @Suppress("DEPRECATION")
     fun run(serverId: String, address: String, progress: (String) -> Unit): String {
-        val ip = LocalAddress.parse(address)
+        val ip = mediaPrepare(MediaPrepIssue.ADDRESS) { LocalAddress.parse(address) }
         val selector = NetworkSelector(context)
         val cm = context.getSystemService(ConnectivityManager::class.java)
-        val wifi = selector.wifiNetwork()
-        val route = selector.select(ip)
+        val wifi = mediaPrepare(MediaPrepIssue.WIFI_SELECTION) { selector.wifiNetwork() }
+        val route = mediaPrepare(MediaPrepIssue.LOCAL_ROUTE) { selector.select(ip) }
         // Native ICE verwendet nicht die Java-SocketFactory. Deshalb in A3b
         // nur ein isoliertes WLAN ohne konkurrierende aktive IP-Netze zulassen.
-        fun isolated(): Boolean = route.stillValid() && cm.activeNetwork == wifi &&
-            cm.allNetworks.all { n -> n == wifi || cm.getNetworkCapabilities(n)?.let {
-                !it.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
-                    !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
-                    !it.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) &&
-                    !it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            } == true }
+        fun isolationIssue(): MediaPrepIssue? {
+            val active = cm.activeNetwork
+            val default = when(active) {
+                null -> MediaDefaultNetwork.NONE
+                wifi -> MediaDefaultNetwork.WIFI
+                else -> MediaDefaultNetwork.OTHER
+            }
+            // Gleiche Zulassungsbedingungen wie zuvor; nur feste Fehlercodes unterscheiden.
+            val competitors = cm.allNetworks.filter { it != wifi }.map { n ->
+                val caps = cm.getNetworkCapabilities(n)
+                when {
+                    caps == null -> MediaPrepIssue.NETWORK_UNKNOWN
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> MediaPrepIssue.CELLULAR
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> MediaPrepIssue.VPN
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> MediaPrepIssue.ETHERNET
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) -> MediaPrepIssue.OTHER_INTERNET
+                    else -> null
+                }
+            }.filterNotNull()
+            return mediaIsolationIssue(route.stillValid(),default,competitors)
+        }
         val end = SystemClock.elapsedRealtime()+90000
         fun checkRun() {
             check(!cancelled.get()) { "Abgebrochen" }
             check(SystemClock.elapsedRealtime()<end) { "Gesamtfrist" }
-            check(isolated()) { "WLAN nicht isoliert oder geändert" }
+            isolationIssue()?.let { throw MediaPreparationException(it) }
         }
         checkRun()
-        val identity = checkNotNull(IdentityStore(context).load()) { "Laboridentität fehlt" }
-        val tlsContext = TlsContextFactory.create(identity,serverId)
-        val raw = route.socket()
+        val identity = mediaPrepare(MediaPrepIssue.IDENTITY) {
+            checkNotNull(IdentityStore(context).load())
+        }
+        val tlsContext = mediaPrepare(MediaPrepIssue.TLS_CONTEXT) { TlsContextFactory.create(identity,serverId) }
+        val raw = mediaPrepare(MediaPrepIssue.WIFI_SOCKET) { route.socket() }
         socket.set(raw)
         val finished = AtomicBoolean(false)
+        val guardIssue = AtomicReference<MediaPrepIssue?>(null)
         val guard = Thread({
             while (!finished.get()) {
-                if (runCatching { checkRun() }.isFailure) { cancel(); break }
+                val failure = runCatching { checkRun() }.exceptionOrNull()
+                if (failure != null) {
+                    if(failure is MediaPreparationException) guardIssue.compareAndSet(null,failure.issue)
+                    cancel()
+                    break
+                }
                 try { Thread.sleep(200) } catch (_: InterruptedException) { break }
             }
         },"babycam-media-guard").apply { isDaemon = true; start() }
@@ -192,8 +214,10 @@ internal class MediaLabReceiver(private val context: Context) {
             MediaLabSignaling.read(tls.inputStream,"done",::checkRun)
             return "A3b: 15-s-Labortest erfolgreich · %.1f Bilder/s · %.0f Audiosamples/s · direktes Host-ICE-Paar bestätigt. Hörbarkeit separat prüfen.".format(java.util.Locale.GERMANY,fps,audioRate)
         } catch (e: Exception) {
-            return if(cancelled.get()) "A3b abgebrochen (Netzwechsel, Frist oder Stop)." else
-                "A3b fehlgeschlagen: $phase (${e.javaClass.simpleName}). Keine reale Überwachung."
+            val issue = guardIssue.get() ?: (e as? MediaPreparationException)?.issue
+            return if(issue != null) "A3b abgebrochen: " + issue.message() else
+                if(cancelled.get()) "A3b abgebrochen (Netzwechsel, Frist oder Stop)." else
+                    "A3b fehlgeschlagen: $phase (${e.javaClass.simpleName}). Keine reale Überwachung."
         } finally {
             finished.set(true); guard.interrupt()
             runCatching { socket.getAndSet(null)?.close() }

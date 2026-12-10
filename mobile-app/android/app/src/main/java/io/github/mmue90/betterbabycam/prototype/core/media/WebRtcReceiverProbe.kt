@@ -40,8 +40,11 @@ internal object WebRtcReceiverProbe {
                 reusable = true
             } catch(e: MediaCleanupException) {
                 result = "A3b: native Bereinigung nicht bestätigt. App neu starten."
+            } catch(e: MediaPreparationException) {
+                result = "A3b: Vorbereitung fehlgeschlagen " + e.issue.message()
+                reusable = initialized
             } catch(e: Exception) {
-                result = "A3b: Vorbereitung fehlgeschlagen (${e.javaClass.simpleName}). Isoliertes WLAN und Laboridentität prüfen."
+                result = "A3b: Vorbereitung fehlgeschlagen [UNKNOWN] (${e.javaClass.simpleName}). Isoliertes WLAN und Laboridentität prüfen."
                 reusable = initialized
             } catch(e: LinkageError) {
                 result = "Native Bibliothek nicht verfügbar. App neu starten."
