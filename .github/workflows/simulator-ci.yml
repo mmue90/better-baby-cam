@@ -19,6 +19,9 @@ jobs:
       - name: Unit-Tests
         run: python -m unittest discover -s tests -p 'test_protocol.py' -v
         working-directory: simulator
+      - name: A3b-Signalingprofil
+        run: PYTHONPATH=../child-client/src:. python -m unittest discover -s tests -p 'test_webrtc_sender.py' -v
+        working-directory: simulator
       - name: WSL-Launcher Vorprüfung
         run: |
           bash -n wsl/manage.sh

@@ -16,6 +16,9 @@ import org.webrtc.PeerConnectionFactory
 import org.webrtc.RTCStatsReport
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
+import org.webrtc.VideoTrack
+import org.webrtc.VideoSink
+import java.util.concurrent.atomic.AtomicLong
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.CountDownLatch
@@ -25,6 +28,8 @@ import java.util.concurrent.atomic.AtomicReference
 
 // Nur sichtbarer, beaufsichtigter synthetischer Test. Keine Produktfreigabe,
 // kein Medienmitschnitt, keine Kameratracks, keine externe ICE-Infrastruktur.
+internal class MediaCleanupException : IllegalStateException("Native Bereinigung nicht bestätigt")
+
 internal class MediaLabReceiver(private val context: Context) {
     private val cancelled = AtomicBoolean(false)
     private val socket = AtomicReference<Socket?>(null)
@@ -70,6 +75,10 @@ internal class MediaLabReceiver(private val context: Context) {
         var egl: EglBase? = null
         var factory: PeerConnectionFactory? = null
         var peer: PeerConnection? = null
+        var track: VideoTrack? = null
+        val decoded = AtomicLong(0)
+        // Kein Frame wird behalten oder angezeigt; der Sink aktiviert den Decode-Pfad.
+        val sink = VideoSink { decoded.incrementAndGet() }
         var phase = "mTLS"
         var cleanupFailed = false
         try {
@@ -126,6 +135,9 @@ internal class MediaLabReceiver(private val context: Context) {
             }
             phase = "SDP-Answer"
             setDescription(SessionDescription(SessionDescription.Type.OFFER,offer),true)
+            track = connection.receivers.mapNotNull { it.track() as? VideoTrack }.single()
+            track.addSink(sink)
+            connection.setAudioRecording(false)
             val answer = AtomicReference<SessionDescription?>()
             val done = CountDownLatch(1)
             connection.createAnswer(object : SdpObserver {
@@ -153,21 +165,26 @@ internal class MediaLabReceiver(private val context: Context) {
             phase = "Medienfortschritt"
             val firstDeadline = SystemClock.elapsedRealtime()+8000
             var initial = stats()
-            while (initial.frames <= 0 || initial.samples <= 0) {
+            while (initial.frames <= 0 || initial.samples <= 0 || initial.audioPackets <= 0 || decoded.get() <= 0) {
                 check(SystemClock.elapsedRealtime()<firstDeadline)
                 Thread.sleep(250); initial = stats()
             }
             val started = SystemClock.elapsedRealtime()
+            val sinkStart = decoded.get()
             var last = initial
             while (SystemClock.elapsedRealtime()-started < 15000) {
                 Thread.sleep(1000)
-                last = stats()
+                val next = stats()
+                check(next.frames >= last.frames && next.samples >= last.samples && next.audioPackets >= last.audioPackets)
+                last = next
                 progress("A3b: synthetischer Empfang · ${last.frames-initial.frames} Bilder · ${last.samples-initial.samples} Audiosamples")
             }
             val elapsed = (SystemClock.elapsedRealtime()-started)/1000.0
             val fps = (last.frames-initial.frames)/elapsed
             val audioRate = (last.samples-initial.samples)/elapsed
-            check(fps in 20.0..30.0 && audioRate in 40000.0..56000.0)
+            val sinkFps = (decoded.get()-sinkStart)/elapsed
+            val packetsPerSecond = (last.audioPackets-initial.audioPackets)/elapsed
+            check(fps in 20.0..30.0 && sinkFps in 20.0..30.0 && audioRate in 40000.0..56000.0 && packetsPerSecond >= 35.0)
             phase = "Sender-Cleanup"
             MediaLabSignaling.write(tls.outputStream,"stop")
             MediaLabSignaling.read(tls.inputStream,"done",::checkRun)
@@ -178,10 +195,11 @@ internal class MediaLabReceiver(private val context: Context) {
         } finally {
             finished.set(true); guard.interrupt()
             runCatching { socket.getAndSet(null)?.close() }
+            try { track?.removeSink(sink) } catch (_: Exception) { cleanupFailed = true }
             try { peer?.dispose() } catch (_: Exception) { cleanupFailed = true }
             try { factory?.dispose() } catch (_: Exception) { cleanupFailed = true }
             try { egl?.release() } catch (_: Exception) { cleanupFailed = true }
-            if(cleanupFailed) throw IllegalStateException("Native Bereinigung nicht bestätigt")
+            if(cleanupFailed) throw MediaCleanupException()
         }
     }
 }

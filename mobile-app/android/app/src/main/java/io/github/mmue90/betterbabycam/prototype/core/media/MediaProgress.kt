@@ -2,7 +2,7 @@ package io.github.mmue90.betterbabycam.prototype.core.media
 
 import org.webrtc.RTCStats
 
-internal data class MediaProgress(val frames: Long,val samples: Long) {
+internal data class MediaProgress(val frames: Long,val samples: Long,val audioPackets: Long) {
     companion object {
         // Ausgewählte Kandidaten UND entschlüsselte Medienfortschritte; ein
         // bloßes CONNECTED oder ein Bytezähler allein reicht nicht aus.
@@ -23,13 +23,17 @@ internal data class MediaProgress(val frames: Long,val samples: Long) {
             }
             var frames = 0L
             var samples = 0L
+            var audioPackets = 0L
             for(s in stats.values.filter { it.type=="inbound-rtp" }) {
                 val m = s.members
                 val codec = stats[m["codecId"] as? String]?.members?.get("mimeType") as? String
                 if(codec.equals("video/H264",true)) frames += (m["framesDecoded"] as? Number)?.toLong() ?: 0L
-                if(codec.equals("audio/opus",true)) samples += (m["totalSamplesReceived"] as? Number)?.toLong() ?: 0L
+                if(codec.equals("audio/opus",true)) {
+                    samples += (m["totalSamplesReceived"] as? Number)?.toLong() ?: 0L
+                    audioPackets += (m["packetsReceived"] as? Number)?.toLong() ?: 0L
+                }
             }
-            return MediaProgress(frames,samples)
+            return MediaProgress(frames,samples,audioPackets)
         }
     }
 }

@@ -20,7 +20,7 @@ def local_sdp(sdp, address, direction):
     lines = sdp.splitlines()
     sections = [i for i, line in enumerate(lines) if line.startswith("m=")]
     fingerprints = [line for line in lines if line.startswith("a=fingerprint:")]
-    if len(set(fingerprints)) != 1:
+    if len({line.lower() for line in fingerprints}) != 1:
         raise LabError("Mehrdeutiger DTLS-Fingerprint")
     for line in lines:
         if line.startswith("a=candidate:"):
@@ -40,14 +40,15 @@ def local_sdp(sdp, address, direction):
         raise LabError("Zu viele ICE-Kandidaten")
     for index, start in enumerate(sections):
         part = lines[start:sections[index+1] if index+1 < len(sections) else len(lines)]
-        if (part.count("a=" + direction) != 1 or
+        if (part[0].split()[1] == "0" and "a=bundle-only" not in part or
+                part.count("a=" + direction) != 1 or
                 any(line in ("a=sendrecv", "a=inactive", "a=" + ("recvonly" if direction == "sendonly" else "sendonly")) for line in part)
                 or "a=rtcp-mux" not in part):
             raise LabError("Medienrichtung/RTCP ungültig")
         payloads = part[0].split()[3:]
         codec = "h264/90000" if part[0].startswith("m=video") else "opus/48000"
         matches = [line for line in part if line.startswith("a=rtpmap:") and
-                   line.split()[0].split(":")[1] in payloads and
+                   len(line.split()) == 2 and line.split()[0].split(":")[1] in payloads and
                    line.split()[-1].lower() in (codec, codec + "/2")]
         if not matches:
             raise LabError("Erwarteter Codec fehlt")

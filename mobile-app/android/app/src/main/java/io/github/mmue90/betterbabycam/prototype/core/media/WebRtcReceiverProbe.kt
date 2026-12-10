@@ -20,8 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 // Native Empfängerbasis; nur explizit und bei gestoppter Überwachung.
-// Keine setLocalDescription/setRemoteDescription, ICE-Kandidaten, Tracks,
-// Signaling-Verbindung oder Kamera-/Mikrofonaufnahme in diesem Schritt.
+// A3a bleibt lokal; A3b nutzt ausschließlich das getrennte synthetische Medienprofil.
 internal object WebRtcReceiverProbe {
     private val busy = AtomicBoolean(false)
     private var initialized = false
@@ -38,8 +37,11 @@ internal object WebRtcReceiverProbe {
                 initialize(context.applicationContext)
                 result = receiver.run(serverId,address) { result = it }
                 reusable = true
+            } catch(e: MediaCleanupException) {
+                result = "A3b: native Bereinigung nicht bestätigt. App neu starten."
             } catch(e: Exception) {
-                result = "A3b nicht abgeschlossen (${e.javaClass.simpleName()}). App vor weiterem Test neu starten."
+                result = "A3b: Vorbereitung fehlgeschlagen (${e.javaClass.simpleName}). Isoliertes WLAN und Laboridentität prüfen."
+                reusable = initialized
             } catch(e: LinkageError) {
                 result = "Native Bibliothek nicht verfügbar. App neu starten."
             } finally { media = null; if(reusable) busy.set(false) }

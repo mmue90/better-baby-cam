@@ -99,8 +99,11 @@ class MonitoringService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            START -> if (!running && !io.github.mmue90.betterbabycam.prototype.core.media.WebRtcReceiverProbe.running) begin(null)
-            START_NETWORK -> if (!running && !io.github.mmue90.betterbabycam.prototype.core.media.WebRtcReceiverProbe.running) {
+            START -> if (!running) {
+                if (io.github.mmue90.betterbabycam.prototype.core.media.WebRtcReceiverProbe.running) stopSelf() else begin(null)
+            }
+            START_NETWORK -> if (!running) {
+                if (io.github.mmue90.betterbabycam.prototype.core.media.WebRtcReceiverProbe.running) { stopSelf(); return START_NOT_STICKY }
                 val ids = intent.getStringArrayListExtra(PEER_IDS).orEmpty()
                 val addresses = intent.getStringArrayListExtra(PEER_ADDRESSES).orEmpty()
                 if (ids.size != addresses.size || ids.size !in 1..4 || ids.distinct().size != ids.size) {
