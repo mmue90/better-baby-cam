@@ -219,3 +219,5 @@ O12/O16/O13: vollständiges paket-/artefaktbezogenes Fremdlizenzinventar (Pi, AP
 A3b: Smartphone/Pi-Labortest, native ICE-Routenprüfung und Paketmitschnitt, Negativtests, Hörbarkeit, Ressourcen, WSS-Regression offen. Ein-Empfänger-Syntheseprofil ist kein produktiver R21-Nachweis. A3c Renderer/Medienfrische/R20-Filter, A3d Pairing/Autorisierung und echte Medien weiterhin offen. [A3b](ANDROID_A3B_MEDIA_LAB.md).
 
 T36/T39/T44 (10.12.2026): Alpha 5 veröffentlicht, vollständige Emulator-Update-Regression bestanden; Nutzer bestätigt Erhalt der Laboridentität nach Update (T36-Teilprüfung bestanden, T39/T44-Teilnachweis). Smartphone-Persistenz der Serveradressen/übrigen Einstellungen, Neustarts und erneute WSS-mTLS-Verbindung, ursprüngliche Verlustursache und vollständige Abnahme offen. Siehe ANDROID_TESTRESULTS.md. Keine Produktfreigabe.
+
+10.12.2026: Lokale Pi-WebRTC-Empfängeranalyse auf Nutzerwunsch eingestellt, Befund nicht behoben bestätigt. A3b Pi→Android mit Alpha 5 und bestehendem mTLS-Sender, neuer Checkout-Runner, Geräteprüfung offen; D10b/A3c folgen. Siehe ANDROID_A3B_MEDIA_LAB.md. Keine Produktfreigabe.

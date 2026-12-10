@@ -59,3 +59,5 @@ Lizenzmodell GPLv3+/AGPLv3+/CC BY-SA beschlossen. Laufende Lizenzinventarisierun
 10.12.2026 Android A3b: synthetischer D10a-Sender mit direktem mTLS/ALPN, Android-Empfänger mit tatsächlichem Decode-Sink und Medien-/Routenstatistik, native Linux-Interop erfolgreich, Smartphone/Pi-Interop offen. Alpha 4 vorbereitet, kein Release. A3c Renderer/Medienfrische/R20 nach Gerätebefund; A3d Produktfreigaben/R21. [A3b](ANDROID_A3B_MEDIA_LAB.md).
 
 10.12.2026 Android: PR #40 gemergt, Alpha 3 veröffentlicht. A3a lokale native Empfängerprobe laut Nutzer-Screenshot erfolgreich (Build eb28cf7403f7). A3b ist inzwischen implementiert und nach main gemergt (PR #44); native Linux-Interop bestanden. Android/Pi-Decode, native Netzpfadprüfung und übrige Gerätetests offen. Siehe ANDROID_TESTRESULTS.md.
+
+10.12.2026: Lokale Pi-WebRTC-Empfängeranalyse auf Nutzerwunsch eingestellt, Befund nicht behoben bestätigt. A3b Pi→Android mit Alpha 5 und bestehendem mTLS-Sender, neuer Checkout-Runner, Geräteprüfung offen; D10b/A3c folgen. Siehe ANDROID_A3B_MEDIA_LAB.md. Keine Produktfreigabe.
