@@ -135,10 +135,12 @@ class LabIdentityTest {
         return SSLContext.getInstance("TLS").apply { init(km.keyManagers,tm.trustManagers,null) }
     }
     // Echter TLS-Handshake auf Loopback, keine Android-Netzfreigabe und kein WSS.
-    private fun handshake(i: LabIdentity, protocol: String, requireClient: Boolean, success: Boolean) {
+    private fun handshake(i: LabIdentity, protocol: String, requireClient: Boolean, success: Boolean,
+        serverAlpn: String? = null, clientAlpn: String? = null) {
         val server = serverContext().serverSocketFactory.createServerSocket(0,1,InetAddress.getLoopbackAddress()) as SSLServerSocket
         server.enabledProtocols = arrayOf(protocol)
         server.needClientAuth = requireClient
+        if(serverAlpn != null) server.sslParameters = server.sslParameters.apply { applicationProtocols = arrayOf(serverAlpn) }
         server.soTimeout = 5000
         val thread = Executors.newSingleThreadExecutor()
         val future = thread.submit<Boolean> {
@@ -155,7 +157,7 @@ class LabIdentityTest {
             var accepted = false
             try {
                 Socket(InetAddress.getLoopbackAddress(),server.localPort).use { raw ->
-                    TlsContextFactory.create(i,SERVER).authenticate(raw).use { tls ->
+                    TlsContextFactory.create(i,SERVER).authenticate(raw,clientAlpn).use { tls ->
                         assertEquals("TLSv1.3",tls.session.protocol)
                         tls.outputStream.write(42); tls.outputStream.flush(); accepted = true
                     }
@@ -166,6 +168,10 @@ class LabIdentityTest {
         } finally { server.close(); thread.shutdownNow() }
     }
     @Test fun realMutualTls13() = handshake(identity(),"TLSv1.3",true,true)
+    @Test fun mediaAlpnAuthenticatesOnlyMatchingProfile() =
+        handshake(identity(),"TLSv1.3",true,true,"babycam-media-lab/1","babycam-media-lab/1")
+    @Test fun mediaAlpnRejectsMissingProfileBeforeApplicationData() =
+        handshake(identity(),"TLSv1.3",true,false,null,"babycam-media-lab/1")
     @Test fun rejectsTls12() = handshake(identity(),"TLSv1.2",true,false)
     @Test fun rejectsServerWithoutClientAuthentication() = handshake(identity(),"TLSv1.3",false,false)
     @Test fun rejectsWrongPinInHandshake() {

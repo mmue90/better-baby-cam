@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## Android 0.1.0-alpha.4 (Entwicklungsstand, 10.12.2026)
+
+- A3b: separates mTLS-/ALPN-Signaling mit synthetischem D10a-Sender, native Android-Decode-/Opus-/ICE-Statistik, begrenzter 15-s-Vordergrundtest und Abbruch. Kein echter Medienzugriff, kein Renderer, keine Aufzeichnung. Sieben neue JVM- und drei Python-Profilmethoden; native Linux-GStreamer-Interop erfolgreich. Erster Kotlin-Compilefehler korrigiert, finale CI und Smartphone/Pi-/WLAN-Test offen. VersionCode 4 vorbereitet, kein Release.
+
 ## Lizenzmodell – 10.12.2026
 
 - Nutzerbeschluss: GPL-3.0-or-later (eigener Code), AGPL-3.0-or-later (eigener Relay-/Signaling-Server), CC-BY-SA-4.0 (eigene Doku); Original-Fremdlizenzen bleiben erhalten.
@@ -518,4 +522,4 @@ Künftige Änderungen mit Versionsnummer, Datum, betroffenen IDs und Migrationsh
 
 ## Android Alpha 3 – Gerätebefund (10.12.2026)
 
-- A3a lokale WebRTC-Empfängerprobe auf dem Nutzergerät erfolgreich laut Screenshot (Build eb28cf7403f7, H.264/Opus recvonly). Kein Netzwerk-/Dekodiertest. Ergebnis dokumentiert, keine Laufzeit-/Versionsänderung, A3b und übrige Geräteprüfungen offen.
+- A3a lokale WebRTC-Empfängerprobe auf dem Nutzergerät erfolgreich laut Screenshot (Build eb28cf7403f7, H.264/Opus recvonly). Kein Netzwerk-/Dekodiertest. Ergebnis dokumentiert, keine Laufzeit-/Versionsänderung, A3b inzwischen implementiert (PR #44); Android/Pi- und übrige Geräteprüfungen offen.

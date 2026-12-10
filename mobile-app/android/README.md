@@ -73,3 +73,5 @@ Alpha-2-Härtung: unvollständige Suche ohne Übernahme, Routenprüfung vor Übe
 ## Lizenz
 
 Eigener App-Code GPL-3.0-or-later ([Lizenz](../../LICENSE)). Direkte verfügbare Fremdlizenztexte und Projektlizenz in `app/src/main/assets/licenses/`; exakte AAR-/APK-Prüfung, vollständige Hinweise und sichtbare Lizenzseite noch offen. Korrespondierenden Quellcode zur Build-Revision für Empfänger bereitstellen. Siehe [Fremdlizenzinventar](../../THIRD_PARTY_NOTICES.md) und [Lizenzkonzept](../../docs/LICENSING.md).
+
+Alpha 4 (A3b): **Einstellungen → Diagnose → A3b – synthetischer Medienempfang (15 s)**, bei gestopptem Test und isoliertem WLAN. Dedizierter mTLS-/ALPN-D10a-Sender auf Pi/Linux, kein gewöhnlicher WSS-Simulator. [Aufbau und Testbefehle](../../docs/ANDROID_A3B_MEDIA_LAB.md). Native Linux-Interop erfolgreich, Android-Gerätetest offen. Keine Medienanzeige/Produktfreigabe.
