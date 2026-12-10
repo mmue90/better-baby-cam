@@ -1,5 +1,6 @@
 """A3b: einmaliger mTLS-Sender ausschließlich für synthetische D10a-Medien."""
 import argparse
+from contextlib import contextmanager
 import ipaddress
 import re
 import socket
@@ -12,6 +13,38 @@ from .security import authorize, read_config, tls_context
 
 ALPN = "babycam-media-lab/1"
 LIMIT = 65536
+
+
+class StageError(LabError):
+    """Nur fest definierte Phase und redigierte Fehlerklasse."""
+
+
+def diagnostic_reason(exc):
+    if isinstance(exc, ssl.SSLCertVerificationError):
+        return "CERT_VERIFY_FAILED"
+    if isinstance(exc, ssl.SSLError):
+        # OpenSSL-Fehlercodes nur aus einer geschlossenen Liste übernehmen.
+        allowed = {"CERTIFICATE_VERIFY_FAILED", "PEER_DID_NOT_RETURN_A_CERTIFICATE",
+                   "TLSV1_ALERT_UNKNOWN_CA", "SSLV3_ALERT_BAD_CERTIFICATE",
+                   "SSLV3_ALERT_CERTIFICATE_EXPIRED", "TLSV1_ALERT_CERTIFICATE_REQUIRED",
+                   "NO_APPLICATION_PROTOCOL", "TLSV1_ALERT_NO_APPLICATION_PROTOCOL",
+                   "UNEXPECTED_EOF_WHILE_READING", "SSLV3_ALERT_HANDSHAKE_FAILURE",
+                   "TLSV1_ALERT_DECRYPT_ERROR", "WRONG_VERSION_NUMBER"}
+        return exc.reason if exc.reason in allowed else "SSL_ERROR"
+    if isinstance(exc, TimeoutError):
+        return "TIMEOUT"
+    return type(exc).__name__
+
+
+@contextmanager
+def stage(name):
+    print("A3b Phase: " + name, flush=True)
+    try:
+        yield
+    except StageError:
+        raise
+    except Exception as exc:
+        raise StageError(name + ": " + diagnostic_reason(exc)) from None
 
 
 def local_sdp(sdp, address, direction):
@@ -101,29 +134,40 @@ def serve(config, client_address):
         listener.listen(1)
         listener.settimeout(60)
         print("A3b: warte auf einen provisionierten Labor-Empfänger", flush=True)
-        raw, remote = listener.accept()
+        with stage("TCP_ACCEPT"):
+            raw, remote = listener.accept()
         with raw:
             if remote[0] != client_address:
-                raise LabError("Unerwartete Client-Adresse")
+                raise StageError("CLIENT_ADDRESS: Smartphone-IP stimmt nicht mit Startparameter überein")
+            print("A3b: Client-Adresse bestätigt", flush=True)
             raw.settimeout(5)
-            with context.wrap_socket(raw, server_side=True) as conn:
+            with stage("TLS_HANDSHAKE"):
+                conn = context.wrap_socket(raw, server_side=True)
+            with conn:
                 if conn.selected_alpn_protocol() != ALPN:
-                    raise LabError("Falsches Medienlaborprofil")
-                authorize(conn.getpeercert(binary_form=True), config["allowed_clients"])
+                    raise StageError("ALPN: Medienlaborprofil fehlt oder weicht ab")
+                with stage("CLIENT_PIN"):
+                    authorize(conn.getpeercert(binary_form=True), config["allowed_clients"])
+                print("A3b: mTLS, ALPN und Client-Pin auf Senderseite bestätigt", flush=True)
                 channel = TlsChannel(conn)
                 # Erst nach gegenseitigem TLS-/Pin-Nachweis native Pipeline erzeugen.
-                peer = Peer(True)
+                with stage("PIPELINE"):
+                    peer = Peer(True)
                 try:
-                    ice = peer.peer.get_property("ice-agent")
-                    ice.set_property("ice-tcp", False)
-                    if not ice.emit("add-local-ip-address", bind):
-                        raise LabError("ICE-Adressbindung nicht bestätigt")
-                    peer.start()
-                    offer = local_sdp(peer.local("offer"), bind, "sendonly")
-                    channel.send("offer", offer)
-                    answer = local_sdp(channel.receive("answer", 30, peer.tick), client_address, "recvonly")
-                    peer.remote("answer", answer)
-                    peer.wait(peer.connected, 15, "Sender nicht CONNECTED")
+                    with stage("ICE_BIND"):
+                        ice = peer.peer.get_property("ice-agent")
+                        ice.set_property("ice-tcp", False)
+                        if not ice.emit("add-local-ip-address", bind):
+                            raise LabError("ICE-Adressbindung nicht bestätigt")
+                    with stage("OFFER"):
+                        peer.start()
+                        offer = local_sdp(peer.local("offer"), bind, "sendonly")
+                        channel.send("offer", offer)
+                    with stage("ANSWER"):
+                        answer = local_sdp(channel.receive("answer", 30, peer.tick), client_address, "recvonly")
+                        peer.remote("answer", answer)
+                    with stage("ICE_DTLS"):
+                        peer.wait(peer.connected, 15, "Sender nicht CONNECTED")
                     print("A3b: DTLS/ICE verbunden (synthetische Medien)", flush=True)
 
                     def check():
@@ -131,10 +175,13 @@ def serve(config, client_address):
                         if not peer.connected():
                             raise LabError("Medienverbindung unterbrochen")
 
-                    channel.receive("stop", 45, check)
+                    with stage("MEDIA_STOP"):
+                        channel.receive("stop", 45, check)
                 finally:
-                    peer.close()
-                channel.send("done")
+                    with stage("CLEANUP"):
+                        peer.close()
+                with stage("DONE"):
+                    channel.send("done")
     print("A3b: Sender-Cleanup bestätigt", flush=True)
 
 
@@ -146,8 +193,10 @@ def main():
     try:
         serve(read_config(args.config), args.client_address)
     except Exception as exc:
+        # StageError enthält ausschließlich eigene feste Diagnosecodes.
         # Keine Zertifikate, Adressen, SDP, ICE-Credentials oder Fremdfehler ausgeben.
-        print("A3b fehlgeschlagen: " + type(exc).__name__, flush=True)
+        reason = str(exc) if isinstance(exc, StageError) else diagnostic_reason(exc)
+        print("A3b fehlgeschlagen: " + reason, flush=True)
         return 1
     return 0
 
