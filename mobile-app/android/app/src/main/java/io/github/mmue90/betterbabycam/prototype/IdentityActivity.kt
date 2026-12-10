@@ -142,10 +142,13 @@ class IdentityActivity : Activity() {
         worker.execute {
             var p12: ByteArray? = null
             try {
-                fun read(uri: Uri) = contentResolver.openInputStream(uri)?.use { readBounded(it) }
-                    ?: throw IdentityException("Datei nicht lesbar.")
-                val bytes = read(requireNotNull(uris[0])); p12 = bytes
-                val result = CertificateImporter.import(bytes,chars,read(requireNotNull(uris[1])),read(requireNotNull(uris[2])))
+                fun read(index: Int, stage: ImportStage) = importStage(stage) {
+                    contentResolver.openInputStream(requireNotNull(uris[index]))?.use { readBounded(it) }
+                        ?: throw IdentityException("Datei nicht lesbar.")
+                }
+                val bytes = read(0,ImportStage.READ_P12); p12 = bytes
+                val result = CertificateImporter.import(bytes,chars,
+                    read(1,ImportStage.READ_CA),read(2,ImportStage.READ_MANIFEST))
                 showOnUi {
                     pending = result
                     busy(false)
@@ -159,8 +162,11 @@ class IdentityActivity : Activity() {
                             if (confirmed != null) operation("Import gespeichert.") { store.save(confirmed) }
                         }.show()
                 }
-            } catch (_: Exception) {
-                showOnUi { status.text = "Import abgelehnt: Dateien, Passwort, Gültigkeit, Rollen und Fingerprints prüfen. Gespeicherte Identität unverändert."; busy(false) }
+            } catch (e: Exception) {
+                showOnUi {
+                    status.text = identityImportDescription(e) + "\nGespeicherte Identität unverändert."
+                    busy(false)
+                }
             } finally { chars.fill('\u0000'); p12?.fill(0) }
         }
     }
