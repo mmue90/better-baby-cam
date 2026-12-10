@@ -56,3 +56,18 @@ Nutzerentscheidung: weitere Untersuchung des lokalen GStreamer-Empfängers auf d
 Runner `child-client/scripts/test_android_a3b.sh` (check/run), bestehende /opt/babycam/venv, explizite Labor-PKI und Smartphone-IPv4, optional WLAN-Interface (Standard wlan0). Prüft lokale private IPv4, direkte Route über WLAN mit zur PKI passender Quell-IP, TLS-Konfiguration (kein Handshake), Sender-Plugin-Verfügbarkeit und Herkunft/Hash der zwei Module; keine Prüfung des gesamten Netzes oder der Android-Routen im Voraus. Führt den bestehenden einmaligen A3b-Sender unverändert aus. Kein root, keine automatische Installation/PKI-Erzeugung, keine Änderung an Konfiguration oder Firewall, keine Aufzeichnung. Log im Benutzer-Home babycam-A3b.*.log; Exitcode des Senders bleibt erhalten. Vorher isoliertes WLAN ohne Uplink, Mobilfunk/VPN aus, andere Babycam-/WSS-Prozesse stoppen, vorhandene ausschließlich diesem Pi zugeordnete PKI bevorzugen. Wenn neue PKI erforderlich, nur client-1/client.p12, ca.pem, peers.json auf das Telefon übertragen; vorhandene Original-Importdateien/Passwort/Adressen sichern, Import ersetzt bestehende App-Identität. Kein Server-/CA-Privatkey kopieren.
 
 Ablauf: vom Repo-Stamm `bash child-client/scripts/test_android_a3b.sh check "$HOME/babycam-a3b/server-1/config.json" SMARTPHONE_IP`, danach denselben Aufruf mit run. In App Einstellungen → Labor-Zertifikate verwalten, ggf. Import; WSS-Server / Adressen → Pi-Adresse speichern; Überwachung gestoppt lassen; Diagnose → A3b – synthetischer Medienempfang (15 s) → provisionierten Sender wählen, innerhalb 60 s ab Sender-Warteanzeige starten. App im Vordergrund lassen. Ergebnis-Screenshot und Runner-Log nach Test bereitstellen, keine Schlüssel/SDP. Zwei erfolgreiche Versuche empfohlen, Fehlerfälle anschließend gezielt; A3b zeigt noch kein Livebild, prüft Dekodierung/Stats und direktes ICE-Paar. Tatsächliche Hörbarkeit separat. D10b echte Encoderdaten und A3c Renderer erst nach Geräteverbindung, keine Produktfreigabe. Runner ist neu und auf Zielhardware noch nicht getestet.
+
+
+### Synchronisierter Kinderclient ohne Git-Checkout
+
+Nutzerworkflow: Repository auf PC aktualisieren, ausschließlich child-client auf Pi synchronisieren. Der A3b-Runner löst den Pfad relativ zu seinem eigenen Ordner auf, benötigt weder Git noch simulator/ auf dem Pi und verwendet die kopierten, unveränderten Labormodule unter scripts/a3b_support/lab. Diese sind ein temporärer bytegleicher Spiegel der fünf Simulator-Labormodule (__init__, protocol, security, pki, webrtc_sender); Paritätstest im vollständigen Repo, keine getrennte Weiterentwicklung. Simulator bleibt maßgebliche Quelle; Änderungen an diesen Dateien müssen den Spiegel aktualisieren. Ruff-Ausnahme ausschließlich für den unverändert gespiegelten Unterordner, bestehende Prüfungen sonst unverändert. Kein Eingriff in Produktmodule oder Zertifikate. Aus dem synchronisierten child-client-Ordner:
+
+```bash
+# Falls neue exklusive Labor-PKI erforderlich (Adresse anpassen):
+PYTHONPATH="$PWD/scripts/a3b_support:$PWD/src" /opt/babycam/venv/bin/python -m lab.pki --out "$HOME/babycam-a3b" --bind "$PI_IP" --port 8443 --no-mdns
+# Vorprüfung / Sender:
+bash scripts/test_android_a3b.sh check "$HOME/babycam-a3b/server-1/config.json" "$PHONE_IP"
+bash scripts/test_android_a3b.sh run "$HOME/babycam-a3b/server-1/config.json" "$PHONE_IP"
+```
+
+Kein git/pip auf Pi nötig. Log enthält Modulhashes und optional Git-Revision nur bei vollständigem Checkout. Bestehende Labor-PKI bevorzugen, wenn exklusiv für Pi provisioniert. Nur isoliertes WLAN und synthetischer Test; keine Produktfreigabe.

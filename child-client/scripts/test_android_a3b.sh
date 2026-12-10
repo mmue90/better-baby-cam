@@ -15,17 +15,17 @@ mode="$1"
 config="$2"
 client="$3"
 iface="${4:-wlan0}"
-root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 py=/opt/babycam/venv/bin/python
 if [[ ! -x "$py" || ! -r "$config" ]]; then
     echo "Babycam-venv oder Labor-Konfiguration fehlt." >&2
     exit 2
 fi
-for tool in git ip timeout tee mktemp; do
+for tool in ip timeout tee mktemp; do
     command -v "$tool" >/dev/null || { echo "Werkzeug fehlt: $tool" >&2; exit 2; }
 done
 unset GST_DEBUG GST_DEBUG_FILE GST_DEBUG_DUMP_DOT_DIR SSLKEYLOGFILE
-export PYTHONPATH="$root/simulator:$root/child-client/src"
+export PYTHONPATH="$root/scripts/a3b_support:$root/src"
 export PYTHONNOUSERSITE=1
 log="$(mktemp "$HOME/babycam-A3b.XXXXXXXX.log")"
 # Nur die Testausgabe erfassen, keine PKI-Dateien oder SDP-Exporte.
@@ -34,7 +34,11 @@ set +e
     set -Eeuo pipefail
     printf 'A3b checkout mode=%s\n' "$mode"
     date --iso-8601=seconds
-    git -C "$root" rev-parse HEAD
+    if [[ -d "$root/../.git" || -f "$root/../.git" ]] && command -v git >/dev/null; then
+        git -C "$root/.." rev-parse HEAD || echo "Git-Revision nicht verfügbar"
+    else
+        echo "Synchronisierter child-client-Ordner ohne Git-Metadaten"
+    fi
     "$py" - "$config" "$client" "$iface" "$root" <<'PY'
 import hashlib
 import ipaddress
@@ -45,7 +49,7 @@ import sys
 from pathlib import Path
 
 import cryptography
-from lab import webrtc_sender
+from lab import pki, protocol, security, webrtc_sender
 from lab.security import read_config, tls_context
 from babycam.media import webrtc_lab
 
@@ -77,8 +81,11 @@ def check():
     tls_context(config)
     gst, _, _, _ = webrtc_lab.load_gst(True)
     for module, rel in (
-        (webrtc_lab, "child-client/src/babycam/media/webrtc_lab.py"),
-        (webrtc_sender, "simulator/lab/webrtc_sender.py"),
+        (webrtc_lab, "src/babycam/media/webrtc_lab.py"),
+        (webrtc_sender, "scripts/a3b_support/lab/webrtc_sender.py"),
+        (pki, "scripts/a3b_support/lab/pki.py"),
+        (protocol, "scripts/a3b_support/lab/protocol.py"),
+        (security, "scripts/a3b_support/lab/security.py"),
     ):
         source = Path(module.__file__).resolve()
         if source != (Path(root) / rel).resolve():
