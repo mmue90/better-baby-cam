@@ -117,8 +117,10 @@ internal class MediaLabReceiver(private val context: Context) {
             checkRun()
             phase = "Offer"
             val offer = checkNotNull(MediaLabSignaling.read(tls.inputStream,"offer",::checkRun))
+            phase = "SDP-Offer-Prüfung"
             MediaLabSignaling.validateSdp(offer,address,"sendonly")
             progress("A3b: authentifiziertes Offer, ICE/DTLS …")
+            phase = "Native Empfängerinitialisierung"
             egl = EglBase.create()
             factory = PeerConnectionFactory.builder()
                 .setOptions(PeerConnectionFactory.Options().apply {
@@ -159,11 +161,14 @@ internal class MediaLabReceiver(private val context: Context) {
                 waitFor({ done.count == 0L },8000)
                 check(success.get())
             }
-            phase = "SDP-Answer"
+            phase = "SDP-Audioaufnahme deaktivieren"
             connection.setAudioRecording(false)
+            phase = "SDP-Remote-Offer setzen"
             setDescription(SessionDescription(SessionDescription.Type.OFFER,offer),true)
+            phase = "SDP-Video-Track"
             track = connection.receivers.mapNotNull { it.track() as? VideoTrack }.single()
             track.addSink(sink)
+            phase = "SDP-Answer erzeugen"
             val answer = AtomicReference<SessionDescription?>()
             val done = CountDownLatch(1)
             connection.createAnswer(object : SdpObserver {
@@ -173,10 +178,14 @@ internal class MediaLabReceiver(private val context: Context) {
                 override fun onSetFailure(error: String) = Unit
             },MediaConstraints())
             waitFor({ done.count == 0L },8000)
+            phase = "SDP-Local-Answer setzen"
             setDescription(checkNotNull(answer.getAndSet(null)),false)
+            phase = "ICE-Gathering"
             waitFor({ connection.iceGatheringState() == PeerConnection.IceGatheringState.COMPLETE },10000)
+            phase = "SDP-Answer-Prüfung"
             val localSdp = checkNotNull(connection.localDescription).description
             MediaLabSignaling.validateSdp(localSdp,local,"recvonly")
+            phase = "SDP-Answer senden"
             MediaLabSignaling.write(tls.outputStream,"answer",localSdp)
             phase = "ICE/DTLS"
             waitFor({ connection.connectionState() == PeerConnection.PeerConnectionState.CONNECTED },15000)
@@ -219,7 +228,9 @@ internal class MediaLabReceiver(private val context: Context) {
             val issue = guardIssue.get() ?: (e as? MediaPreparationException)?.issue
             return if(issue != null) "A3b abgebrochen: " + issue.message() else
                 if(cancelled.get()) "A3b abgebrochen (Netzwechsel, Frist oder Stop)." else
-                    "A3b fehlgeschlagen: $phase (${e.javaClass.simpleName}). Keine reale Überwachung."
+                    "A3b fehlgeschlagen: $phase (" +
+                        (if(e is MediaSdpException) e.issue.name else e.javaClass.simpleName) +
+                        "). Keine reale Überwachung."
         } finally {
             finished.set(true); guard.interrupt()
             runCatching { socket.getAndSet(null)?.close() }
