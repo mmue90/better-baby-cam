@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## Android 0.1.0-alpha.5 (Entwicklungsstand, 10.12.2026)
+
+- Identitätsbestand bei Updates: vorhandene gültige Identität vor Einrichtungsdialog erkennen, V1-Datei/Keystore/Signatur unverändert, sichere Fehlerkategorien und Bestandsmarkierung, keine automatische Löschung. Zwei JVM-Tests und echter Android-Emulator-Update-Regressionstest von Alpha 4 mit temporärer Test-PKI. Nutzer meldet Verlust; tatsächliche Ursache noch offen, keine Wiederherstellung bereits gelöschter Daten. VersionCode 5 vorbereitet, kein Release.
+
 ## Android 0.1.0-alpha.4 (Entwicklungsstand, 10.12.2026)
 
 - A3b: separates mTLS-/ALPN-Signaling mit synthetischem D10a-Sender, native Android-Decode-/Opus-/ICE-Statistik, begrenzter 15-s-Vordergrundtest und Abbruch. Kein echter Medienzugriff, kein Renderer, keine Aufzeichnung. Sieben neue JVM- und drei Python-Profilmethoden; native Linux-GStreamer-Interop erfolgreich. Erster Kotlin-Compilefehler korrigiert, finale CI und Smartphone/Pi-/WLAN-Test offen. VersionCode 4 vorbereitet, kein Release.
