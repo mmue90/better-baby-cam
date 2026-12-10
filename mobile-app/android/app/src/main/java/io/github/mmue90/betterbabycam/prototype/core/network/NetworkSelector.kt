@@ -1,6 +1,8 @@
 package io.github.mmue90.betterbabycam.prototype.core.network
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -31,18 +33,32 @@ internal interface LocalRoute {
     fun stillValid(): Boolean
 }
 internal class NetworkSelector(context: Context) {
-    private val cm = context.getSystemService(ConnectivityManager::class.java)
+    private val app = context.applicationContext
+    private val cm = app.getSystemService(ConnectivityManager::class.java)
     private data class Path(val network: Network, val fingerprint: String)
     @Suppress("DEPRECATION")
     fun wifiNetwork(): Network {
-        // Kein Ausweichen aus einem aktiven VPN und kein Mobilfunk-/Default-Socket.
-        require(cm.activeNetwork?.let { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) } != true)
-        return cm.allNetworks.filter { n ->
-            cm.getNetworkCapabilities(n)?.let {
-                it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
-                    it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-            } == true
-        }.singleOrNull() ?: error("WLAN nicht eindeutig.")
+        // Keine Umgehung einer verweigerten Berechtigung oder eines aktiven VPN.
+        if (app.checkSelfPermission(Manifest.permission.INTERNET) != PackageManager.PERMISSION_GRANTED ||
+            app.checkSelfPermission(Manifest.permission.ACCESS_NETWORK_STATE) != PackageManager.PERMISSION_GRANTED) {
+            throw WifiSelectionException(WifiSelectionIssue.PERMISSION)
+        }
+        try {
+            val active = cm.activeNetwork
+            fun describe(network: Network): WifiCandidate<Network> {
+                val caps = cm.getNetworkCapabilities(network)
+                return WifiCandidate(network,caps != null,
+                    caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true,
+                    caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true,
+                    caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) == true)
+            }
+            val default = active?.let(::describe)
+            // Standard-WLAN bevorzugen. Es muss nicht in einer zweiten,
+            // zeitlich unabhängigen Netzwerkabfrage erneut vorhanden sein.
+            return chooseWifi(default) { cm.allNetworks.distinct().map(::describe) }
+        } catch (_: SecurityException) {
+            throw WifiSelectionException(WifiSelectionIssue.PERMISSION)
+        }
     }
     private fun path(address: InetAddress): Path {
         val wifi = wifiNetwork()

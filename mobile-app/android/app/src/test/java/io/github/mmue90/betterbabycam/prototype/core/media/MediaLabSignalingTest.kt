@@ -30,6 +30,30 @@ class MediaLabSignalingTest {
             assertThrows(IllegalArgumentException::class.java) { MediaLabSignaling.validateSdp(invalid,"192.168.1.5","sendonly") }
         }
     }
+    @Test fun answerValidationReportsExactRedactedReason() {
+        val answer = offer.replace("sendonly","recvonly")
+        MediaLabSignaling.validateSdp(answer,"192.168.1.5","recvonly")
+        fun expect(issue: SdpIssue, sdp: String) {
+            val e = assertThrows(MediaSdpException::class.java) {
+                MediaLabSignaling.validateSdp(sdp,"192.168.1.5","recvonly")
+            }
+            assertEquals(issue,e.issue)
+            assertEquals(issue.name,e.message)
+        }
+        expect(SdpIssue.NO_CANDIDATES,answer.lineSequence().filterNot { it.startsWith("a=candidate:") }.joinToString("\n"))
+        expect(SdpIssue.CANDIDATE_MDNS,answer.replace("123 192.168.1.5","123 private-host.local"))
+        expect(SdpIssue.CANDIDATE_IPV6,answer.replace("123 192.168.1.5","123 fe80::1"))
+        expect(SdpIssue.CANDIDATE_ADDRESS,answer.replace("123 192.168.1.5","123 192.168.1.6"))
+        expect(SdpIssue.CANDIDATE_TRANSPORT,answer.replace("UDP 123","TCP 123"))
+        expect(SdpIssue.CANDIDATE_TYPE,answer.replace("typ host","typ relay"))
+        expect(SdpIssue.CONNECTION_ADDRESS,answer.replace("c=IN IP4 192.168.1.5","c=IN IP4 192.168.1.6"))
+        expect(SdpIssue.MEDIA_REJECTED,answer.replace("m=video 5000","m=video 0"))
+        expect(SdpIssue.MEDIA_DIRECTION,answer.replace("a=recvonly","a=inactive"))
+        expect(SdpIssue.RTCP_MUX,answer.replace("a=rtcp-mux",""))
+        expect(SdpIssue.VIDEO_CODEC,answer.replace("H264","VP8"))
+        expect(SdpIssue.AUDIO_CODEC,answer.replace("opus/48000/2","PCMU/8000"))
+        expect(SdpIssue.FINGERPRINT,answer.replace("sha-256","sha-1"))
+    }
     @Test fun rejectsDuplicateAndUnexpectedMessages() {
         for(raw in listOf("""{"type":"done","type":"done"}""","""{"type":"stop"}""","""{"type":"done","sdp":"x"}"""))
             assertThrows(IllegalArgumentException::class.java) { MediaLabSignaling.decode(raw.toByteArray(),"done") }
