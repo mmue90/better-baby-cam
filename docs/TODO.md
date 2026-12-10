@@ -218,4 +218,4 @@ O12/O16/O13: vollständiges paket-/artefaktbezogenes Fremdlizenzinventar (Pi, AP
 
 A3b: Smartphone/Pi-Labortest, native ICE-Routenprüfung und Paketmitschnitt, Negativtests, Hörbarkeit, Ressourcen, WSS-Regression offen. Ein-Empfänger-Syntheseprofil ist kein produktiver R21-Nachweis. A3c Renderer/Medienfrische/R20-Filter, A3d Pairing/Autorisierung und echte Medien weiterhin offen. [A3b](ANDROID_A3B_MEDIA_LAB.md).
 
-T36/T39/T44: Nutzer meldet Identitätsverlust nach Update. Alpha 5 mit Altbestandsprüfung/Fehlerdiagnose und Emulator-Update-Test vorbereitet; reale Ursache und Wiederholungsprüfung mit Obtainium/GrapheneOS offen. Keine Neuimporte vor Befund, keine Produktfreigabe.
+T36/T39/T44 (10.12.2026): Alpha 5 veröffentlicht, vollständige Emulator-Update-Regression bestanden; Nutzer bestätigt Erhalt der Laboridentität nach Update (T36-Teilprüfung bestanden, T39/T44-Teilnachweis). Smartphone-Persistenz der Serveradressen/übrigen Einstellungen, Neustarts und erneute WSS-mTLS-Verbindung, ursprüngliche Verlustursache und vollständige Abnahme offen. Siehe ANDROID_TESTRESULTS.md. Keine Produktfreigabe.
