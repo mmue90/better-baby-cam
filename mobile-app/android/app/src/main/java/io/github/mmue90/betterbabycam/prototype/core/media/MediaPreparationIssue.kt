@@ -1,9 +1,16 @@
 package io.github.mmue90.betterbabycam.prototype.core.media
 
+import io.github.mmue90.betterbabycam.prototype.core.network.WifiSelectionException
+import io.github.mmue90.betterbabycam.prototype.core.network.WifiSelectionIssue
+
 // Keine Rohfehler oder Adressen aus Netzwerk-, TLS- oder Identitätsprüfungen anzeigen.
 internal enum class MediaPrepIssue(private val description: String) {
     ADDRESS("Gespeicherte Serveradresse ungültig."),
-    WIFI_SELECTION("Kein eindeutig auswählbares WLAN oder aktives VPN."),
+    WIFI_SELECTION("WLAN-Auswahl fehlgeschlagen."),
+    WIFI_PERMISSION("Netzwerkzugriff der App prüfen (GrapheneOS: Netzwerkberechtigung)."),
+    WIFI_NONE("Android meldet kein zulässiges WLAN. Verbindung und App-Netzwerkberechtigung prüfen."),
+    WIFI_MULTIPLE("Mehrere WLAN-Netze verfügbar, aber keines als zulässiges Standard-WLAN bestätigt."),
+    WIFI_CAPABILITIES("Android meldet unvollständige Netzwerkeigenschaften. WLAN-Verbindung prüfen."),
     LOCAL_ROUTE("Keine zulässige direkte WLAN-Route zum Sender."),
     ROUTE_CHANGED("WLAN oder direkte Route nicht mehr bestätigt."),
     OTHER_DEFAULT_NETWORK("Android verwendet ein anderes Standardnetz. WLAN als Standardnetz auswählen."),
@@ -25,6 +32,15 @@ internal fun <T> mediaPrepare(issue: MediaPrepIssue, action: () -> T): T = try {
     action()
 } catch(e: MediaPreparationException) {
     throw e
+} catch(e: WifiSelectionException) {
+    val mapped = when(e.issue) {
+        WifiSelectionIssue.PERMISSION -> MediaPrepIssue.WIFI_PERMISSION
+        WifiSelectionIssue.NONE -> MediaPrepIssue.WIFI_NONE
+        WifiSelectionIssue.MULTIPLE -> MediaPrepIssue.WIFI_MULTIPLE
+        WifiSelectionIssue.CAPABILITIES -> MediaPrepIssue.WIFI_CAPABILITIES
+        WifiSelectionIssue.VPN -> MediaPrepIssue.VPN
+    }
+    throw MediaPreparationException(mapped)
 } catch(_: Exception) {
     throw MediaPreparationException(issue)
 }
