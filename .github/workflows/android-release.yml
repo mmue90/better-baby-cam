@@ -66,6 +66,8 @@ jobs:
           fi
           unzip -Z1 app/build/outputs/apk/release/app-release.apk > "$RUNNER_TEMP/babycam-release-files.txt"
           grep -Fxq 'lib/arm64-v8a/libjingle_peerconnection_so.so' "$RUNNER_TEMP/babycam-release-files.txt"
+          grep -Fxq 'assets/licenses/GPL-3.0-or-later.txt' "$RUNNER_TEMP/babycam-release-files.txt"
+          grep -Fxq 'assets/licenses/README.txt' "$RUNNER_TEMP/babycam-release-files.txt"
       - name: APK mit Prüfsumme veröffentlichen
         shell: bash
         env:

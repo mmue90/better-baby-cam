@@ -47,6 +47,8 @@ jobs:
           echo "BABYCAM_TEST_SIMULATOR=$GITHUB_WORKSPACE/simulator" >> "$GITHUB_ENV"
       - name: Unit-Tests, Lint und Debug-APK
         run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Release-Runtime-Abhängigkeiten inventarisieren
+        run: gradle --no-daemon :app:dependencies --configuration releaseRuntimeClasspath > "$RUNNER_TEMP/android-runtime-dependencies.txt"
       - name: WebRTC-Labor-APK prüfen
         shell: bash
         run: |
@@ -59,10 +61,17 @@ jobs:
           fi
           unzip -Z1 "$apk" > "$RUNNER_TEMP/babycam-apk-files.txt"
           grep -Fxq 'lib/arm64-v8a/libjingle_peerconnection_so.so' "$RUNNER_TEMP/babycam-apk-files.txt"
+          grep -Fxq 'assets/licenses/GPL-3.0-or-later.txt' "$RUNNER_TEMP/babycam-apk-files.txt"
+          grep -Fxq 'assets/licenses/README.txt' "$RUNNER_TEMP/babycam-apk-files.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: better-baby-cam-lab-debug
           path: mobile-app/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-runtime-dependencies
+          path: ${{ runner.temp }}/android-runtime-dependencies.txt
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()

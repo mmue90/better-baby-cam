@@ -1,0 +1,3 @@
+# Relay – Lizenzhinweise
+
+Eigener Relay-/Signaling-Code und eigene Build-/Betriebsdateien AGPL-3.0-or-later (Version 3 oder später). coturn und sämtliche System-/Python-Bibliotheken behalten ihre Originallizenzen; coturn 4.19.2 (32d62f3be6180bd9e870e5d5bb4c047075b4627c), BSD-3-Clause, Lizenz in /usr/share/licenses/coturn/LICENSE im Container. Debian-Paketcopyrights sind zusätzlich zu prüfen. Source: https://github.com/mmue90/better-baby-cam . Vollständiger korrespondierender Quellcode zur konkreten Build-Version muss für Empfänger erreichbar sein; bei modifiziertem Netzwerkbetrieb § 13 AGPL beachten. Noch keine vollständige Image- oder Patentfreigabe. Siehe docs/LICENSING.md und THIRD_PARTY_NOTICES.md im Repository.

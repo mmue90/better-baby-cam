@@ -2,3 +2,6 @@
 !Dockerfile
 !signaling/
 !signaling/relay.py
+
+!LICENSE
+!THIRD_PARTY_NOTICES.md

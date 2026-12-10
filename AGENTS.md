@@ -11,3 +11,9 @@
 - Keine Geheimnisse, privaten Schlüssel, WLAN-Daten oder realen Babyaufnahmen einchecken oder protokollieren.
 - Auf einem Aufgabenbranch arbeiten; kein Merge nach main, kein Release, kein Deployment ohne Freigabe. Keine destruktiven Git-Befehle.
 - Änderungen, Testresultate und offene Risiken abschließend nennen. Kein Einsatz am Kind vor dokumentierter Validierung.
+
+## Lizenzrichtlinie (beschlossen, 10.12.2026)
+
+- COPYRIGHT.md und docs/LICENSING.md beachten: eigener Code GPL-3.0-or-later, eigener server/-Code AGPL-3.0-or-later, eigene Dokumentation CC-BY-SA-4.0. Fremdlizenzen nicht ersetzen, Originalhinweise erhalten.
+- Bei neuen Abhängigkeiten Lizenz, genaue Version, Herkunft, transitive/native Bestandteile, Kompatibilität und Weitergabepflichten prüfen; THIRD_PARTY_NOTICES.md aktualisieren. Unklare Lizenzen und Codec-/Patentfragen vor Weitergabe klären. Keine automatische Freigabe aus SBOM/CI ableiten.
+- Bei Weitergabe korrespondierenden Quellcode und erforderliche Informationen/Lizenztexte bereitstellen; bei modifiziertem AGPL-Netzwerkbetrieb Quellcodeangebot gemäß § 13 prüfen. Keine Releases oder Veröffentlichung vertraulicher Daten ohne Freigabe.
