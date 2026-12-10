@@ -89,3 +89,5 @@ R20 (04.12.2026): Normaler Ereignisbetrieb bleibt bestehen. Bei isoliertem Audio
 ## UI-Labor und native WebRTC-Empfängerbasis (09.12.2026)
 
 APP-R01–09 gemäß APP_REQUIREMENTS.md: drei Navigationsbereiche, Liste/Raster, Kameradetails, Statuspriorität, flüchtiger gefilterter Ereignisverlauf, separater Text-Ereigniskanal und Einstellungen implementiert im Aufgabenbranch. Native Views als inkrementelle Umsetzung, keine Produktkopplung/Fernkonfiguration, keine Bildvorschau oder Aufzeichnung. A3a: gepinnte native libwebrtc 150.7871.09, EGL/DecoderFactory, receive-only SDP-Probe ohne Local-/RemoteDescription oder ICE; echtes D10a-Signaling/Routing/Decode und Renderer offen. A3b–d in [ANDROID_WEBRTC_LAB.md](ANDROID_WEBRTC_LAB.md). Alpha-2-Überwachung unverändert; Version 0.1.0-alpha.3 vorbereitet, nicht veröffentlicht.
+
+10.12.2026 A3b: separater synthetischer Medien-Labortest mit direktem mTLS/ALPN, D10a-Sender, H.264-Decode-Sink und Opus-/ICE-/DTLS-Statistik, 15 s Messung. Vordergrundtest, Stop/Abbruch, keine echten Medien, kein Renderer/Produktstatus. Native Linux-Interop erfolgreich; Android-Gerät offen. [A3b-Anleitung](ANDROID_A3B_MEDIA_LAB.md).

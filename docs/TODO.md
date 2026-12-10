@@ -215,3 +215,5 @@ D9a isolierter Vollsensor-Hardwaretest bestanden, D9c feste Geometrie und Luma/M
 ## Lizenzierung – offen (10.12.2026)
 
 O12/O16/O13: vollständiges paket-/artefaktbezogenes Fremdlizenzinventar (Pi, APK/AAR, Container, native/transitive Bibliotheken), notwendige Originalhinweise und korrespondierenden Quellcode inkl. ggf. Installation Information bereitstellen. AGPL-§13-Quellcodeangebot für modifizierten Netzwerkbetrieb, App-Lizenzseite, vollständige Release-Source-Bundles und H.264-Patentprüfung vor externer Freigabe. Lizenz-CI eingerichtet, Laufnachweis offen. Siehe LICENSING.md.
+
+A3b: Smartphone/Pi-Labortest, native ICE-Routenprüfung und Paketmitschnitt, Negativtests, Hörbarkeit, Ressourcen, WSS-Regression offen. Ein-Empfänger-Syntheseprofil ist kein produktiver R21-Nachweis. A3c Renderer/Medienfrische/R20-Filter, A3d Pairing/Autorisierung und echte Medien weiterhin offen. [A3b](ANDROID_A3B_MEDIA_LAB.md).

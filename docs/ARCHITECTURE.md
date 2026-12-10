@@ -159,3 +159,5 @@ Umsetzungsvorschlag: gleicher Alarmfilter für dedizierten Elternclient und Smar
 D9d zurückgestellt, D9e gezielte lokale Medienregression. Keine Änderung von IPC/Wire-Code.
 
 Android 09.12.2026: Navigation/Präsentation und vom MonitoringService geführtes flüchtiges Ereignisjournal nach APP_REQUIREMENTS.md; getrennte Text-Ereignisbenachrichtigungen. Native Empfängerbasis A3a (libwebrtc, EGL/DecoderFactory und recvonly SDP-Offer), explizit ohne ICE/Signaling/Medien bei gestoppter Überwachung. D10a-Kinderclient-Anbindung mit authentifiziertem Signaling und Prüfung nativer ICE-Routen als nächste Stufe. Keine IPC-/Wire-Änderung, keine echte Betriebsbereitschaft. [ANDROID_WEBRTC_LAB.md](ANDROID_WEBRTC_LAB.md).
+
+A3b (10.12.2026): expliziter Einmal-Sender im Simulator-Labor verwendet ausschließlich D10a-Synthesepipeline. Direkte TLS-1.3-Verbindung mit Labor-PKI/ALPN und SDP-Offer/Answer, separates natives UDP-Host-ICE/DTLS-SRTP; Android MediaLabReceiver zählt Frames und Opus-Fortschritt. Kein IPC-/Produkt-Wire-Wechsel. Routenbegrenzung und Grenzen siehe [ANDROID_A3B_MEDIA_LAB.md](ANDROID_A3B_MEDIA_LAB.md).
