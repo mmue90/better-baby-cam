@@ -25,6 +25,34 @@ import java.util.concurrent.atomic.AtomicReference
 internal object WebRtcReceiverProbe {
     private val busy = AtomicBoolean(false)
     private var initialized = false
+    @Volatile private var media: MediaLabReceiver? = null
+    fun cancelMedia() { media?.cancel() }
+    fun startMedia(context: Context,serverId: String,address: String): Boolean {
+        if(!busy.compareAndSet(false,true)) return false
+        val receiver = MediaLabReceiver(context.applicationContext)
+        media = receiver
+        result = "A3b startet …"
+        Thread({
+            var reusable = false
+            try {
+                initialize(context.applicationContext)
+                result = receiver.run(serverId,address) { result = it }
+                reusable = true
+            } catch(e: Exception) {
+                result = "A3b nicht abgeschlossen (${e.javaClass.simpleName()}). App vor weiterem Test neu starten."
+            } catch(e: LinkageError) {
+                result = "Native Bibliothek nicht verfügbar. App neu starten."
+            } finally { media = null; if(reusable) busy.set(false) }
+        },"babycam-media-receiver").apply { isDaemon = true; start() }
+        return true
+    }
+    private fun initialize(context: Context) {
+        if(!initialized) {
+            PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context)
+                .setEnableInternalTracer(false).createInitializationOptions())
+            initialized = true
+        }
+    }
     val running: Boolean get() = busy.get()
     @Volatile var result: String = "Noch nicht ausgeführt. Kein Medienempfang."
         private set
@@ -39,11 +67,7 @@ internal object WebRtcReceiverProbe {
             var outcome = "Empfängerprüfung fehlgeschlagen."
             var cleaned = true
             try {
-                if (!initialized) {
-                    PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(app)
-                        .setEnableInternalTracer(false).createInitializationOptions())
-                    initialized = true
-                }
+                initialize(app)
                 egl = EglBase.create()
                 factory = PeerConnectionFactory.builder()
                     .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
@@ -89,7 +113,7 @@ internal object WebRtcReceiverProbe {
         return true
     }
 
-    private class EmptyObserver : PeerConnection.Observer {
+    internal class EmptyObserver : PeerConnection.Observer {
         override fun onSignalingChange(state: PeerConnection.SignalingState) = Unit
         override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) = Unit
         override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit

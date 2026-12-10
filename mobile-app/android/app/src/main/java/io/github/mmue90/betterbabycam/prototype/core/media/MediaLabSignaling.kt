@@ -70,7 +70,7 @@ internal object MediaLabSignaling {
         candidates.forEach {
             val f = it.split(Regex("\\s+"))
             require(f.size >= 8 && f[1] == "1" && f[2].equals("udp",true) && f[4] == address &&
-                f[5].toIntOrNull() in 1..65535 && f[6] == "typ" && f[7] == "host")
+                (f[5].toIntOrNull() ?: 0) in 1..65535 && f[6] == "typ" && f[7] == "host")
         }
         require(lines.filter { it.startsWith("c=") }.all { it in listOf("c=IN IP4 $address","c=IN IP4 0.0.0.0") })
         require(lines.filter { it.startsWith("a=rtcp:") }.all {
@@ -83,7 +83,7 @@ internal object MediaLabSignaling {
         for ((i,start) in starts.withIndex()) {
             val part = lines.subList(start,starts.getOrElse(i+1) { lines.size })
             val f = part.first().split(Regex("\\s+"))
-            require(f.size >= 4 && f[1] != "0" && f[2] == "UDP/TLS/RTP/SAVPF")
+            require(f.size >= 4 && (f[1] != "0" || "a=bundle-only" in part) && f[2] == "UDP/TLS/RTP/SAVPF")
             require(f[0] in listOf("m=audio","m=video") && seen.add(f[0]))
             require(part.count { it == "a=$direction" } == 1 && "a=rtcp-mux" in part)
             require(part.none { it in listOf("a=sendrecv","a=inactive","a="+if(direction=="sendonly") "recvonly" else "sendonly") })
