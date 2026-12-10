@@ -69,3 +69,7 @@ Alpha-2-Härtung: unvollständige Suche ohne Übernahme, Routenprüfung vor Übe
 ## UI und WebRTC-Empfängerbasis (Alpha-3-Entwicklung)
 
 Überwachung (Liste/Raster), Ereignisse (Filter/Details), Einstellungen. Interne Fehlersteuerung in Kameradetails, Laborimport in Einstellungen, globale Alarmdetails im Statusbereich. Keine echten Medien/Produktkopplung/Fernkonfiguration. WSS-Ereignisse als Textbenachrichtigung; flüchtiges Journal, keine Bilder/Aufzeichnungen. Bei gestoppter Überwachung **Einstellungen → WebRTC-Empfängerprüfung (Labor)** starten: native H.264/Opus-recvonly-SDP-Prüfung, kein Netzwerk-/Decode-Test. Version 0.1.0-alpha.3 / Code 3 vorbereitet, bestehender manueller Release-Prozess unverändert. [Implementierung und Gerätetests](../../docs/ANDROID_WEBRTC_LAB.md).
+
+## Lizenz
+
+Eigener App-Code GPL-3.0-or-later ([Lizenz](../../LICENSE)). Direkte verfügbare Fremdlizenztexte und Projektlizenz in `app/src/main/assets/licenses/`; exakte AAR-/APK-Prüfung, vollständige Hinweise und sichtbare Lizenzseite noch offen. Korrespondierenden Quellcode zur Build-Revision für Empfänger bereitstellen. Siehe [Fremdlizenzinventar](../../THIRD_PARTY_NOTICES.md) und [Lizenzkonzept](../../docs/LICENSING.md).

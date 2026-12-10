@@ -43,3 +43,7 @@ Verbindliche Auswahl: Raspberry Pi OS Lite (64 Bit). Nach Imager und SSH das [In
 ## Externer Relay
 
 Erster Implementierungsentwurf unter [server/](server/README.md) für WSS-Rendezvous und coturn, mit Docker Compose und manuellem GHCR-Workflow. Nicht produktionsfreigegeben; der lokale Simulator bleibt getrennt.
+
+## Lizenzen
+
+Eigener Softwarecode: [GPL-3.0-or-later](LICENSE), eigener Relay-/Signaling-Server: [AGPL-3.0-or-later](server/LICENSE), eigene Dokumentation: [CC-BY-SA-4.0](docs/LICENSE). Kommerzielle Nutzung ist nach den Lizenzbedingungen erlaubt. Geltungsbereich und Rechteinhaber: [COPYRIGHT.md](COPYRIGHT.md), Fremdkomponenten: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), Prüf- und Weitergabepflichten: [Lizenzkonzept](docs/LICENSING.md). Mitwirkung: [CONTRIBUTING.md](CONTRIBUTING.md). Keine Sicherheits- oder Patentfreigabe.

@@ -51,3 +51,7 @@ D9: D9a Sensormodusvergleich, D9b entfällt (keine konfigurierbare Auflösung), 
 D10 (09.12.2026): [WebRTC-Labortransport](CHILD_WEBRTC_D10.md), D10a synthetischer H.264-/Opus-Transport, D10b kodierte Nutzdaten/Zeitbasis, D10c Ereignis-/Peer-Freigaben, D10d zwei Empfänger, D10e Interop/Sicherheit/Regression. D10a implementiert, native Prüfung offen. D9d zurückgestellt. Keine Produktfreigabe.
 
 09.12.2026 Android: Alpha 2 als GitHub-Prerelease vorhanden; Obtainium-Installation laut Nutzer erfolgreich. UI nach APP_REQUIREMENTS.md in Laborstufe umgesetzt, A3a native WebRTC-Empfängerprobe. Nächste Stufen A3b synthetische authentifizierte D10a-Interop, A3c echte Medienfrische/Renderer/R20, A3d Produkt-Pairing/R21/Medienfreigabe. Bestehende Geräte-/Hintergrundtests bleiben offen, kein neues 72-h-Abnahmeziel. Version 0.1.0-alpha.3 vorbereitet, kein Release. [ANDROID_WEBRTC_LAB.md](ANDROID_WEBRTC_LAB.md).
+
+## Lizenz- und Weitergabegate (10.12.2026)
+
+Lizenzmodell GPLv3+/AGPLv3+/CC BY-SA beschlossen. Laufende Lizenzinventarisierung/SBOM in CI; tatsächliche Zielartefakte, vollständige Fremdhinweise, Quellcodezugang, AGPL-Netzwerkangebot, Patent- und Produktsicherheitsprüfung vor externer Verbreitung bzw. kommerziellem Vertrieb. Siehe LICENSING.md. Keine Änderung der technischen Meilensteine.

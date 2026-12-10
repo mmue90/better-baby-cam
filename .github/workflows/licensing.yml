@@ -1,0 +1,69 @@
+name: License inventory and SBOM
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      scan_images:
+        description: 'Zusätzlich Relay- und Simulator-Images lokal bauen und inventarisieren'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: Projektlizenzen prüfen
+        run: python scripts/diagnostics/check_licenses.py
+      - name: Python-Abhängigkeiten inventarisieren
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/license-reports"
+          python -m venv "$RUNNER_TEMP/license-child"
+          "$RUNNER_TEMP/license-child/bin/python" -m pip install -e './child-client[dev]'
+          "$RUNNER_TEMP/license-child/bin/python" -m pip inspect > "$RUNNER_TEMP/license-reports/child-pip.json"
+          python -m venv "$RUNNER_TEMP/license-simulator"
+          "$RUNNER_TEMP/license-simulator/bin/python" -m pip install -r simulator/requirements.txt
+          "$RUNNER_TEMP/license-simulator/bin/python" -m pip inspect > "$RUNNER_TEMP/license-reports/simulator-pip.json"
+      - name: Syft installieren (gepinnt)
+        id: syft
+        uses: anchore/sbom-action/download-syft@e11c554f704a0b820cbf8c51673f6945e0731532
+        with:
+          syft-version: v1.38.0
+      - name: SPDX-SBOM erzeugen
+        env:
+          SYFT: ${{ steps.syft.outputs.cmd }}
+        run: |
+          set -euo pipefail
+          "$SYFT" scan "dir:$GITHUB_WORKSPACE" -o "spdx-json=$RUNNER_TEMP/license-reports/repository.spdx.json"
+          "$SYFT" scan "dir:$RUNNER_TEMP/license-child" -o "spdx-json=$RUNNER_TEMP/license-reports/child.spdx.json"
+          "$SYFT" scan "dir:$RUNNER_TEMP/license-simulator" -o "spdx-json=$RUNNER_TEMP/license-reports/simulator.spdx.json"
+      - name: Optionale Image-SBOMs (kein Push)
+        if: github.event_name == 'workflow_dispatch' && inputs.scan_images
+        env:
+          SYFT: ${{ steps.syft.outputs.cmd }}
+        run: |
+          set -euo pipefail
+          docker build -t babycam-license-relay:ci server
+          docker build -t babycam-license-simulator:ci simulator
+          "$SYFT" scan docker:babycam-license-relay:ci -o "spdx-json=$RUNNER_TEMP/license-reports/relay-image.spdx.json"
+          "$SYFT" scan docker:babycam-license-simulator:ci -o "spdx-json=$RUNNER_TEMP/license-reports/simulator-image.spdx.json"
+      - name: Lizenz-Review-Bericht
+        run: |
+          set -euo pipefail
+          python scripts/diagnostics/check_licenses.py "$RUNNER_TEMP"/license-reports/*.spdx.json | tee "$RUNNER_TEMP/license-reports/review.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: license-inventory-${{ github.sha }}
+          path: ${{ runner.temp }}/license-reports/
+          if-no-files-found: warn

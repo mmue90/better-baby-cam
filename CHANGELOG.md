@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## Lizenzmodell – 10.12.2026
+
+- Nutzerbeschluss: GPL-3.0-or-later (eigener Code), AGPL-3.0-or-later (eigener Relay-/Signaling-Server), CC-BY-SA-4.0 (eigene Doku); Original-Fremdlizenzen bleiben erhalten.
+- Lizenztexte, Geltungsbereich, vorläufiges Fremdlizenzinventar, Mitwirkungsregeln, Paket-/Image-/APK-Lizenzdateien und SBOM-/Lizenz-CI ergänzt. Keine Laufzeitlogik, kein Release oder Deployment. Vollständige Artefaktprüfung, AGPL-Quellcodeangebot, App-Lizenzseite und H.264-Patentklärung offen.
+
 ## Android 0.1.0-alpha.3 (Entwicklungsstand, 09.12.2026)
 
 - UI gemäß APP_REQUIREMENTS: drei Navigationen, persistente Liste/Raster, Kameradetails, Statusfarben mit Vorrang für Fehler, globaler Alarmstatus, flüchtiger gefilterter Ereignisverlauf und separater Text-Ereigniskanal. Produkt-Pairing/R22/R23, Live-/Vollbild und Vorschau offen. Keine Aufzeichnung.

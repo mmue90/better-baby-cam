@@ -105,3 +105,7 @@ Referenzen: https://manpages.debian.org/trixie/coturn/turnserver.1.en.html und h
 ### GHCR-Veröffentlichung
 
 Siehe [Veröffentlichungsanleitung](RELEASE.md). Nativer AMD64-Build mit vollständigen Tests und separater Artefaktprüfung; das exakt getestete Image wird ohne erneuten Build veröffentlicht. Nur manuell auf main mit publish=true; Standard ist ein Testlauf ohne Registry-Schreibzugriff. Kein automatischer Rollout.
+
+## Lizenz
+
+Eigener Server-Code AGPL-3.0-or-later, siehe [LICENSE](LICENSE) und [Fremdhinweise](THIRD_PARTY_NOTICES.md). coturn bleibt BSD-3-Clause, Debian- und Python-Pakete behalten ihre Lizenzen. Vor externer Weitergabe vollständigen korrespondierenden Quellcode anbieten; bei modifiziertem Netzwerkbetrieb das deutlich sichtbare Quellcodeangebot gemäß AGPL § 13 sicherstellen. Der private Repo-Link allein genügt nicht. Umsetzung des Angebots und vollständige Image-Prüfung offen; siehe [Lizenzkonzept](../docs/LICENSING.md).
