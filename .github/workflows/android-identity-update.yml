@@ -5,11 +5,13 @@ on:
       - 'mobile-app/android/**'
       - '.github/workflows/android-identity-update.yml'
       - 'simulator/lab/pki.py'
+      - 'child-client/scripts/repack_lab_identity.py'
   pull_request:
     paths:
       - 'mobile-app/android/**'
       - '.github/workflows/android-identity-update.yml'
       - 'simulator/lab/pki.py'
+      - 'child-client/scripts/repack_lab_identity.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -112,6 +114,15 @@ jobs:
           fixture43=mobile-app/android/app/src/androidTest/assets/identity-pi43
           mkdir -p "$fixture43"
           cp "$RUNNER_TEMP/identity-pi43-pki/client-1/"{client.p12,ca.pem,peers.json} "$fixture43/"
+          # Dieselbe Identität über die auch auf dem Pi verwendbare Laborhilfe neu verpacken.
+          PYTHONPATH=child-client/scripts "$RUNNER_TEMP/identity-pi43-venv/bin/python" - <<'PY'
+          import os
+          from pathlib import Path
+          from repack_lab_identity import repackage
+          source = Path(os.environ["RUNNER_TEMP"]) / "identity-pi43-pki/client-1"
+          repackage(source,b"temporary-identity-update-fixture",source/"client-repacked.p12")
+          PY
+          cp "$RUNNER_TEMP/identity-pi43-pki/client-1/client-repacked.p12" "$fixture43/"
           git worktree add --detach "$RUNNER_TEMP/babycam-alpha4" refs/tags/android-v0.1.0-alpha.4
           gradle --no-daemon -p "$RUNNER_TEMP/babycam-alpha4/mobile-app/android" :app:assembleDebug
           gradle --no-daemon -p mobile-app/android :app:assembleDebug :app:assembleDebugAndroidTest

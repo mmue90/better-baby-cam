@@ -66,12 +66,27 @@ class IdentityUpdateInstrumentation : Instrumentation() {
                     verify()
                     val chars = "temporary-identity-update-fixture".toCharArray()
                     val folder = "identity-pi43"
-                    val piIdentity = try {
-                        CertificateImporter.import(asset("client.p12",folder),chars,
-                            asset("ca.pem",folder),asset("peers.json",folder))
+                    try {
+                        fun importFile(name: String) = CertificateImporter.import(
+                            asset(name,folder),chars,asset("ca.pem",folder),asset("peers.json",folder))
+                        // Das Original ist nachweislich in API 35 mit KEY_ENTRY abgelehnt worden.
+                        // Andere Provider dürfen es akzeptieren, aber nie falsch validieren.
+                        val original = runCatching { importFile("client.p12") }
+                        val failure = original.exceptionOrNull()
+                        if(failure != null) {
+                            check(failure is io.github.mmue90.betterbabycam.prototype.core.security.IdentityImportException &&
+                                failure.stage == io.github.mmue90.betterbabycam.prototype.core.security.ImportStage.KEY_ENTRY)
+                            result.putString("original43","rejected_KEY_ENTRY")
+                        } else {
+                            result.putString("original43","accepted")
+                        }
+                        val repaired = importFile("client-repacked.p12")
+                        CertificateRules.keyMatches(repaired.privateKey,repaired.leaf)
+                        check(repaired.manifest != expected.manifest)
+                        original.getOrNull()?.let { check(it.manifest == repaired.manifest &&
+                            it.leaf == repaired.leaf && it.ca == repaired.ca) }
+                        result.putString("repacked43","accepted")
                     } finally { chars.fill('\u0000') }
-                    CertificateRules.keyMatches(piIdentity.privateKey,piIdentity.leaf)
-                    check(piIdentity.manifest != expected.manifest)
                     // Nur prüfen, nicht speichern: der alte Bestand muss unverändert bleiben.
                     verify()
                 }
