@@ -10,6 +10,7 @@ import io.github.mmue90.betterbabycam.prototype.core.security.IdentityStore
 import io.github.mmue90.betterbabycam.prototype.core.security.TlsContextFactory
 import org.webrtc.DefaultVideoDecoderFactory
 import org.webrtc.EglBase
+import org.webrtc.IceCandidate
 import org.webrtc.MediaConstraints
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
@@ -19,6 +20,7 @@ import org.webrtc.SessionDescription
 import org.webrtc.VideoTrack
 import org.webrtc.VideoSink
 import java.util.concurrent.atomic.AtomicLong
+import java.net.DatagramSocket
 import java.net.InetSocketAddress
 import java.net.Socket
 import javax.net.ssl.SSLSocket
@@ -45,8 +47,11 @@ internal class MediaLabReceiver(private val context: Context) {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         val wifi = mediaPrepare(MediaPrepIssue.WIFI_SELECTION) { selector.wifiNetwork() }
         val route = mediaPrepare(MediaPrepIssue.LOCAL_ROUTE) { selector.select(ip) }
-        // Normales Heim-WLAN ist erlaubt. Native ICE verwendet nicht die Java-SocketFactory:
-        // WLAN-Adapterfilter, lokale SDP-/Paarprüfung und Routenwächter bleiben erforderlich.
+        // ANY ist der native Fallback bei fehlender Interface-Enumeration, kein
+        // Freibrief für fremde Kandidaten. Nur bei bestätigtem WLAN-Standardnetz.
+        val allowDefaultIce = cm.activeNetwork == wifi
+        // Native ICE verwendet nicht die Java-SocketFactory. Die direkte Route,
+        // SDP-/Paarprüfung und Netzüberwachung bleiben erforderlich.
         fun isolationIssue(): MediaPrepIssue? {
             val active = cm.activeNetwork
             val default = when(active) {
@@ -68,7 +73,7 @@ internal class MediaLabReceiver(private val context: Context) {
                     else -> null
                 }
             }.filterNotNull()
-            return mediaIsolationIssue(route.stillValid(),default,competitors)
+            return mediaIsolationIssue(route.stillValid(),default,competitors,allowDefaultIce)
         }
         val end = SystemClock.elapsedRealtime()+90000
         fun checkRun() {
@@ -102,6 +107,8 @@ internal class MediaLabReceiver(private val context: Context) {
         var tlsSocket: SSLSocket? = null
         var track: VideoTrack? = null
         val decoded = AtomicLong(0)
+        val iceCallbacks = AtomicLong(0)
+        var udpProbePassed = false
         // Kein Frame wird behalten oder angezeigt; der Sink aktiviert den Decode-Pfad.
         val sink = VideoSink { decoded.incrementAndGet() }
         var phase = "mTLS"
@@ -113,7 +120,15 @@ internal class MediaLabReceiver(private val context: Context) {
             tlsSocket = tls
             tls.soTimeout = 10000
             val local = checkNotNull(tls.localAddress.hostAddress)
-            LocalAddress.parse(local)
+            val localIp = LocalAddress.parse(local)
+            checkRun()
+            phase = "ICE-UDP-Lokaltest"
+            // Prüft nur die lokale Socket-Erzeugung und WLAN-Bindung; sendet keine Daten.
+            DatagramSocket(null).use { udp ->
+                udp.bind(InetSocketAddress(localIp,0))
+                wifi.bindSocket(udp)
+            }
+            udpProbePassed = true
             checkRun()
             phase = "Offer"
             val offer = checkNotNull(MediaLabSignaling.read(tls.inputStream,"offer",::checkRun))
@@ -124,19 +139,25 @@ internal class MediaLabReceiver(private val context: Context) {
             egl = EglBase.create()
             factory = PeerConnectionFactory.builder()
                 .setOptions(PeerConnectionFactory.Options().apply {
-                    // ADAPTER_TYPE_WIFI = 1 << 1. Keine anderen bekannten Adapter.
-                    networkIgnoreMask = Int.MAX_VALUE and (1 shl 1).inv()
+                    networkIgnoreMask = mediaIceIgnoreMask(allowDefaultIce)
                 })
                 .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
                 .createPeerConnectionFactory()
             val config = PeerConnection.RTCConfiguration(emptyList()).apply {
                 sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
                 bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
+                iceTransportsType = PeerConnection.IceTransportsType.ALL
                 tcpCandidatePolicy = PeerConnection.TcpCandidatePolicy.DISABLED
                 disableIPv6OnWifi = true
                 maxIPv6Networks = 0
             }
-            val connection = checkNotNull(factory.createPeerConnection(config,WebRtcReceiverProbe.EmptyObserver()))
+            val observer = object : PeerConnection.Observer by WebRtcReceiverProbe.EmptyObserver() {
+                override fun onIceCandidate(candidate: IceCandidate) {
+                    // Nur Anzahl, niemals Adressen oder ICE-Zugangsdaten speichern/protokollieren.
+                    iceCallbacks.incrementAndGet()
+                }
+            }
+            val connection = checkNotNull(factory.createPeerConnection(config,observer))
             peer = connection
             fun waitFor(predicate: () -> Boolean,ms: Long) {
                 val deadline = SystemClock.elapsedRealtime()+ms
@@ -230,7 +251,11 @@ internal class MediaLabReceiver(private val context: Context) {
                 if(cancelled.get()) "A3b abgebrochen (Netzwechsel, Frist oder Stop)." else
                     "A3b fehlgeschlagen: $phase (" +
                         (if(e is MediaSdpException) e.issue.name else e.javaClass.simpleName) +
-                        "). Keine reale Überwachung."
+                        ")." + (if(e is MediaSdpException && e.issue == SdpIssue.NO_CANDIDATES)
+                            " ICE-Callbacks: ${iceCallbacks.get()}; UDP-Lokaltest: " +
+                                (if(udpProbePassed) "OK" else "nicht bestätigt") +
+                                "; Standardrouten-Fallback: " + (if(allowDefaultIce) "aktiv." else "inaktiv.")
+                            else "") + " Keine reale Überwachung."
         } finally {
             finished.set(true); guard.interrupt()
             runCatching { socket.getAndSet(null)?.close() }

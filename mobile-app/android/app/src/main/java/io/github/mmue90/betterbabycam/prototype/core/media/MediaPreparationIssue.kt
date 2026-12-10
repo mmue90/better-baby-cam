@@ -14,6 +14,7 @@ internal enum class MediaPrepIssue(private val description: String) {
     LOCAL_ROUTE("Keine zulässige direkte WLAN-Route zum Sender."),
     ROUTE_CHANGED("WLAN oder direkte Route nicht mehr bestätigt."),
     OTHER_DEFAULT_NETWORK("Android verwendet ein anderes Standardnetz. WLAN als Standardnetz auswählen."),
+    ICE_DEFAULT_ROUTE_LOST("WLAN nicht mehr als Standardnetz bestätigt. ICE-Standardrouten-Fallback beendet."),
     CELLULAR("Mobilfunknetz aktiv, ohne dass WLAN als Standardnetz bestätigt ist."),
     VPN("Zusätzliches VPN aktiv."),
     ETHERNET("Zusätzliches Ethernet-Netz aktiv."),
@@ -51,8 +52,10 @@ internal fun mediaIsolationIssue(
     routeValid: Boolean,
     default: MediaDefaultNetwork,
     competitors: List<MediaPrepIssue>,
+    defaultRouteRequired: Boolean = false,
 ): MediaPrepIssue? = when {
     !routeValid -> MediaPrepIssue.ROUTE_CHANGED
     default == MediaDefaultNetwork.OTHER -> MediaPrepIssue.OTHER_DEFAULT_NETWORK
+    defaultRouteRequired && default != MediaDefaultNetwork.WIFI -> MediaPrepIssue.ICE_DEFAULT_ROUTE_LOST
     else -> competitors.firstOrNull { it != MediaPrepIssue.CELLULAR || default != MediaDefaultNetwork.WIFI }
 }
