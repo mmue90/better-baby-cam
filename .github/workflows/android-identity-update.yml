@@ -15,7 +15,8 @@ permissions:
   contents: read
 jobs:
   update:
-    runs-on: ubuntu-latest
+    # Explizite LTS-Basis statt wechselndem ubuntu-latest (zuletzt 26.04).
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -32,6 +33,26 @@ jobs:
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0 emulator system-images;android-35;google_apis;x86_64'
+      - name: Linux-Laufzeitbibliotheken und Emulator-Vorprüfung
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Explizite Host-Abhängigkeiten; auch -noaudio benötigt libpulse.so.0.
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libpulse0 libasound2t64 libnss3 libgl1 libegl1 libglu1-mesa \
+            libx11-6 libx11-xcb1 libxcb1 libxcursor1 libxcomposite1 \
+            libxdamage1 libxi6 libxtst6 libxrandr2 libxkbfile1 libxkbcommon-x11-0
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          emulator="$ANDROID_HOME/emulator/emulator"
+          # Der Launcher konfiguriert seine gebündelten Bibliothekspfade selbst.
+          # Bei Fehlern zusätzlich native Loader-Diagnose ausgeben.
+          if ! "$emulator" -version || ! "$emulator" -accel-check; then
+            echo "::error::Emulator-Vorprüfung fehlgeschlagen"
+            ldd "$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64" || true
+            exit 1
+          fi
       - name: Test-PKI und zwei APK-Versionen mit demselben temporären Debugschlüssel
         shell: bash
         run: |
@@ -58,11 +79,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -e /dev/kvm
-          sudo chmod a+rw /dev/kvm
           emulator="$ANDROID_HOME/emulator/emulator"
-          "$emulator" -version
-          "$emulator" -accel-check
           adb start-server
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name babycam-update --package 'system-images;android-35;google_apis;x86_64'
           # Headless-Software-Rendering statt veraltetem swiftshader_indirect.
