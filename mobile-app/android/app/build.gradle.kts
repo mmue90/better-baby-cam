@@ -12,6 +12,7 @@ android {
     defaultConfig {
         applicationId = "io.github.mmue90.betterbabycam.prototype"
         minSdk = 29
+        testInstrumentationRunner = "io.github.mmue90.betterbabycam.prototype.IdentityUpdateInstrumentation"
         targetSdk = 35
         versionCode = providers.gradleProperty("prototypeVersionCode").get().toInt()
         versionName = providers.gradleProperty("prototypeVersion").get()
