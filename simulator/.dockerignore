@@ -4,3 +4,8 @@
 !lab/
 !lab/*.py
 lab/__pycache__/
+
+!LICENSE
+!THIRD_PARTY_NOTICES.md
+!licenses/
+!licenses/*.txt

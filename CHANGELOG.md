@@ -1,5 +1,14 @@
 # Änderungshistorie
 
+## Android 0.1.0-alpha.4 (Entwicklungsstand, 10.12.2026)
+
+- A3b: separates mTLS-/ALPN-Signaling mit synthetischem D10a-Sender, native Android-Decode-/Opus-/ICE-Statistik, begrenzter 15-s-Vordergrundtest und Abbruch. Kein echter Medienzugriff, kein Renderer, keine Aufzeichnung. Sieben neue JVM- und drei Python-Profilmethoden; native Linux-GStreamer-Interop erfolgreich. Erster Kotlin-Compilefehler korrigiert, finale CI und Smartphone/Pi-/WLAN-Test offen. VersionCode 4 vorbereitet, kein Release.
+
+## Lizenzmodell – 10.12.2026
+
+- Nutzerbeschluss: GPL-3.0-or-later (eigener Code), AGPL-3.0-or-later (eigener Relay-/Signaling-Server), CC-BY-SA-4.0 (eigene Doku); Original-Fremdlizenzen bleiben erhalten.
+- Lizenztexte, Geltungsbereich, vorläufiges Fremdlizenzinventar, Mitwirkungsregeln, Paket-/Image-/APK-Lizenzdateien und SBOM-/Lizenz-CI ergänzt. Keine Laufzeitlogik, kein Release oder Deployment. Vollständige Artefaktprüfung, AGPL-Quellcodeangebot, App-Lizenzseite und H.264-Patentklärung offen.
+
 ## Android 0.1.0-alpha.3 (Entwicklungsstand, 09.12.2026)
 
 - UI gemäß APP_REQUIREMENTS: drei Navigationen, persistente Liste/Raster, Kameradetails, Statusfarben mit Vorrang für Fehler, globaler Alarmstatus, flüchtiger gefilterter Ereignisverlauf und separater Text-Ereigniskanal. Produkt-Pairing/R22/R23, Live-/Vollbild und Vorschau offen. Keine Aufzeichnung.

@@ -1,0 +1,208 @@
+package io.github.mmue90.betterbabycam.prototype.core.media
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.SystemClock
+import io.github.mmue90.betterbabycam.prototype.core.network.LocalAddress
+import io.github.mmue90.betterbabycam.prototype.core.network.NetworkSelector
+import io.github.mmue90.betterbabycam.prototype.core.security.IdentityStore
+import io.github.mmue90.betterbabycam.prototype.core.security.TlsContextFactory
+import org.webrtc.DefaultVideoDecoderFactory
+import org.webrtc.EglBase
+import org.webrtc.MediaConstraints
+import org.webrtc.PeerConnection
+import org.webrtc.PeerConnectionFactory
+import org.webrtc.RTCStatsReport
+import org.webrtc.SdpObserver
+import org.webrtc.SessionDescription
+import org.webrtc.VideoTrack
+import org.webrtc.VideoSink
+import java.util.concurrent.atomic.AtomicLong
+import java.net.InetSocketAddress
+import java.net.Socket
+import javax.net.ssl.SSLSocket
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+
+// Nur sichtbarer, beaufsichtigter synthetischer Test. Keine Produktfreigabe,
+// kein Medienmitschnitt, keine Kameratracks, keine externe ICE-Infrastruktur.
+internal class MediaCleanupException : IllegalStateException("Native Bereinigung nicht bestätigt")
+
+internal class MediaLabReceiver(private val context: Context) {
+    private val cancelled = AtomicBoolean(false)
+    private val socket = AtomicReference<Socket?>(null)
+    fun cancel() {
+        cancelled.set(true)
+        runCatching { socket.get()?.close() }
+    }
+
+    @Suppress("DEPRECATION")
+    fun run(serverId: String, address: String, progress: (String) -> Unit): String {
+        val ip = LocalAddress.parse(address)
+        val selector = NetworkSelector(context)
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val wifi = selector.wifiNetwork()
+        val route = selector.select(ip)
+        // Native ICE verwendet nicht die Java-SocketFactory. Deshalb in A3b
+        // nur ein isoliertes WLAN ohne konkurrierende aktive IP-Netze zulassen.
+        fun isolated(): Boolean = route.stillValid() && cm.activeNetwork == wifi &&
+            cm.allNetworks.all { n -> n == wifi || cm.getNetworkCapabilities(n)?.let {
+                !it.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+                    !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                    !it.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) &&
+                    !it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            } == true }
+        val end = SystemClock.elapsedRealtime()+90000
+        fun checkRun() {
+            check(!cancelled.get()) { "Abgebrochen" }
+            check(SystemClock.elapsedRealtime()<end) { "Gesamtfrist" }
+            check(isolated()) { "WLAN nicht isoliert oder geändert" }
+        }
+        checkRun()
+        val identity = checkNotNull(IdentityStore(context).load()) { "Laboridentität fehlt" }
+        val tlsContext = TlsContextFactory.create(identity,serverId)
+        val raw = route.socket()
+        socket.set(raw)
+        val finished = AtomicBoolean(false)
+        val guard = Thread({
+            while (!finished.get()) {
+                if (runCatching { checkRun() }.isFailure) { cancel(); break }
+                try { Thread.sleep(200) } catch (_: InterruptedException) { break }
+            }
+        },"babycam-media-guard").apply { isDaemon = true; start() }
+        var egl: EglBase? = null
+        var factory: PeerConnectionFactory? = null
+        var peer: PeerConnection? = null
+        var tlsSocket: SSLSocket? = null
+        var track: VideoTrack? = null
+        val decoded = AtomicLong(0)
+        // Kein Frame wird behalten oder angezeigt; der Sink aktiviert den Decode-Pfad.
+        val sink = VideoSink { decoded.incrementAndGet() }
+        var phase = "mTLS"
+        var cleanupFailed = false
+        try {
+            progress("A3b: authentifiziere Labor-Sender …")
+            raw.connect(InetSocketAddress(ip,tlsContext.peer.port),5000)
+            val tls = tlsContext.authenticate(raw,MEDIA_LAB_ALPN)
+            tlsSocket = tls
+            tls.soTimeout = 10000
+            val local = checkNotNull(tls.localAddress.hostAddress)
+            LocalAddress.parse(local)
+            checkRun()
+            phase = "Offer"
+            val offer = checkNotNull(MediaLabSignaling.read(tls.inputStream,"offer",::checkRun))
+            MediaLabSignaling.validateSdp(offer,address,"sendonly")
+            progress("A3b: authentifiziertes Offer, ICE/DTLS …")
+            egl = EglBase.create()
+            factory = PeerConnectionFactory.builder()
+                .setOptions(PeerConnectionFactory.Options().apply {
+                    // ADAPTER_TYPE_WIFI = 1 << 1. Keine anderen bekannten Adapter.
+                    networkIgnoreMask = Int.MAX_VALUE and (1 shl 1).inv()
+                })
+                .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
+                .createPeerConnectionFactory()
+            val config = PeerConnection.RTCConfiguration(emptyList()).apply {
+                sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+                bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
+                tcpCandidatePolicy = PeerConnection.TcpCandidatePolicy.DISABLED
+                disableIPv6OnWifi = true
+                maxIPv6Networks = 0
+            }
+            val connection = checkNotNull(factory.createPeerConnection(config,WebRtcReceiverProbe.EmptyObserver()))
+            peer = connection
+            fun waitFor(predicate: () -> Boolean,ms: Long) {
+                val deadline = SystemClock.elapsedRealtime()+ms
+                while (!predicate()) {
+                    checkRun()
+                    check(SystemClock.elapsedRealtime()<deadline)
+                    Thread.sleep(50)
+                }
+                checkRun()
+            }
+            fun setDescription(description: SessionDescription,remote: Boolean) {
+                val done = CountDownLatch(1)
+                val success = AtomicBoolean(false)
+                val observer = object : SdpObserver {
+                    override fun onCreateSuccess(sdp: SessionDescription) = Unit
+                    override fun onCreateFailure(error: String) = Unit
+                    override fun onSetSuccess() { success.set(true); done.countDown() }
+                    override fun onSetFailure(error: String) { done.countDown() }
+                }
+                if(remote) connection.setRemoteDescription(observer,description)
+                else connection.setLocalDescription(observer,description)
+                waitFor({ done.count == 0L },8000)
+                check(success.get())
+            }
+            phase = "SDP-Answer"
+            connection.setAudioRecording(false)
+            setDescription(SessionDescription(SessionDescription.Type.OFFER,offer),true)
+            track = connection.receivers.mapNotNull { it.track() as? VideoTrack }.single()
+            track.addSink(sink)
+            val answer = AtomicReference<SessionDescription?>()
+            val done = CountDownLatch(1)
+            connection.createAnswer(object : SdpObserver {
+                override fun onCreateSuccess(sdp: SessionDescription) { answer.set(sdp); done.countDown() }
+                override fun onCreateFailure(error: String) { done.countDown() }
+                override fun onSetSuccess() = Unit
+                override fun onSetFailure(error: String) = Unit
+            },MediaConstraints())
+            waitFor({ done.count == 0L },8000)
+            setDescription(checkNotNull(answer.getAndSet(null)),false)
+            waitFor({ connection.iceGatheringState() == PeerConnection.IceGatheringState.COMPLETE },10000)
+            val localSdp = checkNotNull(connection.localDescription).description
+            MediaLabSignaling.validateSdp(localSdp,local,"recvonly")
+            MediaLabSignaling.write(tls.outputStream,"answer",localSdp)
+            phase = "ICE/DTLS"
+            waitFor({ connection.connectionState() == PeerConnection.PeerConnectionState.CONNECTED },15000)
+            fun stats(): MediaProgress {
+                checkRun()
+                check(connection.connectionState()==PeerConnection.PeerConnectionState.CONNECTED)
+                val report = AtomicReference<RTCStatsReport?>()
+                connection.getStats { report.set(it) }
+                waitFor({ report.get()!=null },3000)
+                return MediaProgress.from(checkNotNull(report.get()).statsMap,local,address)
+            }
+            phase = "Medienfortschritt"
+            val firstDeadline = SystemClock.elapsedRealtime()+8000
+            var initial = stats()
+            while (initial.frames <= 0 || initial.samples <= 0 || initial.audioPackets <= 0 || decoded.get() <= 0) {
+                check(SystemClock.elapsedRealtime()<firstDeadline)
+                Thread.sleep(250); initial = stats()
+            }
+            val started = SystemClock.elapsedRealtime()
+            val sinkStart = decoded.get()
+            var last = initial
+            while (SystemClock.elapsedRealtime()-started < 15000) {
+                Thread.sleep(1000)
+                val next = stats()
+                check(next.frames >= last.frames && next.samples >= last.samples && next.audioPackets >= last.audioPackets)
+                last = next
+                progress("A3b: synthetischer Empfang · ${last.frames-initial.frames} Bilder · ${last.samples-initial.samples} Audiosamples")
+            }
+            val elapsed = (SystemClock.elapsedRealtime()-started)/1000.0
+            val fps = (last.frames-initial.frames)/elapsed
+            val audioRate = (last.samples-initial.samples)/elapsed
+            val sinkFps = (decoded.get()-sinkStart)/elapsed
+            val packetsPerSecond = (last.audioPackets-initial.audioPackets)/elapsed
+            check(fps in 20.0..30.0 && sinkFps in 20.0..30.0 && audioRate in 40000.0..56000.0 && packetsPerSecond >= 35.0)
+            phase = "Sender-Cleanup"
+            MediaLabSignaling.write(tls.outputStream,"stop")
+            MediaLabSignaling.read(tls.inputStream,"done",::checkRun)
+            return "A3b: 15-s-Labortest erfolgreich · %.1f Bilder/s · %.0f Audiosamples/s · direktes Host-ICE-Paar bestätigt. Hörbarkeit separat prüfen.".format(java.util.Locale.GERMANY,fps,audioRate)
+        } catch (e: Exception) {
+            return if(cancelled.get()) "A3b abgebrochen (Netzwechsel, Frist oder Stop)." else
+                "A3b fehlgeschlagen: $phase (${e.javaClass.simpleName}). Keine reale Überwachung."
+        } finally {
+            finished.set(true); guard.interrupt()
+            runCatching { socket.getAndSet(null)?.close() }
+            runCatching { tlsSocket?.close() }
+            try { track?.removeSink(sink) } catch (_: Exception) { cleanupFailed = true }
+            try { peer?.dispose() } catch (_: Exception) { cleanupFailed = true }
+            try { factory?.dispose() } catch (_: Exception) { cleanupFailed = true }
+            try { egl?.release() } catch (_: Exception) { cleanupFailed = true }
+            if(cleanupFailed) throw MediaCleanupException()
+        }
+    }
+}

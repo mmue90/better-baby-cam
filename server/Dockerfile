@@ -29,6 +29,7 @@ LABEL io.github.mmue90.better-baby-cam.coturn.version="4.19.2" \
       io.github.mmue90.better-baby-cam.coturn.revision="32d62f3be6180bd9e870e5d5bb4c047075b4627c"
 WORKDIR /app
 COPY signaling/relay.py /app/relay.py
+COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/better-baby-cam-relay/
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 10001:10001
 EXPOSE 8443/tcp 3478/tcp 3478/udp 5349/tcp 49160-49259/udp

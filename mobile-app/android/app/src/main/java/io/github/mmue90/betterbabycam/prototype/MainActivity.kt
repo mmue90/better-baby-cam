@@ -72,6 +72,8 @@ class MainActivity : Activity() {
     private lateinit var gridButton: Button
     private lateinit var webRtcStatus: TextView
     private lateinit var webRtcButton: Button
+    private lateinit var mediaLabButton: Button
+    private lateinit var mediaCancelButton: Button
     private val cameraDetails = MutableList(4) { "Nicht verfügbar" }
     private var page = 0
     private var gridMode = false
@@ -236,6 +238,8 @@ class MainActivity : Activity() {
         label("Diagnose / App-Informationen",18f)
         label("Build: ${BuildConfig.LAB_BUILD_REVISION.take(12)}",13f)
         webRtcButton = button("WebRTC-Empfängerprüfung (Labor)") { runWebRtcProbe() }
+        mediaLabButton = button("A3b – synthetischer Medienempfang (15 s)") { startMediaLab() }
+        mediaCancelButton = button("Medien-Labortest abbrechen") { WebRtcReceiverProbe.cancelMedia() }
         webRtcStatus = label("",14f)
         timing = label("",15f)
         history = label("",13f)
@@ -263,6 +267,7 @@ class MainActivity : Activity() {
     }
 
     private fun showPage(index: Int) {
+        if(index != 2) WebRtcReceiverProbe.cancelMedia()
         page = index
         pages.forEachIndexed { i,v -> v.visibility = if(i == page) View.VISIBLE else View.GONE }
         navButtons.forEachIndexed { i,b ->
@@ -397,6 +402,39 @@ class MainActivity : Activity() {
         isAllCaps = false
         setOnClickListener { action() }
         content.addView(this)
+    }
+
+    private fun startMediaLab() {
+        if(LabRuntime.state.running || setupLoading || WebRtcReceiverProbe.running) return
+        setupLoading = true; render()
+        Thread({
+            val result = runCatching {
+                val manifest = checkNotNull(IdentityStore(applicationContext).load()).manifest
+                manifest to ServerAddressStore(applicationContext).load(manifest)
+            }
+            runOnUiThread {
+                setupLoading = false
+                if(isDestroyed || isFinishing || !lifecycleActive || page != 2 || LabRuntime.state.running) return@runOnUiThread
+                render()
+                val (manifest,addresses) = result.getOrElse {
+                    Toast.makeText(this,"Laboridentität und Serveradresse zuerst einrichten.",Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val peers = manifest.peers.filter { it.id in addresses }
+                if(peers.isEmpty()) { Toast.makeText(this,"Serveradresse zuerst speichern.",Toast.LENGTH_LONG).show(); return@runOnUiThread }
+                AlertDialog.Builder(this).setTitle("A3b · nur isoliertes Test-WLAN")
+                    .setMessage("Mobilfunk und VPN ausschalten. Nur synthetischen D10a-Sender starten, keinen gewöhnlichen WSS-Server am selben Port. Testton bei geeigneter Lautstärke prüfen. Keine echte Überwachung.")
+                    .setNegativeButton("Abbrechen",null)
+                    .setPositiveButton("Server wählen") { _,_ ->
+                        AlertDialog.Builder(this).setTitle("Provisionierten Medien-Sender wählen")
+                            .setItems(peers.map { "${addresses[it.id]}:${it.port}" }.toTypedArray()) { _,i ->
+                                if(lifecycleActive && page == 2 && !LabRuntime.state.running && !setupLoading) {
+                                    WebRtcReceiverProbe.startMedia(applicationContext,peers[i].id,addresses.getValue(peers[i].id)); render()
+                                }
+                            }.setNegativeButton("Abbrechen",null).show()
+                    }.show()
+            }
+        },"babycam-media-setup").apply { isDaemon = true; start() }
     }
 
     private fun runWebRtcProbe() {
@@ -656,10 +694,12 @@ class MainActivity : Activity() {
         startNetwork.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running
         connectionSettingsButton.isEnabled = startNetwork.isEnabled
         webRtcButton.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running
+        mediaLabButton.isEnabled = webRtcButton.isEnabled
+        mediaCancelButton.isEnabled = WebRtcReceiverProbe.mediaRunning
         webRtcStatus.text = WebRtcReceiverProbe.result
         alarmSettingsButton.isEnabled = !state.running && !setupLoading
         alarmSettingsButton.text = "Alarmierung: ${AlarmSettings(this).category().label}"
-        identityButton.isEnabled = !state.running && !setupLoading
+        identityButton.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running
         stop.isEnabled = state.running
         test.isEnabled = state.running
         cameraStatus.forEachIndexed { index, view ->
@@ -721,6 +761,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         lifecycleActive = false
+        WebRtcReceiverProbe.cancelMedia()
         discovery?.cancel()
         networkDialog?.dismiss()
         detailDialog?.dismiss()
