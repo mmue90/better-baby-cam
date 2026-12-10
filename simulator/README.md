@@ -123,3 +123,7 @@ python -m unittest discover -s tests -v
 ```
 
 Unit- und TCP/TLS/WSS-Integrationstests sind Teilnachweise T39/T41/T42/T44, keine Abnahme. Die Integrationstests starten den echten Simulator auf Loopback mit frisch erzeugter temporärer PKI; kein GitHub-Secret und kein Schlüsselartefakt. CI führt zusätzlich einen mTLS-/Hello-/Status-/HB-/ACK-Test gegen das gebaute Docker-Image aus. Testergebnis siehe GitHub Actions zum jeweiligen Commit. Offen bleiben Android-Interop, mDNS im echten WLAN, Ressourcenmessung, Android-Zertifikatsimport und reale Alarmzeiten. Loopback ist nur für diese Tests mit mdns=false vorgesehen. Vier angenommene TCP-Sockets insgesamt (einschließlich aktiver Sitzung), mit TLS-/Upgrade-Fristen. Die Eindeutigkeit von request_id über eine beliebig lange Sitzung liegt beim Sender; der Simulator spiegelt die ID ohne unbegrenzte Historie. Diese Empfängerprüfgrenze ist im Review zu bewerten. Kein Einsatz am Kind.
+
+## Separater A3b-WebRTC-Sender
+
+Der einmalige synthetische D10a-Sender `lab.webrtc_sender` ist kein Bestandteil des normalen Docker-WSS-Dienstes. Er benötigt den Kinderclient-Checkout (PYTHONPATH) und native GI/GStreamer-Pakete sowie vorhandene cryptography-PKI-Bausteine. Nur isoliertes Testnetz, kein Kamera-/Mikrofonzugriff, kein Auto-Start. [A3b-Aufbau und Android-Test](../docs/ANDROID_A3B_MEDIA_LAB.md).

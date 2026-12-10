@@ -55,3 +55,5 @@ D10 (09.12.2026): [WebRTC-Labortransport](CHILD_WEBRTC_D10.md), D10a synthetisch
 ## Lizenz- und Weitergabegate (10.12.2026)
 
 Lizenzmodell GPLv3+/AGPLv3+/CC BY-SA beschlossen. Laufende Lizenzinventarisierung/SBOM in CI; tatsächliche Zielartefakte, vollständige Fremdhinweise, Quellcodezugang, AGPL-Netzwerkangebot, Patent- und Produktsicherheitsprüfung vor externer Verbreitung bzw. kommerziellem Vertrieb. Siehe LICENSING.md. Keine Änderung der technischen Meilensteine.
+
+10.12.2026 Android A3b: synthetischer D10a-Sender mit direktem mTLS/ALPN, Android-Empfänger mit tatsächlichem Decode-Sink und Medien-/Routenstatistik, native Linux-Interop erfolgreich, Smartphone/Pi-Interop offen. Alpha 4 vorbereitet, kein Release. A3c Renderer/Medienfrische/R20 nach Gerätebefund; A3d Produktfreigaben/R21. [A3b](ANDROID_A3B_MEDIA_LAB.md).

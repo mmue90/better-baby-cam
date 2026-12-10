@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## Android 0.1.0-alpha.4 (Entwicklungsstand, 10.12.2026)
+
+- A3b: separates mTLS-/ALPN-Signaling mit synthetischem D10a-Sender, native Android-Decode-/Opus-/ICE-Statistik, begrenzter 15-s-Vordergrundtest und Abbruch. Kein echter Medienzugriff, kein Renderer, keine Aufzeichnung. Sieben neue JVM- und drei Python-Profilmethoden; native Linux-GStreamer-Interop erfolgreich. Erster Kotlin-Compilefehler korrigiert, finale CI und Smartphone/Pi-/WLAN-Test offen. VersionCode 4 vorbereitet, kein Release.
+
 ## Lizenzmodell – 10.12.2026
 
 - Nutzerbeschluss: GPL-3.0-or-later (eigener Code), AGPL-3.0-or-later (eigener Relay-/Signaling-Server), CC-BY-SA-4.0 (eigene Doku); Original-Fremdlizenzen bleiben erhalten.

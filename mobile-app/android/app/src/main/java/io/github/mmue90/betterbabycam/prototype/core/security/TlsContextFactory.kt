@@ -36,13 +36,13 @@ internal class LabTlsContext internal constructor(
 ) {
     // Ausschließlich bereits verbundene, vom zukünftigen WLAN-Adapter ausgewählte Sockets.
     // Kein DNS, kein direkter Socket-Aufbau und keine HTTP-Nachricht in Abschnitt 2.
-    private fun wrapConnectedSocket(socket: Socket): SSLSocket {
+    private fun wrapConnectedSocket(socket: Socket, alpn: String?): SSLSocket {
         requireIdentity(socket.isConnected && !socket.isClosed)
         val tls = context.socketFactory.createSocket(socket,peer.dnsName,peer.port,true) as SSLSocket
         try {
             tls.useClientMode = true
             tls.enabledProtocols = arrayOf("TLSv1.3")
-            tls.sslParameters = tls.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
+            tls.sslParameters = tls.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS"; if (alpn != null) applicationProtocols = arrayOf(alpn) }
             requireIdentity(tls.enabledProtocols.contentEquals(arrayOf("TLSv1.3")))
             return tls
         } catch (e: Exception) { tls.close(); throw e }
@@ -60,12 +60,13 @@ internal class LabTlsContext internal constructor(
     // Für jeden Verbindungsversuch neuen Kontext erzeugen; keine alten TLS-Sitzungen übernehmen.
     // Synchroner Handshake nur auf I/O-Thread; Abschnitt 3 muss zusätzlich die Gesamtfrist
     // per Socket-Abbruch durchsetzen und erst danach Open an SessionSupervisor melden.
-    fun authenticate(socket: Socket): SSLSocket {
-        val tls = wrapConnectedSocket(socket)
+    fun authenticate(socket: Socket, alpn: String? = null): SSLSocket {
+        val tls = wrapConnectedSocket(socket,alpn)
         try {
             tls.soTimeout = 5000
             tls.startHandshake()
             verifySession(tls.session)
+            requireIdentity(alpn == null || tls.applicationProtocol == alpn)
             return tls
         } catch (e: Exception) { tls.close(); throw e }
     }

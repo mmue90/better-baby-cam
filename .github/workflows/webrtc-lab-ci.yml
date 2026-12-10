@@ -3,10 +3,18 @@ on:
   push:
     paths:
       - child-client/src/babycam/media/webrtc_lab.py
+      - simulator/lab/webrtc_sender.py
+      - simulator/lab/security.py
+      - simulator/lab/pki.py
+      - simulator/tests/native_webrtc_mtls.py
       - .github/workflows/webrtc-lab-ci.yml
   pull_request:
     paths:
       - child-client/src/babycam/media/webrtc_lab.py
+      - simulator/lab/webrtc_sender.py
+      - simulator/lab/security.py
+      - simulator/lab/pki.py
+      - simulator/tests/native_webrtc_mtls.py
       - .github/workflows/webrtc-lab-ci.yml
 permissions:
   contents: read
@@ -19,10 +27,19 @@ jobs:
       - name: Install native GStreamer dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends python3-gi python3-gst-1.0 gir1.2-gst-plugins-bad-1.0 gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-nice
+          sudo apt-get install -y --no-install-recommends python3-gi python3-cryptography python3-gst-1.0 gir1.2-gst-plugins-bad-1.0 gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-nice
       - name: Synthetic two-process WebRTC test
         env:
           PYTHONPATH: child-client/src
         run: |
           gst-inspect-1.0 --version
           timeout --kill-after=5s 120s /usr/bin/python3 -m babycam.media.webrtc_lab --local --seconds 10
+
+      - name: A3b native mTLS / DTLS-SRTP integration
+        env:
+          PYTHONPATH: simulator:child-client/src
+        run: |
+          set -euo pipefail
+          export BABYCAM_NATIVE_LAB_IP="$(ip -4 route get 192.0.2.1 | sed -nE 's/.* src ([0-9.]+).*/\1/p' | head -n 1)"
+          [[ -n "$BABYCAM_NATIVE_LAB_IP" ]]
+          timeout --kill-after=5s 120s /usr/bin/python3 simulator/tests/native_webrtc_mtls.py

@@ -58,3 +58,5 @@ Quelle: [Relay Dockerfile](server/Dockerfile), [Simulator requirements](simulato
 | zeroconf | 0.154.0 | LGPL-2.1-or-later, Originaltext einschließlich historischer Hinweise archiviert |
 
 Die in [LICENSES/](LICENSES/README.md) archivierten Texte sind eine Teilmenge. Keine Freigabe aller transitiven Bestandteile. Bei Weitergabe vollständige Originaltexte, Urheberrechts- und NOTICE-Dateien mitliefern, Copyleft- und ggf. Installations-/Relinking-Informationen sowie korrespondierenden Quellcode für die tatsächlich weitergegebenen Versionen bereitstellen. Keine pauschale GPL-/AGPL-Neulizenzierung des Betriebssystems oder coturn. H.264-Patentfragen siehe [docs/LICENSING.md](docs/LICENSING.md).
+
+A3b (10.12.2026): keine neuen Maven-/Pip-Abhängigkeiten; bestehende GStreamer/libnice/OpenH264/Opus-Pakete, System-Python/OpenSSL und cryptography aus dem bisherigen Simulator-PKI-Profil werden im synthetischen Sender/CI kombiniert. Exakte Systempaketversionen, native Lizenztexte und H.264-Patente vor Weitergabe weiterhin prüfen. Eigener Laborcode unter GPL-3.0-or-later; keine Änderung am AGPL-Relay.
