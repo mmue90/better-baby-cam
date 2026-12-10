@@ -4,15 +4,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MediaPreparationIssueTest {
-    @Test fun onlyConfirmedWifiDefaultWithoutCompetitorsPasses() {
+    @Test fun confirmedWifiRouteAllowsWifiOrNoDefaultNetwork() {
         assertNull(mediaIsolationIssue(true,MediaDefaultNetwork.WIFI,emptyList()))
         assertEquals(MediaPrepIssue.ROUTE_CHANGED,mediaIsolationIssue(false,MediaDefaultNetwork.WIFI,emptyList()))
-        assertEquals(MediaPrepIssue.NO_DEFAULT_NETWORK,mediaIsolationIssue(true,MediaDefaultNetwork.NONE,emptyList()))
+        assertNull(mediaIsolationIssue(true,MediaDefaultNetwork.NONE,emptyList()))
         assertEquals(MediaPrepIssue.OTHER_DEFAULT_NETWORK,mediaIsolationIssue(true,MediaDefaultNetwork.OTHER,emptyList()))
     }
 
+    @Test fun standbyCellularIsAllowedWithWifiDefaultOnly() {
+        assertNull(mediaIsolationIssue(true,MediaDefaultNetwork.WIFI,listOf(MediaPrepIssue.CELLULAR)))
+        assertEquals(MediaPrepIssue.CELLULAR,mediaIsolationIssue(true,MediaDefaultNetwork.NONE,listOf(MediaPrepIssue.CELLULAR)))
+        assertEquals(MediaPrepIssue.OTHER_DEFAULT_NETWORK,mediaIsolationIssue(true,MediaDefaultNetwork.OTHER,listOf(MediaPrepIssue.CELLULAR)))
+        assertEquals(MediaPrepIssue.VPN,mediaIsolationIssue(true,MediaDefaultNetwork.WIFI,listOf(MediaPrepIssue.CELLULAR,MediaPrepIssue.VPN)))
+    }
+
     @Test fun competingNetworksRemainBlocked() {
-        for(issue in listOf(MediaPrepIssue.CELLULAR,MediaPrepIssue.VPN,MediaPrepIssue.ETHERNET,
+        for(issue in listOf(MediaPrepIssue.VPN,MediaPrepIssue.ETHERNET,
             MediaPrepIssue.OTHER_INTERNET,MediaPrepIssue.NETWORK_UNKNOWN)) {
             assertEquals(issue,mediaIsolationIssue(true,MediaDefaultNetwork.WIFI,listOf(issue)))
         }

@@ -44,7 +44,7 @@ internal object WebRtcReceiverProbe {
                 result = "A3b: Vorbereitung fehlgeschlagen " + e.issue.message()
                 reusable = initialized
             } catch(e: Exception) {
-                result = "A3b: Vorbereitung fehlgeschlagen [UNKNOWN] (${e.javaClass.simpleName}). Isoliertes WLAN und Laboridentität prüfen."
+                result = "A3b: Vorbereitung fehlgeschlagen [UNKNOWN] (${e.javaClass.simpleName}). WLAN-Verbindung und Laboridentität prüfen."
                 reusable = initialized
             } catch(e: LinkageError) {
                 result = "Native Bibliothek nicht verfügbar. App neu starten."

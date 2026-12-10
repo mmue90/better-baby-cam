@@ -39,8 +39,10 @@ D10a erzeugt auf dem Kinderclient ausschließlich synthetische Quellen (320×240
 
 Referenzen: https://github.com/webrtc-sdk/android ; https://central.sonatype.com/artifact/io.github.webrtc-sdk/android/150.7871.09 ; https://webrtc.github.io/webrtc-org/native-code/android/ ; https://gstreamer.freedesktop.org/documentation/webrtc/
 
-10.12.2026 A3b: separates direktes mTLS-/ALPN-Profil mit D10a-Sender, Android-Decode-Sink/RTCStats und 15-s-Messung, nur isoliertes WLAN. Kein Renderer, keine realen Quellen. [Konkrete Schnittstelle, Aufbau und Tests](ANDROID_A3B_MEDIA_LAB.md). Alpha 4 / Code 4 vorbereitet; kein Release.
+10.12.2026 A3b: separates direktes mTLS-/ALPN-Profil mit D10a-Sender, Android-Decode-Sink/RTCStats und 15-s-Messung, normales Heim-WLAN nach Nutzerentscheidung (siehe A3b-Dokumentation). Kein Renderer, keine realen Quellen. [Konkrete Schnittstelle, Aufbau und Tests](ANDROID_A3B_MEDIA_LAB.md). Alpha 4 / Code 4 vorbereitet; kein Release.
 
 ## Gerätebefund A3a – 10.12.2026
 
 Nutzer-Screenshot zur Build-Revision `eb28cf7403f7`: lokales Empfangsangebot mit H.264 und Opus erfolgreich. A3a-Kernprobe bestanden; Wiederholung, Netzruhe und WSS-Regression nicht nachgewiesen. Details in [ANDROID_TESTRESULTS.md](ANDROID_TESTRESULTS.md). A3b ist inzwischen implementiert und gemergt (PR #44); siehe ANDROID_A3B_MEDIA_LAB.md. A3a selbst weist keine echte Medienverbindung oder Hardwaredecoder-/Sicherheitsfreigabe nach.
+
+10.12.2026 – Nutzerentscheidung: Für A3b kein separates/isoliertes WLAN und kein Verzicht auf Internetzugang voraussetzen. Normales Heim-WLAN; direkte private IPv4-Route und mTLS-/Pin-Prüfungen, UDP-Host-ICE, SDP-/RTCStats-Paarprüfung unverändert. Kein Standardnetz zulässig bei bestätigter WLAN-Route ohne konkurrierenden Mobilfunk; Mobilfunk im Hintergrund zulässig wenn WLAN Standardnetz. Anderes Standardnetz, VPN, Ethernet, weitere Internet-Netze und unbekannte konkurrierende Capabilities bleiben vorläufig gesperrt. Keine Garantie vollständiger nativer Socketbindung, keine echten Medien im Labor, kein externer ICE-Server. Netzwechsel abbrechen; vor echter Medienfreigabe getrennte Sicherheitsprüfung. Alpha 6, PR #49; Ursache des bisherigen A3b-Fehlers weiterhin nicht sicher nachgewiesen. Geräteprüfung offen.

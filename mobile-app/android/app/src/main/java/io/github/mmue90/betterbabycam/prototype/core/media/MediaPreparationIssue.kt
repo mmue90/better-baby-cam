@@ -6,9 +6,8 @@ internal enum class MediaPrepIssue(private val description: String) {
     WIFI_SELECTION("Kein eindeutig auswählbares WLAN oder aktives VPN."),
     LOCAL_ROUTE("Keine zulässige direkte WLAN-Route zum Sender."),
     ROUTE_CHANGED("WLAN oder direkte Route nicht mehr bestätigt."),
-    NO_DEFAULT_NETWORK("Android meldet kein aktives Standardnetz. Offline-WLAN weiter verwenden bestätigen."),
-    OTHER_DEFAULT_NETWORK("Android verwendet nicht das ausgewählte WLAN als Standardnetz."),
-    CELLULAR("Zusätzliches Mobilfunknetz aktiv."),
+    OTHER_DEFAULT_NETWORK("Android verwendet ein anderes Standardnetz. WLAN als Standardnetz auswählen."),
+    CELLULAR("Mobilfunknetz aktiv, ohne dass WLAN als Standardnetz bestätigt ist."),
     VPN("Zusätzliches VPN aktiv."),
     ETHERNET("Zusätzliches Ethernet-Netz aktiv."),
     OTHER_INTERNET("Weiteres Netz mit Internet-Fähigkeit aktiv."),
@@ -30,14 +29,14 @@ internal fun <T> mediaPrepare(issue: MediaPrepIssue, action: () -> T): T = try {
     throw MediaPreparationException(issue)
 }
 
-// Keine Änderung des bisherigen booleschen Zulassungsvertrags.
+// Normales Heim-WLAN mit Internet und Mobilfunk im Hintergrund ist zulässig.
+// Die direkte WLAN-Route muss bestätigt sein; kein Ausweichen auf ein anderes Standardnetz.
 internal fun mediaIsolationIssue(
     routeValid: Boolean,
     default: MediaDefaultNetwork,
     competitors: List<MediaPrepIssue>,
 ): MediaPrepIssue? = when {
     !routeValid -> MediaPrepIssue.ROUTE_CHANGED
-    default == MediaDefaultNetwork.NONE -> MediaPrepIssue.NO_DEFAULT_NETWORK
     default == MediaDefaultNetwork.OTHER -> MediaPrepIssue.OTHER_DEFAULT_NETWORK
-    else -> competitors.firstOrNull()
+    else -> competitors.firstOrNull { it != MediaPrepIssue.CELLULAR || default != MediaDefaultNetwork.WIFI }
 }

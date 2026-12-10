@@ -45,8 +45,8 @@ internal class MediaLabReceiver(private val context: Context) {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         val wifi = mediaPrepare(MediaPrepIssue.WIFI_SELECTION) { selector.wifiNetwork() }
         val route = mediaPrepare(MediaPrepIssue.LOCAL_ROUTE) { selector.select(ip) }
-        // Native ICE verwendet nicht die Java-SocketFactory. Deshalb in A3b
-        // nur ein isoliertes WLAN ohne konkurrierende aktive IP-Netze zulassen.
+        // Normales Heim-WLAN ist erlaubt. Native ICE verwendet nicht die Java-SocketFactory:
+        // WLAN-Adapterfilter, lokale SDP-/Paarprüfung und Routenwächter bleiben erforderlich.
         fun isolationIssue(): MediaPrepIssue? {
             val active = cm.activeNetwork
             val default = when(active) {
@@ -54,14 +54,16 @@ internal class MediaLabReceiver(private val context: Context) {
                 wifi -> MediaDefaultNetwork.WIFI
                 else -> MediaDefaultNetwork.OTHER
             }
-            // Gleiche Zulassungsbedingungen wie zuvor; nur feste Fehlercodes unterscheiden.
+            // Mobilfunk im Hintergrund ist bei WLAN als Standardnetz zulässig.
+            // VPN/Ethernet und weitere Internet-Netze bleiben für dieses Laborprofil gesperrt.
             val competitors = cm.allNetworks.filter { it != wifi }.map { n ->
                 val caps = cm.getNetworkCapabilities(n)
                 when {
                     caps == null -> MediaPrepIssue.NETWORK_UNKNOWN
-                    caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> MediaPrepIssue.CELLULAR
                     caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> MediaPrepIssue.VPN
                     caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> MediaPrepIssue.ETHERNET
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+                        !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> MediaPrepIssue.CELLULAR
                     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) -> MediaPrepIssue.OTHER_INTERNET
                     else -> null
                 }
