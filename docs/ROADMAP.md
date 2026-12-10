@@ -55,3 +55,5 @@ D10 (09.12.2026): [WebRTC-Labortransport](CHILD_WEBRTC_D10.md), D10a synthetisch
 ## Lizenz- und Weitergabegate (10.12.2026)
 
 Lizenzmodell GPLv3+/AGPLv3+/CC BY-SA beschlossen. Laufende Lizenzinventarisierung/SBOM in CI; tatsächliche Zielartefakte, vollständige Fremdhinweise, Quellcodezugang, AGPL-Netzwerkangebot, Patent- und Produktsicherheitsprüfung vor externer Verbreitung bzw. kommerziellem Vertrieb. Siehe LICENSING.md. Keine Änderung der technischen Meilensteine.
+
+10.12.2026 Android: PR #40 gemergt, Alpha 3 veröffentlicht. A3a lokale native Empfängerprobe laut Nutzer-Screenshot erfolgreich (Build eb28cf7403f7). A3b authentifizierte synthetische D10a-Interop als nächster Entwicklungsschritt; tatsächlicher Decode, native Netzpfadprüfung und übrige Gerätetests offen. Siehe ANDROID_TESTRESULTS.md.

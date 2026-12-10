@@ -14,7 +14,7 @@ Ereignisjournal durch bestehenden MonitoringService je laufendem Labortest (512 
 
 | Stufe | Inhalt | Stand |
 |---|---|---|
-| A3a | Native libwebrtc laden, EGL/Decoder-Factory, reine Empfangs-Transceiver für Video/Audio, lokal erzeugtes SDP-Offer überprüfen | Implementiert; native Android-Ausführung offen |
+| A3a | Native libwebrtc laden, EGL/Decoder-Factory, reine Empfangs-Transceiver für Video/Audio, lokal erzeugtes SDP-Offer überprüfen | Lokale Empfängerprobe auf Nutzergerät bestanden (10.12.2026); weitere Geräte-/Netzprüfungen offen |
 | A3b | Synthetisches Testbild und Testton vom D10a-Kinderclient mit gesondert authentifiziertem Signaling, echte ICE/DTLS-SRTP-Verbindung, begrenzte Sitzung | Offen |
 | A3c | Renderer, echte Frame-/Audiofortschritte, Medienfrische, Detail-/Vollbildansicht, Hintergrund-/Audiofocus-Lebenszyklus, R20-Alarmfilter | Offen |
 | A3d | Produkt-Pairing, autorisierte reale Medien, Ereignissteuerung, zwei autorisierte Empfänger (R21), Signaling-/Routing-/Sicherheitsabnahme | Offen |
@@ -38,3 +38,7 @@ D10a erzeugt auf dem Kinderclient ausschließlich synthetische Quellen (320×240
 - Version 0.1.0-alpha.3 / VersionCode 3 als nächste Labor-APK vorbereitet, keine Veröffentlichung in diesem PR. Bestehende Signatur/App-ID/Obtainium-Prozess unverändert; vor Update Dienst stoppen. Kein Einsatz am Kind.
 
 Referenzen: https://github.com/webrtc-sdk/android ; https://central.sonatype.com/artifact/io.github.webrtc-sdk/android/150.7871.09 ; https://webrtc.github.io/webrtc-org/native-code/android/ ; https://gstreamer.freedesktop.org/documentation/webrtc/
+
+## Gerätebefund A3a – 10.12.2026
+
+Nutzer-Screenshot zur Build-Revision `eb28cf7403f7`: lokales Empfangsangebot mit H.264 und Opus erfolgreich. A3a-Kernprobe bestanden; Wiederholung, Netzruhe und WSS-Regression nicht nachgewiesen. Details in [ANDROID_TESTRESULTS.md](ANDROID_TESTRESULTS.md). A3b kann als nächste Entwicklungsstufe vorbereitet werden. Keine echte Medienverbindung, keine Hardwaredecoder-/Sicherheitsfreigabe.
