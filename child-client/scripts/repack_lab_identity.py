@@ -103,7 +103,8 @@ def repackage(source, password, destination):
     require(new_leaf == leaf and new_chain == chain)
     require(public_bytes(new_key.public_key()) == public_bytes(key.public_key()))
     # Exklusive Erzeugung, vorhandene Identität nie überschreiben.
-    with os.fdopen(os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as stream:
+    fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    with os.fdopen(fd, "wb") as stream:
         stream.write(data)
 
 
@@ -119,7 +120,7 @@ def main():
         # Keine fremden Fehlertexte (könnten Pfade oder sensible Daten enthalten).
         print("Neu-Verpackung fehlgeschlagen: " + type(exc).__name__, file=sys.stderr)
         return 1
-    print("PKCS12 neu verpackt; Schlüssel, Client-Zertifikat und CA unverändert geprüft.")
+    print("PKCS12 neu verpackt; Schlüssel, Client-Zertifikat und CA unverändert.")
     return 0
 
 
