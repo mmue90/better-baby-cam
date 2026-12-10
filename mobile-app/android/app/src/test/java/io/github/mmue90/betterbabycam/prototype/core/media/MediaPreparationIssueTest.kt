@@ -11,6 +11,18 @@ class MediaPreparationIssueTest {
         assertEquals(MediaPrepIssue.OTHER_DEFAULT_NETWORK,mediaIsolationIssue(true,MediaDefaultNetwork.OTHER,emptyList()))
     }
 
+    @Test fun defaultRouteFallbackStopsOnDefaultNetworkLoss() {
+        assertNull(mediaIsolationIssue(true,MediaDefaultNetwork.WIFI,emptyList(),true))
+        assertEquals(MediaPrepIssue.ICE_DEFAULT_ROUTE_LOST,
+            mediaIsolationIssue(true,MediaDefaultNetwork.NONE,emptyList(),true))
+        assertEquals(MediaPrepIssue.OTHER_DEFAULT_NETWORK,
+            mediaIsolationIssue(true,MediaDefaultNetwork.OTHER,emptyList(),true))
+        assertEquals(MediaPrepIssue.VPN,
+            mediaIsolationIssue(true,MediaDefaultNetwork.WIFI,listOf(MediaPrepIssue.VPN),true))
+        assertEquals(MediaPrepIssue.ROUTE_CHANGED,
+            mediaIsolationIssue(false,MediaDefaultNetwork.WIFI,emptyList(),true))
+    }
+
     @Test fun standbyCellularIsAllowedWithWifiDefaultOnly() {
         assertNull(mediaIsolationIssue(true,MediaDefaultNetwork.WIFI,listOf(MediaPrepIssue.CELLULAR)))
         assertEquals(MediaPrepIssue.CELLULAR,mediaIsolationIssue(true,MediaDefaultNetwork.NONE,listOf(MediaPrepIssue.CELLULAR)))
