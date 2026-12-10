@@ -208,10 +208,12 @@ internal class MediaLabReceiver(private val context: Context) {
             waitFor({ connection.iceGatheringState() == PeerConnection.IceGatheringState.COMPLETE },10000)
             phase = "SDP-Answer-Prüfung"
             val localSdp = checkNotNull(connection.localDescription).description
-            candidateCounts = countLocalIceCandidates(localSdp,setOf(local))
+            val gatheredCounts = countLocalIceCandidates(localSdp,setOf(local))
+            candidateCounts = gatheredCounts
             // Ausschließlich die lokal erzeugte Antwort projizieren. Remote-Offer
             // und alle bisherigen strikten Prüfungen bleiben unverändert.
             val published = MediaLabSignaling.localWlanAnswer(localSdp,local)
+            val publishedCounts = countLocalIceCandidates(published,setOf(local))
             checkRun()
             phase = "SDP-Answer senden"
             MediaLabSignaling.write(tls.outputStream,"answer",published)
@@ -252,7 +254,7 @@ internal class MediaLabReceiver(private val context: Context) {
             MediaLabSignaling.write(tls.outputStream,"stop")
             MediaLabSignaling.read(tls.inputStream,"done",::checkRun)
             return "A3b: 15-s-Labortest erfolgreich · %.1f Bilder/s · %.0f Audiosamples/s · direktes Host-ICE-Paar bestätigt. Hörbarkeit separat prüfen.".format(java.util.Locale.GERMANY,fps,audioRate) +
-                "\nICE: ${candidateCounts.wifiUdp} von ${candidateCounts.total} WLAN-UDP-Host-Kandidaten veröffentlicht."
+                "\nICE: ${publishedCounts.wifiUdp} von ${gatheredCounts.total} WLAN-UDP-Host-Kandidaten veröffentlicht."
         } catch (e: Exception) {
             val issue = guardIssue.get() ?: (e as? MediaPreparationException)?.issue
             return if(issue != null) "A3b abgebrochen: " + issue.message() else
