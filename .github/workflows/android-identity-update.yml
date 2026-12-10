@@ -1,0 +1,98 @@
+name: Android identity update regression
+on:
+  push:
+    paths:
+      - 'mobile-app/android/**'
+      - '.github/workflows/android-identity-update.yml'
+      - 'simulator/lab/pki.py'
+  pull_request:
+    paths:
+      - 'mobile-app/android/**'
+      - '.github/workflows/android-identity-update.yml'
+      - 'simulator/lab/pki.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 emulator system-images;android-35;google_apis;x86_64'
+      - name: Test-PKI und zwei APK-Versionen mit demselben temporären Debugschlüssel
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -m venv "$RUNNER_TEMP/identity-update-venv"
+          "$RUNNER_TEMP/identity-update-venv/bin/python" -m pip install -r simulator/requirements.txt
+          PYTHONPATH=simulator "$RUNNER_TEMP/identity-update-venv/bin/python" - <<'PY'
+          import os
+          from pathlib import Path
+          from lab.pki import generate
+          p = Path(os.environ["RUNNER_TEMP"]) / "identity-update-pki"
+          password = b"temporary-identity-update-fixture"
+          generate(p,"192.168.10.50",8443,1,[password],password,False)
+          PY
+          fixture=mobile-app/android/app/src/androidTest/assets/identity-update
+          mkdir -p "$fixture"
+          cp "$RUNNER_TEMP/identity-update-pki/client-1/"{client.p12,ca.pem,peers.json} "$fixture/"
+          git worktree add --detach "$RUNNER_TEMP/babycam-alpha4" refs/tags/android-v0.1.0-alpha.4
+          gradle --no-daemon -p "$RUNNER_TEMP/babycam-alpha4/mobile-app/android" :app:assembleDebug
+          gradle --no-daemon -p mobile-app/android :app:assembleDebug :app:assembleDebugAndroidTest
+          # Kein Signierschlüssel aus GitHub-Secrets; kein Test-APK-Upload.
+      - name: Android-Emulator starten
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name babycam-update --package 'system-images;android-35;google_apis;x86_64'
+          nohup "$ANDROID_HOME/emulator/emulator" -avd babycam-update -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu swiftshader_indirect -memory 2048 > "$RUNNER_TEMP/babycam-emulator.log" 2>&1 &
+          timeout 240s adb wait-for-device
+          timeout 240s bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done'
+          adb shell input keyevent 82
+      - name: Echtes Update Alpha 4 auf aktuellen Build ohne Datenlöschung
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkg=io.github.mmue90.betterbabycam.prototype.debug
+          runner="$pkg.test/io.github.mmue90.betterbabycam.prototype.IdentityUpdateInstrumentation"
+          old="$RUNNER_TEMP/babycam-alpha4/mobile-app/android/app/build/outputs/apk/debug/app-debug.apk"
+          new=mobile-app/android/app/build/outputs/apk/debug/app-debug.apk
+          testapk=mobile-app/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          run_phase() {
+            local phase="$1" log="$RUNNER_TEMP/identity-$1.txt"
+            timeout 90s adb shell am instrument -w -e phase "$phase" "$runner" | tr -d '\r' | tee "$log"
+            grep -Fxq "INSTRUMENTATION_RESULT: identity_update=${phase}_ok" "$log"
+            grep -Fxq "INSTRUMENTATION_CODE: -1" "$log"
+          }
+          adb install "$old"
+          adb install -t "$testapk"
+          run_phase seed
+          adb shell am force-stop "$pkg"
+          adb install -r "$new"
+          adb install -r -t "$testapk"
+          run_phase verify
+          adb shell am force-stop "$pkg"
+          run_phase verify
+          run_phase faults
+      - name: Emulator und temporäre Testdaten beenden
+        if: always()
+        shell: bash
+        run: |
+          adb emu kill || true
+          rm -rf "$RUNNER_TEMP/identity-update-pki" mobile-app/android/app/src/androidTest/assets/identity-update
