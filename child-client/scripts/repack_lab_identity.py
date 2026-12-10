@@ -59,9 +59,9 @@ def repackage(source, password, destination):
     )
     require(
         leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
-        == x509.SubjectAlternativeName([
-            x509.UniformResourceIdentifier("urn:babycam:lab:parent:" + manifest["client_id"])
-        ])
+        == x509.SubjectAlternativeName(
+            [x509.UniformResourceIdentifier("urn:babycam:lab:parent:" + manifest["client_id"])]
+        )
     )
     require(
         list(leaf.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value)
@@ -70,11 +70,15 @@ def repackage(source, password, destination):
     leaf.verify_directly_issued_by(ca)
     # Der private Schlüssel läuft ausschließlich im anonymen Prozesspipe,
     # nie über Argumente, Umgebung, Terminal oder eine Klartextdatei.
-    pem = key.private_bytes(
-        serialization.Encoding.PEM,
-        serialization.PrivateFormat.PKCS8,
-        serialization.NoEncryption(),
-    ) + leaf.public_bytes(serialization.Encoding.PEM) + ca.public_bytes(serialization.Encoding.PEM)
+    pem = (
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+        + leaf.public_bytes(serialization.Encoding.PEM)
+        + ca.public_bytes(serialization.Encoding.PEM)
+    )
     read_fd, write_fd = os.pipe()
     try:
         try:
@@ -83,10 +87,21 @@ def repackage(source, password, destination):
             os.close(write_fd)
         result = subprocess.run(
             [
-                "openssl", "pkcs12", "-export", "-name", "babycam-lab-client",
-                "-keypbe", "AES-256-CBC", "-certpbe", "AES-256-CBC",
-                "-macalg", "SHA256", "-iter", "20000",
-                "-passout", f"fd:{read_fd}",
+                "openssl",
+                "pkcs12",
+                "-export",
+                "-name",
+                "babycam-lab-client",
+                "-keypbe",
+                "AES-256-CBC",
+                "-certpbe",
+                "AES-256-CBC",
+                "-macalg",
+                "SHA256",
+                "-iter",
+                "20000",
+                "-passout",
+                f"fd:{read_fd}",
             ],
             input=pem,
             stdout=subprocess.PIPE,
