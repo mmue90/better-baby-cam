@@ -47,11 +47,12 @@ internal class MediaLabReceiver(private val context: Context) {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         val wifi = mediaPrepare(MediaPrepIssue.WIFI_SELECTION) { selector.wifiNetwork() }
         val route = mediaPrepare(MediaPrepIssue.LOCAL_ROUTE) { selector.select(ip) }
-        // ANY ist der native Fallback bei fehlender Interface-Enumeration, kein
-        // Freibrief für fremde Kandidaten. Nur bei bestätigtem WLAN-Standardnetz.
-        val allowDefaultIce = cm.activeNetwork == wifi
-        // Native ICE verwendet nicht die Java-SocketFactory. Die direkte Route,
-        // SDP-/Paarprüfung und Netzüberwachung bleiben erforderlich.
+        // Variante B der Geräteprüfung: native Enumeration ohne Adaptermaske,
+        // nur solange WLAN als Standardnetz bestätigt ist. Kein fremder Kandidat
+        // wird veröffentlicht. Native Socketbindung ist noch nicht nachgewiesen.
+        val useUnfilteredIce = cm.activeNetwork == wifi
+        // Bei fehlendem Standardnetz bleibt die bisherige restriktive Variante.
+        // Direkte Route, SDP-/Paarprüfung und Netzüberwachung bleiben erforderlich.
         fun isolationIssue(): MediaPrepIssue? {
             val active = cm.activeNetwork
             val default = when(active) {
@@ -73,7 +74,7 @@ internal class MediaLabReceiver(private val context: Context) {
                     else -> null
                 }
             }.filterNotNull()
-            return mediaIsolationIssue(route.stillValid(),default,competitors,allowDefaultIce)
+            return mediaIsolationIssue(route.stillValid(),default,competitors,useUnfilteredIce)
         }
         val end = SystemClock.elapsedRealtime()+90000
         fun checkRun() {
@@ -109,6 +110,7 @@ internal class MediaLabReceiver(private val context: Context) {
         val decoded = AtomicLong(0)
         val iceCallbacks = AtomicLong(0)
         var udpProbePassed = false
+        var candidateCounts: IceCandidateCounts? = null
         // Kein Frame wird behalten oder angezeigt; der Sink aktiviert den Decode-Pfad.
         val sink = VideoSink { decoded.incrementAndGet() }
         var phase = "mTLS"
@@ -139,7 +141,8 @@ internal class MediaLabReceiver(private val context: Context) {
             egl = EglBase.create()
             factory = PeerConnectionFactory.builder()
                 .setOptions(PeerConnectionFactory.Options().apply {
-                    networkIgnoreMask = mediaIceIgnoreMask(allowDefaultIce)
+                    networkIgnoreMask = mediaLabIceIgnoreMask(useUnfilteredIce)
+                    disableNetworkMonitor = false
                 })
                 .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
                 .createPeerConnectionFactory()
@@ -205,9 +208,13 @@ internal class MediaLabReceiver(private val context: Context) {
             waitFor({ connection.iceGatheringState() == PeerConnection.IceGatheringState.COMPLETE },10000)
             phase = "SDP-Answer-Prüfung"
             val localSdp = checkNotNull(connection.localDescription).description
-            MediaLabSignaling.validateSdp(localSdp,local,"recvonly")
+            candidateCounts = countLocalIceCandidates(localSdp,setOf(local))
+            // Ausschließlich die lokal erzeugte Antwort projizieren. Remote-Offer
+            // und alle bisherigen strikten Prüfungen bleiben unverändert.
+            val published = MediaLabSignaling.localWlanAnswer(localSdp,local)
+            checkRun()
             phase = "SDP-Answer senden"
-            MediaLabSignaling.write(tls.outputStream,"answer",localSdp)
+            MediaLabSignaling.write(tls.outputStream,"answer",published)
             phase = "ICE/DTLS"
             waitFor({ connection.connectionState() == PeerConnection.PeerConnectionState.CONNECTED },15000)
             fun stats(): MediaProgress {
@@ -244,17 +251,19 @@ internal class MediaLabReceiver(private val context: Context) {
             phase = "Sender-Cleanup"
             MediaLabSignaling.write(tls.outputStream,"stop")
             MediaLabSignaling.read(tls.inputStream,"done",::checkRun)
-            return "A3b: 15-s-Labortest erfolgreich · %.1f Bilder/s · %.0f Audiosamples/s · direktes Host-ICE-Paar bestätigt. Hörbarkeit separat prüfen.".format(java.util.Locale.GERMANY,fps,audioRate)
+            return "A3b: 15-s-Labortest erfolgreich · %.1f Bilder/s · %.0f Audiosamples/s · direktes Host-ICE-Paar bestätigt. Hörbarkeit separat prüfen.".format(java.util.Locale.GERMANY,fps,audioRate) +
+                "\nICE: ${candidateCounts.wifiUdp} von ${candidateCounts.total} WLAN-UDP-Host-Kandidaten veröffentlicht."
         } catch (e: Exception) {
             val issue = guardIssue.get() ?: (e as? MediaPreparationException)?.issue
             return if(issue != null) "A3b abgebrochen: " + issue.message() else
                 if(cancelled.get()) "A3b abgebrochen (Netzwechsel, Frist oder Stop)." else
                     "A3b fehlgeschlagen: $phase (" +
                         (if(e is MediaSdpException) e.issue.name else e.javaClass.simpleName) +
-                        ")." + (if(e is MediaSdpException && e.issue == SdpIssue.NO_CANDIDATES)
+                        ")." + (if(e is MediaSdpException && phase == "SDP-Answer-Prüfung")
                             " ICE-Callbacks: ${iceCallbacks.get()}; UDP-Lokaltest: " +
                                 (if(udpProbePassed) "OK" else "nicht bestätigt") +
-                                "; Standardrouten-Fallback: " + (if(allowDefaultIce) "aktiv." else "inaktiv.") +
+                                "; ohne Adaptermaske: " + (if(useUnfilteredIce) "ja." else "nein.") +
+                                (candidateCounts?.let { "\nSDP-Kandidaten: ${it.total}; passende WLAN-UDP-Host: ${it.wifiUdp}." } ?: "") +
                                 "\nNative ICE-Diagnose: " + trace.summary()
                             else "") + " Keine reale Überwachung."
         } finally {
