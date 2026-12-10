@@ -66,3 +66,7 @@ Nutzer meldete erfolgreiche Installation über Obtainium; in der zuletzt sichtba
 ## T36/T39/T44 – Identität nach Update (10.12.2026)
 
 Nutzer meldet: importierte Zertifikate nach App-Update nicht beibehalten. Negativer qualitativer Befund; genaue Versionskombination, Build, Profil, Installer-Verhalten und Wortlaut der Identitätsanzeige nicht belegt. Alpha 2–4 Speichervertrag unverändert; Erststartdialog ohne Altbestandsprüfung identifiziert, tatsächlicher Verlust nicht reproduziert. Alpha 5: differenzierte Diagnose und Altbestandsprüfung, automatisierter Emulator-Update-Regressionstest ergänzt. Reale Wiederholungsprüfung über Obtainium offen. Bereits verlorenes Material kann ohne Originaldateien/Keystore nicht rekonstruiert werden. Kein Produktfreigabenachweis.
+
+### CI-Startfehler beim Update-Test
+
+PR #45, Android identity update regression, Run 48527522780: alte und neue APK einschließlich Test-APK erfolgreich gebaut; Emulatorstart nach 240 s mit Exit 124 und anschließend `no emulator detected` abgebrochen. Keine Instrumentierungsphase erreicht. Konkrete Emulatorursache nicht feststellbar, da Startlog nicht ausgegeben wurde. Korrektur: ADB vor Start, fester gerader Port, KVM-Prüfung, aktuelle Software-GPU-Option ohne Vulkan, begrenzte 600-s-Bootfrist mit Prozess-/Paketmanagerprüfung und Startlog bei Fehler. Keine Lockerung der eigentlichen Update-/Integritätsprüfungen. Erneuter CI-Nachweis offen.
