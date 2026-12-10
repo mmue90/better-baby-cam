@@ -9,3 +9,9 @@ internal fun mediaIceIgnoreMask(allowDefaultRoute: Boolean): Int {
     val allowed = ICE_ADAPTER_WIFI or (if(allowDefaultRoute) ICE_ADAPTER_ANY else 0)
     return Int.MAX_VALUE and allowed.inv()
 }
+
+// Gerätebefund A/B: die native Maske filtert auf GrapheneOS auch das nutzbare WLAN.
+// Die alte Maske bleibt als Vergleich in der lokalen Diagnose und für den
+// restriktiven Versuch ohne bestätigtes Standardnetz erhalten.
+internal fun mediaLabIceIgnoreMask(confirmedDefaultWifi: Boolean): Int =
+    if(confirmedDefaultWifi) 0 else mediaIceIgnoreMask(false)

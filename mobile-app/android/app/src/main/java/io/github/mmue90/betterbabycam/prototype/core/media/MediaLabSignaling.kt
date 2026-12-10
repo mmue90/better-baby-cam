@@ -16,7 +16,7 @@ private const val LIMIT = 65536
 // Feste Diagnosecodes statt roher SDP-Zeilen oder nativer Fehlermeldungen.
 internal enum class SdpIssue {
     SIZE_OR_DIRECTION, VERSION, INSECURE_KEYING, FINGERPRINT,
-    NO_CANDIDATES, TOO_MANY_CANDIDATES, CANDIDATE_FORMAT,
+    NO_CANDIDATES, NO_WLAN_CANDIDATES, TOO_MANY_CANDIDATES, CANDIDATE_FORMAT,
     CANDIDATE_COMPONENT, CANDIDATE_TRANSPORT, CANDIDATE_TYPE,
     CANDIDATE_MDNS, CANDIDATE_IPV6, CANDIDATE_ADDRESS, CANDIDATE_PORT,
     CONNECTION_ADDRESS, RTCP_ADDRESS, MEDIA_COUNT, MEDIA_FORMAT,
@@ -71,6 +71,31 @@ internal object MediaLabSignaling {
     }
     fun write(output: OutputStream,kind: String,sdp: String? = null) {
         output.write(encode(kind,sdp)); output.flush()
+    }
+
+    // Nur für die eigene native Answer, nie für fremde SDP. Kandidaten werden
+    // ausschließlich entfernt, nicht umgeschrieben oder synthetisiert.
+    // Verbindungs-/RTCP-Adressen, Medienports, ICE-Credentials und Fingerprints
+    // bleiben unverändert; abweichende Default-Adressen führen zum Abbruch.
+    fun localWlanAnswer(sdp: String,address: String): String {
+        requireSdp(sdp.length in 1..LIMIT,SdpIssue.SIZE_OR_DIRECTION)
+        val lines = sdp.lineSequence().map { it.trimEnd('\r') }.filter { it.isNotBlank() }.toList()
+        val candidates = lines.filter { it.startsWith("a=candidate:") }
+        requireSdp(candidates.isNotEmpty(),SdpIssue.NO_CANDIDATES)
+        // Eingabe ebenfalls begrenzen, damit die Projektion keine unbegrenzte
+        // Kandidatenliste kaschiert.
+        requireSdp(candidates.size <= 16,SdpIssue.TOO_MANY_CANDIDATES)
+        val allowed = candidates.filter { line ->
+            val f = line.split(Regex("\\s+"))
+            f.size >= 8 && f[1] == "1" && f[2].equals("udp",true) && f[4] == address &&
+                (f[5].toIntOrNull() ?: 0) in 1..65535 && f[6] == "typ" && f[7] == "host" &&
+                f.drop(8).none { it.equals("raddr",true) || it.equals("rport",true) }
+        }.toSet()
+        requireSdp(allowed.isNotEmpty(),SdpIssue.NO_WLAN_CANDIDATES)
+        val projected = lines.filter { !it.startsWith("a=candidate:") || it in allowed }
+            .joinToString("\r\n",postfix="\r\n")
+        validateSdp(projected,address,"recvonly")
+        return projected
     }
 
     fun validateSdp(sdp: String,address: String,direction: String) {

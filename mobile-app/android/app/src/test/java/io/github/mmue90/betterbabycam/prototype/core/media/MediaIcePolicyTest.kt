@@ -14,6 +14,11 @@ class MediaIcePolicyTest {
         assertEquals(ICE_ADAPTER_ANY,strict xor fallback)
     }
 
+    @Test fun a3bUsesDeviceVerifiedUnfilteredModeOnlyWithWifiDefault() {
+        assertEquals(0,mediaLabIceIgnoreMask(true))
+        assertEquals(mediaIceIgnoreMask(false),mediaLabIceIgnoreMask(false))
+    }
+
     @Test fun allOtherKnownBitsStayBlocked() {
         for(bit in 0..30) {
             val flag = 1 shl bit
