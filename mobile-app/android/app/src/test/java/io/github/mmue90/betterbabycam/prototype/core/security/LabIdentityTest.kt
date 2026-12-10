@@ -88,6 +88,34 @@ class LabIdentityTest {
         reject { identity(manifest.decodeToString().replace(i.manifest.caFingerprint,"0".repeat(64)).toByteArray()) }
         reject { identity(manifest.decodeToString().replace(i.manifest.clientPin,"0".repeat(64)).toByteArray()) }
     }
+    @Test fun importFailureReportsExactStageWithoutRawError() {
+        fun expect(stage: ImportStage, block: () -> Unit) {
+            val failure = runCatching { block() }.exceptionOrNull() as? IdentityImportException
+            assertEquals(stage,failure?.stage)
+            assertTrue(identityImportDescription(requireNotNull(failure)).contains(stage.name))
+        }
+        expect(ImportStage.PKCS12_OPEN) {
+            CertificateImporter.import(p12,"wrong".toCharArray(),ca,manifest)
+        }
+        expect(ImportStage.CA_PARSE) {
+            CertificateImporter.import(p12,PASS.toCharArray(),byteArrayOf(1),manifest)
+        }
+        expect(ImportStage.MANIFEST) { identity("{}".toByteArray()) }
+        val i = identity()
+        expect(ImportStage.CA_PIN) {
+            identity(manifest.decodeToString().replace(i.manifest.caFingerprint,"0".repeat(64)).toByteArray())
+        }
+        expect(ImportStage.CLIENT_PIN) {
+            identity(manifest.decodeToString().replace(i.manifest.clientPin,"0".repeat(64)).toByteArray())
+        }
+        expect(ImportStage.LEAF_VALIDATION) {
+            identity(manifest.decodeToString().replace(CLIENT,"33333333-3333-4333-8333-333333333333").toByteArray())
+        }
+        val redacted = runCatching {
+            importStage(ImportStage.READ_P12) { throw java.io.IOException("PRIVATE-PATH") }
+        }.exceptionOrNull()
+        assertFalse(identityImportDescription(requireNotNull(redacted)).contains("PRIVATE-PATH"))
+    }
     @Test fun strictManifest() {
         val m = manifest.decodeToString()
         listOf(m.replace("\"port\":8443","\"port\":8443,\"port\":8443"),

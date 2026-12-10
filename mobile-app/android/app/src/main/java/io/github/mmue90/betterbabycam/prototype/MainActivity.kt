@@ -425,8 +425,8 @@ class MainActivity : Activity() {
                 }
                 val peers = manifest.peers.filter { it.id in addresses }
                 if(peers.isEmpty()) { Toast.makeText(this,"Serveradresse zuerst speichern.",Toast.LENGTH_LONG).show(); return@runOnUiThread }
-                AlertDialog.Builder(this).setTitle("A3b · nur isoliertes Test-WLAN")
-                    .setMessage("Mobilfunk und VPN ausschalten. Nur synthetischen D10a-Sender starten, keinen gewöhnlichen WSS-Server am selben Port. Testton bei geeigneter Lautstärke prüfen. Keine echte Überwachung.")
+                AlertDialog.Builder(this).setTitle("A3b · direktes lokales WLAN")
+                    .setMessage("Normales Heim-WLAN mit Internet ist geeignet. Pi und Smartphone müssen direkt erreichbar sein. VPN ausschalten; Mobilfunk darf bei WLAN als Standardnetz aktiv bleiben. Nur synthetischen D10a-Sender starten, keinen gewöhnlichen WSS-Server am selben Port. Keine echte Überwachung.")
                     .setNegativeButton("Abbrechen",null)
                     .setPositiveButton("Server wählen") { _,_ ->
                         AlertDialog.Builder(this).setTitle("Provisionierten Medien-Sender wählen")
