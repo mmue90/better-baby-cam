@@ -290,8 +290,8 @@ class MonitoringService : Service() {
         if (priority != AlarmPriority.NONE) {
             if (pulseDue(now,lastPulse,priority,priority != previousPriority || pulseKey != previousAlarmKey)) {
                 val result = output.pulse()
-                if (lastOutput?.toneStarted != result.toneStarted) {
-                    record(now, if (result.toneStarted) "Alarmton gestartet (Hörbarkeit prüfen)" else "Alarmton konnte nicht gestartet werden")
+                if (lastOutput?.toneDescription != result.toneDescription) {
+                    record(now,result.toneDescription)
                 }
                 if (lastOutput?.vibration != result.vibration) record(now,result.vibration.description)
                 lastOutput = result
