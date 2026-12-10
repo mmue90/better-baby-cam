@@ -25,6 +25,7 @@ internal object WebRtcReceiverProbe {
     private val busy = AtomicBoolean(false)
     private var initialized = false
     @Volatile private var media: MediaLabReceiver? = null
+    val mediaRunning: Boolean get() = media != null
     fun cancelMedia() { media?.cancel() }
     fun startMedia(context: Context,serverId: String,address: String): Boolean {
         if(!busy.compareAndSet(false,true)) return false

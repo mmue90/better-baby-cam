@@ -21,8 +21,8 @@ import org.webrtc.VideoSink
 import java.util.concurrent.atomic.AtomicLong
 import java.net.InetSocketAddress
 import java.net.Socket
+import javax.net.ssl.SSLSocket
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -75,6 +75,7 @@ internal class MediaLabReceiver(private val context: Context) {
         var egl: EglBase? = null
         var factory: PeerConnectionFactory? = null
         var peer: PeerConnection? = null
+        var tlsSocket: SSLSocket? = null
         var track: VideoTrack? = null
         val decoded = AtomicLong(0)
         // Kein Frame wird behalten oder angezeigt; der Sink aktiviert den Decode-Pfad.
@@ -85,6 +86,7 @@ internal class MediaLabReceiver(private val context: Context) {
             progress("A3b: authentifiziere Labor-Sender …")
             raw.connect(InetSocketAddress(ip,tlsContext.peer.port),5000)
             val tls = tlsContext.authenticate(raw,MEDIA_LAB_ALPN)
+            tlsSocket = tls
             tls.soTimeout = 10000
             val local = checkNotNull(tls.localAddress.hostAddress)
             LocalAddress.parse(local)
@@ -134,10 +136,10 @@ internal class MediaLabReceiver(private val context: Context) {
                 check(success.get())
             }
             phase = "SDP-Answer"
+            connection.setAudioRecording(false)
             setDescription(SessionDescription(SessionDescription.Type.OFFER,offer),true)
             track = connection.receivers.mapNotNull { it.track() as? VideoTrack }.single()
             track.addSink(sink)
-            connection.setAudioRecording(false)
             val answer = AtomicReference<SessionDescription?>()
             val done = CountDownLatch(1)
             connection.createAnswer(object : SdpObserver {
@@ -195,6 +197,7 @@ internal class MediaLabReceiver(private val context: Context) {
         } finally {
             finished.set(true); guard.interrupt()
             runCatching { socket.getAndSet(null)?.close() }
+            runCatching { tlsSocket?.close() }
             try { track?.removeSink(sink) } catch (_: Exception) { cleanupFailed = true }
             try { peer?.dispose() } catch (_: Exception) { cleanupFailed = true }
             try { factory?.dispose() } catch (_: Exception) { cleanupFailed = true }

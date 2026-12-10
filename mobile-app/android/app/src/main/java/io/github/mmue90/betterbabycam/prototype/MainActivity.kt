@@ -267,6 +267,7 @@ class MainActivity : Activity() {
     }
 
     private fun showPage(index: Int) {
+        if(index != 2) WebRtcReceiverProbe.cancelMedia()
         page = index
         pages.forEachIndexed { i,v -> v.visibility = if(i == page) View.VISIBLE else View.GONE }
         navButtons.forEachIndexed { i,b ->
@@ -413,7 +414,7 @@ class MainActivity : Activity() {
             }
             runOnUiThread {
                 setupLoading = false
-                if(isDestroyed || isFinishing || !lifecycleActive || LabRuntime.state.running) return@runOnUiThread
+                if(isDestroyed || isFinishing || !lifecycleActive || page != 2 || LabRuntime.state.running) return@runOnUiThread
                 render()
                 val (manifest,addresses) = result.getOrElse {
                     Toast.makeText(this,"Laboridentität und Serveradresse zuerst einrichten.",Toast.LENGTH_LONG).show()
@@ -427,7 +428,7 @@ class MainActivity : Activity() {
                     .setPositiveButton("Server wählen") { _,_ ->
                         AlertDialog.Builder(this).setTitle("Provisionierten Medien-Sender wählen")
                             .setItems(peers.map { "${addresses[it.id]}:${it.port}" }.toTypedArray()) { _,i ->
-                                if(lifecycleActive && !LabRuntime.state.running && !setupLoading) {
+                                if(lifecycleActive && page == 2 && !LabRuntime.state.running && !setupLoading) {
                                     WebRtcReceiverProbe.startMedia(applicationContext,peers[i].id,addresses.getValue(peers[i].id)); render()
                                 }
                             }.setNegativeButton("Abbrechen",null).show()
@@ -693,7 +694,7 @@ class MainActivity : Activity() {
         connectionSettingsButton.isEnabled = startNetwork.isEnabled
         webRtcButton.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running
         mediaLabButton.isEnabled = webRtcButton.isEnabled
-        mediaCancelButton.isEnabled = WebRtcReceiverProbe.running
+        mediaCancelButton.isEnabled = WebRtcReceiverProbe.mediaRunning
         webRtcStatus.text = WebRtcReceiverProbe.result
         alarmSettingsButton.isEnabled = !state.running && !setupLoading
         alarmSettingsButton.text = "Alarmierung: ${AlarmSettings(this).category().label}"
