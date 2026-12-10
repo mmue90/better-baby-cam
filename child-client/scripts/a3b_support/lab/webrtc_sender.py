@@ -30,7 +30,8 @@ def diagnostic_reason(exc):
                    "NO_APPLICATION_PROTOCOL", "TLSV1_ALERT_NO_APPLICATION_PROTOCOL",
                    "UNEXPECTED_EOF_WHILE_READING", "SSLV3_ALERT_HANDSHAKE_FAILURE",
                    "TLSV1_ALERT_DECRYPT_ERROR", "WRONG_VERSION_NUMBER"}
-        return exc.reason if exc.reason in allowed else "SSL_ERROR"
+        reason = getattr(exc, "reason", None)
+        return reason if reason in allowed else "SSL_ERROR"
     if isinstance(exc, TimeoutError):
         return "TIMEOUT"
     return type(exc).__name__
