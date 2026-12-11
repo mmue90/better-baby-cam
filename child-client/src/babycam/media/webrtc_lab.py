@@ -159,6 +159,24 @@ def load_gst(sender):
     return Gst, GstWebRTC, GstSdp, GLib
 
 
+def classify_rtp_caps(gst, caps):
+    # Caps direkt vergleichen: Gst.StructureWrapper unterscheidet sich je GI-Version.
+    if caps is None or not caps.is_fixed():
+        raise LabError("RTP-Caps fehlen oder sind nicht fixiert")
+    matches = [
+        media
+        for media, codec in (("video", "H264"), ("audio", "OPUS"))
+        if caps.is_subset(
+            gst.Caps.from_string(
+                f"application/x-rtp,media=(string){media},encoding-name=(string){codec}"
+            )
+        )
+    ]
+    if len(matches) != 1:
+        raise LabError("Unerwartete RTP-Caps: erwartet H264 oder OPUS")
+    return matches[0]
+
+
 class Peer:
     def __init__(self, sender):
         self.gst, self.rtc, self.sdp, self.glib = load_gst(sender)
@@ -174,7 +192,7 @@ class Peer:
         self.lock = threading.Lock()
         self.counts = {"video": 0, "audio": 0}
         self.linked = set()
-        self.callback_error = False
+        self.callback_error = None
         self.branches = {}
         if not sender:
             for media, chain in RECEIVER_CHAINS.items():
@@ -198,26 +216,37 @@ class Peer:
             self.counts[media] += 1 if media == "video" else buffer.get_size() // 2
 
     def pad_added(self, element, pad):
+        stage = "direction"
         try:
             if pad.get_direction() != self.gst.PadDirection.SRC:
                 return
-            caps = pad.get_current_caps() or pad.query_caps(None)
-            if caps is None or not caps.is_fixed():
-                raise LabError("Empfangscaps fehlen")
-            structure = caps.get_structure(0)
-            media = structure.get_string("media")
-            codec = structure.get_string("encoding-name")
-            if (media, codec) not in (("video", "H264"), ("audio", "OPUS")):
-                raise LabError("Unerwarteter RTP-Track")
+            stage = "current_caps"
+            caps = pad.get_current_caps()
+            origin = "current"
+            if caps is None:
+                stage = "query_caps"
+                caps = pad.query_caps(None)
+                origin = "query"
+            stage = "classify_" + origin
+            media = classify_rtp_caps(self.gst, caps)
+            stage = "link_" + media
             with self.lock:
                 if media in self.linked:
                     raise LabError("Doppelter RTP-Track")
                 sink = self.branches[media].get_static_pad("sink")
-                if pad.link(sink) != self.gst.PadLinkReturn.OK:
-                    raise LabError("RTP-Verknüpfung fehlgeschlagen")
+                if sink is None:
+                    raise LabError("RTP-Zielpad fehlt")
+                result = pad.link(sink)
+                if result != self.gst.PadLinkReturn.OK:
+                    raise LabError(f"RTP-Verknüpfung fehlgeschlagen (Code {int(result)})")
                 self.linked.add(media)
-        except Exception:
-            self.callback_error = True
+            print(f"D10a receiver: RTP {media} linked caps={origin}", file=sys.stderr, flush=True)
+        except Exception as exc:
+            # Nur eigene Fehlermeldungen, Stufen und Exception-Typen protokollieren.
+            reason = str(exc) if isinstance(exc, LabError) else type(exc).__name__
+            with self.lock:
+                if self.callback_error is None:
+                    self.callback_error = f"{stage}: {reason}"
 
     def tick(self):
         context = self.glib.MainContext.default()
@@ -231,8 +260,10 @@ class Peer:
                 break
             if msg.type in (self.gst.MessageType.ERROR, self.gst.MessageType.EOS):
                 raise LabError("GStreamer-Busfehler oder EOS")
-        if self.callback_error:
-            raise LabError("RTP-Empfangspfad fehlgeschlagen")
+        with self.lock:
+            callback_error = self.callback_error
+        if callback_error:
+            raise LabError("RTP-Empfangspfad fehlgeschlagen: " + callback_error)
         state = self.peer.get_property("connection-state")
         if state in (
             self.rtc.WebRTCPeerConnectionState.FAILED,
@@ -327,6 +358,7 @@ def sender_main(channel):
     print("D10a sender: pipeline", file=sys.stderr, flush=True)
     peer = Peer(True)
     try:
+        print(f"D10a sender: {peer.gst.version_string()}", file=sys.stderr, flush=True)
         print("D10a sender: start", file=sys.stderr, flush=True)
         peer.start()
         print("D10a sender: offer", file=sys.stderr, flush=True)
@@ -381,6 +413,7 @@ def receiver_main(host, seconds):
     peer = Peer(False)
     process = None
     try:
+        print(f"D10a receiver: {peer.gst.version_string()}", file=sys.stderr, flush=True)
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         print("D10a receiver: offer", file=sys.stderr, flush=True)
         channel = Channel(process.stdout, process.stdin)

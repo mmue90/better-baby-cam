@@ -43,3 +43,21 @@ jobs:
           export BABYCAM_NATIVE_LAB_IP="$(ip -4 route get 192.0.2.1 | sed -nE 's/.* src ([0-9.]+).*/\1/p' | head -n 1)"
           [[ -n "$BABYCAM_NATIVE_LAB_IP" ]]
           timeout --kill-after=5s 120s /usr/bin/python3 simulator/tests/native_webrtc_mtls.py
+
+
+  native-trixie:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    timeout-minutes: 10
+    steps:
+      - name: Install native Trixie GStreamer dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates python3-gi python3-gst-1.0 gir1.2-gst-plugins-bad-1.0 gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-nice
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Synthetic two-process WebRTC test on Trixie
+        env:
+          PYTHONPATH: child-client/src
+        run: |
+          gst-inspect-1.0 --version
+          timeout --kill-after=5s 120s /usr/bin/python3 -m babycam.media.webrtc_lab --local --seconds 10
