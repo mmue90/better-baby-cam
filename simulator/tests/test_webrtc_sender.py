@@ -1,8 +1,9 @@
 """A3b: Profilgrenzen ohne GI und native GStreamer-Laufzeit."""
+import ssl
 import unittest
 
 from babycam.media.webrtc_lab import LabError
-from lab.webrtc_sender import local_sdp
+from lab.webrtc_sender import StageError, diagnostic_reason, local_sdp, stage
 
 
 OFFER = (
@@ -22,6 +23,20 @@ OFFER = (
 
 
 class MediaProfileTests(unittest.TestCase):
+    def test_stage_redacts_foreign_error(self):
+        with self.assertRaisesRegex(StageError, "^TLS_HANDSHAKE: ValueError$"):
+            with stage("TLS_HANDSHAKE"):
+                raise ValueError("private address or certificate")
+
+    def test_tls_reason_is_redacted(self):
+        error = ssl.SSLError("private content")
+        self.assertEqual("SSL_ERROR", diagnostic_reason(error))
+        error.reason = "TLSV1_ALERT_UNKNOWN_CA"
+        self.assertEqual("TLSV1_ALERT_UNKNOWN_CA", diagnostic_reason(error))
+        error.reason = "private content"
+        self.assertEqual("SSL_ERROR", diagnostic_reason(error))
+        self.assertEqual("TIMEOUT", diagnostic_reason(TimeoutError()))
+
     def test_local_offer(self):
         self.assertEqual(OFFER, local_sdp(OFFER, "192.168.1.5", "sendonly"))
 

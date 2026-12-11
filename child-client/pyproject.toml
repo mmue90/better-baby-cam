@@ -27,6 +27,8 @@ testpaths = ["tests"]
 [tool.ruff]
 target-version = "py311"
 line-length = 100
+# Bytegleicher temporärer A3b-Spiegel der Simulator-Labormodule; Quellparität per Test.
+extend-exclude = ["scripts/a3b_support/lab"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B"]
