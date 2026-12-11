@@ -85,20 +85,42 @@ internal object CertificateRules {
 }
 internal object CertificateImporter {
     fun import(p12: ByteArray, password: CharArray, caBytes: ByteArray, manifestBytes: ByteArray): LabIdentity {
-        requireIdentity(p12.size in 1..MAX_IMPORT_BYTES && password.size in 1..256)
-        val root = CertificateRules.cert(caBytes)
-        val manifest = PeerManifestCodec.decode(manifestBytes)
-        val store = KeyStore.getInstance("PKCS12")
-        store.load(ByteArrayInputStream(p12),password)
-        val aliases = store.aliases().toList()
-        val keyAlias = aliases.filter { store.isKeyEntry(it) }.singleOrNull()
-            ?: throw IdentityException("Genau ein privater Client-Schlüssel erforderlich.")
-        val key = store.getKey(keyAlias,password) as? PrivateKey ?: throw IdentityException("Kein privater Schlüssel.")
-        val chain = store.getCertificateChain(keyAlias)?.map { it as X509Certificate }
-            ?: throw IdentityException("Zertifikatskette fehlt.")
-        requireIdentity(chain.size in 1..2 && (chain.size == 1 || chain[1] == root))
-        requireIdentity(aliases.filter { it != keyAlias }.all { store.isCertificateEntry(it) && store.getCertificate(it) == root })
-        return validate(root,chain[0],key,manifest,manifestBytes)
+        importStage(ImportStage.INPUT) {
+            requireIdentity(p12.size in 1..MAX_IMPORT_BYTES && password.size in 1..256)
+        }
+        val root = importStage(ImportStage.CA_PARSE) { CertificateRules.cert(caBytes) }
+        val manifest = importStage(ImportStage.MANIFEST) { PeerManifestCodec.decode(manifestBytes) }
+        val store = importStage(ImportStage.PKCS12_OPEN) {
+            KeyStore.getInstance("PKCS12").apply { load(ByteArrayInputStream(p12),password) }
+        }
+        val keyAlias = importStage(ImportStage.KEY_ENTRY) {
+            store.aliases().toList().filter { store.isKeyEntry(it) }.singleOrNull()
+                ?: throw IdentityException("Genau ein privater Client-Schlüssel erforderlich.")
+        }
+        val key = importStage(ImportStage.KEY_READ) {
+            store.getKey(keyAlias,password) as? PrivateKey ?: throw IdentityException("Kein privater Schlüssel.")
+        }
+        val leaf = importStage(ImportStage.CHAIN) {
+            val chain = store.getCertificateChain(keyAlias)?.map { it as X509Certificate }
+                ?: throw IdentityException("Zertifikatskette fehlt.")
+            requireIdentity(chain.size in 1..2 && (chain.size == 1 || chain[1] == root))
+            requireIdentity(store.aliases().toList().filter { it != keyAlias }.all {
+                store.isCertificateEntry(it) && store.getCertificate(it) == root
+            })
+            chain[0]
+        }
+        importStage(ImportStage.CA_PIN) {
+            requireIdentity(CertificateRules.samePin(CertificateRules.sha256(root.encoded),manifest.caFingerprint))
+        }
+        importStage(ImportStage.CA_VALIDATION) { CertificateRules.ca(root) }
+        importStage(ImportStage.CLIENT_PIN) {
+            requireIdentity(CertificateRules.samePin(CertificateRules.pin(leaf),manifest.clientPin))
+        }
+        importStage(ImportStage.LEAF_VALIDATION) {
+            CertificateRules.leaf(leaf,root,false,manifest.clientId,manifest.clientPin)
+        }
+        importStage(ImportStage.KEY_MATCH) { CertificateRules.keyMatches(key,leaf) }
+        return LabIdentity(root,leaf,key,manifest,manifestBytes.copyOf())
     }
     fun restore(ca: ByteArray, leaf: ByteArray, key: ByteArray, manifest: ByteArray): LabIdentity {
         val privateKey = KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(key))

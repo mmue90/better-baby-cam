@@ -32,7 +32,8 @@ class IdentityUpdateInstrumentation : Instrumentation() {
             val store = IdentityStore(target)
             val addresses = ServerAddressStore(target)
             val evidence = target.getSharedPreferences("identity-update-ci-fixture",Context.MODE_PRIVATE)
-            fun asset(name: String) = context.assets.open("identity-update/$name").use { it.readBytes() }
+            fun asset(name: String, folder: String = "identity-update") =
+                context.assets.open("$folder/$name").use { it.readBytes() }
             val pass = "temporary-identity-update-fixture".toCharArray()
             val expected = try {
                 CertificateImporter.import(asset("client.p12"),pass,asset("ca.pem"),asset("peers.json"))
@@ -59,6 +60,34 @@ class IdentityUpdateInstrumentation : Instrumentation() {
                 }
                 "verify" -> {
                     check(version > 4)
+                    verify()
+                }
+                "import43" -> {
+                    verify()
+                    val chars = "temporary-identity-update-fixture".toCharArray()
+                    val folder = "identity-pi43"
+                    try {
+                        fun importFile(name: String) = CertificateImporter.import(
+                            asset(name,folder),chars,asset("ca.pem",folder),asset("peers.json",folder))
+                        // Das Original ist nachweislich in API 35 mit KEY_ENTRY abgelehnt worden.
+                        // Andere Provider dürfen es akzeptieren, aber nie falsch validieren.
+                        val original = runCatching { importFile("client.p12") }
+                        val failure = original.exceptionOrNull()
+                        if(failure != null) {
+                            check(failure is io.github.mmue90.betterbabycam.prototype.core.security.IdentityImportException &&
+                                failure.stage == io.github.mmue90.betterbabycam.prototype.core.security.ImportStage.KEY_ENTRY)
+                            result.putString("original43","rejected_KEY_ENTRY")
+                        } else {
+                            result.putString("original43","accepted")
+                        }
+                        val repaired = importFile("client-repacked.p12")
+                        CertificateRules.keyMatches(repaired.privateKey,repaired.leaf)
+                        check(repaired.manifest != expected.manifest)
+                        original.getOrNull()?.let { check(it.manifest == repaired.manifest &&
+                            it.leaf == repaired.leaf && it.ca == repaired.ca) }
+                        result.putString("repacked43","accepted")
+                    } finally { chars.fill('\u0000') }
+                    // Nur prüfen, nicht speichern: der alte Bestand muss unverändert bleiben.
                     verify()
                 }
                 "faults" -> {
@@ -92,6 +121,8 @@ class IdentityUpdateInstrumentation : Instrumentation() {
             // Keine Schlüssel, Identitäten oder rohen Fehlertexte in CI-Ausgabe.
             result.putString("identity_update",phase+"_failed")
             result.putString("failure_class",e.javaClass.simpleName)
+            if(e is io.github.mmue90.betterbabycam.prototype.core.security.IdentityImportException)
+                result.putString("import_stage",e.stage.name)
             finish(Activity.RESULT_CANCELED,result)
         }
     }

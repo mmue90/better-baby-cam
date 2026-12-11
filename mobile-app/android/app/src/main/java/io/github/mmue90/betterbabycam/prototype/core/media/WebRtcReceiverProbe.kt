@@ -5,6 +5,7 @@ import org.webrtc.DataChannel
 import org.webrtc.DefaultVideoDecoderFactory
 import org.webrtc.EglBase
 import org.webrtc.IceCandidate
+import org.webrtc.Logging
 import org.webrtc.MediaConstraints
 import org.webrtc.MediaStream
 import org.webrtc.MediaStreamTrack
@@ -25,8 +26,32 @@ internal object WebRtcReceiverProbe {
     private val busy = AtomicBoolean(false)
     private var initialized = false
     @Volatile private var media: MediaLabReceiver? = null
-    val mediaRunning: Boolean get() = media != null
-    fun cancelMedia() { media?.cancel() }
+    @Volatile private var iceProbe: LocalIceProbe? = null
+    val mediaRunning: Boolean get() = media != null || iceProbe != null
+    fun cancelMedia() { media?.cancel(); iceProbe?.cancel() }
+    fun startIceDiagnostics(context: Context): Boolean {
+        if(!busy.compareAndSet(false,true)) return false
+        val probe = LocalIceProbe(context.applicationContext)
+        iceProbe = probe
+        result = "Lokale ICE-Netzwerkdiagnose läuft …"
+        Thread({
+            var reusable = false
+            try {
+                initialize(context.applicationContext)
+                result = probe.run { result = it }
+                reusable = true
+            } catch(_: MediaCleanupException) {
+                result = "ICE-Diagnose: native Bereinigung nicht bestätigt. App neu starten."
+            } catch(e: Exception) {
+                result = if(probe.isCancelled) "ICE-Diagnose abgebrochen." else
+                    "ICE-Diagnose fehlgeschlagen (${e.javaClass.simpleName}). WLAN und Netzwerkberechtigung prüfen."
+                reusable = initialized
+            } catch(_: LinkageError) {
+                result = "Native Bibliothek nicht verfügbar. App neu starten."
+            } finally { iceProbe = null; if(reusable) busy.set(false) }
+        },"babycam-ice-diagnostics").apply { isDaemon = true; start() }
+        return true
+    }
     fun startMedia(context: Context,serverId: String,address: String): Boolean {
         if(!busy.compareAndSet(false,true)) return false
         val receiver = MediaLabReceiver(context.applicationContext)
@@ -36,12 +61,17 @@ internal object WebRtcReceiverProbe {
             var reusable = false
             try {
                 initialize(context.applicationContext)
-                result = receiver.run(serverId,address) { result = it }
+                val trace = NativeIceDiagnostics.begin()
+                try { result = receiver.run(serverId,address,trace) { result = it } }
+                finally { NativeIceDiagnostics.end(trace) }
                 reusable = true
             } catch(e: MediaCleanupException) {
                 result = "A3b: native Bereinigung nicht bestätigt. App neu starten."
+            } catch(e: MediaPreparationException) {
+                result = "A3b: Vorbereitung fehlgeschlagen " + e.issue.message()
+                reusable = initialized
             } catch(e: Exception) {
-                result = "A3b: Vorbereitung fehlgeschlagen (${e.javaClass.simpleName}). Isoliertes WLAN und Laboridentität prüfen."
+                result = "A3b: Vorbereitung fehlgeschlagen [UNKNOWN] (${e.javaClass.simpleName}). WLAN-Verbindung und Laboridentität prüfen."
                 reusable = initialized
             } catch(e: LinkageError) {
                 result = "Native Bibliothek nicht verfügbar. App neu starten."
@@ -52,7 +82,10 @@ internal object WebRtcReceiverProbe {
     private fun initialize(context: Context) {
         if(!initialized) {
             PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context)
-                .setEnableInternalTracer(false).createInitializationOptions())
+                .setEnableInternalTracer(false)
+                // Bibliotheksmeldungen unmittelbar auf feste Zähler reduzieren, nie Rohtext speichern.
+                .setInjectableLogger({ message, _, _ -> NativeIceDiagnostics.record(message) },Logging.Severity.LS_INFO)
+                .createInitializationOptions())
             initialized = true
         }
     }
