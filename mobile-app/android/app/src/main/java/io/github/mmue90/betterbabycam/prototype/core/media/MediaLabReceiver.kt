@@ -10,6 +10,7 @@ import io.github.mmue90.betterbabycam.prototype.core.security.IdentityStore
 import io.github.mmue90.betterbabycam.prototype.core.security.TlsContextFactory
 import org.webrtc.DefaultVideoDecoderFactory
 import org.webrtc.EglBase
+import org.webrtc.IceCandidate
 import org.webrtc.MediaConstraints
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
@@ -19,6 +20,7 @@ import org.webrtc.SessionDescription
 import org.webrtc.VideoTrack
 import org.webrtc.VideoSink
 import java.util.concurrent.atomic.AtomicLong
+import java.net.DatagramSocket
 import java.net.InetSocketAddress
 import java.net.Socket
 import javax.net.ssl.SSLSocket
@@ -39,36 +41,64 @@ internal class MediaLabReceiver(private val context: Context) {
     }
 
     @Suppress("DEPRECATION")
-    fun run(serverId: String, address: String, progress: (String) -> Unit): String {
-        val ip = LocalAddress.parse(address)
+    fun run(serverId: String, address: String, trace: IceTrace, progress: (String) -> Unit): String {
+        val ip = mediaPrepare(MediaPrepIssue.ADDRESS) { LocalAddress.parse(address) }
         val selector = NetworkSelector(context)
         val cm = context.getSystemService(ConnectivityManager::class.java)
-        val wifi = selector.wifiNetwork()
-        val route = selector.select(ip)
-        // Native ICE verwendet nicht die Java-SocketFactory. Deshalb in A3b
-        // nur ein isoliertes WLAN ohne konkurrierende aktive IP-Netze zulassen.
-        fun isolated(): Boolean = route.stillValid() && cm.activeNetwork == wifi &&
-            cm.allNetworks.all { n -> n == wifi || cm.getNetworkCapabilities(n)?.let {
-                !it.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
-                    !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
-                    !it.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) &&
-                    !it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            } == true }
+        val wifi = mediaPrepare(MediaPrepIssue.WIFI_SELECTION) { selector.wifiNetwork() }
+        val route = mediaPrepare(MediaPrepIssue.LOCAL_ROUTE) { selector.select(ip) }
+        // Variante B der Geräteprüfung: native Enumeration ohne Adaptermaske,
+        // nur solange WLAN als Standardnetz bestätigt ist. Kein fremder Kandidat
+        // wird veröffentlicht. Native Socketbindung ist noch nicht nachgewiesen.
+        val useUnfilteredIce = cm.activeNetwork == wifi
+        // Bei fehlendem Standardnetz bleibt die bisherige restriktive Variante.
+        // Direkte Route, SDP-/Paarprüfung und Netzüberwachung bleiben erforderlich.
+        fun isolationIssue(): MediaPrepIssue? {
+            val active = cm.activeNetwork
+            val default = when(active) {
+                null -> MediaDefaultNetwork.NONE
+                wifi -> MediaDefaultNetwork.WIFI
+                else -> MediaDefaultNetwork.OTHER
+            }
+            // Mobilfunk im Hintergrund ist bei WLAN als Standardnetz zulässig.
+            // VPN/Ethernet und weitere Internet-Netze bleiben für dieses Laborprofil gesperrt.
+            val competitors = cm.allNetworks.filter { it != wifi }.map { n ->
+                val caps = cm.getNetworkCapabilities(n)
+                when {
+                    caps == null -> MediaPrepIssue.NETWORK_UNKNOWN
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> MediaPrepIssue.VPN
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> MediaPrepIssue.ETHERNET
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+                        !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> MediaPrepIssue.CELLULAR
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) -> MediaPrepIssue.OTHER_INTERNET
+                    else -> null
+                }
+            }.filterNotNull()
+            return mediaIsolationIssue(route.stillValid(),default,competitors,useUnfilteredIce)
+        }
         val end = SystemClock.elapsedRealtime()+90000
         fun checkRun() {
             check(!cancelled.get()) { "Abgebrochen" }
             check(SystemClock.elapsedRealtime()<end) { "Gesamtfrist" }
-            check(isolated()) { "WLAN nicht isoliert oder geändert" }
+            isolationIssue()?.let { throw MediaPreparationException(it) }
         }
         checkRun()
-        val identity = checkNotNull(IdentityStore(context).load()) { "Laboridentität fehlt" }
-        val tlsContext = TlsContextFactory.create(identity,serverId)
-        val raw = route.socket()
+        val identity = mediaPrepare(MediaPrepIssue.IDENTITY) {
+            checkNotNull(IdentityStore(context).load())
+        }
+        val tlsContext = mediaPrepare(MediaPrepIssue.TLS_CONTEXT) { TlsContextFactory.create(identity,serverId) }
+        val raw = mediaPrepare(MediaPrepIssue.WIFI_SOCKET) { route.socket() }
         socket.set(raw)
         val finished = AtomicBoolean(false)
+        val guardIssue = AtomicReference<MediaPrepIssue?>(null)
         val guard = Thread({
             while (!finished.get()) {
-                if (runCatching { checkRun() }.isFailure) { cancel(); break }
+                val failure = runCatching { checkRun() }.exceptionOrNull()
+                if (failure != null) {
+                    if(failure is MediaPreparationException) guardIssue.compareAndSet(null,failure.issue)
+                    cancel()
+                    break
+                }
                 try { Thread.sleep(200) } catch (_: InterruptedException) { break }
             }
         },"babycam-media-guard").apply { isDaemon = true; start() }
@@ -78,6 +108,9 @@ internal class MediaLabReceiver(private val context: Context) {
         var tlsSocket: SSLSocket? = null
         var track: VideoTrack? = null
         val decoded = AtomicLong(0)
+        val iceCallbacks = AtomicLong(0)
+        var udpProbePassed = false
+        var candidateCounts: IceCandidateCounts? = null
         // Kein Frame wird behalten oder angezeigt; der Sink aktiviert den Decode-Pfad.
         val sink = VideoSink { decoded.incrementAndGet() }
         var phase = "mTLS"
@@ -89,28 +122,45 @@ internal class MediaLabReceiver(private val context: Context) {
             tlsSocket = tls
             tls.soTimeout = 10000
             val local = checkNotNull(tls.localAddress.hostAddress)
-            LocalAddress.parse(local)
+            val localIp = LocalAddress.parse(local)
+            checkRun()
+            phase = "ICE-UDP-Lokaltest"
+            // Prüft nur die lokale Socket-Erzeugung und WLAN-Bindung; sendet keine Daten.
+            DatagramSocket(null).use { udp ->
+                udp.bind(InetSocketAddress(localIp,0))
+                wifi.bindSocket(udp)
+            }
+            udpProbePassed = true
             checkRun()
             phase = "Offer"
             val offer = checkNotNull(MediaLabSignaling.read(tls.inputStream,"offer",::checkRun))
+            phase = "SDP-Offer-Prüfung"
             MediaLabSignaling.validateSdp(offer,address,"sendonly")
             progress("A3b: authentifiziertes Offer, ICE/DTLS …")
+            phase = "Native Empfängerinitialisierung"
             egl = EglBase.create()
             factory = PeerConnectionFactory.builder()
                 .setOptions(PeerConnectionFactory.Options().apply {
-                    // ADAPTER_TYPE_WIFI = 1 << 1. Keine anderen bekannten Adapter.
-                    networkIgnoreMask = Int.MAX_VALUE and (1 shl 1).inv()
+                    networkIgnoreMask = mediaLabIceIgnoreMask(useUnfilteredIce)
+                    disableNetworkMonitor = false
                 })
                 .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
                 .createPeerConnectionFactory()
             val config = PeerConnection.RTCConfiguration(emptyList()).apply {
                 sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
                 bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
+                iceTransportsType = PeerConnection.IceTransportsType.ALL
                 tcpCandidatePolicy = PeerConnection.TcpCandidatePolicy.DISABLED
                 disableIPv6OnWifi = true
                 maxIPv6Networks = 0
             }
-            val connection = checkNotNull(factory.createPeerConnection(config,WebRtcReceiverProbe.EmptyObserver()))
+            val observer = object : PeerConnection.Observer by WebRtcReceiverProbe.EmptyObserver() {
+                override fun onIceCandidate(candidate: IceCandidate) {
+                    // Nur Anzahl, niemals Adressen oder ICE-Zugangsdaten speichern/protokollieren.
+                    iceCallbacks.incrementAndGet()
+                }
+            }
+            val connection = checkNotNull(factory.createPeerConnection(config,observer))
             peer = connection
             fun waitFor(predicate: () -> Boolean,ms: Long) {
                 val deadline = SystemClock.elapsedRealtime()+ms
@@ -135,11 +185,14 @@ internal class MediaLabReceiver(private val context: Context) {
                 waitFor({ done.count == 0L },8000)
                 check(success.get())
             }
-            phase = "SDP-Answer"
+            phase = "SDP-Audioaufnahme deaktivieren"
             connection.setAudioRecording(false)
+            phase = "SDP-Remote-Offer setzen"
             setDescription(SessionDescription(SessionDescription.Type.OFFER,offer),true)
+            phase = "SDP-Video-Track"
             track = connection.receivers.mapNotNull { it.track() as? VideoTrack }.single()
             track.addSink(sink)
+            phase = "SDP-Answer erzeugen"
             val answer = AtomicReference<SessionDescription?>()
             val done = CountDownLatch(1)
             connection.createAnswer(object : SdpObserver {
@@ -149,11 +202,21 @@ internal class MediaLabReceiver(private val context: Context) {
                 override fun onSetFailure(error: String) = Unit
             },MediaConstraints())
             waitFor({ done.count == 0L },8000)
+            phase = "SDP-Local-Answer setzen"
             setDescription(checkNotNull(answer.getAndSet(null)),false)
+            phase = "ICE-Gathering"
             waitFor({ connection.iceGatheringState() == PeerConnection.IceGatheringState.COMPLETE },10000)
+            phase = "SDP-Answer-Prüfung"
             val localSdp = checkNotNull(connection.localDescription).description
-            MediaLabSignaling.validateSdp(localSdp,local,"recvonly")
-            MediaLabSignaling.write(tls.outputStream,"answer",localSdp)
+            val gatheredCounts = countLocalIceCandidates(localSdp,setOf(local))
+            candidateCounts = gatheredCounts
+            // Ausschließlich die lokal erzeugte Antwort projizieren. Remote-Offer
+            // und alle bisherigen strikten Prüfungen bleiben unverändert.
+            val published = MediaLabSignaling.localWlanAnswer(localSdp,local)
+            val publishedCounts = countLocalIceCandidates(published,setOf(local))
+            checkRun()
+            phase = "SDP-Answer senden"
+            MediaLabSignaling.write(tls.outputStream,"answer",published)
             phase = "ICE/DTLS"
             waitFor({ connection.connectionState() == PeerConnection.PeerConnectionState.CONNECTED },15000)
             fun stats(): MediaProgress {
@@ -190,10 +253,21 @@ internal class MediaLabReceiver(private val context: Context) {
             phase = "Sender-Cleanup"
             MediaLabSignaling.write(tls.outputStream,"stop")
             MediaLabSignaling.read(tls.inputStream,"done",::checkRun)
-            return "A3b: 15-s-Labortest erfolgreich · %.1f Bilder/s · %.0f Audiosamples/s · direktes Host-ICE-Paar bestätigt. Hörbarkeit separat prüfen.".format(java.util.Locale.GERMANY,fps,audioRate)
+            return "A3b: 15-s-Labortest erfolgreich · %.1f Bilder/s · %.0f Audiosamples/s · direktes Host-ICE-Paar bestätigt. Hörbarkeit separat prüfen.".format(java.util.Locale.GERMANY,fps,audioRate) +
+                "\nICE: ${publishedCounts.wifiUdp} von ${gatheredCounts.total} WLAN-UDP-Host-Kandidaten veröffentlicht."
         } catch (e: Exception) {
-            return if(cancelled.get()) "A3b abgebrochen (Netzwechsel, Frist oder Stop)." else
-                "A3b fehlgeschlagen: $phase (${e.javaClass.simpleName}). Keine reale Überwachung."
+            val issue = guardIssue.get() ?: (e as? MediaPreparationException)?.issue
+            return if(issue != null) "A3b abgebrochen: " + issue.message() else
+                if(cancelled.get()) "A3b abgebrochen (Netzwechsel, Frist oder Stop)." else
+                    "A3b fehlgeschlagen: $phase (" +
+                        (if(e is MediaSdpException) e.issue.name else e.javaClass.simpleName) +
+                        ")." + (if(e is MediaSdpException && phase == "SDP-Answer-Prüfung")
+                            " ICE-Callbacks: ${iceCallbacks.get()}; UDP-Lokaltest: " +
+                                (if(udpProbePassed) "OK" else "nicht bestätigt") +
+                                "; ohne Adaptermaske: " + (if(useUnfilteredIce) "ja." else "nein.") +
+                                (candidateCounts?.let { "\nSDP-Kandidaten: ${it.total}; passende WLAN-UDP-Host: ${it.wifiUdp}." } ?: "") +
+                                "\nNative ICE-Diagnose: " + trace.summary()
+                            else "") + " Keine reale Überwachung."
         } finally {
             finished.set(true); guard.interrupt()
             runCatching { socket.getAndSet(null)?.close() }

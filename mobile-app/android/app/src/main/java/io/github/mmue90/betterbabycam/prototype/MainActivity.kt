@@ -75,6 +75,7 @@ class MainActivity : Activity() {
     private lateinit var gridButton: Button
     private lateinit var webRtcStatus: TextView
     private lateinit var webRtcButton: Button
+    private lateinit var iceDiagButton: Button
     private lateinit var mediaLabButton: Button
     private lateinit var mediaCancelButton: Button
     private val cameraDetails = MutableList(4) { "Nicht verfügbar" }
@@ -241,8 +242,14 @@ class MainActivity : Activity() {
         label("Diagnose / App-Informationen",18f)
         label("Build: ${BuildConfig.LAB_BUILD_REVISION.take(12)}",13f)
         webRtcButton = button("WebRTC-Empfängerprüfung (Labor)") { runWebRtcProbe() }
+        iceDiagButton = button("ICE-Netzwerkdiagnose (lokal)") {
+            if(!LabRuntime.state.running && !setupLoading && !WebRtcReceiverProbe.running) {
+                WebRtcReceiverProbe.startIceDiagnostics(applicationContext)
+                render()
+            }
+        }
         mediaLabButton = button("A3b – synthetischer Medienempfang (15 s)") { startMediaLab() }
-        mediaCancelButton = button("Medien-Labortest abbrechen") { WebRtcReceiverProbe.cancelMedia() }
+        mediaCancelButton = button("Medien-/ICE-Labortest abbrechen") { WebRtcReceiverProbe.cancelMedia() }
         webRtcStatus = label("",14f)
         timing = label("",15f)
         history = label("",13f)
@@ -425,8 +432,8 @@ class MainActivity : Activity() {
                 }
                 val peers = manifest.peers.filter { it.id in addresses }
                 if(peers.isEmpty()) { Toast.makeText(this,"Serveradresse zuerst speichern.",Toast.LENGTH_LONG).show(); return@runOnUiThread }
-                AlertDialog.Builder(this).setTitle("A3b · nur isoliertes Test-WLAN")
-                    .setMessage("Mobilfunk und VPN ausschalten. Nur synthetischen D10a-Sender starten, keinen gewöhnlichen WSS-Server am selben Port. Testton bei geeigneter Lautstärke prüfen. Keine echte Überwachung.")
+                AlertDialog.Builder(this).setTitle("A3b · direktes lokales WLAN")
+                    .setMessage("Normales Heim-WLAN mit Internet ist geeignet. Pi und Smartphone müssen direkt erreichbar sein. VPN ausschalten; Mobilfunk darf bei WLAN als Standardnetz aktiv bleiben. Nur synthetischen D10a-Sender starten, keinen gewöhnlichen WSS-Server am selben Port. Keine echte Überwachung.")
                     .setNegativeButton("Abbrechen",null)
                     .setPositiveButton("Server wählen") { _,_ ->
                         AlertDialog.Builder(this).setTitle("Provisionierten Medien-Sender wählen")
@@ -697,6 +704,7 @@ class MainActivity : Activity() {
         connectionSettingsButton.isEnabled = startNetwork.isEnabled
         webRtcButton.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running
         mediaLabButton.isEnabled = webRtcButton.isEnabled
+        iceDiagButton.isEnabled = webRtcButton.isEnabled
         mediaCancelButton.isEnabled = WebRtcReceiverProbe.mediaRunning
         webRtcStatus.text = WebRtcReceiverProbe.result
         alarmSettingsButton.isEnabled = !state.running && !setupLoading
