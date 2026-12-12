@@ -1,9 +1,12 @@
 """A3b: Profilgrenzen ohne GI und native GStreamer-Laufzeit."""
+import errno
+import socket
 import ssl
 import unittest
 
 from babycam.media.webrtc_lab import LabError
-from lab.webrtc_sender import ChannelError, RtpIngress, StageError, TlsChannel, diagnostic_reason, local_sdp, stage
+from lab.webrtc_sender import (ChannelError, RtpIngress, StageError, TlsChannel,
+                               diagnostic_reason, listening_socket, local_sdp, stage)
 
 
 OFFER = (
@@ -59,6 +62,33 @@ class MediaProfileTests(unittest.TestCase):
             with stage("MEDIA_STOP"):
                 TlsChannel(Closed()).receive("stop", 1)
         self.assertEqual("CHANNEL_ERROR", diagnostic_reason(ChannelError("private content")))
+
+    def test_listener_can_restart_after_active_tcp_close(self):
+        # Der Server schließt zuerst; die Gegenseite bestätigt EOF und schließt
+        # ebenfalls. Der Kernel darf die alte Verbindung in TIME_WAIT halten.
+        with listening_socket("127.0.0.1", 0) as listener:
+            address = listener.getsockname()
+            with socket.create_connection(address, timeout=2) as client:
+                accepted, _ = listener.accept()
+                accepted.close()
+                self.assertEqual(b"", client.recv(1))
+        with listening_socket(*address) as restarted:
+            with socket.create_connection(address, timeout=2):
+                accepted, _ = restarted.accept()
+                accepted.close()
+
+    def test_second_listener_is_rejected(self):
+        with listening_socket("127.0.0.1", 0) as listener:
+            with self.assertRaisesRegex(StageError, "^TCP_BIND: EADDRINUSE$"):
+                with listening_socket(*listener.getsockname()):
+                    self.fail("Zweiter Listener darf nicht zugelassen werden")
+
+    def test_os_error_codes_are_redacted(self):
+        for number, name in ((errno.EADDRINUSE, "EADDRINUSE"),
+                             (errno.EADDRNOTAVAIL, "EADDRNOTAVAIL"),
+                             (errno.EACCES, "EACCES")):
+            self.assertEqual(name, diagnostic_reason(OSError(number, "private address")))
+        self.assertEqual("OS_ERROR", diagnostic_reason(OSError(9999, "private content")))
 
     def test_local_offer(self):
         self.assertEqual(OFFER, local_sdp(OFFER, "192.168.1.5", "sendonly"))
