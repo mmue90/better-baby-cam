@@ -86,6 +86,10 @@ internal object WebRtcReceiverProbe {
                     reusable = false
                     result = "$stage: Renderer-Bereinigung nicht bestätigt. App neu starten."
                 }
+                receiver.finalAudioSummary()?.let { audio ->
+                    result = result.lines().filterNot { it.startsWith("Audioausgabe:") }.joinToString("\n") + "\n" + audio
+                }
+                preview?.finishResult(result)
                 media = null
                 if(reusable) busy.set(false)
             }
