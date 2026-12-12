@@ -1,5 +1,6 @@
 """A3b: einmaliger mTLS-Sender ausschließlich für synthetische D10a-Medien."""
 import argparse
+import errno
 from contextlib import contextmanager
 import ipaddress
 import re
@@ -42,6 +43,14 @@ def diagnostic_reason(exc):
         return reason if reason in allowed else "SSL_ERROR"
     if isinstance(exc, TimeoutError):
         return "TIMEOUT"
+    if isinstance(exc, OSError):
+        # Nur feste errno-Namen, keine Adressen/Pfade oder fremde Fehlertexte.
+        known = {errno.EADDRINUSE: "EADDRINUSE", errno.EADDRNOTAVAIL: "EADDRNOTAVAIL",
+                 errno.EACCES: "EACCES", errno.EPERM: "EPERM",
+                 errno.EMFILE: "EMFILE", errno.ENFILE: "ENFILE",
+                 errno.ENOBUFS: "ENOBUFS", errno.ENOMEM: "ENOMEM",
+                 errno.ECONNRESET: "ECONNRESET", errno.EPIPE: "EPIPE"}
+        return known.get(exc.errno, "OS_ERROR")
     return type(exc).__name__
 
 
@@ -189,6 +198,23 @@ class RtpIngress:
               "(Buffer-/List-Ereignisse)", flush=True)
 
 
+@contextmanager
+def listening_socket(bind, port):
+    """Erneuter Start nach TCP-Abbau, ohne zweiten aktiven Listener zuzulassen."""
+    with stage("TCP_SOCKET"):
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    with listener:
+        with stage("TCP_REUSEADDR"):
+            # Linux: Wiederbindung trotz TIME_WAIT ermöglichen. Kein SO_REUSEPORT.
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        with stage("TCP_BIND"):
+            listener.bind((bind, port))
+        with stage("TCP_LISTEN"):
+            listener.listen(1)
+            listener.settimeout(60)
+        yield listener
+
+
 def serve(config, client_address):
     bind = config["bind_address"]
     for address in (bind, client_address):
@@ -196,12 +222,10 @@ def serve(config, client_address):
         if not any(ip in ipaddress.IPv4Network(net) for net in
                    ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16")):
             raise LabError("Nur private lokale IPv4-Adressen")
-    context = tls_context(config)
-    context.set_alpn_protocols([ALPN])
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-        listener.bind((bind, config["port"]))
-        listener.listen(1)
-        listener.settimeout(60)
+    with stage("TLS_CONTEXT"):
+        context = tls_context(config)
+        context.set_alpn_protocols([ALPN])
+    with listening_socket(bind, config["port"]) as listener:
         print("A3b: warte auf einen provisionierten Labor-Empfänger", flush=True)
         with stage("TCP_ACCEPT"):
             raw, remote = listener.accept()
@@ -267,7 +291,9 @@ def main():
     parser.add_argument("--client-address", required=True)
     args = parser.parse_args()
     try:
-        serve(read_config(args.config), args.client_address)
+        with stage("CONFIG"):
+            config = read_config(args.config)
+        serve(config, args.client_address)
     except Exception as exc:
         # StageError enthält ausschließlich eigene feste Diagnosecodes.
         # Keine Zertifikate, Adressen, SDP, ICE-Credentials oder Fremdfehler ausgeben.

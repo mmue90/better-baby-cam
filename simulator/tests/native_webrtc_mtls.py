@@ -3,6 +3,7 @@ import ipaddress
 import json
 import os
 import re
+import select
 import socket
 import ssl
 import subprocess
@@ -18,6 +19,36 @@ from babycam.media.webrtc_lab import Peer
 from lab.pki import generate
 from lab.security import pin
 from lab.webrtc_sender import ALPN, TlsChannel, local_sdp
+
+
+READY_LINE = b"A3b: warte auf einen provisionierten Labor-Empf\xc3\xa4nger"
+STARTUP_LOG_LIMIT = 16384
+
+
+def wait_sender_ready(stream, timeout=15):
+    """Warte auf die genaue Bereitschaftsmeldung, nicht auf die erste Logzeile."""
+    deadline = time.monotonic() + timeout
+    output = bytearray()
+    try:
+        # Binärer, ungepufferter Subprozess-Pipe: select prüft dieselbe
+        # Datenquelle wie os.read. Auch Teilzeilen haben eine absolute Frist.
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not select.select([stream], [], [], remaining)[0]:
+                raise RuntimeError("Sender nicht bereit: Startfrist")
+            chunk = os.read(stream.fileno(), min(4096, STARTUP_LOG_LIMIT - len(output)))
+            if not chunk:
+                raise RuntimeError("Sender nicht bereit: EOF vor Warteanzeige")
+            output.extend(chunk)
+            # Nur vollständige Zeilen auswerten. Vorherige Phasen sind kein Fehler.
+            if READY_LINE in bytes(output).split(b"\n")[:-1]:
+                return
+            if len(output) >= STARTUP_LOG_LIMIT:
+                raise RuntimeError("Sender nicht bereit: Startlog-Limit")
+    finally:
+        # Der eigene Sender gibt nur redigierte Phasen-/Fehlertexte aus.
+        # Bereits konsumierte Zeilen auch bei Fehlschlag für CI erhalten.
+        print(output.decode("utf-8", errors="replace"), end="", flush=True)
 
 
 def main():
@@ -49,11 +80,10 @@ def main():
         context.set_alpn_protocols([ALPN])
         proc = subprocess.Popen([sys.executable, "-m", "lab.webrtc_sender",
             "--config", str(pki / "server-1/config.json"), "--client-address", address],
-            stdout=subprocess.PIPE, text=True)
+            stdout=subprocess.PIPE, bufsize=0)
         peer = None
         try:
-            if "warte auf" not in proc.stdout.readline():
-                raise RuntimeError("Sender nicht bereit")
+            wait_sender_ready(proc.stdout)
             with socket.create_connection((address, port), timeout=5) as raw:
                 with context.wrap_socket(raw, server_hostname=expected["dns_name"]) as conn:
                     from cryptography import x509
@@ -87,7 +117,7 @@ def main():
                     channel.send("stop")
                     channel.receive("done", 10)
                     assert proc.wait(timeout=5) == 0
-                    sender_log = proc.stdout.read()
+                    sender_log = proc.stdout.read().decode('utf-8', errors='replace')
                     print(sender_log)
                     ingress = re.search(r"A3b RTP-Eingang seit CONNECTED: video=(\d+) audio=(\d+)", sender_log)
                     assert ingress and all(int(v) > 0 for v in ingress.groups())
@@ -115,7 +145,7 @@ def main():
                         proc.wait(timeout=3)
                 if proc.stdout:
                     # Nur feste Phasenmeldungen des eigenen Senders, keine SDP.
-                    print(proc.stdout.read())
+                    print(proc.stdout.read().decode('utf-8', errors='replace'))
                     proc.stdout.close()
 
 
