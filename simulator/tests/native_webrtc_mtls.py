@@ -2,6 +2,7 @@
 import ipaddress
 import json
 import os
+import re
 import socket
 import ssl
 import subprocess
@@ -86,6 +87,10 @@ def main():
                     channel.send("stop")
                     channel.receive("done", 10)
                     assert proc.wait(timeout=5) == 0
+                    sender_log = proc.stdout.read()
+                    print(sender_log)
+                    ingress = re.search(r"A3b RTP-Eingang seit CONNECTED: video=(\d+) audio=(\d+)", sender_log)
+                    assert ingress and all(int(v) > 0 for v in ingress.groups())
                     print(json.dumps({"synthetic_only": True, "mtls": True,
                         "video_fps": round(frames/elapsed, 2),
                         "audio_samples_per_second": round(samples/elapsed, 2)}))

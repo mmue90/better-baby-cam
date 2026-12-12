@@ -5,6 +5,7 @@ import ipaddress
 import re
 import socket
 import ssl
+import threading
 import time
 
 from babycam.media.webrtc_lab import LabError, Peer, decode_message, encode_message, validate_sdp
@@ -19,7 +20,14 @@ class StageError(LabError):
     """Nur fest definierte Phase und redigierte Fehlerklasse."""
 
 
+class ChannelError(LabError):
+    """Feste Kanalfehler, ohne Fremdtext."""
+
+
 def diagnostic_reason(exc):
+    if isinstance(exc, ChannelError):
+        return str(exc) if str(exc) in {"SIGNALING_EOF", "SIGNALING_TIMEOUT",
+            "SIGNALING_SIZE", "PEER_NOT_CONNECTED"} else "CHANNEL_ERROR"
     if isinstance(exc, ssl.SSLCertVerificationError):
         return "CERT_VERIFY_FAILED"
     if isinstance(exc, ssl.SSLError):
@@ -109,16 +117,67 @@ class TlsChannel:
                 del self.pending[:i+1]
                 return decode_message(raw, kind)
             if len(self.pending) >= LIMIT:
-                raise LabError("Signaling-Zeile zu groß")
+                raise ChannelError("SIGNALING_SIZE")
             self.conn.settimeout(min(0.1, max(0.001, end-time.monotonic())))
             try:
                 data = self.conn.recv(min(4096, LIMIT-len(self.pending)))
             except TimeoutError:
                 continue
             if not data:
-                raise LabError("Signaling beendet")
+                raise ChannelError("SIGNALING_EOF")
             self.pending.extend(data)
-        raise LabError("Signaling-Frist")
+        raise ChannelError("SIGNALING_TIMEOUT")
+
+
+class RtpIngress:
+    """Nur Buffer-/BufferList-Ereignisse am webrtcbin-Eingang, keine Nutzdaten.
+    
+    Ein Ereignis ist nicht zwingend ein RTP-Paket und kein Versandnachweis.
+    """
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.counts = {"video": 0, "audio": 0}
+
+    def hit(self, media):
+        with self.lock:
+            self.counts[media] += 1
+
+    def snapshot(self):
+        with self.lock:
+            return self.counts.copy()
+
+    @contextmanager
+    def attached(self, peer):
+        probes = []
+        try:
+            # Feste Reihenfolge aus SENDER_PIPELINE: video, audio.
+            for index, media in enumerate(("video", "audio")):
+                pad = peer.peer.get_static_pad(f"sink_{index}")
+                if pad is None:
+                    raise LabError("RTP-Diagnosepad fehlt")
+
+                def count(_pad, _info, name):
+                    self.hit(name)
+                    return peer.gst.PadProbeReturn.OK
+
+                token = pad.add_probe(
+                    peer.gst.PadProbeType.BUFFER | peer.gst.PadProbeType.BUFFER_LIST,
+                    count, media,
+                )
+                if not token:
+                    raise LabError("RTP-Diagnoseprobe fehlt")
+                probes.append((pad, token))
+            yield
+        finally:
+            # Probes vor Peer-Cleanup entfernen; keine Buffer behalten.
+            for pad, token in probes:
+                pad.remove_probe(token)
+
+    def report(self, baseline):
+        end = self.snapshot()
+        print("A3b RTP-Eingang seit CONNECTED: "
+              f"video={end['video']-baseline['video']} audio={end['audio']-baseline['audio']} "
+              "(Buffer-/List-Ereignisse, kein Versandnachweis)", flush=True)
 
 
 def serve(config, client_address):
@@ -155,29 +214,35 @@ def serve(config, client_address):
                 with stage("PIPELINE"):
                     peer = Peer(True)
                 try:
-                    with stage("ICE_BIND"):
-                        ice = peer.peer.get_property("ice-agent")
-                        ice.set_property("ice-tcp", False)
-                        if not ice.emit("add-local-ip-address", bind):
-                            raise LabError("ICE-Adressbindung nicht bestätigt")
-                    with stage("OFFER"):
-                        peer.start()
-                        offer = local_sdp(peer.local("offer"), bind, "sendonly")
-                        channel.send("offer", offer)
-                    with stage("ANSWER"):
-                        answer = local_sdp(channel.receive("answer", 30, peer.tick), client_address, "recvonly")
-                        peer.remote("answer", answer)
-                    with stage("ICE_DTLS"):
-                        peer.wait(peer.connected, 15, "Sender nicht CONNECTED")
-                    print("A3b: DTLS/ICE verbunden (synthetische Medien)", flush=True)
+                    ingress = RtpIngress()
+                    with ingress.attached(peer):
+                        with stage("ICE_BIND"):
+                            ice = peer.peer.get_property("ice-agent")
+                            ice.set_property("ice-tcp", False)
+                            if not ice.emit("add-local-ip-address", bind):
+                                raise LabError("ICE-Adressbindung nicht bestätigt")
+                        with stage("OFFER"):
+                            peer.start()
+                            offer = local_sdp(peer.local("offer"), bind, "sendonly")
+                            channel.send("offer", offer)
+                        with stage("ANSWER"):
+                            answer = local_sdp(channel.receive("answer", 30, peer.tick), client_address, "recvonly")
+                            peer.remote("answer", answer)
+                        with stage("ICE_DTLS"):
+                            peer.wait(peer.connected, 15, "Sender nicht CONNECTED")
+                        print("A3b: DTLS/ICE verbunden (synthetische Medien)", flush=True)
+                        baseline = ingress.snapshot()
 
-                    def check():
-                        peer.tick()
-                        if not peer.connected():
-                            raise LabError("Medienverbindung unterbrochen")
+                        def check():
+                            peer.tick()
+                            if not peer.connected():
+                                raise ChannelError("PEER_NOT_CONNECTED")
 
-                    with stage("MEDIA_STOP"):
-                        channel.receive("stop", 45, check)
+                        try:
+                            with stage("MEDIA_STOP"):
+                                channel.receive("stop", 45, check)
+                        finally:
+                            ingress.report(baseline)
                 finally:
                     with stage("CLEANUP"):
                         peer.close()
