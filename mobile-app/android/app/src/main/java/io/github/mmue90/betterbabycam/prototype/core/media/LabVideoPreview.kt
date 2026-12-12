@@ -63,7 +63,7 @@ internal class LabVideoPreview(private val context: Context) {
         addView(frame,LinearLayout.LayoutParams(-1,(previewHeight * resources.displayMetrics.density).toInt()))
         frame.addView(cover,FrameLayout.LayoutParams(-1,-1))
         addView(status)
-        addView(ScrollView(context).apply { addView(result) },
+        addView(ScrollView(context).apply { isFillViewport = true; isVerticalScrollBarEnabled = true; isScrollbarFadingEnabled = false; addView(result) },
             LinearLayout.LayoutParams(-1,((if(screenHeight in 1..480) 64 else 112) * resources.displayMetrics.density).toInt()))
     }
 
@@ -167,7 +167,23 @@ internal class LabVideoPreview(private val context: Context) {
         egl.eglBaseContext
     }
 
-    fun showResult(text: String) { result.text = text }
+    @Volatile var completed = false
+        private set
+
+    fun showResult(text: String) { if(!completed) result.text = text }
+
+    fun finishResult(text: String) {
+        main.post {
+            result.text = text
+            val message = when {
+                text.startsWith("A3c: 15-s-Labortest erfolgreich") -> "Test erfolgreich beendet"
+                text.startsWith("A3c abgebrochen") -> "Test abgebrochen"
+                else -> "Test fehlgeschlagen"
+            }
+            hide("Kein Livebild\n$message")
+            completed = true
+        }
+    }
 
     fun begin(initial: MediaProgress) {
         checkFreshness()
@@ -197,8 +213,8 @@ internal class LabVideoPreview(private val context: Context) {
         if(!closed.compareAndSet(false,true)) return
         gate.close()
         if(Looper.myLooper() == Looper.getMainLooper()) {
-            hide("Kein Livebild\nTest beendet / abgebrochen")
-        } else main.post { hide("Kein Livebild\nTest beendet / abgebrochen") }
+            hide("Kein Livebild\nTest wird beendet …")
+        } else main.post { hide("Kein Livebild\nTest wird beendet …") }
     }
 
     fun release(nativeCleanupConfirmed: Boolean = true) {

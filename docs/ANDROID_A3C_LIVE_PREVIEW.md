@@ -89,3 +89,7 @@ AudioTrack-Ausgabe wird im A3c-Messfenster zusätzlich fortlaufend geprüft.
 Erfolg schließt das Frische-Gate atomar; bei nicht bestätigtem nativen
 Peer-/Decoder-Cleanup bleibt der gemeinsame EGL-Kontext bis Prozessneustart
 unangetastet, Audiofokus wird abgegeben und weitere Tests gesperrt.
+
+## Alpha 15 – Abschlussdiagnose
+
+Alpha 14: sichtbarer Testball und hörbarer Testton mit regulärem Ende am Gerät bestätigt (12.12.2026); direkter Host-ICE-Pfad, 25 FPS, 47953 Audiosamples/s, Sender exit=0. Alpha 15 aktualisiert die Audio-Diagnose nach dem nativen Cleanup und trennt Erfolg, Abbruch und Fehler in der Vorschau. Keine Änderung der Medienpipeline oder PKI. Regressionstest am Gerät und CI noch offen.
