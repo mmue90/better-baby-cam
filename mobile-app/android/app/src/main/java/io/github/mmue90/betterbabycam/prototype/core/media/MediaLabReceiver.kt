@@ -111,6 +111,10 @@ internal class MediaLabReceiver(private val context: Context) {
         val iceCallbacks = AtomicLong(0)
         var udpProbePassed = false
         var candidateCounts: IceCandidateCounts? = null
+        var mediaDiagnostic = "Noch kein RTCStats-Report."
+        var mediaMissing = ""
+        var rateDiagnostic = ""
+        var mediaPhase = false
         // Kein Frame wird behalten oder angezeigt; der Sink aktiviert den Decode-Pfad.
         val sink = VideoSink { decoded.incrementAndGet() }
         var phase = "mTLS"
@@ -220,28 +224,46 @@ internal class MediaLabReceiver(private val context: Context) {
             MediaLabSignaling.write(tls.outputStream,"answer",published)
             phase = "ICE/DTLS"
             waitFor({ connection.connectionState() == PeerConnection.PeerConnectionState.CONNECTED },15000)
+            mediaPhase = true
             fun stats(): MediaProgress {
                 checkRun()
-                check(connection.connectionState()==PeerConnection.PeerConnectionState.CONNECTED)
+                if(connection.connectionState()!=PeerConnection.PeerConnectionState.CONNECTED)
+                    throw MediaStatsException(MediaStatsIssue.PEER_NOT_CONNECTED)
                 val report = AtomicReference<RTCStatsReport?>()
                 connection.getStats { report.set(it) }
-                waitFor({ report.get()!=null },3000)
-                return MediaProgress.from(checkNotNull(report.get()).statsMap,local,address)
+                val deadline = SystemClock.elapsedRealtime()+3000
+                while(report.get()==null) {
+                    checkRun()
+                    if(SystemClock.elapsedRealtime()>=deadline)
+                        throw MediaStatsException(MediaStatsIssue.STATS_TIMEOUT)
+                    Thread.sleep(50)
+                }
+                checkRun()
+                val values = checkNotNull(report.get()).statsMap
+                mediaDiagnostic = MediaProgress.diagnostic(values)
+                if(connection.connectionState()!=PeerConnection.PeerConnectionState.CONNECTED)
+                    throw MediaStatsException(MediaStatsIssue.PEER_NOT_CONNECTED)
+                return MediaProgress.from(values,local,address)
             }
-            phase = "Medienfortschritt"
+            phase = "Medienstart"
             val firstDeadline = SystemClock.elapsedRealtime()+8000
             var initial = stats()
-            while (initial.frames <= 0 || initial.samples <= 0 || initial.audioPackets <= 0 || decoded.get() <= 0) {
-                check(SystemClock.elapsedRealtime()<firstDeadline)
+            while(true) {
+                val missing = initial.missing(decoded.get())
+                mediaMissing = missing.joinToString(", ")
+                if(missing.isEmpty()) break
+                if(SystemClock.elapsedRealtime()>=firstDeadline)
+                    throw MediaStatsException(MediaStatsIssue.FIRST_MEDIA_TIMEOUT)
                 Thread.sleep(250); initial = stats()
             }
+            phase = "Medienmessung"
             val started = SystemClock.elapsedRealtime()
             val sinkStart = decoded.get()
             var last = initial
             while (SystemClock.elapsedRealtime()-started < 15000) {
                 Thread.sleep(1000)
                 val next = stats()
-                check(next.frames >= last.frames && next.samples >= last.samples && next.audioPackets >= last.audioPackets)
+                next.checkAfter(last)
                 last = next
                 progress("A3b: synthetischer Empfang · ${last.frames-initial.frames} Bilder · ${last.samples-initial.samples} Audiosamples")
             }
@@ -250,7 +272,10 @@ internal class MediaLabReceiver(private val context: Context) {
             val audioRate = (last.samples-initial.samples)/elapsed
             val sinkFps = (decoded.get()-sinkStart)/elapsed
             val packetsPerSecond = (last.audioPackets-initial.audioPackets)/elapsed
-            check(fps in 20.0..30.0 && sinkFps in 20.0..30.0 && audioRate in 40000.0..56000.0 && packetsPerSecond >= 35.0)
+            phase = "Medienraten"
+            val rates = MediaRates(fps,sinkFps,audioRate,packetsPerSecond)
+            rateDiagnostic = rates.summary()
+            rates.check()
             phase = "Sender-Cleanup"
             MediaLabSignaling.write(tls.outputStream,"stop")
             MediaLabSignaling.read(tls.inputStream,"done",::checkRun)
@@ -261,13 +286,21 @@ internal class MediaLabReceiver(private val context: Context) {
             return if(issue != null) "A3b abgebrochen: " + issue.message() else
                 if(cancelled.get()) "A3b abgebrochen (Netzwechsel, Frist oder Stop)." else
                     "A3b fehlgeschlagen: $phase (" +
-                        (if(e is MediaSdpException) e.issue.name else e.javaClass.simpleName) +
+                        (when(e) {
+                            is MediaSdpException -> e.issue.name
+                            is MediaStatsException -> e.issue.name
+                            else -> e.javaClass.simpleName
+                        }) +
                         ")." + (if(e is MediaSdpException && phase == "SDP-Answer-Prüfung")
                             " ICE-Callbacks: ${iceCallbacks.get()}; UDP-Lokaltest: " +
                                 (if(udpProbePassed) "OK" else "nicht bestätigt") +
                                 "; ohne Adaptermaske: " + (if(useUnfilteredIce) "ja." else "nein.") +
                                 (candidateCounts?.let { "\nSDP-Kandidaten: ${it.total}; passende WLAN-UDP-Host: ${it.wifiUdp}." } ?: "") +
                                 "\nNative ICE-Diagnose: " + trace.summary()
+                            else "") + (if(mediaPhase)
+                            "\n$mediaDiagnostic; Video-Sink=${decoded.get()}." +
+                                (if(mediaMissing.isNotEmpty()) "\nNoch fehlend: $mediaMissing." else "") +
+                                (if(rateDiagnostic.isNotEmpty()) "\n$rateDiagnostic." else "")
                             else "") + " Keine reale Überwachung."
         } finally {
             finished.set(true); guard.interrupt()

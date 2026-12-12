@@ -3,7 +3,7 @@ import ssl
 import unittest
 
 from babycam.media.webrtc_lab import LabError
-from lab.webrtc_sender import StageError, diagnostic_reason, local_sdp, stage
+from lab.webrtc_sender import ChannelError, RtpIngress, StageError, TlsChannel, diagnostic_reason, local_sdp, stage
 
 
 OFFER = (
@@ -36,6 +36,28 @@ class MediaProfileTests(unittest.TestCase):
         error.reason = "private content"
         self.assertEqual("SSL_ERROR", diagnostic_reason(error))
         self.assertEqual("TIMEOUT", diagnostic_reason(TimeoutError()))
+
+    def test_rtp_ingress_counts_are_independent(self):
+        ingress = RtpIngress()
+        before = ingress.snapshot()
+        ingress.hit("video")
+        ingress.hit("audio")
+        ingress.hit("video")
+        self.assertEqual({"video": 0, "audio": 0}, before)
+        self.assertEqual({"video": 2, "audio": 1}, ingress.snapshot())
+
+    def test_channel_eof_is_distinguished_without_raw_data(self):
+        class Closed:
+            def settimeout(self, value):
+                pass
+
+            def recv(self, size):
+                return b""
+
+        with self.assertRaisesRegex(StageError, "^MEDIA_STOP: SIGNALING_EOF$"):
+            with stage("MEDIA_STOP"):
+                TlsChannel(Closed()).receive("stop", 1)
+        self.assertEqual("CHANNEL_ERROR", diagnostic_reason(ChannelError("private content")))
 
     def test_local_offer(self):
         self.assertEqual(OFFER, local_sdp(OFFER, "192.168.1.5", "sendonly"))
