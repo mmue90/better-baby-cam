@@ -10,6 +10,7 @@ internal enum class MediaStatsIssue {
     LOCAL_CANDIDATE_ADDRESS, REMOTE_CANDIDATE_ADDRESS,
     STATS_TIMEOUT, PEER_NOT_CONNECTED, FIRST_MEDIA_TIMEOUT,
     COUNTERS_REGRESSED, VIDEO_RATE, VIDEO_SINK_RATE, AUDIO_SAMPLE_RATE, AUDIO_PACKET_RATE,
+    AUDIO_PLAYOUT_ERROR, AUDIO_PLAYOUT_NOT_STARTED,
 }
 internal class MediaStatsException(val issue: MediaStatsIssue) : IllegalArgumentException(issue.name)
 
@@ -60,6 +61,14 @@ internal data class MediaProgress(val frames: Long,val samples: Long,val audioPa
                 val values = items.mapNotNull { (it.members[field] as? Number)?.toLong()?.takeIf { n -> n >= 0 } }
                 return if(values.size != items.size) "?" else values.sum().toString()
             }
+            fun decimalCounter(items: List<RTCStats>,field: String): String {
+                if(items.isEmpty()) return "0"
+                val values = items.mapNotNull {
+                    (it.members[field] as? Number)?.toDouble()?.takeIf { n -> n.isFinite() && n >= 0.0 }
+                }
+                return if(values.size != items.size) "?" else
+                    "%.6f".format(java.util.Locale.GERMANY,values.sum())
+            }
             val video = inbound.filter { kind(it) == "video" }
             val audio = inbound.filter { kind(it) == "audio" }
             fun codecCount(items: List<RTCStats>,mime: String) = items.count {
@@ -69,7 +78,8 @@ internal data class MediaProgress(val frames: Long,val samples: Long,val audioPa
                 "Video-RTP=${counter(video,"packetsReceived")}, Frames empfangen=${counter(video,"framesReceived")}, " +
                 "dekodiert=${counter(video,"framesDecoded")}; Audio-Streams=${audio.size}, " +
                 "Opus=${codecCount(audio,"audio/opus")}, Audio-RTP=${counter(audio,"packetsReceived")}, " +
-                "Samples=${counter(audio,"totalSamplesReceived")}; unbekannte Streams=${inbound.size-video.size-audio.size}"
+                "Samples=${counter(audio,"totalSamplesReceived")}, verdeckte Samples=${counter(audio,"concealedSamples")}, " +
+                "Audioenergie=${decimalCounter(audio,"totalAudioEnergy")}; unbekannte Streams=${inbound.size-video.size-audio.size}"
         }
         // Ausgewählte Kandidaten UND entschlüsselte Medienfortschritte; ein
         // bloßes CONNECTED oder ein Bytezähler allein reicht nicht aus.

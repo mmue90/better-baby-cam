@@ -136,7 +136,7 @@ class RtpIngress:
     """
     def __init__(self):
         self.lock = threading.Lock()
-        self.counts = {"video": 0, "audio": 0}
+        self.counts = {"video": 0, "audio": 0, "raw_video": 0, "raw_audio": 0}
 
     def hit(self, media):
         with self.lock:
@@ -151,8 +151,12 @@ class RtpIngress:
         probes = []
         try:
             # Feste Reihenfolge aus SENDER_PIPELINE: video, audio.
-            for index, media in enumerate(("video", "audio")):
-                pad = peer.peer.get_static_pad(f"sink_{index}")
+            pads = [(peer.peer.get_static_pad(f"sink_{i}"), media)
+                    for i, media in enumerate(("video", "audio"))]
+            for media in ("video", "audio"):
+                queue = peer.pipeline.get_by_name(media + "_live_queue")
+                pads.append((queue.get_static_pad("src") if queue is not None else None, "raw_" + media))
+            for pad, media in pads:
                 if pad is None:
                     raise LabError("RTP-Diagnosepad fehlt")
 
@@ -173,11 +177,16 @@ class RtpIngress:
             for pad, token in probes:
                 pad.remove_probe(token)
 
-    def report(self, baseline):
+    def report(self, baseline, started):
         end = self.snapshot()
+        elapsed = time.monotonic() - started
         print("A3b RTP-Eingang seit CONNECTED: "
               f"video={end['video']-baseline['video']} audio={end['audio']-baseline['audio']} "
               "(Buffer-/List-Ereignisse, kein Versandnachweis)", flush=True)
+        print(f"A3b Rohdaten nach Queue seit CONNECTED: "
+              f"video={end['raw_video']-baseline['raw_video']} "
+              f"audio={end['raw_audio']-baseline['raw_audio']} dauer={elapsed:.3f}s "
+              "(Buffer-/List-Ereignisse)", flush=True)
 
 
 def serve(config, client_address):
@@ -231,6 +240,7 @@ def serve(config, client_address):
                         with stage("ICE_DTLS"):
                             peer.wait(peer.connected, 15, "Sender nicht CONNECTED")
                         print("A3b: DTLS/ICE verbunden (synthetische Medien)", flush=True)
+                        started = time.monotonic()
                         baseline = ingress.snapshot()
 
                         def check():
@@ -242,7 +252,7 @@ def serve(config, client_address):
                             with stage("MEDIA_STOP"):
                                 channel.receive("stop", 45, check)
                         finally:
-                            ingress.report(baseline)
+                            ingress.report(baseline, started)
                 finally:
                     with stage("CLEANUP"):
                         peer.close()

@@ -43,6 +43,10 @@ class MediaProgressTest {
         val diagnostic = MediaProgress.diagnostic(raw)
         assertTrue(diagnostic.contains("Video-Streams=1, H264=0, Video-RTP=10, Frames empfangen=2, dekodiert=0"))
         assertTrue(diagnostic.contains("Opus=1, Audio-RTP=750, Samples=720000"))
+        assertTrue(diagnostic.contains("verdeckte Samples=?, Audioenergie=?"))
+        raw["a"] = stat("a","inbound-rtp","codecId" to "o","concealedSamples" to 12L,
+            "totalAudioEnergy" to 0.125)
+        assertTrue(MediaProgress.diagnostic(raw).contains("verdeckte Samples=12, Audioenergie=0,125000"))
         assertFalse(diagnostic.contains("private-id"))
         assertFalse(diagnostic.contains("192.168."))
         assertTrue(MediaProgress.diagnostic(report()).contains("Video-RTP=?"))

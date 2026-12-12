@@ -1,6 +1,8 @@
 package io.github.mmue90.betterbabycam.prototype.core.media
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.SystemClock
@@ -19,6 +21,7 @@ import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.VideoTrack
 import org.webrtc.VideoSink
+import org.webrtc.audio.JavaAudioDeviceModule
 import java.util.concurrent.atomic.AtomicLong
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
@@ -111,14 +114,30 @@ internal class MediaLabReceiver(private val context: Context) {
         val iceCallbacks = AtomicLong(0)
         var udpProbePassed = false
         var candidateCounts: IceCandidateCounts? = null
+        var candidateDiagnostic = ""
+        val attemptResults = mutableListOf<String>()
+        var answerDeadline = Long.MAX_VALUE
         var mediaDiagnostic = "Noch kein RTCStats-Report."
         var mediaMissing = ""
         var rateDiagnostic = ""
         var mediaPhase = false
+        var playback = LabAudioPlayback()
+        val audioManager = context.getSystemService(AudioManager::class.java)
         // Kein Frame wird behalten oder angezeigt; der Sink aktiviert den Decode-Pfad.
         val sink = VideoSink { decoded.incrementAndGet() }
         var phase = "mTLS"
         var cleanupFailed = false
+        fun disposeAttempt() {
+            val oldTrack = track.also { track = null }
+            val oldPeer = peer.also { peer = null }
+            val oldFactory = factory.also { factory = null }
+            val oldEgl = egl.also { egl = null }
+            try { oldTrack?.removeSink(sink) } catch (_: Exception) { cleanupFailed = true }
+            try { oldPeer?.dispose() } catch (_: Exception) { cleanupFailed = true }
+            try { oldFactory?.dispose() } catch (_: Exception) { cleanupFailed = true }
+            try { oldEgl?.release() } catch (_: Exception) { cleanupFailed = true }
+            if(cleanupFailed) throw MediaCleanupException()
+        }
         try {
             progress("A3b: authentifiziere Labor-Sender …")
             raw.connect(InetSocketAddress(ip,tlsContext.peer.port),5000)
@@ -138,90 +157,150 @@ internal class MediaLabReceiver(private val context: Context) {
             checkRun()
             phase = "Offer"
             val offer = checkNotNull(MediaLabSignaling.read(tls.inputStream,"offer",::checkRun))
+            // Pi wartet 30 s auf die Answer. Lokales Budget kürzer halten,
+            // damit der einmalige Wiederholungsversuch die Frist nicht verlängert.
+            answerDeadline = SystemClock.elapsedRealtime()+A3B_ANSWER_BUDGET_MS
             phase = "SDP-Offer-Prüfung"
             MediaLabSignaling.validateSdp(offer,address,"sendonly")
             progress("A3b: authentifiziertes Offer, ICE/DTLS …")
-            phase = "Native Empfängerinitialisierung"
-            egl = EglBase.create()
-            factory = PeerConnectionFactory.builder()
-                .setOptions(PeerConnectionFactory.Options().apply {
-                    networkIgnoreMask = mediaLabIceIgnoreMask(useUnfilteredIce)
-                    disableNetworkMonitor = false
-                })
-                .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
-                .createPeerConnectionFactory()
-            val config = PeerConnection.RTCConfiguration(emptyList()).apply {
-                sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
-                bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
-                iceTransportsType = PeerConnection.IceTransportsType.ALL
-                tcpCandidatePolicy = PeerConnection.TcpCandidatePolicy.DISABLED
-                disableIPv6OnWifi = true
-                maxIPv6Networks = 0
-            }
-            val observer = object : PeerConnection.Observer by WebRtcReceiverProbe.EmptyObserver() {
-                override fun onIceCandidate(candidate: IceCandidate) {
-                    // Nur Anzahl, niemals Adressen oder ICE-Zugangsdaten speichern/protokollieren.
-                    iceCallbacks.incrementAndGet()
-                }
-            }
-            val connection = checkNotNull(factory.createPeerConnection(config,observer))
-            peer = connection
             fun waitFor(predicate: () -> Boolean,ms: Long) {
-                val deadline = SystemClock.elapsedRealtime()+ms
+                val deadline = minOf(SystemClock.elapsedRealtime()+ms,answerDeadline)
                 while (!predicate()) {
                     checkRun()
                     check(SystemClock.elapsedRealtime()<deadline)
                     Thread.sleep(50)
                 }
                 checkRun()
+                check(SystemClock.elapsedRealtime()<answerDeadline)
             }
-            fun setDescription(description: SessionDescription,remote: Boolean) {
-                val done = CountDownLatch(1)
-                val success = AtomicBoolean(false)
-                val observer = object : SdpObserver {
-                    override fun onCreateSuccess(sdp: SessionDescription) = Unit
-                    override fun onCreateFailure(error: String) = Unit
-                    override fun onSetSuccess() { success.set(true); done.countDown() }
-                    override fun onSetFailure(error: String) { done.countDown() }
+            fun prepareAnswer(): Pair<PeerConnection,String> {
+                phase = "Native Empfängerinitialisierung"
+                val attemptEgl = EglBase.create()
+                egl = attemptEgl
+                val audioState = LabAudioPlayback()
+                playback = audioState
+                // Empfang über den normalen Medien-Lautstärkeregler statt
+                // der standardmäßigen WebRTC-Sprachanruf-Audioattribute.
+                val adm = JavaAudioDeviceModule.builder(context)
+                    .setAudioAttributes(AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                    .setAudioTrackStateCallback(audioState)
+                    .setAudioTrackErrorCallback(audioState)
+                    .createAudioDeviceModule()
+                val attemptFactory = try {
+                    adm.setMicrophoneMute(true)
+                    adm.setSpeakerMute(false)
+                    PeerConnectionFactory.builder()
+                        .setOptions(PeerConnectionFactory.Options().apply {
+                            networkIgnoreMask = mediaLabIceIgnoreMask(useUnfilteredIce)
+                            disableNetworkMonitor = false
+                        })
+                        .setAudioDeviceModule(adm)
+                        .setVideoDecoderFactory(DefaultVideoDecoderFactory(attemptEgl.eglBaseContext))
+                        .createPeerConnectionFactory().also { factory = it }
+                } finally {
+                    // Factory besitzt die native Referenz; eigene Referenz freigeben.
+                    adm.release()
                 }
-                if(remote) connection.setRemoteDescription(observer,description)
-                else connection.setLocalDescription(observer,description)
+                factory = attemptFactory
+                val config = PeerConnection.RTCConfiguration(emptyList()).apply {
+                    sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+                    bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
+                    iceTransportsType = PeerConnection.IceTransportsType.ALL
+                    tcpCandidatePolicy = PeerConnection.TcpCandidatePolicy.DISABLED
+                    disableIPv6OnWifi = true
+                    maxIPv6Networks = 0
+                }
+                val observer = object : PeerConnection.Observer by WebRtcReceiverProbe.EmptyObserver() {
+                    override fun onIceCandidate(candidate: IceCandidate) {
+                        // Nur Anzahl, niemals Adressen oder ICE-Zugangsdaten speichern/protokollieren.
+                        iceCallbacks.incrementAndGet()
+                    }
+                }
+                val connection = checkNotNull(attemptFactory.createPeerConnection(config,observer))
+                peer = connection
+                fun setDescription(description: SessionDescription,remote: Boolean) {
+                    val done = CountDownLatch(1)
+                    val success = AtomicBoolean(false)
+                    val observer = object : SdpObserver {
+                        override fun onCreateSuccess(sdp: SessionDescription) = Unit
+                        override fun onCreateFailure(error: String) = Unit
+                        override fun onSetSuccess() { success.set(true); done.countDown() }
+                        override fun onSetFailure(error: String) { done.countDown() }
+                    }
+                    if(remote) connection.setRemoteDescription(observer,description)
+                    else connection.setLocalDescription(observer,description)
+                    waitFor({ done.count == 0L },8000)
+                    check(success.get())
+                }
+                phase = "SDP-Audioaufnahme deaktivieren"
+                connection.setAudioRecording(false)
+                connection.setAudioPlayout(true)
+                phase = "SDP-Remote-Offer setzen"
+                setDescription(SessionDescription(SessionDescription.Type.OFFER,offer),true)
+                phase = "SDP-Video-Track"
+                val attemptTrack = connection.receivers.mapNotNull { it.track() as? VideoTrack }.single()
+                track = attemptTrack
+                attemptTrack.addSink(sink)
+                phase = "SDP-Answer erzeugen"
+                val answer = AtomicReference<SessionDescription?>()
+                val done = CountDownLatch(1)
+                connection.createAnswer(object : SdpObserver {
+                    override fun onCreateSuccess(sdp: SessionDescription) { answer.set(sdp); done.countDown() }
+                    override fun onCreateFailure(error: String) { done.countDown() }
+                    override fun onSetSuccess() = Unit
+                    override fun onSetFailure(error: String) = Unit
+                },MediaConstraints())
                 waitFor({ done.count == 0L },8000)
-                check(success.get())
+                phase = "SDP-Local-Answer setzen"
+                setDescription(checkNotNull(answer.getAndSet(null)),false)
+                phase = "ICE-Gathering"
+                waitFor({ connection.iceGatheringState() == PeerConnection.IceGatheringState.COMPLETE },10000)
+                phase = "SDP-Answer-Prüfung"
+                val localSdp = checkNotNull(connection.localDescription).description
+                val gatheredCounts = countLocalIceCandidates(localSdp,setOf(local))
+                candidateCounts = gatheredCounts
+                candidateDiagnostic = describeIceCandidates(localSdp,local)
+                // Nur die lokale Antwort projizieren und ihr BUNDLE-Default-Ziel
+                // aus einem echten WLAN-Kandidaten ableiten. Remote-Offer und
+                // abschließende strikte SDP-/RTCStats-Prüfungen bleiben unverändert.
+                val published = MediaLabSignaling.localWlanAnswer(localSdp,local)
+                checkRun()
+                check(SystemClock.elapsedRealtime()<answerDeadline)
+                return connection to published
             }
-            phase = "SDP-Audioaufnahme deaktivieren"
-            connection.setAudioRecording(false)
-            phase = "SDP-Remote-Offer setzen"
-            setDescription(SessionDescription(SessionDescription.Type.OFFER,offer),true)
-            phase = "SDP-Video-Track"
-            track = connection.receivers.mapNotNull { it.track() as? VideoTrack }.single()
-            track.addSink(sink)
-            phase = "SDP-Answer erzeugen"
-            val answer = AtomicReference<SessionDescription?>()
-            val done = CountDownLatch(1)
-            connection.createAnswer(object : SdpObserver {
-                override fun onCreateSuccess(sdp: SessionDescription) { answer.set(sdp); done.countDown() }
-                override fun onCreateFailure(error: String) { done.countDown() }
-                override fun onSetSuccess() = Unit
-                override fun onSetFailure(error: String) = Unit
-            },MediaConstraints())
-            waitFor({ done.count == 0L },8000)
-            phase = "SDP-Local-Answer setzen"
-            setDescription(checkNotNull(answer.getAndSet(null)),false)
-            phase = "ICE-Gathering"
-            waitFor({ connection.iceGatheringState() == PeerConnection.IceGatheringState.COMPLETE },10000)
-            phase = "SDP-Answer-Prüfung"
-            val localSdp = checkNotNull(connection.localDescription).description
-            val gatheredCounts = countLocalIceCandidates(localSdp,setOf(local))
-            candidateCounts = gatheredCounts
-            // Nur die lokale Antwort projizieren und ihr BUNDLE-Default-Ziel
-            // aus einem echten WLAN-Kandidaten ableiten. Remote-Offer und
-            // abschließende strikte SDP-/RTCStats-Prüfungen bleiben unverändert.
-            val published = MediaLabSignaling.localWlanAnswer(localSdp,local)
+            var attempt = 1
+            var prepared: Pair<PeerConnection,String>
+            while(true) {
+                try {
+                    prepared = prepareAnswer()
+                    attemptResults.add("Versuch $attempt: $candidateDiagnostic")
+                    break
+                } catch(e: MediaSdpException) {
+                    attemptResults.add("Versuch $attempt: ${e.issue.name}; $candidateDiagnostic")
+                    checkRun()
+                    if(!mayRetryLocalIce(attempt,e.issue,answerDeadline-SystemClock.elapsedRealtime())) throw e
+                    // Noch keine Answer gesendet. Alten nativen Peer vollständig
+                    // freigeben, dann dasselbe authentifizierte Offer neu bearbeiten.
+                    disposeAttempt()
+                    checkRun()
+                    attempt++
+                    decoded.set(0)
+                    iceCallbacks.set(0)
+                    candidateCounts = null
+                    candidateDiagnostic = ""
+                    progress("A3b: WLAN-ICE-Kandidaten fehlen, einmalige Wiederholung …")
+                }
+            }
+            val (connection,published) = prepared
+            val gatheredCounts = checkNotNull(candidateCounts)
             val publishedCounts = countLocalIceCandidates(published,setOf(local))
             checkRun()
+            check(SystemClock.elapsedRealtime()<answerDeadline)
             phase = "SDP-Answer senden"
             MediaLabSignaling.write(tls.outputStream,"answer",published)
+            answerDeadline = Long.MAX_VALUE
             phase = "ICE/DTLS"
             waitFor({ connection.connectionState() == PeerConnection.PeerConnectionState.CONNECTED },15000)
             mediaPhase = true
@@ -276,11 +355,15 @@ internal class MediaLabReceiver(private val context: Context) {
             val rates = MediaRates(fps,sinkFps,audioRate,packetsPerSecond)
             rateDiagnostic = rates.summary()
             rates.check()
+            phase = "Audioausgabe"
+            playback.check()
+            val audioDiagnostic = playback.summary(audioManager)
             phase = "Sender-Cleanup"
             MediaLabSignaling.write(tls.outputStream,"stop")
             MediaLabSignaling.read(tls.inputStream,"done",::checkRun)
             return "A3b: 15-s-Labortest erfolgreich · %.1f Bilder/s · %.0f Audiosamples/s · direktes Host-ICE-Paar bestätigt. Hörbarkeit separat prüfen.".format(java.util.Locale.GERMANY,fps,audioRate) +
-                "\nICE: ${publishedCounts.wifiUdp} von ${gatheredCounts.total} WLAN-UDP-Host-Kandidaten veröffentlicht."
+                "\nICE: ${publishedCounts.wifiUdp} von ${gatheredCounts.total} WLAN-UDP-Host-Kandidaten veröffentlicht; Versuch $attempt." +
+                "\n$audioDiagnostic"
         } catch (e: Exception) {
             val issue = guardIssue.get() ?: (e as? MediaPreparationException)?.issue
             return if(issue != null) "A3b abgebrochen: " + issue.message() else
@@ -296,21 +379,19 @@ internal class MediaLabReceiver(private val context: Context) {
                                 (if(udpProbePassed) "OK" else "nicht bestätigt") +
                                 "; ohne Adaptermaske: " + (if(useUnfilteredIce) "ja." else "nein.") +
                                 (candidateCounts?.let { "\nSDP-Kandidaten: ${it.total}; passende WLAN-UDP-Host: ${it.wifiUdp}." } ?: "") +
-                                "\nNative ICE-Diagnose: " + trace.summary()
-                            else "") + (if(mediaPhase)
+                                "\nNative ICE-Diagnose (alle Versuche): " + trace.summary()
+                            else "") + (if(attemptResults.isNotEmpty())
+                            "\nICE-Versuche: " + attemptResults.joinToString(" | ") else "") + (if(mediaPhase)
                             "\n$mediaDiagnostic; Video-Sink=${decoded.get()}." +
                                 (if(mediaMissing.isNotEmpty()) "\nNoch fehlend: $mediaMissing." else "") +
-                                (if(rateDiagnostic.isNotEmpty()) "\n$rateDiagnostic." else "")
+                                (if(rateDiagnostic.isNotEmpty()) "\n$rateDiagnostic." else "") +
+                                "\n" + playback.summary(audioManager)
                             else "") + " Keine reale Überwachung."
         } finally {
             finished.set(true); guard.interrupt()
             runCatching { socket.getAndSet(null)?.close() }
             runCatching { tlsSocket?.close() }
-            try { track?.removeSink(sink) } catch (_: Exception) { cleanupFailed = true }
-            try { peer?.dispose() } catch (_: Exception) { cleanupFailed = true }
-            try { factory?.dispose() } catch (_: Exception) { cleanupFailed = true }
-            try { egl?.release() } catch (_: Exception) { cleanupFailed = true }
-            if(cleanupFailed) throw MediaCleanupException()
+            disposeAttempt()
         }
     }
 }
