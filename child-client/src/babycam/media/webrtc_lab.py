@@ -1,6 +1,7 @@
 """D10a: ausschließlich synthetischer WebRTC-Labortest mit vertrauenswürdigem Signaling."""
 
 import argparse
+import ctypes
 import faulthandler
 import json
 import os
@@ -191,6 +192,75 @@ def classify_rtp_caps(gst, caps):
     return matches[0]
 
 
+def normalize_default_ice_reference(gst, webrtc):
+    """Floating Reference des internen Standard-ICE-Agenten sicher übernehmen.
+
+    GStreamer-Upstream fbd5edbd6d63f4a3069d7f232214554c5493d0b4:
+    webrtcbin vor dem Fix besitzt noch eine Floating Reference. Ein Python-
+    Wrapper kann diese übernehmen und damit webrtcbin seine Referenz nehmen.
+    Nur am frischen webrtcbin in NULL vor dem ersten GI-Zugriff auf ice-agent.
+    """
+    if sys.platform != "linux" or sys.implementation.name != "cpython":
+        raise LabError("ICE-Ownership: nicht unterstützte native Plattform")
+    if not isinstance(webrtc, gst.Element):
+        raise LabError("ICE-Ownership: kein GStreamer-Element")
+    factory = webrtc.get_factory()
+    _, state, pending = webrtc.get_state(0)
+    if (
+        factory is None
+        or factory.get_name() != "webrtcbin"
+        or state != gst.State.NULL
+        or pending not in (gst.State.VOID_PENDING, gst.State.NULL)
+    ):
+        raise LabError("ICE-Ownership: frischer webrtcbin in NULL erforderlich")
+
+    # Nur die öffentliche GObject-C-API benutzen. Das Capsule enthält den
+    # lebenden nativen webrtcbin-Zeiger; keine Adressarithmetik/Struct-Layouts.
+    # g_object_get dupliziert eine Referenz ohne einen GI-Wrapper für ICE.
+    # g_object_take_ref wandelt eine Floating Reference ohne zusätzliche Ref
+    # um; bei bereits normaler Referenz ist der Aufruf wirkungslos.
+    try:
+        gobject = ctypes.CDLL("libgobject-2.0.so.0")
+        capsule_pointer = ctypes.pythonapi.PyCapsule_GetPointer
+        capsule_pointer.argtypes = (ctypes.py_object, ctypes.c_char_p)
+        capsule_pointer.restype = ctypes.c_void_p
+        native = capsule_pointer(webrtc.__gpointer__, None)
+        get = gobject.g_object_get
+        # Feste Argumente der variadischen Funktion explizit deklarieren
+        # (insbesondere für AArch64); alle weiteren Argumente sind Zeiger.
+        get.argtypes = (ctypes.c_void_p, ctypes.c_char_p)
+        get.restype = None
+        is_floating = gobject.g_object_is_floating
+        is_floating.argtypes = (ctypes.c_void_p,)
+        is_floating.restype = ctypes.c_int
+        take_ref = gobject.g_object_take_ref
+        take_ref.argtypes = (ctypes.c_void_p,)
+        take_ref.restype = ctypes.c_void_p
+        unref = gobject.g_object_unref
+        unref.argtypes = (ctypes.c_void_p,)
+        unref.restype = None
+    except (AttributeError, OSError, TypeError, ValueError) as exc:
+        raise LabError("ICE-Ownership: native Schnittstelle nicht verfügbar") from exc
+    if not native:
+        raise LabError("ICE-Ownership: ungültiges Capsule")
+
+    agent = ctypes.c_void_p()
+    get(native, b"ice-agent", ctypes.byref(agent), ctypes.c_void_p())
+    if not agent.value:
+        raise LabError("ICE-Ownership: interner Agent fehlt")
+    try:
+        was_floating = bool(is_floating(agent))
+        if was_floating:
+            take_ref(agent)
+        if is_floating(agent):
+            raise LabError("ICE-Ownership: Übernahme nicht bestätigt")
+        return was_floating
+    finally:
+        # Ausschließlich die durch g_object_get zusätzlich erworbene
+        # Referenz freigeben. Die webrtcbin-Referenz bleibt erhalten.
+        unref(agent)
+
+
 class Peer:
     def __init__(self, sender):
         self.gst, self.rtc, self.sdp, self.glib = load_gst(sender)
@@ -224,6 +294,17 @@ class Peer:
                 transceiver.set_property(
                     "direction", self.rtc.WebRTCRTPTransceiverDirection.SENDONLY
                 )
+
+    def bind_local_ice(self, address):
+        normalized = normalize_default_ice_reference(self.gst, self.peer)
+        # Erst nach der Korrektur darf PyGObject den Agenten umhüllen.
+        ice = self.peer.get_property("ice-agent")
+        if ice is None:
+            raise LabError("ICE-Agent fehlt")
+        ice.set_property("ice-tcp", False)
+        if ice.get_property("ice-tcp") or not ice.emit("add-local-ip-address", address):
+            raise LabError("ICE-Adressbindung nicht bestätigt")
+        return normalized
 
     def handoff(self, sink, buffer, pad, media):
         with self.lock:
