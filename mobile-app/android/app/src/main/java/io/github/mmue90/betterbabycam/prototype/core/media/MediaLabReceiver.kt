@@ -35,11 +35,16 @@ import java.util.concurrent.atomic.AtomicReference
 // kein Medienmitschnitt, keine Kameratracks, keine externe ICE-Infrastruktur.
 internal class MediaCleanupException : IllegalStateException("Native Bereinigung nicht bestätigt")
 
-internal class MediaLabReceiver(private val context: Context) {
+internal class MediaLabReceiver(
+    private val context: Context,
+    private val preview: LabVideoPreview? = null,
+) {
+    private val stageLabel = if(preview == null) "A3b" else "A3c"
     private val cancelled = AtomicBoolean(false)
     private val socket = AtomicReference<Socket?>(null)
     fun cancel() {
         cancelled.set(true)
+        preview?.closeGate()
         runCatching { socket.get()?.close() }
     }
 
@@ -81,6 +86,7 @@ internal class MediaLabReceiver(private val context: Context) {
         }
         val end = SystemClock.elapsedRealtime()+90000
         fun checkRun() {
+            preview?.checkFreshness()
             check(!cancelled.get()) { "Abgebrochen" }
             check(SystemClock.elapsedRealtime()<end) { "Gesamtfrist" }
             isolationIssue()?.let { throw MediaPreparationException(it) }
@@ -94,11 +100,13 @@ internal class MediaLabReceiver(private val context: Context) {
         socket.set(raw)
         val finished = AtomicBoolean(false)
         val guardIssue = AtomicReference<MediaPrepIssue?>(null)
+        val guardMediaIssue = AtomicReference<MediaStatsIssue?>(null)
         val guard = Thread({
             while (!finished.get()) {
                 val failure = runCatching { checkRun() }.exceptionOrNull()
                 if (failure != null) {
                     if(failure is MediaPreparationException) guardIssue.compareAndSet(null,failure.issue)
+                    if(failure is MediaStatsException) guardMediaIssue.compareAndSet(null,failure.issue)
                     cancel()
                     break
                 }
@@ -123,8 +131,12 @@ internal class MediaLabReceiver(private val context: Context) {
         var mediaPhase = false
         var playback = LabAudioPlayback()
         val audioManager = context.getSystemService(AudioManager::class.java)
-        // Kein Frame wird behalten oder angezeigt; der Sink aktiviert den Decode-Pfad.
-        val sink = VideoSink { decoded.incrementAndGet() }
+        // A3b zählt nur. A3c gibt Frames ausschließlich nach frischer Prüfung
+        // an den nativen Renderer weiter; keine appseitige Kopie/Aufzeichnung.
+        val sink = VideoSink { frame ->
+            decoded.incrementAndGet()
+            preview?.onFrame(frame)
+        }
         var phase = "mTLS"
         var cleanupFailed = false
         fun disposeAttempt() {
@@ -139,7 +151,7 @@ internal class MediaLabReceiver(private val context: Context) {
             if(cleanupFailed) throw MediaCleanupException()
         }
         try {
-            progress("A3b: authentifiziere Labor-Sender …")
+            progress("$stageLabel: authentifiziere Labor-Sender …")
             raw.connect(InetSocketAddress(ip,tlsContext.peer.port),5000)
             val tls = tlsContext.authenticate(raw,MEDIA_LAB_ALPN)
             tlsSocket = tls
@@ -162,7 +174,7 @@ internal class MediaLabReceiver(private val context: Context) {
             answerDeadline = SystemClock.elapsedRealtime()+A3B_ANSWER_BUDGET_MS
             phase = "SDP-Offer-Prüfung"
             MediaLabSignaling.validateSdp(offer,address,"sendonly")
-            progress("A3b: authentifiziertes Offer, ICE/DTLS …")
+            progress("$stageLabel: authentifiziertes Offer, ICE/DTLS …")
             fun waitFor(predicate: () -> Boolean,ms: Long) {
                 val deadline = minOf(SystemClock.elapsedRealtime()+ms,answerDeadline)
                 while (!predicate()) {
@@ -173,10 +185,14 @@ internal class MediaLabReceiver(private val context: Context) {
                 checkRun()
                 check(SystemClock.elapsedRealtime()<answerDeadline)
             }
+            phase = "Renderer-Vorbereitung"
+            val previewContext = preview?.initialize()
+            checkRun()
             fun prepareAnswer(): Pair<PeerConnection,String> {
                 phase = "Native Empfängerinitialisierung"
-                val attemptEgl = EglBase.create()
+                val attemptEgl = if(previewContext == null) EglBase.create() else null
                 egl = attemptEgl
+                val decoderContext = previewContext ?: checkNotNull(attemptEgl).eglBaseContext
                 val audioState = LabAudioPlayback()
                 playback = audioState
                 // Empfang über den normalen Medien-Lautstärkeregler statt
@@ -197,7 +213,7 @@ internal class MediaLabReceiver(private val context: Context) {
                             disableNetworkMonitor = false
                         })
                         .setAudioDeviceModule(adm)
-                        .setVideoDecoderFactory(DefaultVideoDecoderFactory(attemptEgl.eglBaseContext))
+                        .setVideoDecoderFactory(DefaultVideoDecoderFactory(decoderContext))
                         .createPeerConnectionFactory().also { factory = it }
                 } finally {
                     // Factory besitzt die native Referenz; eigene Referenz freigeben.
@@ -290,7 +306,7 @@ internal class MediaLabReceiver(private val context: Context) {
                     iceCallbacks.set(0)
                     candidateCounts = null
                     candidateDiagnostic = ""
-                    progress("A3b: WLAN-ICE-Kandidaten fehlen, einmalige Wiederholung …")
+                    progress("$stageLabel: WLAN-ICE-Kandidaten fehlen, einmalige Wiederholung …")
                 }
             }
             val (connection,published) = prepared
@@ -336,15 +352,19 @@ internal class MediaLabReceiver(private val context: Context) {
                 Thread.sleep(250); initial = stats()
             }
             phase = "Medienmessung"
+            // Erst der erste vollständige, strikt geprüfte RTCStats-Report
+            // mit beiden Medienpfaden darf die A3c-Vorschau freigeben.
+            preview?.begin(initial)
             val started = SystemClock.elapsedRealtime()
             val sinkStart = decoded.get()
             var last = initial
             while (SystemClock.elapsedRealtime()-started < 15000) {
-                Thread.sleep(1000)
+                Thread.sleep(if(preview == null) 1000L else 500L)
                 val next = stats()
                 next.checkAfter(last)
+                preview?.observeStats(next)
                 last = next
-                progress("A3b: synthetischer Empfang · ${last.frames-initial.frames} Bilder · ${last.samples-initial.samples} Audiosamples")
+                progress("$stageLabel: synthetischer Empfang · ${last.frames-initial.frames} Bilder · ${last.samples-initial.samples} Audiosamples")
             }
             val elapsed = (SystemClock.elapsedRealtime()-started)/1000.0
             val fps = (last.frames-initial.frames)/elapsed
@@ -358,18 +378,24 @@ internal class MediaLabReceiver(private val context: Context) {
             phase = "Audioausgabe"
             playback.check()
             val audioDiagnostic = playback.summary(audioManager)
+            preview?.checkFreshness()
+            val renderDiagnostic = preview?.completeMeasurement()
+            // Kein Standbild nach der Messung oder während des Cleanup.
+            preview?.closeGate()
             phase = "Sender-Cleanup"
             MediaLabSignaling.write(tls.outputStream,"stop")
             MediaLabSignaling.read(tls.inputStream,"done",::checkRun)
-            return "A3b: 15-s-Labortest erfolgreich · %.1f Bilder/s · %.0f Audiosamples/s · direktes Host-ICE-Paar bestätigt. Hörbarkeit separat prüfen.".format(java.util.Locale.GERMANY,fps,audioRate) +
+            return "$stageLabel: 15-s-Labortest erfolgreich · %.1f Bilder/s · %.0f Audiosamples/s · direktes Host-ICE-Paar bestätigt. Hörbarkeit separat prüfen.".format(java.util.Locale.GERMANY,fps,audioRate) +
                 "\nICE: ${publishedCounts.wifiUdp} von ${gatheredCounts.total} WLAN-UDP-Host-Kandidaten veröffentlicht; Versuch $attempt." +
-                "\n$audioDiagnostic"
+                "\n$audioDiagnostic" + (renderDiagnostic?.let { "\n$it" } ?: "")
         } catch (e: Exception) {
+            preview?.closeGate()
             val issue = guardIssue.get() ?: (e as? MediaPreparationException)?.issue
-            return if(issue != null) "A3b abgebrochen: " + issue.message() else
-                if(cancelled.get()) "A3b abgebrochen (Netzwechsel, Frist oder Stop)." else
-                    "A3b fehlgeschlagen: $phase (" +
-                        (when(e) {
+            val mediaIssue = guardMediaIssue.get() ?: (e as? MediaStatsException)?.issue
+            return if(issue != null) "$stageLabel abgebrochen: " + issue.message() else
+                if(cancelled.get() && mediaIssue == null) "$stageLabel abgebrochen (Netzwechsel, Frist oder Stop)." else
+                    "$stageLabel fehlgeschlagen: $phase (" +
+                        (mediaIssue?.name ?: when(e) {
                             is MediaSdpException -> e.issue.name
                             is MediaStatsException -> e.issue.name
                             else -> e.javaClass.simpleName
@@ -388,6 +414,7 @@ internal class MediaLabReceiver(private val context: Context) {
                                 "\n" + playback.summary(audioManager)
                             else "") + " Keine reale Überwachung."
         } finally {
+            preview?.closeGate()
             finished.set(true); guard.interrupt()
             runCatching { socket.getAndSet(null)?.close() }
             runCatching { tlsSocket?.close() }

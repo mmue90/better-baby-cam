@@ -1,0 +1,221 @@
+package io.github.mmue90.betterbabycam.prototype.core.media
+
+import android.content.Context
+import android.graphics.Color
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.Gravity
+import android.view.SurfaceHolder
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import org.webrtc.EglBase
+import org.webrtc.EglRenderer
+import org.webrtc.RendererCommon
+import org.webrtc.SurfaceViewRenderer
+import org.webrtc.VideoFrame
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+
+// Je explizitem A3c-Test genau eine Vorschau. UI/EGL-Initialisierung und
+// Freigabe auf Main; Peer/Decoder werden auf dem bestehenden Worker verwaltet.
+internal class LabVideoPreview(private val context: Context) {
+    private val main = Handler(Looper.getMainLooper())
+    private val gate = LabMediaFreshness { SystemClock.elapsedRealtime() }
+    private val closed = AtomicBoolean(false)
+    private val callbackPending = AtomicBoolean(false)
+    private val surfaceReady = AtomicBoolean(false)
+    private val audioManager = context.getSystemService(AudioManager::class.java)
+    private var focus: AudioFocusRequest? = null
+    private var rootEgl: EglBase? = null
+    @Volatile private var renderer: SurfaceViewRenderer? = null
+    private var initialized = false
+    private var released = false
+    private val frame = FrameLayout(context).apply { setBackgroundColor(Color.BLACK) }
+    private val cover = TextView(context).apply {
+        setBackgroundColor(Color.BLACK)
+        setTextColor(Color.WHITE)
+        gravity = Gravity.CENTER
+        text = "Kein Livebild\nAuthentifizierung / Medienprüfung"
+    }
+    private val status = TextView(context).apply {
+        setTextColor(0xFF94A3B8.toInt())
+        text = "Warte auf geprüfte Medien."
+    }
+    private val result = TextView(context)
+    val view = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        val pad = (12 * resources.displayMetrics.density).toInt()
+        setPadding(pad,pad,pad,pad)
+        addView(TextView(context).apply {
+            text = "Nur synthetischer Testball und Testton – keine echte Überwachung."
+        })
+        addView(frame,LinearLayout.LayoutParams(-1,(240 * resources.displayMetrics.density).toInt()))
+        frame.addView(cover,FrameLayout.LayoutParams(-1,-1))
+        addView(status)
+        addView(ScrollView(context).apply { addView(result) },
+            LinearLayout.LayoutParams(-1,(112 * resources.displayMetrics.density).toInt()))
+    }
+
+    // Ein einmaliger Callback pro UI-Takt; scale=0 verlangt kein Bitmap.
+    // Es wird nur der Fortschritt des Renderer-Threads gezählt, nicht der
+    // physische Bildschirm oder die Ende-zu-Ende-Latenz gemessen.
+    private val rendered = EglRenderer.FrameListener {
+        gate.rendered()
+        callbackPending.set(false)
+    }
+
+    private val refresh = object : Runnable {
+        override fun run() {
+            if(released || closed.get()) return
+            val issue = gate.issue()
+            if(issue != null) {
+                hide("Kein Livebild\n${issue.name}")
+                return
+            }
+            if(gate.active() && surfaceReady.get()) {
+                if(callbackPending.compareAndSet(false,true)) {
+                    try { renderer?.addFrameListener(rendered,0f) }
+                    catch(_: Exception) { gate.invalidate(MediaStatsIssue.RENDERER_INIT) }
+                }
+            }
+            if(gate.isLive() && surfaceReady.get()) {
+                cover.visibility = View.GONE
+                status.text = "LIVE · synthetisch · Medienfortschritt bestätigt"
+                status.setTextColor(0xFF3B82F6.toInt())
+            } else {
+                cover.visibility = View.VISIBLE
+                status.text = "Kein freigegebenes Livebild."
+                status.setTextColor(0xFF94A3B8.toInt())
+            }
+            main.postDelayed(this,100)
+        }
+    }
+
+    private fun hide(message: String) {
+        cover.text = message
+        cover.visibility = View.VISIBLE
+        status.text = message.replace('\n',' ')
+        status.setTextColor(0xFF94A3B8.toInt())
+        // Abdeckung zuerst, Clear asynchron im nativen Renderer.
+        if(initialized) runCatching { renderer?.clearImage() }
+    }
+
+    private fun <T> onMain(action: () -> T): T {
+        check(Looper.myLooper() != Looper.getMainLooper())
+        val done = CountDownLatch(1)
+        val outcome = AtomicReference<Result<T>?>(null)
+        check(main.post {
+            try { outcome.set(runCatching(action)) }
+            finally { done.countDown() }
+        })
+        if(!done.await(5,TimeUnit.SECONDS)) throw MediaStatsException(MediaStatsIssue.RENDERER_TIMEOUT)
+        return checkNotNull(outcome.get()).getOrThrow()
+    }
+
+    fun initialize(): EglBase.Context = onMain {
+        check(!closed.get())
+        val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(attributes)
+            .setWillPauseWhenDucked(true)
+            .setOnAudioFocusChangeListener({ change ->
+                if(change != AudioManager.AUDIOFOCUS_GAIN) {
+                    gate.invalidate(MediaStatsIssue.AUDIO_FOCUS_LOST)
+                    hide("Kein Livebild\nAudiofokus verloren")
+                }
+            },main).build()
+        if(audioManager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+            throw MediaStatsException(MediaStatsIssue.AUDIO_FOCUS_DENIED)
+        focus = request
+        val egl = EglBase.create()
+        rootEgl = egl
+        val target = SurfaceViewRenderer(context)
+        renderer = target
+        target.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
+        target.setMirror(false)
+        target.init(egl.eglBaseContext,null)
+        initialized = true
+        target.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) { surfaceReady.set(holder.surface.isValid) }
+            override fun surfaceChanged(holder: SurfaceHolder,format: Int,width: Int,height: Int) {
+                surfaceReady.set(holder.surface.isValid && width > 0 && height > 0)
+            }
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                surfaceReady.set(false)
+                if(gate.active()) {
+                    gate.invalidate(MediaStatsIssue.RENDER_SURFACE_LOST)
+                    hide("Kein Livebild\nRenderfläche verloren")
+                }
+            }
+        })
+        frame.addView(target,0,FrameLayout.LayoutParams(-1,-1,Gravity.CENTER))
+        main.post(refresh)
+        egl.eglBaseContext
+    }
+
+    fun showResult(text: String) { result.text = text }
+
+    fun begin(initial: MediaProgress) {
+        checkFreshness()
+        gate.begin(initial)
+    }
+
+    fun observeStats(progress: MediaProgress) = gate.observe(progress)
+
+    fun checkFreshness() { gate.issue()?.let { throw MediaStatsException(it) } }
+
+    fun onFrame(videoFrame: VideoFrame) {
+        if(!closed.get() && surfaceReady.get() && gate.acceptFrame()) {
+            try { renderer?.onFrame(videoFrame) }
+            catch(_: Exception) { gate.invalidate(MediaStatsIssue.RENDERER_INIT) }
+        }
+    }
+
+    fun completeMeasurement(): String {
+        checkFreshness()
+        if(!gate.isLive()) throw MediaStatsException(MediaStatsIssue.RENDER_STALE)
+        return "Renderer: ${gate.renderCount()} Fortschrittsbestätigungen ohne Bitmap; Sichtbarkeit separat prüfen."
+    }
+
+    fun closeGate() {
+        if(!closed.compareAndSet(false,true)) return
+        gate.close()
+        if(Looper.myLooper() == Looper.getMainLooper()) {
+            hide("Kein Livebild\nTest beendet / abgebrochen")
+        } else main.post { hide("Kein Livebild\nTest beendet / abgebrochen") }
+    }
+
+    fun release() {
+        closeGate()
+        // Auch nach fehlgeschlagener Initialisierung ausführen. Kein EGL-Release
+        // bevor der Renderer beendet ist. Ein Timeout sperrt weitere Tests.
+        try {
+            onMain {
+                main.removeCallbacks(refresh)
+                var failed = false
+                val target = renderer
+                try { target?.release() } catch(_: Exception) { failed = true }
+                if(!failed) {
+                    renderer = null
+                    initialized = false
+                    if(target != null) frame.removeView(target)
+                    try { rootEgl?.release(); rootEgl = null } catch(_: Exception) { failed = true }
+                }
+                try { focus?.let { audioManager.abandonAudioFocusRequest(it) }; focus = null }
+                catch(_: Exception) { failed = true }
+                released = true
+                if(failed) throw MediaCleanupException()
+            }
+        } catch(_: Exception) { throw MediaCleanupException() }
+    }
+}

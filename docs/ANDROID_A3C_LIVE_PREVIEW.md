@@ -1,0 +1,84 @@
+# A3c – synthetisches Livebild und Medienfrische
+
+Stand: 12.12.2026. **A3b auf Nutzerentscheidung als Entwicklungsmeilenstein
+abgeschlossen.** Letzte zehn normale Läufe laut Nutzer erfolgreich, seit
+ICE-Ownership-Korrektur 14/15. Sporadischer SIGNALING_EOF bleibt dokumentiert.
+PR #62 gemergt (main 929155c); native und Python-CI vorher erfolgreich.
+Offene Sicherheits-/Netzpfad-/Negativ-/Ressourcen-/Langzeitprüfungen und
+WSS-Regression werden nicht als bestanden gewertet. Keine Produktfreigabe.
+
+## A3c1 – implementiert, Geräteprüfung offen
+
+Alpha 14 (VersionCode 14), bestehender A3b-Modus unverändert verfügbar.
+A3c separater expliziter Test in Einstellungen/Diagnose, Dialog im Vordergrund,
+synthetischer Ball 320x240 bei 25 fps und 440-Hz-Ton. Derselbe Pi-Sender,
+dieselbe PKI, dieselbe Authentifizierung und SDP-/ICE-/RTCStats-Paarprüfung.
+Keine neuen Berechtigungen, keine Aufnahme, keine Kamerabilder, kein
+STUN/TURN, keine Server-/Protokolländerung.
+
+Renderer: WebRTC SurfaceViewRenderer mit gemeinsamem EGL-Kontext zur
+Decoderfactory, Seitenverhältnis beibehalten, nicht spiegeln. Frame-Gate
+erst nach vollständigem gültigem RTCStats-Report und nachgewiesenem
+Video-/Audiofortschritt; keine Anzeige vorher. Einmaliger FrameListener
+mit scale=0 (kein Bitmap) je UI-Takt, maximal ein ausstehender Callback.
+Zähler/monotone Zeiten, kein Bildexport. Renderer-Thread-Fortschritt ist
+kein Nachweis tatsächlicher Bildschirmpixel oder der AV-Latenz; manuelle
+Sichtprüfung erforderlich.
+
+Frische ausschließlich für das kontinuierliche synthetische Testprofil:
+- Sink-/Framefortschritt spätestens 1000 ms, Rendererfortschritt 1500 ms.
+- Vollständige gültige Paar-/Medienstatistik und getrennte Fortschritte
+  H264-Frames, Opus-Samples, Opus-RTP-Pakete spätestens 2500 ms.
+- Stats-Abfrage im A3c-Test alle ca. 500 ms, UI-Prüfung ca. 100 ms,
+  vorhandener Netzwerk-/Gesamtfrist-Wächter ca. 200 ms.
+- Fristen sind monotone Beobachtungsfristen am Empfänger, keine Aufnahmezeit
+  oder garantierte Echtzeitgrenze. UI-/Native-Thread-Blockaden bleiben
+  mögliche Verzögerungsursache. Kein verspätetes Wiederfreigeben nach Ablauf.
+- Bei Fehler keine neuen Frames weitergeben, schwarzer/diagnostischer
+  Platzhalter und ClearImage; Test abbrechen, nicht neu verbinden.
+- Audiofokus nur für A3c: temporär Medienausgabe, bei Verlust (auch Duck)
+  abbrechen; keine automatische Fortsetzung, keine Lautstärkeänderung.
+  Vordergrund/Dialog/Page-Lifecycle: onPause/onStop/Schließen abbrechen.
+- EGL/Renderer Main-Thread, Peer/Decoder/Track Worker; Sink vor
+  Peer-/Factory-Release entfernen, danach Renderer/EGL/Audiofokus
+  freigeben. Max. 5 s Wartefrist der Main-Operationen, bei ungeklärtem
+  Cleanup weitere native Tests bis Prozessneustart sperren.
+- A3b-Ratenlimits, Signaling-Fristen, Netzwerkprüfung, ICE-Retry,
+  Zertifikat-Pins und native ICE-Ownership bleiben unverändert.
+
+A3c1 bricht bei Fehler eines Mediums den synthetischen Test ab. Dies ist
+ausdrücklich **kein R20-Produktverhalten**: im Produkt soll bei isoliertem
+Ausfall der andere Medienpfad weiterlaufen. Der 1-s-DEGRADED-Alarmfilter
+benötigt einen frischen sitzungsgebundenen Produktstatus, nicht künstlich
+aus A3b-RTCStats abgeleitete DEGRADED-Meldungen. Bestehende WSS-/Simulations-
+und Link-/Akku-/kritische Alarme unverändert. A3c2: Detail-/Vollbild,
+Hintergrund-/Audiofocus-Lebenszyklus weiter prüfen, R20-Filter mit geeignetem
+Statusvertrag, getrennte Pfade und echte Medienfreigabe später integrieren.
+Keine Aussage über vollständige native WLAN-Bindung.
+
+## Prüfplan
+
+JVM: Gate vor gültigem Start/ nach Close, 999/1000-ms-Grenze,
+Rendererstall, unveränderte Video-/Audiozähler, fehlende Stats,
+Zählerregression, Fokusverlust, gesunde Fortschritte. CI und Geräteprüfung
+nach Implementierung offen.
+
+Gerät (Alpha 14 nach Merge/manuellem Prerelease, vorhandene Pi-Software):
+1. A3b-Regressionslauf mit hörbarem Ton, Exit 0 und keine Criticals.
+2. A3c in Einstellungen -> Diagnose -> synthetisches Livebild wählen;
+   bestehenden einmaligen Pi-Sender wie zuvor starten. Schwarz bis
+   verifiziertes Medium; bewegter Ball im vollständigen 4:3-Bild,
+   hörbarer Ton, LIVE-Synthetisch, Rendererfortschritt, 15-s-Erfolg.
+   Nach Ende schwarz, kein letztes Standbild, Pi Exit 0 ohne Critical.
+3. Je separatem A3c-Lauf während LIVE Dialog schließen, App in Hintergrund
+   bringen oder Audiofokus verlieren: sofortige Sperre, keine Wiederaufnahme,
+   Sender-EOF/Exit 1 erwartet bei absichtlichem Abbruch, keine Criticals.
+4. Sender stoppen oder WLAN abschalten im Test: keine alte Liveanzeige,
+   Abbruch, Screenshot/Fehlerphase, Pi-Log. Unabhängige Audio-/Video-
+   Stall- und Frist-/Routenmessung später getrennt instrumentieren.
+5. Wiederholungen und WSS-Regression, Ressourcen/Temperatur und
+   vollständige native Routen-/Sicherheitsprüfung vor Produktfreigabe.
+
+Kein Release/Merge durch diesen Entwicklungsbranch. Keine neue PKI.
+Quellreferenz Renderer-API:
+https://webrtc.googlesource.com/src/+/refs/heads/main/sdk/android/api/org/webrtc/SurfaceViewRenderer.java

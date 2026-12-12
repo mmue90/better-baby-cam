@@ -26,6 +26,7 @@ import android.widget.TextView
 import android.widget.Toast
 import android.view.View
 import io.github.mmue90.betterbabycam.prototype.core.media.WebRtcReceiverProbe
+import io.github.mmue90.betterbabycam.prototype.core.media.LabVideoPreview
 import android.graphics.drawable.GradientDrawable
 import io.github.mmue90.betterbabycam.prototype.ui.StatusTone
 import io.github.mmue90.betterbabycam.prototype.ui.statusTone
@@ -77,6 +78,9 @@ class MainActivity : Activity() {
     private lateinit var webRtcButton: Button
     private lateinit var iceDiagButton: Button
     private lateinit var mediaLabButton: Button
+    private lateinit var liveLabButton: Button
+    private var livePreview: LabVideoPreview? = null
+    private var livePreviewDialog: AlertDialog? = null
     private lateinit var mediaCancelButton: Button
     private val cameraDetails = MutableList(4) { "Nicht verfügbar" }
     private var page = 0
@@ -249,6 +253,7 @@ class MainActivity : Activity() {
             }
         }
         mediaLabButton = button("A3b – synthetischer Medienempfang (15 s)") { startMediaLab() }
+        liveLabButton = button("A3c – synthetisches Livebild (15 s)") { startMediaLab(true) }
         mediaCancelButton = button("Medien-/ICE-Labortest abbrechen") { WebRtcReceiverProbe.cancelMedia() }
         webRtcStatus = label("",14f)
         timing = label("",15f)
@@ -277,7 +282,10 @@ class MainActivity : Activity() {
     }
 
     private fun showPage(index: Int) {
-        if(index != 2) WebRtcReceiverProbe.cancelMedia()
+        if(index != 2) {
+            WebRtcReceiverProbe.cancelMedia()
+            livePreviewDialog?.dismiss()
+        }
         page = index
         pages.forEachIndexed { i,v -> v.visibility = if(i == page) View.VISIBLE else View.GONE }
         navButtons.forEachIndexed { i,b ->
@@ -414,7 +422,32 @@ class MainActivity : Activity() {
         content.addView(this)
     }
 
-    private fun startMediaLab() {
+    private fun startLivePreview(serverId: String,address: String) {
+        if(!lifecycleActive || page != 2 || LabRuntime.state.running || WebRtcReceiverProbe.running) return
+        val preview = LabVideoPreview(this)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("A3c · synthetisches Livebild")
+            .setView(preview.view)
+            .setNegativeButton("Schließen / abbrechen",null).create()
+        dialog.setOnDismissListener {
+            if(livePreview === preview) {
+                preview.closeGate()
+                WebRtcReceiverProbe.cancelMedia()
+                livePreview = null
+                livePreviewDialog = null
+            }
+        }
+        livePreview = preview
+        livePreviewDialog = dialog
+        dialog.show()
+        if(!WebRtcReceiverProbe.startMedia(applicationContext,serverId,address,preview)) {
+            livePreview = null
+            livePreviewDialog = null
+            dialog.dismiss()
+        }
+    }
+
+    private fun startMediaLab(showPreview: Boolean = false) {
         if(LabRuntime.state.running || setupLoading || WebRtcReceiverProbe.running) return
         setupLoading = true; render()
         Thread({
@@ -432,14 +465,16 @@ class MainActivity : Activity() {
                 }
                 val peers = manifest.peers.filter { it.id in addresses }
                 if(peers.isEmpty()) { Toast.makeText(this,"Serveradresse zuerst speichern.",Toast.LENGTH_LONG).show(); return@runOnUiThread }
-                AlertDialog.Builder(this).setTitle("A3b · direktes lokales WLAN")
+                AlertDialog.Builder(this).setTitle(if(showPreview) "A3c · direktes lokales WLAN" else "A3b · direktes lokales WLAN")
                     .setMessage("Normales Heim-WLAN mit Internet ist geeignet. Pi und Smartphone müssen direkt erreichbar sein. VPN ausschalten; Mobilfunk darf bei WLAN als Standardnetz aktiv bleiben. Nur synthetischen D10a-Sender starten, keinen gewöhnlichen WSS-Server am selben Port. Keine echte Überwachung.")
                     .setNegativeButton("Abbrechen",null)
                     .setPositiveButton("Server wählen") { _,_ ->
                         AlertDialog.Builder(this).setTitle("Provisionierten Medien-Sender wählen")
                             .setItems(peers.map { "${addresses[it.id]}:${it.port}" }.toTypedArray()) { _,i ->
                                 if(lifecycleActive && page == 2 && !LabRuntime.state.running && !setupLoading) {
-                                    WebRtcReceiverProbe.startMedia(applicationContext,peers[i].id,addresses.getValue(peers[i].id)); render()
+                                    if(showPreview) startLivePreview(peers[i].id,addresses.getValue(peers[i].id))
+                                    else WebRtcReceiverProbe.startMedia(applicationContext,peers[i].id,addresses.getValue(peers[i].id))
+                                    render()
                                 }
                             }.setNegativeButton("Abbrechen",null).show()
                     }.show()
@@ -704,6 +739,8 @@ class MainActivity : Activity() {
         connectionSettingsButton.isEnabled = startNetwork.isEnabled
         webRtcButton.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running
         mediaLabButton.isEnabled = webRtcButton.isEnabled
+        liveLabButton.isEnabled = webRtcButton.isEnabled
+        livePreview?.showResult(WebRtcReceiverProbe.result)
         iceDiagButton.isEnabled = webRtcButton.isEnabled
         mediaCancelButton.isEnabled = WebRtcReceiverProbe.mediaRunning
         webRtcStatus.text = WebRtcReceiverProbe.result
@@ -793,6 +830,16 @@ class MainActivity : Activity() {
         lifecycleActive = true
         checkStoredIdentity()
         handler.post(refresh)
+    }
+
+    override fun onPause() {
+        // A3c ist bewusst nur im sichtbaren Vordergrund zulässig.
+        if(livePreview != null) {
+            livePreview?.closeGate()
+            WebRtcReceiverProbe.cancelMedia()
+            livePreviewDialog?.dismiss()
+        }
+        super.onPause()
     }
 
     override fun onStop() {
