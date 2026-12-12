@@ -19,7 +19,7 @@ internal enum class SdpIssue {
     NO_CANDIDATES, NO_WLAN_CANDIDATES, TOO_MANY_CANDIDATES, CANDIDATE_FORMAT,
     CANDIDATE_COMPONENT, CANDIDATE_TRANSPORT, CANDIDATE_TYPE,
     CANDIDATE_MDNS, CANDIDATE_IPV6, CANDIDATE_ADDRESS, CANDIDATE_PORT,
-    CONNECTION_ADDRESS, RTCP_ADDRESS, MEDIA_COUNT, MEDIA_FORMAT,
+    CONNECTION_ADDRESS, RTCP_ADDRESS, BUNDLE_LAYOUT, BUNDLE_NO_WLAN_CANDIDATE, MEDIA_COUNT, MEDIA_FORMAT,
     MEDIA_REJECTED, MEDIA_TRANSPORT, MEDIA_KIND, MEDIA_DIRECTION,
     RTCP_MUX, MEDIA_FINGERPRINT, VIDEO_CODEC, AUDIO_CODEC,
 }
@@ -75,8 +75,9 @@ internal object MediaLabSignaling {
 
     // Nur für die eigene native Answer, nie für fremde SDP. Kandidaten werden
     // ausschließlich entfernt, nicht umgeschrieben oder synthetisiert.
-    // Verbindungs-/RTCP-Adressen, Medienports, ICE-Credentials und Fingerprints
-    // bleiben unverändert; abweichende Default-Adressen führen zum Abbruch.
+    // Bei eindeutigem BUNDLE-Transport werden die Default-Ziele aus einem
+    // tatsächlich vorhandenen WLAN-Kandidaten abgeleitet (RFC 8839/8843).
+    // ICE-Credentials, Fingerprints und übrige SDP-Attribute bleiben erhalten.
     fun localWlanAnswer(sdp: String,address: String): String {
         requireSdp(sdp.length in 1..LIMIT,SdpIssue.SIZE_OR_DIRECTION)
         val lines = sdp.lineSequence().map { it.trimEnd('\r') }.filter { it.isNotBlank() }.toList()
@@ -92,10 +93,99 @@ internal object MediaLabSignaling {
                 f.drop(8).none { it.equals("raddr",true) || it.equals("rport",true) }
         }.toSet()
         requireSdp(allowed.isNotEmpty(),SdpIssue.NO_WLAN_CANDIDATES)
-        val projected = lines.filter { !it.startsWith("a=candidate:") || it in allowed }
+        val filtered = lines.filter { !it.startsWith("a=candidate:") || it in allowed }
+        val projected = alignLocalBundleDefaults(filtered,address)
             .joinToString("\r\n",postfix="\r\n")
         validateSdp(projected,address,"recvonly")
         return projected
+    }
+
+    // RFC 8839: c= und m= bilden das Default-Ziel. Bei BUNDLE stammt der
+    // gemeinsame Transport aus dem ersten MID der BUNDLE-Gruppe (RFC 8843).
+    // Keine Annahme eines gemeinsamen Ports ohne eindeutige Gruppenzuordnung.
+    private fun alignLocalBundleDefaults(lines: List<String>,address: String): List<String> {
+        val starts = lines.indices.filter { lines[it].startsWith("m=") }
+        val groups = lines.filter { it.startsWith("a=group:BUNDLE") }
+        if(groups.isEmpty()) return lines // Kein neuer Reparaturpfad für ungebündelte SDP.
+        requireSdp(starts.size == 2 && groups.size == 1,SdpIssue.BUNDLE_LAYOUT)
+        val session = lines.take(starts.first())
+        requireSdp(groups.single() in session,SdpIssue.BUNDLE_LAYOUT)
+        val group = groups.single().split(Regex("\\s+"))
+        requireSdp(group.size == 3 && group[0] == "a=group:BUNDLE" &&
+            group[1] != group[2],SdpIssue.BUNDLE_LAYOUT)
+        val parts = starts.mapIndexed { i,start ->
+            lines.subList(start,starts.getOrElse(i+1) { lines.size })
+        }
+        val mids = parts.map { part ->
+            val values = part.filter { it.startsWith("a=mid:") }
+            requireSdp(values.size == 1,SdpIssue.BUNDLE_LAYOUT)
+            values.single().removePrefix("a=mid:")
+        }
+        requireSdp(mids.toSet() == group.drop(1).toSet(),SdpIssue.BUNDLE_LAYOUT)
+        val tagIndex = mids.indexOf(group[1])
+        val tag = parts[tagIndex]
+        val mediaFields = parts.map { part ->
+            val f = part.first().split(Regex("\\s+"))
+            requireSdp(f.size >= 4 && f[2] == "UDP/TLS/RTP/SAVPF",SdpIssue.MEDIA_FORMAT)
+            requireSdp("a=rtcp-mux" in part,SdpIssue.RTCP_MUX)
+            val port = f[1].toIntOrNull()
+            requireSdp(port != null && port in 0..65535,SdpIssue.MEDIA_FORMAT)
+            requireSdp(port != 0 || "a=bundle-only" in part,SdpIssue.MEDIA_REJECTED)
+            f
+        }
+        requireSdp(mediaFields[tagIndex][1].toInt() != 0,SdpIssue.BUNDLE_LAYOUT)
+        // Alle Kandidaten hier sind bereits auf WLAN-IP, UDP, Komponente 1,
+        // Typ host und gültigen Port gefiltert. Nur Kandidaten des BUNDLE-Tags
+        // verwenden, niemals den Port aus einem anderen Transport übernehmen.
+        val choices = tag.filter { it.startsWith("a=candidate:") }.mapNotNull { line ->
+            val f = line.split(Regex("\\s+"))
+            val priority = f[3].toLongOrNull()
+            if(priority == null || priority !in 1L..4294967295L) null
+            else f[5].toInt() to priority
+        }
+        requireSdp(choices.isNotEmpty(),SdpIssue.BUNDLE_NO_WLAN_CANDIDATE)
+        fun connection(scope: List<String>): String? {
+            val cs = scope.filter { it.startsWith("c=") }
+            requireSdp(cs.size <= 1,SdpIssue.CONNECTION_ADDRESS)
+            cs.firstOrNull()?.let { value ->
+                val f = value.split(Regex("\\s+"))
+                requireSdp(f.size == 3 && f[0] == "c=IN" && f[1] in listOf("IP4","IP6") &&
+                    f[2].isNotEmpty() && '/' !in f[2],SdpIssue.CONNECTION_ADDRESS)
+            }
+            return cs.firstOrNull()
+        }
+        val sessionC = connection(session)
+        val tagC = connection(tag) ?: sessionC
+        requireSdp(tagC != null,SdpIssue.CONNECTION_ADDRESS)
+        val oldPort = mediaFields[tagIndex][1].toInt()
+        val chosenPort = if(tagC == "c=IN IP4 $address" && choices.any { it.first == oldPort })
+            oldPort else choices.maxBy { it.second }.first
+        val newC = "c=IN IP4 $address"
+        val output = session.map { if(it.startsWith("c=")) newC else it }.toMutableList()
+        for((i,part) in parts.withIndex()) {
+            requireSdp(connection(part) != null || sessionC != null,SdpIssue.CONNECTION_ADDRESS)
+            requireSdp(part.count { it.startsWith("a=rtcp:") } <= 1,SdpIssue.RTCP_ADDRESS)
+            val f = mediaFields[i].toMutableList()
+            // Null-Port eines bundle-only-Abschnitts nicht aktivieren.
+            if(f[1].toInt() != 0) f[1] = chosenPort.toString()
+            output.add(f.joinToString(" "))
+            for(line in part.drop(1)) {
+                output.add(when {
+                    line.startsWith("c=") -> newC
+                    line.startsWith("a=rtcp:") -> {
+                        val fields = line.split(Regex("\\s+"))
+                        val port = fields[0].removePrefix("a=rtcp:").toIntOrNull()
+                        requireSdp(port != null && port in 1..65535 &&
+                            (fields.size == 1 || fields.size == 4 && fields[1] == "IN" &&
+                                fields[2] in listOf("IP4","IP6") && '/' !in fields[3]),SdpIssue.RTCP_ADDRESS)
+                        // RTCP-mux: gemeinsamer, tatsächlich erzeugter UDP-Port.
+                        "a=rtcp:$chosenPort IN IP4 $address"
+                    }
+                    else -> line
+                })
+            }
+        }
+        return output
     }
 
     fun validateSdp(sdp: String,address: String,direction: String) {

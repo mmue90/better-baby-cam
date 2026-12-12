@@ -210,8 +210,9 @@ internal class MediaLabReceiver(private val context: Context) {
             val localSdp = checkNotNull(connection.localDescription).description
             val gatheredCounts = countLocalIceCandidates(localSdp,setOf(local))
             candidateCounts = gatheredCounts
-            // Ausschließlich die lokal erzeugte Antwort projizieren. Remote-Offer
-            // und alle bisherigen strikten Prüfungen bleiben unverändert.
+            // Nur die lokale Antwort projizieren und ihr BUNDLE-Default-Ziel
+            // aus einem echten WLAN-Kandidaten ableiten. Remote-Offer und
+            // abschließende strikte SDP-/RTCStats-Prüfungen bleiben unverändert.
             val published = MediaLabSignaling.localWlanAnswer(localSdp,local)
             val publishedCounts = countLocalIceCandidates(published,setOf(local))
             checkRun()
