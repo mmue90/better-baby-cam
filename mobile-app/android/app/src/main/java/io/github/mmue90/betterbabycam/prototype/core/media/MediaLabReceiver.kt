@@ -41,6 +41,8 @@ internal class MediaLabReceiver(
 ) {
     private val stageLabel = if(preview == null) "A3b" else "A3c"
     private val cancelled = AtomicBoolean(false)
+    @Volatile private var finalAudioDiagnostic: String? = null
+    fun finalAudioSummary(): String? = finalAudioDiagnostic
     private val socket = AtomicReference<Socket?>(null)
     fun cancel() {
         cancelled.set(true)
@@ -424,7 +426,8 @@ internal class MediaLabReceiver(
             finished.set(true); guard.interrupt()
             runCatching { socket.getAndSet(null)?.close() }
             runCatching { tlsSocket?.close() }
-            disposeAttempt()
+            try { disposeAttempt() }
+            finally { finalAudioDiagnostic = playback.summary(audioManager) }
         }
     }
 }
