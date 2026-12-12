@@ -97,3 +97,57 @@ Debugger kann zeitliches Verhalten beeinflussen; bei nicht reproduziertem
 Critical gesondert untersuchen. Nach Stacktrace gezielte Ownership-
 Korrektur, anschließend erneut normale A3b-Regression und native
 Warnungsfreiheit prüfen. Keine App-/PKI-Änderung, keine Produktfreigabe.
+
+12.12.2026 – Cleanup-Diagnose nach PR #59 (main 2999326), Log babycam-A3b.T06xOuAM.log: Vorprüfung, TCP/mTLS/ALPN/Client-Pin, Offer/Answer, ICE/DTLS, MEDIA_STOP/CLEANUP/DONE und Sender-Cleanup-Bestätigung erreicht. G_DEBUG=fatal-criticals hält anschließend bei reproduziertem gst_object_unref-Critical (ref_count > 0) mit SIGTRAP im Python-Hauptthread an; Diagnose-Exit 255 erwartet, keine neue Medienfehlermeldung. Stack #4 libgstwebrtc.so (unbekannte Funktion), #5 g_object_unref, #6 PyGObject _gi.cpython-313-aarch64-linux-gnu.so (unbekannte Funktion), #10 _PyEval_FrameClearAndPop. Native Freigabe über GI während Python-Frame-Bereinigung belegt; konkretes Objekt, native Funktion und Verursacher (Anwendung, Binding oder Plugin) nicht bestimmt. Nächster Schritt: exakte installierte Paketversion und Build-ID des Plugins bestimmen, passende Debugsymbole verwenden, denselben cleanup-Lauf symbolisiert wiederholen. Keine Änderung der Referenzverwaltung, keine Warnungsunterdrückung, keine App-/PKI-/Pipeline-Änderung. TCP-Wiederstart 10/10 bleibt bestanden; native Cleanup-Abnahme offen.
+
+## GDB-Befund vom 12.12.2026
+
+Geräteprotokoll babycam-A3b.T06xOuAM.log, Start 22:31:42 CET,
+Critical 22:32:19.267 CET. Python 3.13.5, cryptography 43.0.0,
+GStreamer 1.26.2. Fünf Modulhashes stimmen mit dem letzten normalen
+Gerätelog p921O7VH überein (Logvergleich, kein Git-Bytevergleich).
+CONNECTED-Intervall 15,744 s: Rohdaten nach Queue Video 398 (25,28/s),
+Audio 741 (47,07/s); RTP-Eingang Video 462 (29,34/s), Audio 790 (50,18/s),
+jeweils Buffer-/List-Ereignisse. Keine Aussage über Einzelpakete, Android-
+Raten oder Hörbarkeit aus diesem Senderlog allein. STOP/DONE erreicht.
+
+Stack (relevante Frames, Symbole soweit vorhanden):
+
+- #4 unbekannte Funktion in /usr/lib/aarch64-linux-gnu/gstreamer-1.0/libgstwebrtc.so
+- #5 g_object_unref in libgobject-2.0.so.0
+- #6 unbekannte Funktion in gi/_gi.cpython-313-aarch64-linux-gnu.so
+- #10 _PyEval_FrameClearAndPop
+
+Der Stack zeigt native Freigabe via GI bei Python-Frame-Bereinigung im
+Hauptthread, nach dem Protokollabschluss. Keine eindeutige Aussage, ob
+Anwendung, GI-Binding oder GStreamer die falsche Referenzverwaltung
+verursacht. Konkrete native Funktion und Objekt unbekannt. Keine
+manuellen ref/unref-Aufrufe, keine Leaks als Workaround, keine erzwungene
+GC- oder Prozessabbruch-Korrektur.
+
+### Symbolisierung vor weiterer Änderung
+
+Auf dem Pi ohne Paketänderung:
+
+```bash
+plugin=/usr/lib/aarch64-linux-gnu/gstreamer-1.0/libgstwebrtc.so
+dpkg-query -S "$plugin"
+dpkg-query -W -f='${Package} ${Version}\n' gstreamer1.0-plugins-bad python3-gi
+readelf -n "$plugin" | grep 'Build ID'
+apt-cache policy gstreamer1.0-plugins-bad gstreamer1.0-plugins-bad-dbgsym python3-gi-dbgsym
+```
+
+Debugsymbole nur für exakt passende Paketversion bzw. Build-ID.
+Paketname des Plugins aus dpkg-query bestätigen; Debian- und Raspberry-Pi-
+Paketbuilds nicht als austauschbar voraussetzen. Bei verfügbaren passenden
+Symbolpaketen zunächst apt-get -s install mit expliziter Version,
+keine Upgrades/Downgrades oder Austausch der Laufzeitbibliotheken für
+diese Diagnose. Wenn nicht verfügbar, Paket-/Build-ID-Ausgabe auswerten
+und alternative lokale Symbolisierung prüfen. Keine Paketquellen
+automatisch ergänzen, keine automatische Debuginfod-Abfrage.
+Bei installierten passenden Symbolen erneut unveränderten cleanup-Modus
+ausführen. Keine erneute App-/child-client-Synchronisation erforderlich,
+wenn PR #59 schon auf dem Pi genutzt wurde.
+
+Bewertung bleibt: A3b-Medien-/TCP-Wiederholung bestanden, native
+Ressourcenfreigabe offen; keine Produktfreigabe.
