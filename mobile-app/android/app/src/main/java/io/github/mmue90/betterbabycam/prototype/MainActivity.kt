@@ -741,7 +741,10 @@ class MainActivity : Activity() {
         webRtcButton.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running
         mediaLabButton.isEnabled = webRtcButton.isEnabled
         liveLabButton.isEnabled = webRtcButton.isEnabled
-        livePreview?.showResult(WebRtcReceiverProbe.result)
+        livePreview?.let { preview ->
+            preview.showResult(WebRtcReceiverProbe.result)
+            if(preview.completed) livePreviewDialog?.getButton(AlertDialog.BUTTON_NEGATIVE)?.text = "Schließen"
+        }
         iceDiagButton.isEnabled = webRtcButton.isEnabled
         mediaCancelButton.isEnabled = WebRtcReceiverProbe.mediaRunning
         webRtcStatus.text = WebRtcReceiverProbe.result
