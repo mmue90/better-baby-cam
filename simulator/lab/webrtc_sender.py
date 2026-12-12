@@ -250,10 +250,10 @@ def serve(config, client_address):
                     ingress = RtpIngress()
                     with ingress.attached(peer):
                         with stage("ICE_BIND"):
-                            ice = peer.peer.get_property("ice-agent")
-                            ice.set_property("ice-tcp", False)
-                            if not ice.emit("add-local-ip-address", bind):
-                                raise LabError("ICE-Adressbindung nicht bestätigt")
+                            normalized = peer.bind_local_ice(bind)
+                            print("A3b ICE-Ownership: " +
+                                  ("floating korrigiert" if normalized else "bereits normal"),
+                                  flush=True)
                         with stage("OFFER"):
                             peer.start()
                             offer = local_sdp(peer.local("offer"), bind, "sendonly")
