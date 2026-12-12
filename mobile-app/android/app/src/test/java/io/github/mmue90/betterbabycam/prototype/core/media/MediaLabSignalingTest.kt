@@ -103,6 +103,81 @@ class MediaLabSignalingTest {
         }
     }
 
+    private fun bundledAnswer(): String = offer.replace("sendonly","recvonly")
+        .replace("m=video 5000","a=group:BUNDLE v a\nm=video 5000")
+        .replace("a=rtpmap:96","a=mid:v\na=rtpmap:96")
+        .replace("m=audio 5000 UDP/TLS/RTP/SAVPF 97","m=audio 5000 UDP/TLS/RTP/SAVPF 97\nc=IN IP4 192.168.1.5\na=mid:a")
+        .replace("a=candidate:1 1 UDP 123 192.168.1.5 5000 typ host",
+            "a=candidate:1 1 UDP 123 192.168.1.5 5000 typ host\n"+
+                "a=candidate:2 1 UDP 456 192.168.1.5 5001 typ host\n"+
+                "a=candidate:3 1 UDP 999 10.0.0.9 6000 typ host")
+
+    @Test fun bundleDefaultDestinationUsesActualRetainedCandidate() {
+        val answer = bundledAnswer().replace("c=IN IP4 192.168.1.5","c=IN IP4 10.0.0.9")
+            .replace("m=video 5000","m=video 6000").replace("m=audio 5000","m=audio 6000")
+            .replace("a=mid:v","a=mid:v\na=rtcp:6000 IN IP4 10.0.0.9")
+            .replace("a=mid:a","a=mid:a\na=rtcp:9 IN IP4 0.0.0.0")
+        val filtered = MediaLabSignaling.localWlanAnswer(answer,"192.168.1.5")
+        assertFalse(filtered.contains("10.0.0.9"))
+        assertTrue(filtered.contains("m=video 5001 "))
+        assertTrue(filtered.contains("m=audio 5001 "))
+        assertEquals(2,filtered.lineSequence().count { it == "c=IN IP4 192.168.1.5" })
+        assertEquals(2,filtered.lineSequence().count { it == "a=rtcp:5001 IN IP4 192.168.1.5" })
+        assertEquals(IceCandidateCounts(2,2),countLocalIceCandidates(filtered,setOf("192.168.1.5")))
+        MediaLabSignaling.validateSdp(filtered,"192.168.1.5","recvonly")
+        // Der unveränderte strikte Validator lehnt fremde Default-Ziele ab.
+        assertThrows(MediaSdpException::class.java) {
+            MediaLabSignaling.validateSdp(answer,"192.168.1.5","recvonly")
+        }
+    }
+
+    @Test fun bundlePreservesAlreadyValidDefaultAndZeroPort() {
+        val answer = bundledAnswer().replace("m=audio 5000","m=audio 0")
+            .replace("a=mid:a","a=mid:a\na=bundle-only")
+        val filtered = MediaLabSignaling.localWlanAnswer(answer,"192.168.1.5")
+        assertTrue(filtered.contains("m=video 5000 "))
+        assertTrue(filtered.contains("m=audio 0 "))
+        assertTrue(filtered.contains("a=bundle-only"))
+        assertFalse(filtered.contains("10.0.0.9"))
+    }
+
+    @Test fun bundleDefaultCanUseSessionAddressAndIpv6Placeholder() {
+        val answer = bundledAnswer().replace("c=IN IP4 192.168.1.5\n","")
+            .replace("a=group:BUNDLE","c=IN IP6 ::\na=group:BUNDLE")
+            .replace("m=video 5000","m=video 9").replace("m=audio 5000","m=audio 9")
+        val filtered = MediaLabSignaling.localWlanAnswer(answer,"192.168.1.5")
+        assertFalse(filtered.contains("c=IN IP6"))
+        assertTrue(filtered.contains("c=IN IP4 192.168.1.5"))
+        assertTrue(filtered.contains("m=video 5001 "))
+        assertTrue(filtered.contains("m=audio 5001 "))
+    }
+
+    @Test fun bundleRequiresMatchingMidsAndCandidateOnTaggedTransport() {
+        val answer = bundledAnswer()
+        val badGroup = answer.replace("a=group:BUNDLE v a","a=group:BUNDLE v unknown")
+        assertEquals(SdpIssue.BUNDLE_LAYOUT,assertThrows(MediaSdpException::class.java) {
+            MediaLabSignaling.localWlanAnswer(badGroup,"192.168.1.5")
+        }.issue)
+        val wrongTag = answer.replace("a=group:BUNDLE v a","a=group:BUNDLE a v")
+        assertEquals(SdpIssue.BUNDLE_NO_WLAN_CANDIDATE,assertThrows(MediaSdpException::class.java) {
+            MediaLabSignaling.localWlanAnswer(wrongTag,"192.168.1.5")
+        }.issue)
+    }
+
+    @Test fun bundleProjectionDoesNotPermitInvalidSecurityOrRejectedMedia() {
+        val answer = bundledAnswer()
+        for((issue,sdp) in listOf(
+            SdpIssue.FINGERPRINT to answer.replace("sha-256","sha-1"),
+            SdpIssue.MEDIA_DIRECTION to answer.replace("a=recvonly","a=sendrecv"),
+            SdpIssue.INSECURE_KEYING to (answer+"\na=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:fixture"),
+            SdpIssue.MEDIA_REJECTED to answer.replace("m=audio 5000","m=audio 0")
+        )) {
+            assertEquals(issue,assertThrows(MediaSdpException::class.java) {
+                MediaLabSignaling.localWlanAnswer(sdp,"192.168.1.5")
+            }.issue)
+        }
+    }
+
     @Test fun rejectsDuplicateAndUnexpectedMessages() {
         for(raw in listOf("""{"type":"done","type":"done"}""","""{"type":"stop"}""","""{"type":"done","sdp":"x"}"""))
             assertThrows(IllegalArgumentException::class.java) { MediaLabSignaling.decode(raw.toByteArray(),"done") }
