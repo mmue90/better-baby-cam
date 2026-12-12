@@ -73,6 +73,14 @@ internal object MediaLabSignaling {
         output.write(encode(kind,sdp)); output.flush()
     }
 
+    // Nur nach bestätigter Medienphase. Kein EOF oder fremdes Paket als DONE werten.
+    fun stopAndAwaitDone(input: InputStream,output: OutputStream,check: () -> Unit) {
+        check()
+        write(output,"stop")
+        read(input,"done",check)
+        check()
+    }
+
     // Nur für die eigene native Answer, nie für fremde SDP. Kandidaten werden
     // ausschließlich entfernt, nicht umgeschrieben oder synthetisiert.
     // Bei eindeutigem BUNDLE-Transport werden die Default-Ziele aus einem

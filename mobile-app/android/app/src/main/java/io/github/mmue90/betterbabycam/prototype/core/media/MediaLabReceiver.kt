@@ -41,6 +41,13 @@ internal class MediaLabReceiver(
 ) {
     private val stageLabel = if(preview == null) "A3b" else "A3c"
     private val cancelled = AtomicBoolean(false)
+    private val userCancellation = MediaLabCancellation()
+    private val stopDeadline = AtomicLong(Long.MAX_VALUE)
+    fun requestUserCancellation() {
+        // Vor der geprüften Medienphase ist STOP/DONE nicht garantiert zulässig.
+        if(userCancellation.request() == MediaLabCancellation.Request.EARLY)
+            runCatching { socket.get()?.close() }
+    }
     @Volatile private var finalAudioDiagnostic: String? = null
     fun finalAudioSummary(): String? = finalAudioDiagnostic
     private val socket = AtomicReference<Socket?>(null)
@@ -52,6 +59,7 @@ internal class MediaLabReceiver(
 
     @Suppress("DEPRECATION")
     fun run(serverId: String, address: String, trace: IceTrace, progress: (String) -> Unit): String {
+        userCancellation.checkPreparation()
         val ip = mediaPrepare(MediaPrepIssue.ADDRESS) { LocalAddress.parse(address) }
         val selector = NetworkSelector(context)
         val cm = context.getSystemService(ConnectivityManager::class.java)
@@ -87,11 +95,17 @@ internal class MediaLabReceiver(
             return mediaIsolationIssue(route.stillValid(),default,competitors,useUnfilteredIce)
         }
         val end = SystemClock.elapsedRealtime()+90000
-        fun checkRun() {
+        fun checkSafety() {
             preview?.checkFreshness()
             check(!cancelled.get()) { "Abgebrochen" }
-            check(SystemClock.elapsedRealtime()<end) { "Gesamtfrist" }
+            val now = SystemClock.elapsedRealtime()
+            if(now >= stopDeadline.get()) throw MediaStopTimeout()
+            check(now<end) { "Gesamtfrist" }
             isolationIssue()?.let { throw MediaPreparationException(it) }
+        }
+        fun checkRun() {
+            checkSafety()
+            userCancellation.checkPreparation()
         }
         checkRun()
         val identity = mediaPrepare(MediaPrepIssue.IDENTITY) {
@@ -103,10 +117,13 @@ internal class MediaLabReceiver(
         val finished = AtomicBoolean(false)
         val guardIssue = AtomicReference<MediaPrepIssue?>(null)
         val guardMediaIssue = AtomicReference<MediaStatsIssue?>(null)
+        val guardFailure = AtomicReference<Throwable?>(null)
         val guard = Thread({
             while (!finished.get()) {
-                val failure = runCatching { checkRun() }.exceptionOrNull()
+                if(cancelled.get()) break
+                val failure = runCatching { checkSafety() }.exceptionOrNull()
                 if (failure != null) {
+                    guardFailure.compareAndSet(null,failure)
                     if(failure is MediaPreparationException) guardIssue.compareAndSet(null,failure.issue)
                     if(failure is MediaStatsException) guardMediaIssue.compareAndSet(null,failure.issue)
                     cancel()
@@ -131,6 +148,7 @@ internal class MediaLabReceiver(
         var mediaMissing = ""
         var rateDiagnostic = ""
         var mediaPhase = false
+        var userFinishing = false
         var playback = LabAudioPlayback()
         val audioManager = context.getSystemService(AudioManager::class.java)
         // A3b zählt nur. A3c gibt Frames ausschließlich nach frischer Prüfung
@@ -153,6 +171,7 @@ internal class MediaLabReceiver(
             if(cleanupFailed) throw MediaCleanupException()
         }
         try {
+            checkRun()
             progress("$stageLabel: authentifiziere Labor-Sender …")
             raw.connect(InetSocketAddress(ip,tlsContext.peer.port),5000)
             val tls = tlsContext.authenticate(raw,MEDIA_LAB_ALPN)
@@ -360,11 +379,14 @@ internal class MediaLabReceiver(
                 playback.check()
                 preview.begin(initial)
             }
+            userCancellation.enterMedia()
             val started = SystemClock.elapsedRealtime()
             val sinkStart = decoded.get()
             var last = initial
-            while (SystemClock.elapsedRealtime()-started < 15000) {
+            while (SystemClock.elapsedRealtime()-started < 15000 && !userCancellation.requested()) {
                 Thread.sleep(if(preview == null) 1000L else 500L)
+                checkRun()
+                if(userCancellation.requested()) break
                 val next = stats()
                 next.checkAfter(last)
                 if(preview != null) {
@@ -373,6 +395,27 @@ internal class MediaLabReceiver(
                 }
                 last = next
                 progress("$stageLabel: synthetischer Empfang · ${last.frames-initial.frames} Bilder · ${last.samples-initial.samples} Audiosamples")
+            }
+            checkRun()
+            userFinishing = userCancellation.beginFinish()
+            if(userFinishing) {
+                // Keine 15-s-Erfolgsmeldung für einen verkürzten Test. Echte
+                // Medienfehler vor dem Abschluss weiterhin auswerten.
+                if(connection.connectionState()!=PeerConnection.PeerConnectionState.CONNECTED)
+                    throw MediaStatsException(MediaStatsIssue.PEER_NOT_CONNECTED)
+                playback.check()
+                preview?.checkFreshness()
+                preview?.closeGate()
+                phase = "Benutzerabbruch / Sender-Cleanup"
+                progress("$stageLabel: Abbruch angefordert · Sender-Cleanup …")
+                // Der Wächter schließt auch einen blockierenden Schreib-/Lesepfad.
+                stopDeadline.set(SystemClock.elapsedRealtime()+5000L)
+                tls.soTimeout = 5000
+                MediaLabSignaling.stopAndAwaitDone(tls.inputStream,tls.outputStream,::checkSafety)
+                stopDeadline.set(Long.MAX_VALUE)
+                return "$stageLabel abgebrochen: Benutzerabbruch; Sender-Cleanup bestätigt. Keine reale Überwachung." +
+                    "\nICE-Versuche: " + attemptResults.joinToString(" | ") +
+                    "\n$mediaDiagnostic; Video-Sink=${decoded.get()}."
             }
             val elapsed = (SystemClock.elapsedRealtime()-started)/1000.0
             val fps = (last.frames-initial.frames)/elapsed
@@ -400,8 +443,20 @@ internal class MediaLabReceiver(
             preview?.closeGate()
             val issue = guardIssue.get() ?: (e as? MediaPreparationException)?.issue
             val mediaIssue = guardMediaIssue.get() ?: (e as? MediaStatsException)?.issue
-            return if(issue != null) "$stageLabel abgebrochen: " + issue.message() else
-                if(cancelled.get() && mediaIssue == null) "$stageLabel abgebrochen (Netzwechsel, Frist oder Stop)." else
+            val actual = guardFailure.get() ?: e
+            return if(issue != null) {
+                val label = if(preview == null) "abgebrochen" else "fehlgeschlagen"
+                "$stageLabel $label: " + issue.message()
+            } else if(mediaIssue == null && !cancelled.get() && guardFailure.get() == null &&
+                userCancellation.early() && (e is MediaEarlyAbort || e is java.io.IOException)) {
+                "$stageLabel abgebrochen: Benutzerabbruch vor Medienmessung; Sender-Cleanup nicht bestätigt."
+            } else if(userFinishing && mediaIssue == null) {
+                val detail = if(actual is MediaStopTimeout || e is java.net.SocketTimeoutException)
+                    "STOP/DONE-Frist" else actual.javaClass.simpleName
+                "$stageLabel fehlgeschlagen: $phase ($detail); Sender-Cleanup nicht bestätigt."
+            } else if(cancelled.get() && mediaIssue == null && preview == null) {
+                "$stageLabel abgebrochen (Netzwechsel, Frist oder Stop)."
+            } else
                     "$stageLabel fehlgeschlagen: $phase (" +
                         (mediaIssue?.name ?: when(e) {
                             is MediaSdpException -> e.issue.name

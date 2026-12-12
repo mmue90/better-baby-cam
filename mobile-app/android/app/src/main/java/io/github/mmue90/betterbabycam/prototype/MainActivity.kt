@@ -429,11 +429,13 @@ class MainActivity : Activity() {
         val dialog = AlertDialog.Builder(this)
             .setTitle("A3c · synthetisches Livebild")
             .setView(preview.view)
-            .setNegativeButton("Schließen / abbrechen",null).create()
+            .setNegativeButton("Abbrechen",null).setCancelable(false).create()
         dialog.setOnDismissListener {
             if(livePreview === preview) {
-                preview.closeGate()
-                WebRtcReceiverProbe.cancelMedia()
+                if(!preview.completed) {
+                    preview.closeGate()
+                    WebRtcReceiverProbe.cancelMedia()
+                }
                 livePreview = null
                 livePreviewDialog = null
             }
@@ -441,6 +443,16 @@ class MainActivity : Activity() {
         livePreview = preview
         livePreviewDialog = dialog
         dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+            if(preview.completed) dialog.dismiss()
+            else {
+                // Standard-Dialoglistener würde die Surface vor dem Cleanup zerstören.
+                val button = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+                button.isEnabled = false
+                button.text = "Wird beendet …"
+                WebRtcReceiverProbe.requestUserMediaCancellation()
+            }
+        }
         if(!WebRtcReceiverProbe.startMedia(applicationContext,serverId,address,preview)) {
             livePreview = null
             livePreviewDialog = null
@@ -743,7 +755,10 @@ class MainActivity : Activity() {
         liveLabButton.isEnabled = webRtcButton.isEnabled
         livePreview?.let { preview ->
             preview.showResult(WebRtcReceiverProbe.result)
-            if(preview.completed) livePreviewDialog?.getButton(AlertDialog.BUTTON_NEGATIVE)?.text = "Schließen"
+            if(preview.completed) livePreviewDialog?.getButton(AlertDialog.BUTTON_NEGATIVE)?.let {
+                it.text = "Schließen"
+                it.isEnabled = true
+            }
         }
         iceDiagButton.isEnabled = webRtcButton.isEnabled
         mediaCancelButton.isEnabled = WebRtcReceiverProbe.mediaRunning
