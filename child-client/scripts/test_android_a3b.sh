@@ -133,7 +133,7 @@ PY
             -ex 'set disable-randomization off' \
             -ex 'set startup-with-shell off' \
             -ex 'set environment G_DEBUG fatal-criticals' \
-            -ex run -ex 'backtrace 40' \
+            -ex run -x "$root/scripts/a3b_cleanup_backtrace.gdb" \
             --args "$py" -m lab.webrtc_sender --config "$config" --client-address "$client"
     fi
 ) 2>&1 | tee "$log"

@@ -79,3 +79,23 @@ melden. Anschließend mindestens mehrere normale Wiederholungen mit
 Medienprüfung, Exit 0 und ohne native Warnung. Vorher kein Abschluss der
 Cleanup-Abnahme; Netzpfad-/Negativtests, WSS-Regression, Ressourcenprüfung
 und A3b-Gesamtabnahme bleiben offen. Keine Produktfreigabe.
+
+12.12.2026 – PR #61 gemergt, native Ubuntu-/Trixie-WebRTC-CI und übrige PR-CI bestanden. Erster ARM64-Cleanup-Gerätelauf nach ICE-Ownership-Korrektur: babycam-A3b.IUZzt6LJ.log, Start 22:49:31 CET, Python 3.13.5, cryptography 43.0.0, GStreamer 1.26.2. ICE-Ownership `floating korrigiert`, mTLS/ALPN/Client-Pin, Offer/Answer, ICE/DTLS, MEDIA_STOP/CLEANUP/DONE und Sender-Cleanup-Bestätigung erreicht. CONNECTED 15,437 s, Rohvideo 390 (25,26/s), Rohaudio 727, RTP-Buffer-/List-Ereignisse 454/775 (kein Paket-/Versandnachweis). GDB meldet reguläres Ende des Inferiors, kein GLib-/GStreamer-CRITICAL und kein SIGTRAP im Log bei aktivem fatal-criticals. Lokale Korrektur erstmals auf Zielgerät wirksam bestätigt. Anschließend `No stack` und Runner Exit 1: bisheriger bedingungsloser Backtrace nach regulärem Prozessende ist ein Diagnosefehler, kein Beleg für Senderfehler. Diagnose künftig nur bei noch vorhandenen Inferior-Threads einen Backtrace ausgeben; --return-child-result bleibt, kein pauschales Ignorieren von Fehlercodes. Normale run-Pipeline und Ownership-Korrektur unverändert. Nächster Schritt: fünf unmittelbar aufeinanderfolgende normale A3b-Läufe mit Alpha 13; Exit 0, erfolgreicher Android-Test, hörbarer Testton und keine Critical-Meldung je Lauf. Bei Abweichung Logs sichern. Danach native Cleanup-Teilabnahme bewerten; vollständige Netzbindung, Negativtests, WSS-Regression, Ressourcen-/Langzeitprüfung und Produktfreigabe weiterhin offen.
+
+### Gerätebefund und Diagnosekorrektur
+
+Geänderte Geräte-SHA256 laut Log (kein unabhängiger Git-Bytevergleich):
+webrtc_lab.py a33591317a06c8ea1f1ba3d3ba5a2964e524dfae1422dc36a862c80bca29d3fd,
+webrtc_sender.py acd4deae861d2cad44efa697057011487e4629acb4054521612ee641c1f812c1.
+Vorherige übrige Modulhashes unverändert.
+
+Der GDB-Befehl wird in eine kleine lokale Kommandodatei ausgelagert.
+Nur wenn der Inferior noch Threads besitzt, wird der Backtrace ausgeführt.
+Erfordert GDB mit Python-Unterstützung; keine weiteren Pakete auf dem Pi
+vorausgesetzt außer vorhandenem kompatiblen GDB. Diagnose bleibt fatal
+bei Critical, keine Unterdrückung und kein Weiterlaufen nach SIGTRAP.
+--return-child-result bleibt aktiv. Native Ubuntu-CI prüft die tatsächliche
+Kommandodatei mit regulärem Exit 0, regulärem Exit 7 und gestopptem
+SIGTRAP-Prozess (Backtrace und Fehlercode). CI der neuen Diagnoseänderung
+noch offen. Für die nächsten normalen run-Tests ist diese Diagnoseänderung
+nicht erforderlich. Kein App-Update, keine PKI-Änderung.

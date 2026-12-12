@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - child-client/src/babycam/media/webrtc_lab.py
+      - child-client/scripts/a3b_cleanup_backtrace.gdb
+      - child-client/scripts/test_android_a3b.sh
       - simulator/lab/webrtc_sender.py
       - simulator/lab/security.py
       - simulator/lab/pki.py
@@ -12,6 +14,8 @@ on:
   pull_request:
     paths:
       - child-client/src/babycam/media/webrtc_lab.py
+      - child-client/scripts/a3b_cleanup_backtrace.gdb
+      - child-client/scripts/test_android_a3b.sh
       - simulator/lab/webrtc_sender.py
       - simulator/lab/security.py
       - simulator/lab/pki.py
@@ -29,7 +33,33 @@ jobs:
       - name: Install native GStreamer dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends python3-gi python3-cryptography python3-gst-1.0 gir1.2-gst-plugins-bad-1.0 gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-nice
+          sudo apt-get install -y --no-install-recommends gdb python3-gi python3-cryptography python3-gst-1.0 gir1.2-gst-plugins-bad-1.0 gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-nice
+      - name: GDB cleanup diagnostic exit regression
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          export DEBUGINFOD_URLS=""
+          command_file="$PWD/child-client/scripts/a3b_cleanup_backtrace.gdb"
+          debug() {
+            timeout --kill-after=5s 20s gdb --batch --nx --return-child-result \
+              -iex 'set auto-load off' -iex 'set debuginfod enabled off' \
+              -ex 'set confirm off' -ex 'set print frame-arguments none' \
+              -ex 'set disable-randomization off' -ex run -x "$command_file" --args "$@"
+          }
+          debug /bin/true > "$RUNNER_TEMP/a3b-gdb-ok.log" 2>&1
+          cat "$RUNNER_TEMP/a3b-gdb-ok.log"
+          ! grep -F 'No stack.' "$RUNNER_TEMP/a3b-gdb-ok.log"
+          rc=0
+          debug /bin/sh -c 'exit 7' > "$RUNNER_TEMP/a3b-gdb-fail.log" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/a3b-gdb-fail.log"
+          [[ "$rc" == 7 ]]
+          rc=0
+          debug /usr/bin/python3 -c 'import os, signal; os.kill(os.getpid(), signal.SIGTRAP)' \
+            > "$RUNNER_TEMP/a3b-gdb-trap.log" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/a3b-gdb-trap.log"
+          [[ "$rc" != 0 && "$rc" != 124 && "$rc" != 137 ]]
+          grep -F 'received signal SIGTRAP' "$RUNNER_TEMP/a3b-gdb-trap.log"
+          grep -E '^#0[[:space:]]' "$RUNNER_TEMP/a3b-gdb-trap.log"
       - name: Native ICE agent ownership regression
         env:
           PYTHONPATH: child-client/src
