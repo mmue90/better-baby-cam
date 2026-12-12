@@ -1,6 +1,8 @@
 package io.github.mmue90.betterbabycam.prototype.core.media
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.SystemClock
@@ -19,6 +21,7 @@ import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.VideoTrack
 import org.webrtc.VideoSink
+import org.webrtc.audio.JavaAudioDeviceModule
 import java.util.concurrent.atomic.AtomicLong
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
@@ -118,6 +121,8 @@ internal class MediaLabReceiver(private val context: Context) {
         var mediaMissing = ""
         var rateDiagnostic = ""
         var mediaPhase = false
+        var playback = LabAudioPlayback()
+        val audioManager = context.getSystemService(AudioManager::class.java)
         // Kein Frame wird behalten oder angezeigt; der Sink aktiviert den Decode-Pfad.
         val sink = VideoSink { decoded.incrementAndGet() }
         var phase = "mTLS"
@@ -172,13 +177,32 @@ internal class MediaLabReceiver(private val context: Context) {
                 phase = "Native Empfängerinitialisierung"
                 val attemptEgl = EglBase.create()
                 egl = attemptEgl
-                val attemptFactory = PeerConnectionFactory.builder()
-                    .setOptions(PeerConnectionFactory.Options().apply {
-                        networkIgnoreMask = mediaLabIceIgnoreMask(useUnfilteredIce)
-                        disableNetworkMonitor = false
-                    })
-                    .setVideoDecoderFactory(DefaultVideoDecoderFactory(attemptEgl.eglBaseContext))
-                    .createPeerConnectionFactory()
+                val audioState = LabAudioPlayback()
+                playback = audioState
+                // Empfang über den normalen Medien-Lautstärkeregler statt
+                // der standardmäßigen WebRTC-Sprachanruf-Audioattribute.
+                val adm = JavaAudioDeviceModule.builder(context)
+                    .setAudioAttributes(AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                    .setAudioTrackStateCallback(audioState)
+                    .setAudioTrackErrorCallback(audioState)
+                    .createAudioDeviceModule()
+                val attemptFactory = try {
+                    adm.setMicrophoneMute(true)
+                    adm.setSpeakerMute(false)
+                    PeerConnectionFactory.builder()
+                        .setOptions(PeerConnectionFactory.Options().apply {
+                            networkIgnoreMask = mediaLabIceIgnoreMask(useUnfilteredIce)
+                            disableNetworkMonitor = false
+                        })
+                        .setAudioDeviceModule(adm)
+                        .setVideoDecoderFactory(DefaultVideoDecoderFactory(attemptEgl.eglBaseContext))
+                        .createPeerConnectionFactory().also { factory = it }
+                } finally {
+                    // Factory besitzt die native Referenz; eigene Referenz freigeben.
+                    adm.release()
+                }
                 factory = attemptFactory
                 val config = PeerConnection.RTCConfiguration(emptyList()).apply {
                     sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
@@ -212,6 +236,7 @@ internal class MediaLabReceiver(private val context: Context) {
                 }
                 phase = "SDP-Audioaufnahme deaktivieren"
                 connection.setAudioRecording(false)
+                connection.setAudioPlayout(true)
                 phase = "SDP-Remote-Offer setzen"
                 setDescription(SessionDescription(SessionDescription.Type.OFFER,offer),true)
                 phase = "SDP-Video-Track"
@@ -330,11 +355,15 @@ internal class MediaLabReceiver(private val context: Context) {
             val rates = MediaRates(fps,sinkFps,audioRate,packetsPerSecond)
             rateDiagnostic = rates.summary()
             rates.check()
+            phase = "Audioausgabe"
+            playback.check()
+            val audioDiagnostic = playback.summary(audioManager)
             phase = "Sender-Cleanup"
             MediaLabSignaling.write(tls.outputStream,"stop")
             MediaLabSignaling.read(tls.inputStream,"done",::checkRun)
             return "A3b: 15-s-Labortest erfolgreich · %.1f Bilder/s · %.0f Audiosamples/s · direktes Host-ICE-Paar bestätigt. Hörbarkeit separat prüfen.".format(java.util.Locale.GERMANY,fps,audioRate) +
-                "\nICE: ${publishedCounts.wifiUdp} von ${gatheredCounts.total} WLAN-UDP-Host-Kandidaten veröffentlicht; Versuch $attempt."
+                "\nICE: ${publishedCounts.wifiUdp} von ${gatheredCounts.total} WLAN-UDP-Host-Kandidaten veröffentlicht; Versuch $attempt." +
+                "\n$audioDiagnostic"
         } catch (e: Exception) {
             val issue = guardIssue.get() ?: (e as? MediaPreparationException)?.issue
             return if(issue != null) "A3b abgebrochen: " + issue.message() else
@@ -355,7 +384,8 @@ internal class MediaLabReceiver(private val context: Context) {
                             "\nICE-Versuche: " + attemptResults.joinToString(" | ") else "") + (if(mediaPhase)
                             "\n$mediaDiagnostic; Video-Sink=${decoded.get()}." +
                                 (if(mediaMissing.isNotEmpty()) "\nNoch fehlend: $mediaMissing." else "") +
-                                (if(rateDiagnostic.isNotEmpty()) "\n$rateDiagnostic." else "")
+                                (if(rateDiagnostic.isNotEmpty()) "\n$rateDiagnostic." else "") +
+                                "\n" + playback.summary(audioManager)
                             else "") + " Keine reale Überwachung."
         } finally {
             finished.set(true); guard.interrupt()

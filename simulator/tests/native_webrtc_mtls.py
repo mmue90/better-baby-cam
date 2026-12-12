@@ -91,6 +91,13 @@ def main():
                     print(sender_log)
                     ingress = re.search(r"A3b RTP-Eingang seit CONNECTED: video=(\d+) audio=(\d+)", sender_log)
                     assert ingress and all(int(v) > 0 for v in ingress.groups())
+                    raw_counts = re.search(
+                        r"A3b Rohdaten nach Queue seit CONNECTED: video=(\d+) audio=(\d+) dauer=([0-9.]+)s",
+                        sender_log)
+                    assert raw_counts
+                    raw_video, raw_audio, raw_seconds = map(float, raw_counts.groups())
+                    assert raw_seconds > 0 and raw_audio > 0
+                    assert 20 <= raw_video / raw_seconds <= 30
                     print(json.dumps({"synthetic_only": True, "mtls": True,
                         "video_fps": round(frames/elapsed, 2),
                         "audio_samples_per_second": round(samples/elapsed, 2)}))

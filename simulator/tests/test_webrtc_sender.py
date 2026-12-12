@@ -43,8 +43,9 @@ class MediaProfileTests(unittest.TestCase):
         ingress.hit("video")
         ingress.hit("audio")
         ingress.hit("video")
-        self.assertEqual({"video": 0, "audio": 0}, before)
-        self.assertEqual({"video": 2, "audio": 1}, ingress.snapshot())
+        ingress.hit("raw_video")
+        self.assertEqual({"video": 0, "audio": 0, "raw_video": 0, "raw_audio": 0}, before)
+        self.assertEqual({"video": 2, "audio": 1, "raw_video": 1, "raw_audio": 0}, ingress.snapshot())
 
     def test_channel_eof_is_distinguished_without_raw_data(self):
         class Closed:

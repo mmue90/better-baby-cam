@@ -18,11 +18,17 @@ SENDER_PIPELINE = (
     "webrtcbin name=peer bundle-policy=max-bundle "
     "videotestsrc is-live=true pattern=ball ! "
     "video/x-raw,format=I420,width=320,height=240,framerate=25/1 ! "
+    # Live-Quellen vom möglicherweise blockierenden Verbindungsaufbau entkoppeln.
+    # Nur Rohframes verwerfen, niemals beliebige kodierte H.264-NALs.
+    "queue name=video_live_queue max-size-buffers=2 max-size-bytes=0 "
+    "max-size-time=0 leaky=downstream ! "
     "openh264enc bitrate=500000 gop-size=25 ! video/x-h264,profile=constrained-baseline ! "
     "h264parse ! rtph264pay pt=96 config-interval=-1 ! "
     "application/x-rtp,media=video,encoding-name=H264,payload=96,clock-rate=90000 ! peer. "
     "audiotestsrc is-live=true wave=sine freq=440 volume=0.1 ! "
     "audio/x-raw,format=S16LE,rate=48000,channels=1 ! "
+    "queue name=audio_live_queue max-size-buffers=4 max-size-bytes=0 "
+    "max-size-time=0 leaky=downstream ! "
     "opusenc bitrate=32000 frame-size=20 ! rtpopuspay pt=97 ! "
     "application/x-rtp,media=audio,encoding-name=OPUS,payload=97,clock-rate=48000 ! peer."
 )
@@ -149,7 +155,7 @@ def load_gst(sender):
     Gst.init(None)
     common = ("webrtcbin", "nicesrc", "nicesink", "dtlssrtpenc", "dtlssrtpdec", "h264parse")
     factories = (
-        ("videotestsrc", "audiotestsrc", "openh264enc", "opusenc", "rtph264pay", "rtpopuspay")
+        ("videotestsrc", "audiotestsrc", "openh264enc", "opusenc", "rtph264pay", "rtpopuspay", "queue")
         if sender
         else ("openh264dec", "opusdec", "rtph264depay", "rtpopusdepay", "fakesink", "queue")
     )
