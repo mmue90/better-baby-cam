@@ -91,6 +91,14 @@ internal class LabMediaFreshness(private val clock: () -> Long) {
 
     @Synchronized fun renderCount(): Long = renders
 
+    @Synchronized fun finish(): Long {
+        expire(clock())?.let { throw MediaStatsException(it) }
+        if(!started || closed || renders == 0L)
+            throw MediaStatsException(MediaStatsIssue.RENDER_STALE)
+        closed = true
+        return renders
+    }
+
     @Synchronized fun invalidate(issue: MediaStatsIssue) {
         if(!closed && failure == null) failure = issue
     }

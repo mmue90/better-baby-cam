@@ -60,6 +60,7 @@ internal object WebRtcReceiverProbe {
         result = "$stage startet …"
         Thread({
             var reusable = false
+            var nativeCleanupConfirmed = true
             try {
                 initialize(context.applicationContext)
                 val trace = NativeIceDiagnostics.begin()
@@ -67,6 +68,7 @@ internal object WebRtcReceiverProbe {
                 finally { NativeIceDiagnostics.end(trace) }
                 reusable = true
             } catch(e: MediaCleanupException) {
+                nativeCleanupConfirmed = false
                 result = "$stage: native Bereinigung nicht bestätigt. App neu starten."
             } catch(e: MediaPreparationException) {
                 result = "$stage: Vorbereitung fehlgeschlagen " + e.issue.message()
@@ -75,11 +77,12 @@ internal object WebRtcReceiverProbe {
                 result = "$stage: Vorbereitung fehlgeschlagen [UNKNOWN] (${e.javaClass.simpleName}). WLAN-Verbindung und Laboridentität prüfen."
                 reusable = initialized
             } catch(e: LinkageError) {
+                nativeCleanupConfirmed = false
                 result = "Native Bibliothek nicht verfügbar. App neu starten."
             } finally {
                 // Renderer und gemeinsamer EGL-Kontext erst nach dem nativen
                 // Peer-/Factory-Cleanup freigeben; bei Fehler kein neuer Test.
-                try { preview?.release() } catch(_: Exception) {
+                try { preview?.release(nativeCleanupConfirmed) } catch(_: Exception) {
                     reusable = false
                     result = "$stage: Renderer-Bereinigung nicht bestätigt. App neu starten."
                 }

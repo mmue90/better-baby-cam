@@ -82,3 +82,10 @@ Gerät (Alpha 14 nach Merge/manuellem Prerelease, vorhandene Pi-Software):
 Kein Release/Merge durch diesen Entwicklungsbranch. Keine neue PKI.
 Quellreferenz Renderer-API:
 https://webrtc.googlesource.com/src/+/refs/heads/main/sdk/android/api/org/webrtc/SurfaceViewRenderer.java
+
+Nachtrag Implementierung: Vorschau passt die Höhe an die Fenstergröße an;
+Renderer WRAP_CONTENT/zentriert statt erzwungener zwei fester Dimensionen.
+AudioTrack-Ausgabe wird im A3c-Messfenster zusätzlich fortlaufend geprüft.
+Erfolg schließt das Frische-Gate atomar; bei nicht bestätigtem nativen
+Peer-/Decoder-Cleanup bleibt der gemeinsame EGL-Kontext bis Prozessneustart
+unangetastet, Audiofokus wird abgegeben und weitere Tests gesperrt.

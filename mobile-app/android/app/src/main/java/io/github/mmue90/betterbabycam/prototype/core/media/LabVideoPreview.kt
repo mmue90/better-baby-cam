@@ -33,7 +33,7 @@ internal class LabVideoPreview(private val context: Context) {
     private val closed = AtomicBoolean(false)
     private val callbackPending = AtomicBoolean(false)
     private val surfaceReady = AtomicBoolean(false)
-    private val audioManager = context.getSystemService(AudioManager::class.java)
+    private val audioManager = checkNotNull(context.getSystemService(AudioManager::class.java))
     private var focus: AudioFocusRequest? = null
     private var rootEgl: EglBase? = null
     @Volatile private var renderer: SurfaceViewRenderer? = null
@@ -58,11 +58,13 @@ internal class LabVideoPreview(private val context: Context) {
         addView(TextView(context).apply {
             text = "Nur synthetischer Testball und Testton – keine echte Überwachung."
         })
-        addView(frame,LinearLayout.LayoutParams(-1,(240 * resources.displayMetrics.density).toInt()))
+        val screenHeight = resources.configuration.screenHeightDp
+        val previewHeight = if(screenHeight > 0) (screenHeight / 3).coerceIn(100,240) else 240
+        addView(frame,LinearLayout.LayoutParams(-1,(previewHeight * resources.displayMetrics.density).toInt()))
         frame.addView(cover,FrameLayout.LayoutParams(-1,-1))
         addView(status)
         addView(ScrollView(context).apply { addView(result) },
-            LinearLayout.LayoutParams(-1,(112 * resources.displayMetrics.density).toInt()))
+            LinearLayout.LayoutParams(-1,((if(screenHeight in 1..480) 64 else 112) * resources.displayMetrics.density).toInt()))
     }
 
     // Ein einmaliger Callback pro UI-Takt; scale=0 verlangt kein Bitmap.
@@ -129,7 +131,7 @@ internal class LabVideoPreview(private val context: Context) {
             .setAudioAttributes(attributes)
             .setWillPauseWhenDucked(true)
             .setOnAudioFocusChangeListener({ change ->
-                if(change != AudioManager.AUDIOFOCUS_GAIN) {
+                if(!closed.get() && change != AudioManager.AUDIOFOCUS_GAIN) {
                     gate.invalidate(MediaStatsIssue.AUDIO_FOCUS_LOST)
                     hide("Kein Livebild\nAudiofokus verloren")
                 }
@@ -158,7 +160,9 @@ internal class LabVideoPreview(private val context: Context) {
                 }
             }
         })
-        frame.addView(target,0,FrameLayout.LayoutParams(-1,-1,Gravity.CENTER))
+        // AT_MOST statt zwei exakter Maße: der Renderer kann sein natives
+        // Seitenverhältnis innerhalb der Vorschau tatsächlich einhalten.
+        frame.addView(target,0,FrameLayout.LayoutParams(-2,-2,Gravity.CENTER))
         main.post(refresh)
         egl.eglBaseContext
     }
@@ -175,7 +179,7 @@ internal class LabVideoPreview(private val context: Context) {
     fun checkFreshness() { gate.issue()?.let { throw MediaStatsException(it) } }
 
     fun onFrame(videoFrame: VideoFrame) {
-        if(!closed.get() && surfaceReady.get() && gate.acceptFrame()) {
+        if(!closed.get() && gate.acceptFrame() && surfaceReady.get()) {
             try { renderer?.onFrame(videoFrame) }
             catch(_: Exception) { gate.invalidate(MediaStatsIssue.RENDERER_INIT) }
         }
@@ -183,8 +187,10 @@ internal class LabVideoPreview(private val context: Context) {
 
     fun completeMeasurement(): String {
         checkFreshness()
-        if(!gate.isLive()) throw MediaStatsException(MediaStatsIssue.RENDER_STALE)
-        return "Renderer: ${gate.renderCount()} Fortschrittsbestätigungen ohne Bitmap; Sichtbarkeit separat prüfen."
+        if(!surfaceReady.get()) throw MediaStatsException(MediaStatsIssue.RENDER_SURFACE_LOST)
+        val count = gate.finish()
+        closeGate()
+        return "Renderer: $count Fortschrittsbestätigungen ohne Bitmap; Sichtbarkeit separat prüfen."
     }
 
     fun closeGate() {
@@ -195,7 +201,7 @@ internal class LabVideoPreview(private val context: Context) {
         } else main.post { hide("Kein Livebild\nTest beendet / abgebrochen") }
     }
 
-    fun release() {
+    fun release(nativeCleanupConfirmed: Boolean = true) {
         closeGate()
         // Auch nach fehlgeschlagener Initialisierung ausführen. Kein EGL-Release
         // bevor der Renderer beendet ist. Ein Timeout sperrt weitere Tests.
@@ -204,13 +210,17 @@ internal class LabVideoPreview(private val context: Context) {
                 main.removeCallbacks(refresh)
                 var failed = false
                 val target = renderer
-                try { target?.release() } catch(_: Exception) { failed = true }
-                if(!failed) {
-                    renderer = null
-                    initialized = false
-                    if(target != null) frame.removeView(target)
-                    try { rootEgl?.release(); rootEgl = null } catch(_: Exception) { failed = true }
-                }
+                // Bei ungeklärtem Peer-/Decoder-Cleanup nicht dessen geteilten
+                // EGL-Kontext zerstören. Gate bleibt geschlossen; Neustart nötig.
+                if(nativeCleanupConfirmed) {
+                    try { target?.release() } catch(_: Exception) { failed = true }
+                    if(!failed) {
+                        renderer = null
+                        initialized = false
+                        if(target != null) frame.removeView(target)
+                        try { rootEgl?.release(); rootEgl = null } catch(_: Exception) { failed = true }
+                    }
+                } else failed = true
                 try { focus?.let { audioManager.abandonAudioFocusRequest(it) }; focus = null }
                 catch(_: Exception) { failed = true }
                 released = true

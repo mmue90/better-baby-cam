@@ -64,6 +64,7 @@ class MainActivity : Activity() {
     private var exportSnapshot: String? = null
     private lateinit var alarmSettingsButton: Button
     private var lifecycleActive = false
+    private var previewForeground = false
     private val cameraTitles = mutableListOf<TextView>()
     private lateinit var stop: Button
     private lateinit var test: Button
@@ -423,7 +424,7 @@ class MainActivity : Activity() {
     }
 
     private fun startLivePreview(serverId: String,address: String) {
-        if(!lifecycleActive || page != 2 || LabRuntime.state.running || WebRtcReceiverProbe.running) return
+        if(!lifecycleActive || !previewForeground || page != 2 || LabRuntime.state.running || WebRtcReceiverProbe.running) return
         val preview = LabVideoPreview(this)
         val dialog = AlertDialog.Builder(this)
             .setTitle("A3c · synthetisches Livebild")
@@ -832,7 +833,13 @@ class MainActivity : Activity() {
         handler.post(refresh)
     }
 
+    override fun onResume() {
+        super.onResume()
+        previewForeground = true
+    }
+
     override fun onPause() {
+        previewForeground = false
         // A3c ist bewusst nur im sichtbaren Vordergrund zulässig.
         if(livePreview != null) {
             livePreview?.closeGate()

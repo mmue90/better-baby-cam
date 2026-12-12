@@ -354,7 +354,10 @@ internal class MediaLabReceiver(
             phase = "Medienmessung"
             // Erst der erste vollständige, strikt geprüfte RTCStats-Report
             // mit beiden Medienpfaden darf die A3c-Vorschau freigeben.
-            preview?.begin(initial)
+            if(preview != null) {
+                playback.check()
+                preview.begin(initial)
+            }
             val started = SystemClock.elapsedRealtime()
             val sinkStart = decoded.get()
             var last = initial
@@ -362,7 +365,10 @@ internal class MediaLabReceiver(
                 Thread.sleep(if(preview == null) 1000L else 500L)
                 val next = stats()
                 next.checkAfter(last)
-                preview?.observeStats(next)
+                if(preview != null) {
+                    playback.check()
+                    preview.observeStats(next)
+                }
                 last = next
                 progress("$stageLabel: synthetischer Empfang · ${last.frames-initial.frames} Bilder · ${last.samples-initial.samples} Audiosamples")
             }

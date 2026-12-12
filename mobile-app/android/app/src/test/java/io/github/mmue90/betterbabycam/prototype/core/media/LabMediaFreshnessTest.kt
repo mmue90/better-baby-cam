@@ -105,6 +105,16 @@ class LabMediaFreshnessTest {
         assertEquals(MediaStatsIssue.AUDIO_FOCUS_LOST,second.issue())
     }
 
+    @Test fun finishRequiresRendererAndClosesAtomically() {
+        gate.begin(baseline)
+        assertThrows(MediaStatsException::class.java) { gate.finish() }
+        assertTrue(gate.acceptFrame())
+        gate.rendered()
+        assertEquals(1L,gate.finish())
+        assertFalse(gate.isLive())
+        assertFalse(gate.acceptFrame())
+    }
+
     @Test fun healthyProgressRemainsLive() {
         gate.begin(baseline)
         repeat(30) { i ->
