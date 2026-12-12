@@ -155,7 +155,15 @@ def load_gst(sender):
     Gst.init(None)
     common = ("webrtcbin", "nicesrc", "nicesink", "dtlssrtpenc", "dtlssrtpdec", "h264parse")
     factories = (
-        ("videotestsrc", "audiotestsrc", "openh264enc", "opusenc", "rtph264pay", "rtpopuspay", "queue")
+        (
+            "videotestsrc",
+            "audiotestsrc",
+            "openh264enc",
+            "opusenc",
+            "rtph264pay",
+            "rtpopuspay",
+            "queue",
+        )
         if sender
         else ("openh264dec", "opusdec", "rtph264depay", "rtpopusdepay", "fakesink", "queue")
     )
