@@ -3,8 +3,8 @@
 # Keine Installation, keine Konfigurationsänderung, keine Medienaufzeichnung.
 set -Eeuo pipefail
 umask 077
-if [[ $# -lt 3 || $# -gt 4 || ( "$1" != check && "$1" != run ) ]]; then
-    echo "Aufruf: bash test_android_a3b.sh {check|run} CONFIG SMARTPHONE_IPV4 [WLAN_INTERFACE]" >&2
+if [[ $# -lt 3 || $# -gt 4 || ( "$1" != check && "$1" != run && "$1" != cleanup ) ]]; then
+    echo "Aufruf: bash test_android_a3b.sh {check|run|cleanup} CONFIG SMARTPHONE_IPV4 [WLAN_INTERFACE]" >&2
     exit 2
 fi
 if (( EUID == 0 )); then
@@ -24,11 +24,15 @@ fi
 for tool in ip timeout tee mktemp; do
     command -v "$tool" >/dev/null || { echo "Werkzeug fehlt: $tool" >&2; exit 2; }
 done
+if [[ "$mode" == cleanup ]] && ! command -v gdb >/dev/null; then
+    echo "Cleanup-Diagnose benötigt gdb. Keine automatische Installation." >&2
+    exit 2
+fi
 unset GST_DEBUG GST_DEBUG_FILE GST_DEBUG_DUMP_DOT_DIR SSLKEYLOGFILE
 export PYTHONPATH="$root/scripts/a3b_support:$root/src"
 export PYTHONNOUSERSITE=1
 log="$(mktemp "$HOME/babycam-A3b.XXXXXXXX.log")"
-# Nur die Testausgabe erfassen, keine PKI-Dateien oder SDP-Exporte.
+# Keine PKI-Dateien/SDP exportieren. GDB-Diagnose kann lokale Pfade und Adressen enthalten.
 set +e
 (
     set -Eeuo pipefail
@@ -112,6 +116,25 @@ PY
     if [[ "$mode" == run ]]; then
         timeout --kill-after=5s 160s "$py" -m lab.webrtc_sender \
             --config "$config" --client-address "$client"
+    elif [[ "$mode" == cleanup ]]; then
+        # Nur synthetischer Diagnoseversuch. Beim ersten Critical anhalten,
+        # Stack ohne Argumentwerte ausgeben und NICHT weiterlaufen lassen.
+        # Keine Core-Datei oder Speicherabbilder anfordern.
+        ulimit -c 0
+        export DEBUGINFOD_URLS=""
+        printf '%s\n' 'A3b Cleanup-Diagnose: GDB; erster GLib/GStreamer-Critical absichtlich fatal.'
+        timeout --kill-after=5s 180s gdb --batch --nx --return-child-result \
+            -iex 'set auto-load off' \
+            -iex 'set debuginfod enabled off' \
+            -ex 'set pagination off' \
+            -ex 'set confirm off' \
+            -ex 'set print frame-arguments none' \
+            -ex 'set print thread-events off' \
+            -ex 'set disable-randomization off' \
+            -ex 'set startup-with-shell off' \
+            -ex 'set environment G_DEBUG fatal-criticals' \
+            -ex run -ex 'backtrace 40' \
+            --args "$py" -m lab.webrtc_sender --config "$config" --client-address "$client"
     fi
 ) 2>&1 | tee "$log"
 rcs=("${PIPESTATUS[@]}")

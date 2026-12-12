@@ -57,3 +57,43 @@ A3b-Abnahme bleiben offen. A3c/D10b noch nicht umgesetzt.
 ## CI-Nachtrag (12.12.2026)
 
 Push-Lauf 49026946089 und PR-Lauf 49026967603: nativer D10a-Loopback und Trixie bestanden, A3b-mTLS-Integration jeweils `RuntimeError: Sender nicht bereit` unmittelbar vor dem Client-Verbindungsaufbau. Simulator-, Python-, Android- und Lizenz-CI bestanden. Ursache im Testcode: erste stdout-Zeile muss bislang die Warteanzeige enthalten; neue CONFIG-/TCP-Phasen stehen davor. Test wartet nun auf die exakte vollständige Warteanzeige innerhalb von 15 s und 16 KiB Startlog (binärer Pipe, absolute Frist auch bei Teilzeilen); EOF/Frist/Limit bleiben Fehler. Konsumierte Startdiagnose bleibt im CI-Log. Drei Regressionstests für Phasen vor READY, EOF/Fehlermeldung statt READY und Teilzeilenfrist. Keine Änderung der Senderimplementierung, keine Lockerung von mTLS, Medienprüfung oder Cleanup-Anforderungen. Neuer CI-Lauf noch nicht bestätigt; Pi-Wiederholung weiterhin offen.
+
+12.12.2026 – PR #58 nach main gemergt (f8d2794, main 3b8aad4): Nutzer meldet zehn unmittelbar aufeinanderfolgende erfolgreiche A3b-Tests, jedoch GStreamer-CRITICAL bei allen zehn. Letztes Log babycam-A3b.p921O7VH.log: sämtliche TCP-/TLS-/ICE-Phasen, STOP/DONE, Exit 0; 16,455 s CONNECTED, 416 Video-Rohbuffer (25,28/s), 778 Audio-Rohbuffer (47,28/s), RTP-Buffer-/List-Ereignisse 484/829 (29,41/50,38/s). GStreamer-CRITICAL gst_object_unref ref_count > 0 nach Sender-Cleanup-Bestätigung. Neun weitere Läufe nur durch Nutzerbericht belegt; Einzelmesswerte und Hörbarkeit nicht separat protokolliert. TCP-Wiederstart und wiederholbarer Medienlauf in dieser Serie bestanden; ursprüngliches errno auf Pi nicht nachgewiesen. Native Ressourcenfreigabe weiterhin nicht bestanden, A3b-Gesamtabnahme offen. Nächster Schritt: ein separater Cleanup-Diagnoselauf (Runner-Modus cleanup, GDB, G_DEBUG=fatal-criticals), siehe ANDROID_A3B_RESTART.md. Keine Änderung der Medienpipeline oder Android-App, keine Produktfreigabe.
+
+## Native Cleanup-Diagnose
+
+Letzter Lauf startete 22:25:15 CET, Critical 22:25:42.226 CET; Python 3.13.5,
+cryptography 43.0.0, GStreamer 1.26.2. Protokollierte SHA256:
+webrtc_lab.py 4c5430be3e72d97ac5a289c24b016d2604ac386ca19e25c75f4e90fabd7e143f,
+webrtc_sender.py a42dc299dcf982273c08fb3f93e410186c246e1ad1c1e017b583ceed1a45ff8a.
+Gerätehashes nicht unabhängig gegen Git verifiziert. Konkrete native
+Objekt-/Ownership-Ursache offen. Keine spekulativen unref-/GC-Änderungen,
+keine Warnungsunterdrückung.
+
+Der normale Runner-Modus run bleibt unverändert. Neuer optionaler Modus
+cleanup führt dieselbe Vorprüfung und den gleichen einmaligen synthetischen
+Sender unter lokalem GDB aus. G_DEBUG=fatal-criticals nur im Debuggee,
+kein globaler Systemwechsel. GDB stoppt beim ersten fatalen Critical
+und gibt bis zu 40 Stackframes ohne Argumentwerte aus. Kein Weiterlaufen
+nach dem Fehler, keine Core-/Speicherabbilder angefordert, Core-Limit 0,
+kein automatischer Skript-/Debuginfod-Download, kein root für Test.
+GDB muss vorhanden sein; falls nicht, manuell über Paketverwaltung installieren.
+Diagnose kann lokale Adressen, Pfade, Bibliotheks- und Symbolnamen enthalten;
+vor Weitergabe prüfen. Keine PKI-/SDP-/Speicherexports. Keine Aussage über
+vollständige Symbolisierung ohne passende Debugsymbole.
+
+```bash
+bash scripts/test_android_a3b.sh cleanup "$HOME/babycam-a3b/server-1/config.json" "$PHONE_IP"
+```
+
+Android Alpha 13 unverändert, nach Warteanzeige A3b starten.
+Ein absichtlicher Abbruch im Debugger und ein von null verschiedener
+Diagnose-Exitcode sind bei reproduziertem Critical zu erwarten, auch
+wenn Android den vorherigen DONE-Abschluss schon erfolgreich verarbeitet
+hat. Das ist kein neuer Medienfehler. Bei normalem Prozessende kann
+GDB "No stack" melden; kein Nachweis der Warnungsfreiheit über mehrere
+Läufe. Ein vollständiges neues Log zur Analyse genügt zunächst.
+Debugger kann zeitliches Verhalten beeinflussen; bei nicht reproduziertem
+Critical gesondert untersuchen. Nach Stacktrace gezielte Ownership-
+Korrektur, anschließend erneut normale A3b-Regression und native
+Warnungsfreiheit prüfen. Keine App-/PKI-Änderung, keine Produktfreigabe.
