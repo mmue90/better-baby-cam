@@ -52,13 +52,15 @@ internal object WebRtcReceiverProbe {
         },"babycam-ice-diagnostics").apply { isDaemon = true; start() }
         return true
     }
-    fun startMedia(context: Context,serverId: String,address: String): Boolean {
+    fun startMedia(context: Context,serverId: String,address: String,preview: LabVideoPreview? = null): Boolean {
         if(!busy.compareAndSet(false,true)) return false
-        val receiver = MediaLabReceiver(context.applicationContext)
+        val receiver = MediaLabReceiver(context.applicationContext,preview)
+        val stage = if(preview == null) "A3b" else "A3c"
         media = receiver
-        result = "A3b startet …"
+        result = "$stage startet …"
         Thread({
             var reusable = false
+            var nativeCleanupConfirmed = true
             try {
                 initialize(context.applicationContext)
                 val trace = NativeIceDiagnostics.begin()
@@ -66,16 +68,27 @@ internal object WebRtcReceiverProbe {
                 finally { NativeIceDiagnostics.end(trace) }
                 reusable = true
             } catch(e: MediaCleanupException) {
-                result = "A3b: native Bereinigung nicht bestätigt. App neu starten."
+                nativeCleanupConfirmed = false
+                result = "$stage: native Bereinigung nicht bestätigt. App neu starten."
             } catch(e: MediaPreparationException) {
-                result = "A3b: Vorbereitung fehlgeschlagen " + e.issue.message()
+                result = "$stage: Vorbereitung fehlgeschlagen " + e.issue.message()
                 reusable = initialized
             } catch(e: Exception) {
-                result = "A3b: Vorbereitung fehlgeschlagen [UNKNOWN] (${e.javaClass.simpleName}). WLAN-Verbindung und Laboridentität prüfen."
+                result = "$stage: Vorbereitung fehlgeschlagen [UNKNOWN] (${e.javaClass.simpleName}). WLAN-Verbindung und Laboridentität prüfen."
                 reusable = initialized
             } catch(e: LinkageError) {
+                nativeCleanupConfirmed = false
                 result = "Native Bibliothek nicht verfügbar. App neu starten."
-            } finally { media = null; if(reusable) busy.set(false) }
+            } finally {
+                // Renderer und gemeinsamer EGL-Kontext erst nach dem nativen
+                // Peer-/Factory-Cleanup freigeben; bei Fehler kein neuer Test.
+                try { preview?.release(nativeCleanupConfirmed) } catch(_: Exception) {
+                    reusable = false
+                    result = "$stage: Renderer-Bereinigung nicht bestätigt. App neu starten."
+                }
+                media = null
+                if(reusable) busy.set(false)
+            }
         },"babycam-media-receiver").apply { isDaemon = true; start() }
         return true
     }
