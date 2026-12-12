@@ -53,3 +53,7 @@ Die native gst_object_unref-Warnung beim erfolgreichen Abschluss ist ein
 separater offener Befund; diese Änderung korrigiert ihn nicht. ICE-Retry,
 Netzpfad-/Negativtests, WSS-Regression, Ressourcenprüfung und vollständige
 A3b-Abnahme bleiben offen. A3c/D10b noch nicht umgesetzt.
+
+## CI-Nachtrag (12.12.2026)
+
+Push-Lauf 49026946089 und PR-Lauf 49026967603: nativer D10a-Loopback und Trixie bestanden, A3b-mTLS-Integration jeweils `RuntimeError: Sender nicht bereit` unmittelbar vor dem Client-Verbindungsaufbau. Simulator-, Python-, Android- und Lizenz-CI bestanden. Ursache im Testcode: erste stdout-Zeile muss bislang die Warteanzeige enthalten; neue CONFIG-/TCP-Phasen stehen davor. Test wartet nun auf die exakte vollständige Warteanzeige innerhalb von 15 s und 16 KiB Startlog (binärer Pipe, absolute Frist auch bei Teilzeilen); EOF/Frist/Limit bleiben Fehler. Konsumierte Startdiagnose bleibt im CI-Log. Drei Regressionstests für Phasen vor READY, EOF/Fehlermeldung statt READY und Teilzeilenfrist. Keine Änderung der Senderimplementierung, keine Lockerung von mTLS, Medienprüfung oder Cleanup-Anforderungen. Neuer CI-Lauf noch nicht bestätigt; Pi-Wiederholung weiterhin offen.

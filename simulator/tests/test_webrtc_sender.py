@@ -1,8 +1,13 @@
 """A3b: Profilgrenzen ohne GI und native GStreamer-Laufzeit."""
 import errno
+import io
+import os
 import socket
 import ssl
 import unittest
+from contextlib import redirect_stdout
+
+from native_webrtc_mtls import READY_LINE, wait_sender_ready
 
 from babycam.media.webrtc_lab import LabError
 from lab.webrtc_sender import (ChannelError, RtpIngress, StageError, TlsChannel,
@@ -62,6 +67,37 @@ class MediaProfileTests(unittest.TestCase):
             with stage("MEDIA_STOP"):
                 TlsChannel(Closed()).receive("stop", 1)
         self.assertEqual("CHANNEL_ERROR", diagnostic_reason(ChannelError("private content")))
+
+    def test_native_ci_accepts_startup_phases_before_ready(self):
+        reader, writer = os.pipe()
+        with os.fdopen(reader, "rb", buffering=0) as stream:
+            with os.fdopen(writer, "wb", buffering=0) as out:
+                out.write(b"A3b Phase: CONFIG\nA3b Phase: TCP_BIND\n"
+                          + READY_LINE + b"\n")
+            log = io.StringIO()
+            with redirect_stdout(log):
+                wait_sender_ready(stream, timeout=1)
+        self.assertIn("A3b Phase: TCP_BIND", log.getvalue())
+        self.assertIn(READY_LINE.decode(), log.getvalue())
+
+    def test_native_ci_does_not_confuse_phase_or_error_with_ready(self):
+        reader, writer = os.pipe()
+        with os.fdopen(reader, "rb", buffering=0) as stream:
+            with os.fdopen(writer, "wb", buffering=0) as out:
+                out.write(b"A3b Phase: TCP_BIND\nA3b fehlgeschlagen: TCP_BIND: EADDRINUSE\n"
+                          + b"unexpected " + READY_LINE + b"\n")
+            log = io.StringIO()
+            with redirect_stdout(log), self.assertRaisesRegex(RuntimeError, "EOF vor Warteanzeige"):
+                wait_sender_ready(stream, timeout=1)
+        self.assertIn("EADDRINUSE", log.getvalue())
+
+    def test_native_ci_startup_deadline_applies_to_partial_line(self):
+        reader, writer = os.pipe()
+        with os.fdopen(reader, "rb", buffering=0) as stream:
+            with os.fdopen(writer, "wb", buffering=0) as out:
+                out.write(READY_LINE)
+                with redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "Startfrist"):
+                    wait_sender_ready(stream, timeout=0.1)
 
     def test_listener_can_restart_after_active_tcp_close(self):
         # Der Server schließt zuerst; die Gegenseite bestätigt EOF und schließt
