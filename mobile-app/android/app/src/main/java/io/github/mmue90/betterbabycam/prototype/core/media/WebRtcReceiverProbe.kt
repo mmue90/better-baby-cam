@@ -29,6 +29,7 @@ internal object WebRtcReceiverProbe {
     @Volatile private var iceProbe: LocalIceProbe? = null
     val mediaRunning: Boolean get() = media != null || iceProbe != null
     fun cancelMedia() { media?.cancel(); iceProbe?.cancel() }
+    fun requestUserMediaCancellation() { media?.requestUserCancellation() }
     fun startIceDiagnostics(context: Context): Boolean {
         if(!busy.compareAndSet(false,true)) return false
         val probe = LocalIceProbe(context.applicationContext)
@@ -70,6 +71,9 @@ internal object WebRtcReceiverProbe {
             } catch(e: MediaCleanupException) {
                 nativeCleanupConfirmed = false
                 result = "$stage: native Bereinigung nicht bestätigt. App neu starten."
+            } catch(_: MediaEarlyAbort) {
+                result = "$stage abgebrochen: Benutzerabbruch vor Medienmessung; Sender-Cleanup nicht bestätigt."
+                reusable = initialized
             } catch(e: MediaPreparationException) {
                 result = "$stage: Vorbereitung fehlgeschlagen " + e.issue.message()
                 reusable = initialized

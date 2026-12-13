@@ -93,3 +93,11 @@ unangetastet, Audiofokus wird abgegeben und weitere Tests gesperrt.
 ## Alpha 15 – Abschlussdiagnose
 
 Alpha 14: sichtbarer Testball und hörbarer Testton mit regulärem Ende am Gerät bestätigt (12.12.2026); direkter Host-ICE-Pfad, 25 FPS, 47953 Audiosamples/s, Sender exit=0. Alpha 15 aktualisiert die Audio-Diagnose nach dem nativen Cleanup und trennt Erfolg, Abbruch und Fehler in der Vorschau. Keine Änderung der Medienpipeline oder PKI. Regressionstest am Gerät und CI noch offen.
+
+## Alpha 16 – kontrollierter Benutzerabbruch
+
+12.12.2026: Alpha 15 (Build 077782e22fa9) regulärer Gerätetest laut Nutzer 16/16 bestanden. Manueller Abbruch: Bild/Ton beendet, App bedienbar; Dialog verschwindet, RENDER_SURFACE_LOST, Audio Starts=1/Stopps=1/aktiv=false/Fehler=0 laut Screenshot. Pi-Log babycam-A3b.wrWN61hm.log: ICE/DTLS verbunden, 7,619 s CONNECTED, CLEANUP erreicht, MEDIA_STOP SIGNALING_EOF, Exit 1; kein bestätigter Sender-Cleanup. Test 2 nicht bestanden, Test 3 zurückgestellt.
+
+Alpha 16: Dialogbutton ohne automatische Dismiss-Funktion, während Abbruch deaktiviert, nach Abschluss Schließen. Zurück-/Außentipp schließt den laufenden Dialog nicht; Lifecycle-Hintergrund bleibt erzwungener Abbruch. Worker unterscheidet Abbruch vor geprüfter Medienphase (lokal, kein bestätigter Sender-Cleanup) und während geprüfter Medienmessung (ein STOP/DONE, 5-s-Deadline mit Socket-Wächter, kein verkürzter 15-s-Erfolg). Netzwerk-/Frischeprüfung bis zum Schließen des Gates und Netzwerk-/Gesamtfrist während STOP/DONE bleiben aktiv. Fehler oder fehlendes DONE nicht als Erfolg ausgeben. Pi-Sender und PKI unverändert; vorhandenes DONE folgt erst nach Sender-Cleanup. Audio-Snapshot nach lokalem Cleanup bleibt erhalten. WSS-Zeitstempel-Risiko getrennt offen.
+
+Neue JVM-Tests: Phasenwechsel, mehrfacher/später Abbruch, STOP/DONE, EOF/falsche Nachricht, Prüfung vor Schreib-/Leseoperation. Android-/native Geräteintegration noch nicht nachgewiesen. Geräteprüfung nach Merge und manuellem Prerelease: reguläres Ende, Abbruch während sichtbarer Wiedergabe (Exit 0 nur bei bestätigtem DONE), erneuter Test im gleichen Prozess; außerdem Abbruch vor Medienstart, WLAN-Verlust, Hintergrund und fehlendes DONE als getrennte Negativfälle. Bei fehlendem DONE oder lokalem Cleanup keine erfolgreiche Abnahme. Keine Produktfreigabe.
