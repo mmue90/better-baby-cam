@@ -71,11 +71,7 @@ class RtpStats:
         self.timestamp_changes = 0
 
     def observe(self, header):
-        if (
-            len(header) != 12
-            or header[0] >> 6 != 2
-            or header[1] & 127 != PAYLOAD[self.kind]
-        ):
+        if len(header) != 12 or header[0] >> 6 != 2 or header[1] & 127 != PAYLOAD[self.kind]:
             raise TimingError("local_rtp_header")
         sequence = int.from_bytes(header[2:4], "big")
         timestamp = int.from_bytes(header[4:8], "big")
