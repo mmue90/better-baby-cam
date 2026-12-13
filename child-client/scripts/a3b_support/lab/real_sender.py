@@ -10,7 +10,7 @@ from pathlib import Path
 from babycam.media.real_media_profile import REAL_ALPN, sender_pipeline, validate_real_sdp
 from babycam.media.real_media_sources import (RealSources, pipeline_running_time, prime_rtp,
                                              probe_audio_prime, probe_video_prime)
-from babycam.media.real_rtp_gate import MAX_GROUP, RealRtpGate
+from babycam.media.real_rtp_gate import RealRtpGate, install_rtp_gate
 from babycam.media.webrtc_lab import LabError, Peer
 from .security import authorize, read_config, tls_context
 from .webrtc_sender import ChannelError, TlsChannel, diagnostic_reason, listening_socket, local_sdp
@@ -62,32 +62,7 @@ def serve(config, args):
                 probes = []
                 stopped = False
                 try:
-                    for index, kind in enumerate(("video", "audio")):
-                        pad = peer.peer.get_static_pad(f"sink_{index}")
-                        # CAPS/Segment-Events passieren; nur RTP-Buffer/List prüfen.
-                        def guard(_pad, info, media=kind):
-                            try:
-                                if info.type & peer.gst.PadProbeType.BUFFER_LIST:
-                                    buffers = info.get_buffer_list()
-                                    if not 1 <= buffers.length() <= MAX_GROUP:
-                                        raise LabError("REAL_RTP_GATE_GROUP")
-                                    packets = [(int(buffers.get(i).pts),
-                                                buffers.get(i).extract_dup(0, 12))
-                                               for i in range(buffers.length())]
-                                else:
-                                    buffer = info.get_buffer()
-                                    packets = [(int(buffer.pts), buffer.extract_dup(0, 12))]
-                                if network_open.admit(media, packets):
-                                    return peer.gst.PadProbeReturn.OK
-                            except Exception:
-                                network_open.fail()
-                            return peer.gst.PadProbeReturn.DROP
-
-                        probe_id = pad.add_probe(
-                            peer.gst.PadProbeType.BUFFER | peer.gst.PadProbeType.BUFFER_LIST, guard)
-                        if not probe_id:
-                            raise LabError("REAL_RTP_GATE")
-                        probes.append((pad, probe_id))
+                    install_rtp_gate(peer, network_open, probes)
                     print("D10c Phase: ICE_BIND/RTP_PRIME", flush=True)
                     peer.bind_local_ice(bind)
                     peer.start()

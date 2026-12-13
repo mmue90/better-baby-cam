@@ -1,5 +1,6 @@
 """D10c: echte Quellen, begrenzte Übergabe; kein Decoder im Kinderclient."""
 
+import json
 from queue import Empty
 from threading import Event, Lock, Thread
 from time import monotonic_ns
@@ -16,7 +17,7 @@ from babycam.media.encoded_handoff import (
 from babycam.media.gst_opus import FRAME_NS
 from babycam.media.pcm_handoff import BLOCK_SAMPLES
 from babycam.media.real_media_profile import opus_packet_samples, sps_profile
-from babycam.media.real_rtp_gate import PRIME_PTS_NS
+from babycam.media.real_rtp_gate import PRIME_PTS_NS, prime_diagnostics
 from babycam.media.webrtc_lab import LabError
 
 LIMITS = {"video": (4, 4 * 1024**2), "audio": (8, 32 * 1024)}
@@ -102,7 +103,11 @@ def prime_rtp(peer, gate, video, audio):
             for kind in ("video", "audio")
         )
 
-    peer.wait(drained, 5, "REAL_PRIME_RTP_TIMEOUT")
+    try:
+        peer.wait(drained, 5, "REAL_PRIME_RTP_TIMEOUT")
+    except LabError:
+        print("D10c RTP-Vorlaufdiagnose: " + json.dumps(prime_diagnostics(peer, gate)), flush=True)
+        raise
 
 
 def pipeline_running_time(peer):

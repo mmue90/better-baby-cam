@@ -3,6 +3,9 @@ on:
   push:
     paths:
       - child-client/src/babycam/media/webrtc_lab.py
+      - child-client/src/babycam/media/real_*.py
+      - child-client/scripts/a3b_support/lab/real_sender.py
+      - simulator/tests/native_real_rtp_prime.py
       - child-client/scripts/a3b_cleanup_backtrace.gdb
       - child-client/scripts/test_android_a3b.sh
       - simulator/lab/webrtc_sender.py
@@ -14,6 +17,9 @@ on:
   pull_request:
     paths:
       - child-client/src/babycam/media/webrtc_lab.py
+      - child-client/src/babycam/media/real_*.py
+      - child-client/scripts/a3b_support/lab/real_sender.py
+      - simulator/tests/native_real_rtp_prime.py
       - child-client/scripts/a3b_cleanup_backtrace.gdb
       - child-client/scripts/test_android_a3b.sh
       - simulator/lab/webrtc_sender.py
@@ -67,6 +73,13 @@ jobs:
         run: |
           ulimit -c 0
           timeout --kill-after=5s 45s /usr/bin/python3 simulator/tests/native_webrtc_ice_ownership.py
+      - name: Native D10c RTP prime regression
+        env:
+          PYTHONPATH: child-client/src
+        run: |
+          ulimit -c 0
+          timeout --kill-after=5s 45s /usr/bin/python3 simulator/tests/native_real_rtp_prime.py
+
       - name: Synthetic two-process WebRTC test
         env:
           PYTHONPATH: child-client/src
@@ -103,6 +116,13 @@ jobs:
         run: |
           ulimit -c 0
           timeout --kill-after=5s 45s /usr/bin/python3 simulator/tests/native_webrtc_ice_ownership.py
+      - name: Native D10c RTP prime regression
+        env:
+          PYTHONPATH: child-client/src
+        run: |
+          ulimit -c 0
+          timeout --kill-after=5s 45s /usr/bin/python3 simulator/tests/native_real_rtp_prime.py
+
       - name: Synthetic two-process WebRTC test on Trixie
         env:
           PYTHONPATH: child-client/src

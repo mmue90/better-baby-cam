@@ -105,3 +105,60 @@ class RealRtpGate:
                 "fault": self._fault,
                 "closed": self._closed,
             }
+
+
+def install_rtp_gate(peer, gate, probes):
+    # Source-Pad-Datenproben laufen vor den Proben des nachfolgenden Sink-Pads.
+    # Der interne WebRTC-Verbindungsaufbau darf die Vorlauf-Verwerfung nicht
+    # blockieren. CAPS-/Segment-Events bleiben von dieser Probe unberührt.
+    gst = peer.gst
+    for index, kind in enumerate(PAYLOAD):
+        element = peer.pipeline.get_by_name(kind + "_rtp")
+        pad = element.get_static_pad("src") if element is not None else None
+        sink = peer.peer.get_static_pad(f"sink_{index}")
+        if pad is None or sink is None or pad.get_peer() != sink:
+            raise LabError("REAL_RTP_GATE_LINK")
+
+        def guard(_pad, info, media=kind):
+            try:
+                if info.type & gst.PadProbeType.BUFFER_LIST:
+                    buffers = info.get_buffer_list()
+                    if not 1 <= buffers.length() <= MAX_GROUP:
+                        raise LabError("REAL_RTP_GATE_GROUP")
+                    packets = []
+                    for i in range(buffers.length()):
+                        buffer = buffers.get(i)
+                        packets.append((int(buffer.pts), buffer.extract_dup(0, 12)))
+                else:
+                    buffer = info.get_buffer()
+                    packets = [(int(buffer.pts), buffer.extract_dup(0, 12))]
+                if gate.admit(media, packets):
+                    return gst.PadProbeReturn.OK
+            except Exception:
+                gate.fail()
+            return gst.PadProbeReturn.DROP
+
+        probe_id = pad.add_probe(gst.PadProbeType.BUFFER | gst.PadProbeType.BUFFER_LIST, guard)
+        if not probe_id:
+            raise LabError("REAL_RTP_GATE")
+        probes.append((pad, probe_id))
+
+
+def prime_diagnostics(peer, gate):
+    # Nur skalare Zustandsdaten; keine Caps-Strings (SPS/PPS), SDP oder Medien.
+    report = gate.report()
+    paths = {}
+    for index, kind in enumerate(PAYLOAD):
+        src = peer.pipeline.get_by_name(kind + "_encoded")
+        upstream = peer.pipeline.get_by_name(kind + "_rtp").get_static_pad("src")
+        downstream = peer.peer.get_static_pad(f"sink_{index}")
+        paths[kind] = {
+            "appsrc_items": int(src.get_property("current-level-buffers")),
+            "appsrc_bytes": int(src.get_property("current-level-bytes")),
+            "rtp_src_caps": upstream.get_current_caps() is not None,
+            "webrtc_sink_caps": downstream.get_current_caps() is not None,
+            "rtp_src_blocking": bool(upstream.is_blocking()),
+            "webrtc_sink_blocking": bool(downstream.is_blocking()),
+        }
+    report["paths"] = paths
+    return report
