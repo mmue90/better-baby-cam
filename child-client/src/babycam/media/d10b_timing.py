@@ -176,7 +176,13 @@ def probe_audio(seconds, device, channel, buffer_ms, barrier, stop, handoff=None
 
 
 def run_parallel(
-    seconds, device, channel, buffer_ms, *, local_handoff=False, local_rtp=False,
+    seconds,
+    device,
+    channel,
+    buffer_ms,
+    *,
+    local_handoff=False,
+    local_rtp=False,
     video_decoder="openh264dec",
 ):
     from babycam.media.d10b_handoff_probe import HandoffProbe
