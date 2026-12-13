@@ -19,6 +19,7 @@ import org.webrtc.PeerConnectionFactory
 import org.webrtc.RTCStatsReport
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
+import org.webrtc.VideoDecoderFactory
 import org.webrtc.VideoTrack
 import org.webrtc.VideoSink
 import org.webrtc.audio.JavaAudioDeviceModule
@@ -218,14 +219,20 @@ internal class MediaLabReceiver(
                 val attemptEgl = if(previewContext == null) EglBase.create() else null
                 egl = attemptEgl
                 val decoderContext = previewContext ?: checkNotNull(attemptEgl).eglBaseContext
-                val decoderFactory = DefaultVideoDecoderFactory(decoderContext)
-                if(realMedia) {
-                    val profiles = decoderFactory.supportedCodecs.filter { it.name.equals("H264",true) }
-                        .mapNotNull { it.params["profile-level-id"] }
-                        .filter { it.matches(Regex("[0-9a-fA-F]{6}")) }.distinct().take(8)
-                    sdpDiagnostic = "H264-Offer: " + h264ProfileDiagnostic(offer) +
-                        "; Decoder-Angebot: " + profiles.joinToString(",").ifEmpty { "keines" }
-                }
+                val decoderFactory: VideoDecoderFactory = if(realMedia) {
+                    phase = "H264-Decoder-Level-4-Prüfung"
+                    val offered = h264ProfileDiagnostic(offer)
+                    sdpDiagnostic = "H264-Offer: $offered"
+                    if(!isConstrainedBaselineLevel4(offered))
+                        throw NativeSdpFailure("REAL_H264_OFFER_NOT_LEVEL4")
+                    val selection = selectRealH264Decoder(decoderContext)
+                    sdpDiagnostic += "; " + selection.diagnostic
+                    val realFactory = selection.factory
+                        ?: throw NativeSdpFailure("REAL_H264_LEVEL4_NO_QUALIFIED_DECODER")
+                    sdpDiagnostic += "; Decoder-Angebot: " +
+                        realFactory.supportedCodecs.joinToString(",") { it.params["profile-level-id"] ?: "keines" }
+                    realFactory
+                } else DefaultVideoDecoderFactory(decoderContext)
                 val audioState = LabAudioPlayback()
                 playback = audioState
                 // Empfang über den normalen Medien-Lautstärkeregler statt
@@ -310,7 +317,13 @@ internal class MediaLabReceiver(
                 waitFor({ done.count == 0L },8000)
                 val createdAnswer = answer.getAndSet(null)
                     ?: throw NativeSdpFailure("CREATE_" + (createFailure.get() ?: "NO_ANSWER"))
-                if(realMedia) sdpDiagnostic += "; H264-Answer: " + h264ProfileDiagnostic(createdAnswer.description)
+                if(realMedia) {
+                    phase = "SDP-H264-Level-Prüfung"
+                    val answered = h264ProfileDiagnostic(createdAnswer.description)
+                    sdpDiagnostic += "; H264-Answer: $answered"
+                    if(!isConstrainedBaselineLevel4(answered))
+                        throw NativeSdpFailure("REAL_H264_ANSWER_NOT_LEVEL4")
+                }
                 phase = "SDP-Local-Answer setzen"
                 setDescription(createdAnswer,false)
                 phase = "ICE-Gathering"
@@ -324,6 +337,8 @@ internal class MediaLabReceiver(
                 // aus einem echten WLAN-Kandidaten ableiten. Remote-Offer und
                 // abschließende strikte SDP-/RTCStats-Prüfungen bleiben unverändert.
                 val published = MediaLabSignaling.localWlanAnswer(localSdp,local)
+                if(realMedia && !isConstrainedBaselineLevel4(h264ProfileDiagnostic(published)))
+                    throw NativeSdpFailure("REAL_H264_PUBLISHED_ANSWER_NOT_LEVEL4")
                 checkRun()
                 check(SystemClock.elapsedRealtime()<answerDeadline)
                 return connection to published
