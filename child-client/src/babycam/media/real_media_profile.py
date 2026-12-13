@@ -108,9 +108,9 @@ def sender_pipeline(profile):
         "max-buffers=4 max-bytes=4194304 max-time=0 "
         'caps="video/x-h264,stream-format=byte-stream,alignment=au,framerate=25/1" ! '
         "h264parse ! rtph264pay pt=96 config-interval=-1 mtu=1200 ! "
-        f'{caps["video"]} ! peer. '
+        f"{caps['video']} ! peer. "
         "appsrc name=audio_encoded is-live=true format=time block=false "
         "max-buffers=8 max-bytes=32768 max-time=0 "
         'caps="audio/x-opus,channel-mapping-family=(int)0,channels=(int)1,rate=(int)48000" ! '
-        f'rtpopuspay pt=97 mtu=1200 ! {caps["audio"]} ! peer.'
+        f"rtpopuspay pt=97 mtu=1200 ! {caps['audio']} ! peer."
     )
