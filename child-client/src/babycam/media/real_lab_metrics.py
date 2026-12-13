@@ -41,6 +41,7 @@ class RealLabMetrics:
             return None
         cpu = self.cpu_clock()
         total = now - self.start
+
         def percentage(cpu_seconds, wall_seconds):
             return round(100 * cpu_seconds / wall_seconds, 2) if wall_seconds > 0 else None
 

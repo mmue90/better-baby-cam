@@ -8,7 +8,7 @@ import pytest
 from babycam.media import real_lab_metrics
 from babycam.media.real_lab_metrics import RealLabMetrics
 from babycam.media.real_lab_profile import RealLabProfile
-from babycam.media.real_lab_summary import summarize
+from babycam.media.real_lab_summary import summarize, summarize_android
 
 
 def test_sampling_cadence_and_cpu(monkeypatch):
@@ -56,11 +56,25 @@ def test_summary_retains_failure_and_does_not_claim_latency():
         "sources": {"video": path, "audio": path},
         "rtp_gate": {"closed": True},
     }
-    report = summarize(
-        ["D10c METRICS " + json.dumps(row), "D10c runner exit=1 sender=1 tee=0"]
-    )
+    report = summarize(["D10c METRICS " + json.dumps(row), "D10c runner exit=1 sender=1 tee=0"])
     assert report["paths"]["video"]["source_units_per_s"] == 25
     assert report["runner_exit"] == 1
     assert not report["physical_av_sync_or_latency_validated"]
     with pytest.raises(ValueError, match="Keine D10c"):
         summarize([])
+
+
+def test_android_summary():
+    report = summarize_android(
+        [
+            "Babycam D10c · Profil 60s · Diagnose v1",
+            "t=1.000s frames=10 sink=10 audio_samples=480 audio_packets=1 "
+            "cpu_ms=1000 pss_kib=100 java_heap_bytes=200",
+            "t=11.000s frames=260 sink=260 audio_samples=480480 audio_packets=501 "
+            "cpu_ms=6000 pss_kib=110 java_heap_bytes=220",
+        ]
+    )
+    assert report["decoded_frames_per_s"] == 25
+    assert report["audio_samples_per_s"] == 48000
+    assert report["cpu_percent_one_core"] == 50
+    assert report["pss_kib_range"] == [100, 110]

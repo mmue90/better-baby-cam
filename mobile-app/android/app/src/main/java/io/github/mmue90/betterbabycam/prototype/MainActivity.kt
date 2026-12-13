@@ -756,8 +756,8 @@ class MainActivity : Activity() {
 
     private fun copyMediaReport() {
         val report = mediaReportText() ?: return
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(
-            ClipData.newPlainText("Babycam Medienprotokoll",report))
+        val clipboard = getSystemService(ClipboardManager::class.java) ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText("Babycam Medienprotokoll",report))
         Toast.makeText(this,"Medienprotokoll kopiert.",Toast.LENGTH_SHORT).show()
     }
 
