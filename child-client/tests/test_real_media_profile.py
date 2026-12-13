@@ -97,3 +97,11 @@ def test_answer_rejects_baseline_and_distinguishes_level_mismatch():
         validate_real_sdp(SDP.replace("42e028", "42e01f"), PROFILE)
     with pytest.raises(LabError, match="REAL_PROFILE_INVALID"):
         sender_pipeline("428028")
+
+
+def test_offer_caps_are_not_prefabricated():
+    pipeline = sender_pipeline(PROFILE)
+    # Der Payloader muss Profil/Level und die Codec-Parameter selbst ermitteln.
+    for attribute in ("profile-level-id", "packetization-mode", "encoding-params"):
+        assert attribute not in pipeline
+    assert "aggregate-mode=none" in pipeline

@@ -4,15 +4,16 @@ import ipaddress
 import json
 import re
 import subprocess
-import threading
 import time
 from pathlib import Path
 
-from babycam.media.real_media_profile import REAL_ALPN, real_caps, sender_pipeline, validate_real_sdp
-from babycam.media.real_media_sources import RealSources, probe_profile
+from babycam.media.real_media_profile import REAL_ALPN, sender_pipeline, validate_real_sdp
+from babycam.media.real_media_sources import (RealSources, pipeline_running_time, prime_rtp,
+                                             probe_audio_prime, probe_video_prime)
+from babycam.media.real_rtp_gate import MAX_GROUP, RealRtpGate
 from babycam.media.webrtc_lab import LabError, Peer
 from .security import authorize, read_config, tls_context
-from .webrtc_sender import TlsChannel, listening_socket, local_sdp
+from .webrtc_sender import ChannelError, TlsChannel, diagnostic_reason, listening_socket, local_sdp
 
 
 def check_route(bind, client, interface):
@@ -51,39 +52,54 @@ def serve(config, args):
                 authorize(conn.getpeercert(binary_form=True), config["allowed_clients"])
                 check_route(bind, client, args.interface)
                 print("D10c: mTLS, ALPN, Client-Pin bestätigt; lokaler SPS-Test", flush=True)
-                profile = probe_profile()
+                profile, video_prime = probe_video_prime()
+                audio_prime = probe_audio_prime()
                 print("D10c: SPS profile-level-id=" + profile, flush=True)
                 channel = TlsChannel(conn)
                 peer = Peer(True, sender_pipeline=sender_pipeline(profile))
-                network_open = threading.Event()
+                network_open = RealRtpGate()
                 sources = None
                 probes = []
                 stopped = False
-                ingress_lock = threading.Lock()
-                ingress = {"video": 0, "audio": 0}
                 try:
                     for index, kind in enumerate(("video", "audio")):
                         pad = peer.peer.get_static_pad(f"sink_{index}")
-                        transceiver = pad.get_property("transceiver")
-                        caps = peer.gst.Caps.from_string(real_caps(profile)[kind])
-                        transceiver.set_property("codec-preferences", caps)
-
-                        def guard(_pad, _info, media=kind):
-                            if not network_open.is_set():
-                                return peer.gst.PadProbeReturn.DROP
-                            with ingress_lock:
-                                ingress[media] += 1
-                            return peer.gst.PadProbeReturn.OK
+                        # CAPS/Segment-Events passieren; nur RTP-Buffer/List prüfen.
+                        def guard(_pad, info, media=kind):
+                            try:
+                                if info.type & peer.gst.PadProbeType.BUFFER_LIST:
+                                    buffers = info.get_buffer_list()
+                                    if not 1 <= buffers.length() <= MAX_GROUP:
+                                        raise LabError("REAL_RTP_GATE_GROUP")
+                                    packets = [(int(buffers.get(i).pts),
+                                                buffers.get(i).extract_dup(0, 12))
+                                               for i in range(buffers.length())]
+                                else:
+                                    buffer = info.get_buffer()
+                                    packets = [(int(buffer.pts), buffer.extract_dup(0, 12))]
+                                if network_open.admit(media, packets):
+                                    return peer.gst.PadProbeReturn.OK
+                            except Exception:
+                                network_open.fail()
+                            return peer.gst.PadProbeReturn.DROP
 
                         probe_id = pad.add_probe(
                             peer.gst.PadProbeType.BUFFER | peer.gst.PadProbeType.BUFFER_LIST, guard)
                         if not probe_id:
                             raise LabError("REAL_RTP_GATE")
                         probes.append((pad, probe_id))
-                    print("D10c Phase: ICE_BIND/OFFER", flush=True)
+                    print("D10c Phase: ICE_BIND/RTP_PRIME", flush=True)
                     peer.bind_local_ice(bind)
                     peer.start()
-                    offer = local_sdp(peer.local("offer", wait_caps=False), bind, "sendonly")
+                    prime_rtp(peer, network_open, video_prime, audio_prime)
+                    del video_prime, audio_prime
+                    network_open.check()
+                    print("D10c: RTP-Vorlauf verworfen " + json.dumps(network_open.report()),
+                          flush=True)
+                    check_route(bind, client, args.interface)
+                    print("D10c Phase: OFFER (aktuelle RTP-Caps wie A3c)", flush=True)
+                    offer = local_sdp(peer.local("offer"), bind, "sendonly")
+                    network_open.check()
                     validate_real_sdp(offer, profile)
                     channel.send("offer", offer)
                     print("D10c Phase: ANSWER", flush=True)
@@ -97,6 +113,7 @@ def serve(config, args):
                     def check():
                         nonlocal last_route_check
                         peer.tick()
+                        network_open.check()
                         if not peer.connected():
                             network_open.clear()
                             raise LabError("REAL_PEER_LOST")
@@ -111,12 +128,16 @@ def serve(config, args):
                     print("D10c Phase: READY", flush=True)
                     channel.receive("ready", 8, check)
                     check_route(bind, client, args.interface)
+                    # Neue Encoder/PCM-Aufnahme erst nach authentifiziertem READY.
+                    # Pipeline-Running-Time trennt sie dauerhaft vom Vorlauf PTS=0.
+                    pts_offset = pipeline_running_time(peer)
                     sources = RealSources(peer, profile, args.audio_device,
-                                          args.channel, args.buffer_ms, network_open)
-                    network_open.set()
+                                          args.channel, args.buffer_ms, network_open, pts_offset)
+                    network_open.open(pts_offset)
                     print("D10c: authentifiziertes READY, reale Quellen freigegeben", flush=True)
                     sources.start()
                     channel.receive("stop", 45, check)
+                    network_open.check()
                     stopped = True
                 finally:
                     if sources is not None:
@@ -131,10 +152,10 @@ def serve(config, args):
                             peer.close()
                             for pad, probe_id in probes:
                                 pad.remove_probe(probe_id)
-                    with ingress_lock:
-                        print("D10c RTP-Eingang (Buffer-/List-Ereignisse): " + json.dumps(ingress), flush=True)
+                    print("D10c RTP-Gate: " + json.dumps(network_open.report()), flush=True)
                     print("D10c: Sender-Cleanup bestätigt", flush=True)
                 if stopped:
+                    network_open.check()
                     channel.send("done")
 
 
@@ -152,7 +173,9 @@ def main():
         serve(read_config(args.config), args)
     except Exception as exc:
         # Nur feste eigene Codes (keine SDP, Zertifikate, Adressen oder Fremdtexte).
-        reason = str(exc) if isinstance(exc, LabError) and str(exc).startswith("REAL_") else type(exc).__name__
+        reason = (diagnostic_reason(exc) if isinstance(exc, ChannelError)
+                  else str(exc) if isinstance(exc, LabError) and str(exc).startswith("REAL_")
+                  else type(exc).__name__)
         print("D10c fehlgeschlagen: " + reason, flush=True)
         return 1
     return 0

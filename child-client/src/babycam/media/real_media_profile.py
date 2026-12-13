@@ -98,12 +98,11 @@ def real_caps(profile):
     return {
         "video": (
             "application/x-rtp,media=(string)video,encoding-name=(string)H264,"
-            "clock-rate=(int)90000,payload=(int)96,packetization-mode=(string)1,"
-            f"profile-level-id=(string){profile},level-asymmetry-allowed=(string)1"
+            "clock-rate=(int)90000,payload=(int)96"
         ),
         "audio": (
             "application/x-rtp,media=(string)audio,encoding-name=(string)OPUS,"
-            "clock-rate=(int)48000,payload=(int)97,encoding-params=(string)2"
+            "clock-rate=(int)48000,payload=(int)97"
         ),
     }
 
@@ -115,7 +114,7 @@ def sender_pipeline(profile):
         "appsrc name=video_encoded is-live=true format=time block=false "
         "max-buffers=4 max-bytes=4194304 max-time=0 "
         'caps="video/x-h264,stream-format=byte-stream,alignment=au,framerate=25/1" ! '
-        "h264parse ! rtph264pay pt=96 config-interval=-1 mtu=1200 ! "
+        "h264parse ! rtph264pay pt=96 config-interval=-1 aggregate-mode=none mtu=1200 ! "
         f"{caps['video']} ! peer. "
         "appsrc name=audio_encoded is-live=true format=time block=false "
         "max-buffers=8 max-bytes=32768 max-time=0 "

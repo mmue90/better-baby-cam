@@ -16,6 +16,7 @@ from babycam.media.encoded_handoff import (
 from babycam.media.gst_opus import FRAME_NS
 from babycam.media.pcm_handoff import BLOCK_SAMPLES
 from babycam.media.real_media_profile import opus_packet_samples, sps_profile
+from babycam.media.real_rtp_gate import PRIME_PTS_NS
 from babycam.media.webrtc_lab import LabError
 
 LIMITS = {"video": (4, 4 * 1024**2), "audio": (8, 32 * 1024)}
@@ -26,8 +27,8 @@ def check_capacity(items, size, incoming, max_items, max_bytes):
         raise LabError("REAL_APPSRC_FULL")
 
 
-def probe_profile():
-    # Nur SPS-Profil ermitteln; kein AU an eine Netzwerkpipeline übergeben.
+def probe_video_prime():
+    # Genau eine begrenzte IDR-AU für den gesperrten RTP-CAPS-Vorlauf.
     from babycam.media.camera import Camera
     from babycam.media.video_encoder import VideoEncoder
 
@@ -42,6 +43,8 @@ def probe_profile():
                 except Empty:
                     continue
                 profile = sps_profile(frame)
+                if encoder.failed.is_set():
+                    raise LabError("REAL_PRIME_VIDEO_ENCODER")
                 break
             else:
                 raise LabError("REAL_PROFILE_TIMEOUT")
@@ -49,17 +52,80 @@ def probe_profile():
             encoder.stop()
     if not camera.cleanup_safe:
         raise LabError("REAL_PROFILE_CLEANUP")
-    return profile
+    return profile, frame.data
+
+
+def probe_audio_prime():
+    # Gleicher Opus-Encoder wie live, aber ausschließlich künstliche PCM-Nullwerte.
+    # Vor READY kein Zugriff auf das Mikrofon.
+    from babycam.media.gst_opus import GstOpusPipeline
+    from babycam.media.pcm_handoff import BLOCK_BYTES, PcmBlock
+
+    pipeline = GstOpusPipeline()
+    try:
+        pipeline.start()
+        for index in range(4):
+            pipeline.push(PcmBlock(1, index * BLOCK_SAMPLES, bytes(BLOCK_BYTES)))
+            packet = pipeline.pull_encoded(timeout_ns=100_000_000)
+            if packet is not None:
+                opus_packet_samples(packet.data)
+                return packet.data
+        raise LabError("REAL_PRIME_OPUS_TIMEOUT")
+    finally:
+        pipeline.close()
+
+
+def prime_rtp(peer, gate, video, audio):
+    # Kein EOS, kein künstliches Caps-Event. Parser/Payloader erzeugen reale Caps.
+    # Das Gate vor webrtcbin verwirft sämtliche RTP-Buffer dieses Vorlaufs.
+    for kind, data, duration in (("video", video, 40_000_000), ("audio", audio, FRAME_NS)):
+        src = peer.pipeline.get_by_name(kind + "_encoded")
+        items, size = LIMITS[kind]
+        check_capacity(
+            src.get_property("current-level-buffers"),
+            src.get_property("current-level-bytes"),
+            len(data),
+            items,
+            size,
+        )
+        buffer = peer.gst.Buffer.new_allocate(None, len(data), None)
+        if buffer.fill(0, data) != len(data):
+            raise LabError("REAL_PRIME_COPY")
+        buffer.pts = buffer.dts = PRIME_PTS_NS
+        buffer.duration = duration
+        if src.emit("push-buffer", buffer) != peer.gst.FlowReturn.OK:
+            raise LabError("REAL_PRIME_PUSH")
+
+    def drained():
+        return gate.primed() and all(
+            peer.pipeline.get_by_name(kind + "_encoded").get_property("current-level-buffers")
+            == 0
+            for kind in ("video", "audio")
+        )
+
+    peer.wait(drained, 5, "REAL_PRIME_RTP_TIMEOUT")
+
+
+def pipeline_running_time(peer):
+    clock = peer.pipeline.get_clock()
+    if clock is None:
+        raise LabError("REAL_RUNNING_TIME_CLOCK")
+    now = int(clock.get_time())
+    base = int(peer.pipeline.get_base_time())
+    if not 0 <= base < now < 2**63:
+        raise LabError("REAL_RUNNING_TIME_INVALID")
+    return now - base
 
 
 class RealSources:
-    def __init__(self, peer, profile, device, channel, buffer_ms, network_open):
+    def __init__(self, peer, profile, device, channel, buffer_ms, network_open, pts_offset_ns):
         self.peer = peer
         self.profile = profile
         self.device = device
         self.channel = channel
         self.buffer_ms = buffer_ms
         self.network_open = network_open
+        self.pts_offset_ns = pts_offset_ns
         self.stop = Event()
         self.lock = Lock()
         self.errors = {}
@@ -124,7 +190,9 @@ class RealSources:
         buffer = gst.Buffer.new_allocate(None, len(unit.data), None)
         if buffer.fill(0, unit.data) != len(unit.data):
             raise LabError("REAL_BUFFER_COPY")
-        buffer.pts = buffer.dts = receipt.session_pts_ns
+        # Neuer Sitzungsursprung auf der schon laufenden Pipeline-Zeitachse.
+        # Vorlauf PTS=0 bleibt dauerhaft unterhalb der Freigabegrenze.
+        buffer.pts = buffer.dts = self.pts_offset_ns + receipt.session_pts_ns
         buffer.duration = unit.duration_ns
         if kind == "video" and not unit.keyframe:
             buffer.set_flags(gst.BufferFlags.DELTA_UNIT)
