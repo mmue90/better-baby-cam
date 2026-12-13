@@ -175,10 +175,17 @@ def probe_audio(seconds, device, channel, buffer_ms, barrier, stop, handoff=None
     return result
 
 
-def run_parallel(seconds, device, channel, buffer_ms, *, local_handoff=False, local_rtp=False):
+def run_parallel(
+    seconds, device, channel, buffer_ms, *, local_handoff=False, local_rtp=False,
+    video_decoder="openh264dec",
+):
     from babycam.media.d10b_handoff_probe import HandoffProbe
 
-    handoff = HandoffProbe(seconds, local_rtp=local_rtp) if local_handoff or local_rtp else None
+    handoff = (
+        HandoffProbe(seconds, local_rtp=local_rtp, video_decoder=video_decoder)
+        if local_handoff or local_rtp
+        else None
+    )
     barrier = Barrier(2, timeout=10)
     stop = Event()
     results, errors = {}, {}
@@ -308,11 +315,16 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--local-handoff", action="store_true")
     mode.add_argument("--local-rtp", action="store_true")
+    parser.add_argument("--video-decoder", choices=("openh264dec", "v4l2h264dec"))
     args = parser.parse_args()
+    if args.video_decoder is not None and not args.local_rtp:
+        parser.error("--video-decoder erfordert --local-rtp")
     if os.geteuid() == 0:
         parser.error("Nicht als root ausführen")
     stage = "D10b.4a" if args.local_rtp else "D10b.3" if args.local_handoff else "D10b.2"
     print(f"{stage}: paralleler lokaler Test, keine Aufzeichnung oder Netzmedien", flush=True)
+    if args.local_rtp:
+        print("D10b.4a video_decoder=" + (args.video_decoder or "openh264dec"), flush=True)
     try:
         result = run_parallel(
             args.seconds,
@@ -321,6 +333,7 @@ def main():
             args.buffer_ms,
             local_handoff=args.local_handoff,
             local_rtp=args.local_rtp,
+            video_decoder=args.video_decoder or "openh264dec",
         )
     except Exception as exc:
         reason = str(exc) if isinstance(exc, TimingError) else type(exc).__name__

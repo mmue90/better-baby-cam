@@ -9,12 +9,13 @@ from babycam.media.gst_opus import bus_error_details
 
 LIMITS = {"video": (4, 4 * 1024**2), "audio": (8, 32 * 1024)}
 PAYLOAD = {"video": 96, "audio": 97}
+VIDEO_DECODERS = ("openh264dec", "v4l2h264dec")
 
 # Feste lokale Ketten ohne Socket, Datei, Display oder Lautsprecher.
 CHAINS = {
     "video": (
         "h264parse ! rtph264pay name=pay pt=96 config-interval=-1 mtu=1200 ! "
-        "rtph264depay ! h264parse ! openh264dec ! "
+        "rtph264depay ! h264parse ! {decoder} name=video_decoder ! "
         f"video/x-raw,width={VIDEO_SIZE[0]},height={VIDEO_SIZE[1]} ! "
         "fakesink name=decoded sync=false async=false signal-handoffs=true"
     ),
@@ -30,7 +31,17 @@ CAPS = {
 }
 
 
-def prepare_gst():
+def decoder_chain(kind, video_decoder):
+    if video_decoder not in VIDEO_DECODERS:
+        raise TimingError("local_video_decoder_invalid")
+    if kind == "video":
+        return CHAINS[kind].format(decoder=video_decoder)
+    return CHAINS[kind]
+
+
+def prepare_gst(video_decoder="openh264dec"):
+    if video_decoder not in VIDEO_DECODERS:
+        raise TimingError("local_video_decoder_invalid")
     import gi
 
     gi.require_version("Gst", "1.0")
@@ -42,7 +53,7 @@ def prepare_gst():
         "h264parse",
         "rtph264pay",
         "rtph264depay",
-        "openh264dec",
+        video_decoder,
         "rtpopuspay",
         "rtpopusdepay",
         "opusdec",
@@ -104,9 +115,11 @@ class RtpStats:
 class LocalRtpDecoder:
     """Ein Besitzerthread pro Pipeline; Callbacks erfassen nur skalare Werte."""
 
-    def __init__(self, gst, kind):
+    def __init__(self, gst, kind, video_decoder="openh264dec"):
         self.gst = gst
         self.kind = kind
+        self.video_decoder = video_decoder
+        self.chain = decoder_chain(kind, video_decoder)
         self.pipeline = None
         self.lock = Lock()
         self.rtp = RtpStats(kind)
@@ -128,7 +141,7 @@ class LocalRtpDecoder:
         self.pipeline = gst.parse_launch(
             "appsrc name=encoded is-live=true format=time block=false "
             f"max-buffers={items} max-bytes={size} max-time=0 "
-            f'caps="{CAPS[self.kind]}" ! ' + CHAINS[self.kind]
+            f'caps="{CAPS[self.kind]}" ! ' + self.chain
         )
         self.src = self.pipeline.get_by_name("encoded")
         self.bus = self.pipeline.get_bus()
@@ -198,7 +211,7 @@ class LocalRtpDecoder:
                 details = bus_error_details(msg)
                 # Nur fest benannte Pipeline-Elemente, keine nativen Debugtexte.
                 name = msg.src.get_name() if msg.src is not None else None
-                if name not in ("encoded", "pay", "decoded"):
+                if name not in ("encoded", "pay", "decoded", "video_decoder"):
                     name = "other"
                 self.failure_context = {"bus_element": name, **details}
                 raise TimingError(
@@ -288,6 +301,7 @@ class LocalRtpDecoder:
     def report(self):
         with self.lock:
             return {
+                "decoder": self.video_decoder if self.kind == "video" else "opusdec",
                 "submitted": self.submitted,
                 "submitted_bytes": self.submitted_bytes,
                 "input_first_session_pts_ns": self.input_first_pts,

@@ -10,7 +10,7 @@ from babycam.media.d10b_clock import TimingError
 
 def test_consumer_error_survives_cleanup_failure(monkeypatch, capsys):
     class Decoder:
-        def __init__(self, gst, kind):
+        def __init__(self, gst, kind, video_decoder):
             self.kind = kind
 
         def start(self):
@@ -25,7 +25,7 @@ def test_consumer_error_survives_cleanup_failure(monkeypatch, capsys):
         def report(self):
             return {"submitted": 0, "cleanup_confirmed": False}
 
-    monkeypatch.setattr(d10b_rtp_local, "prepare_gst", lambda: object())
+    monkeypatch.setattr(d10b_rtp_local, "prepare_gst", lambda decoder: object())
     monkeypatch.setattr(d10b_rtp_local, "LocalRtpDecoder", Decoder)
     probe = d10b_handoff_probe.HandoffProbe(10, local_rtp=True)
     try:

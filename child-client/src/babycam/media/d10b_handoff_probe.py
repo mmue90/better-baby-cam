@@ -9,7 +9,7 @@ from babycam.media.encoded_handoff import LocalEncodedHandoff
 
 
 class HandoffProbe:
-    def __init__(self, seconds, *, local_rtp=False):
+    def __init__(self, seconds, *, local_rtp=False, video_decoder="openh264dec"):
         self.gate = LocalEncodedHandoff(
             epoch=1,
             video_generation=ComponentGeneration(1, 1),
@@ -18,6 +18,7 @@ class HandoffProbe:
         )
         self.done = Event()
         self.local_rtp = local_rtp
+        self.video_decoder = video_decoder
         self.normal_end = False
         self.ready = {kind: Event() for kind in ("video", "audio")}
         self.errors = {}
@@ -55,7 +56,7 @@ class HandoffProbe:
             if self.local_rtp:
                 from babycam.media.d10b_rtp_local import LocalRtpDecoder
 
-                decoder = LocalRtpDecoder(self.gst, kind)
+                decoder = LocalRtpDecoder(self.gst, kind, self.video_decoder)
                 decoder.start()
             self.ready[kind].set()
             while True:
@@ -109,7 +110,7 @@ class HandoffProbe:
         if self.local_rtp:
             from babycam.media.d10b_rtp_local import prepare_gst
 
-            self.gst = prepare_gst()
+            self.gst = prepare_gst(self.video_decoder)
         for worker in self.workers:
             worker.start()
         for ready in self.ready.values():
