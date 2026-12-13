@@ -8,6 +8,11 @@ from babycam.media.webrtc_lab import LabError
 REAL_ALPN = "babycam-real-media-lab/1"
 
 
+def constrained_baseline(value):
+    # RFC 6184: 0x42, Profil-IOP x1xx0000. Nur dieses Encoderprofil zulassen.
+    return len(value) == 3 and value[0] == 66 and value[1] & 0x4F == 0x40
+
+
 def sps_profile(frame):
     if not validate_video_au(frame, first=True):
         raise LabError("REAL_IDR_REQUIRED")
@@ -19,7 +24,7 @@ def sps_profile(frame):
             if end - start.end() < 4:
                 raise LabError("REAL_SPS_SHORT")
             value = frame.data[start.end() + 1 : start.end() + 4]
-            if value[0] != 66 or not 40 <= value[2] <= 42:
+            if not constrained_baseline(value) or not 40 <= value[2] <= 42:
                 raise LabError("REAL_SPS_PROFILE")
             profiles.add(value.hex())
     if len(profiles) != 1:
@@ -55,11 +60,12 @@ def validate_real_sdp(sdp, profile):
     if not re.fullmatch(r"[0-9a-fA-F]{6}", selected):
         raise LabError("REAL_SDP_PROFILE")
     actual, negotiated = bytes.fromhex(profile), bytes.fromhex(selected)
-    same_profile = actual[:2] == negotiated[:2] or (
-        actual[0] == negotiated[0] == 66 and actual[1] & negotiated[1] & 0x40
-    )
-    if not same_profile or negotiated[2] < actual[2] or fields.get("packetization-mode") != "1":
-        raise LabError("REAL_SDP_PROFILE_OR_LEVEL")
+    if not constrained_baseline(actual) or not constrained_baseline(negotiated):
+        raise LabError("REAL_SDP_PROFILE_MISMATCH")
+    if negotiated[2] not in (40, 41, 42, 50, 51, 52) or negotiated[2] < actual[2]:
+        raise LabError("REAL_SDP_LEVEL_TOO_LOW_OR_INVALID")
+    if fields.get("packetization-mode") != "1":
+        raise LabError("REAL_SDP_PACKETIZATION")
 
 
 def opus_packet_samples(data):
@@ -85,17 +91,18 @@ def opus_packet_samples(data):
 
 
 def real_caps(profile):
-    if not re.fullmatch(r"42[0-9a-f]{2}2[89a]", profile):
+    if not re.fullmatch(r"42[0-9a-f]{2}2[89a]", profile) or not constrained_baseline(
+        bytes.fromhex(profile)
+    ):
         raise LabError("REAL_PROFILE_INVALID")
     return {
         "video": (
             "application/x-rtp,media=(string)video,encoding-name=(string)H264,"
-            "clock-rate=(int)90000,payload=(int)96,packetization-mode=(string)1,"
-            f"profile-level-id=(string){profile},level-asymmetry-allowed=(string)1"
+            "clock-rate=(int)90000,payload=(int)96"
         ),
         "audio": (
             "application/x-rtp,media=(string)audio,encoding-name=(string)OPUS,"
-            "clock-rate=(int)48000,payload=(int)97,encoding-params=(string)2"
+            "clock-rate=(int)48000,payload=(int)97"
         ),
     }
 
@@ -107,7 +114,7 @@ def sender_pipeline(profile):
         "appsrc name=video_encoded is-live=true format=time block=false "
         "max-buffers=4 max-bytes=4194304 max-time=0 "
         'caps="video/x-h264,stream-format=byte-stream,alignment=au,framerate=25/1" ! '
-        "h264parse ! rtph264pay pt=96 config-interval=-1 mtu=1200 ! "
+        "h264parse ! rtph264pay pt=96 config-interval=-1 aggregate-mode=none mtu=1200 ! "
         f"{caps['video']} ! peer. "
         "appsrc name=audio_encoded is-live=true format=time block=false "
         "max-buffers=8 max-bytes=32768 max-time=0 "

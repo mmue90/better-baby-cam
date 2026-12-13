@@ -31,6 +31,29 @@ private fun requireSdp(ok: Boolean, issue: SdpIssue) {
 }
 
 // Eigenes, nur synthetisches Laborprofil. Keine Änderung des WSS-v1-Vertrags.
+// Native Fehlertexte können SDP/IPs enthalten. Nur feste Kategorien und
+// eng validierte Profilkennungen verlassen die Diagnose.
+internal class NativeSdpFailure(val code: String) : IllegalStateException(code)
+
+internal fun nativeSdpReason(error: String): String {
+    val lower = error.lowercase(java.util.Locale.ROOT)
+    return when {
+        "codec" in lower || "h264" in lower || "profile" in lower -> "CODEC_OR_PROFILE"
+        "m-line" in lower || "mline" in lower || "media section" in lower -> "MEDIA_SECTION"
+        "bundle" in lower -> "BUNDLE"
+        "state" in lower -> "SIGNALING_STATE"
+        "transport" in lower || "dtls" in lower -> "TRANSPORT"
+        else -> "OTHER"
+    }
+}
+
+internal fun h264ProfileDiagnostic(sdp: String): String {
+    // Ausschließlich sechs Hexzeichen aus H264-FMTP, keine SDP-Rohzeile.
+    val pattern = Regex("""(?i)(?:^|[;\s])profile-level-id=([0-9a-f]{6})(?=[;\s]|$)""")
+    return pattern.findAll(sdp).map { it.groupValues[1].lowercase(java.util.Locale.ROOT) }
+        .distinct().take(8).toList().joinToString(",").ifEmpty { "keines" }
+}
+
 internal object MediaLabSignaling {
     fun encode(kind: String,sdp: String? = null): ByteArray {
         require((kind in listOf("offer","answer")) == (sdp != null))

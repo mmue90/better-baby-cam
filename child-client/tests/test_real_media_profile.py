@@ -78,3 +78,30 @@ def test_capacity_is_not_expanded():
     check_capacity(3, 100, 100, 4, 200)
     with pytest.raises(LabError, match="REAL_APPSRC_FULL"):
         check_capacity(4, 100, 1, 4, 200)
+
+
+@pytest.mark.parametrize("profile", [b"\x42\x80\x28", b"\x42\x81\x28", b"\x42\xc1\x28"])
+def test_sps_rejects_nonconstrained_or_reserved_flags(profile):
+    frame = SimpleNamespace(
+        data=(b"\x00\x00\x01\x67" + profile + b"\x80\x00\x00\x01\x68\x80\x00\x00\x01\x65\x80"),
+        keyframe=True,
+    )
+    with pytest.raises(LabError, match="REAL_SPS_PROFILE"):
+        sps_profile(frame)
+
+
+def test_answer_rejects_baseline_and_distinguishes_level_mismatch():
+    with pytest.raises(LabError, match="REAL_SDP_PROFILE_MISMATCH"):
+        validate_real_sdp(SDP.replace("42e028", "428028"), PROFILE)
+    with pytest.raises(LabError, match="REAL_SDP_LEVEL_TOO_LOW_OR_INVALID"):
+        validate_real_sdp(SDP.replace("42e028", "42e01f"), PROFILE)
+    with pytest.raises(LabError, match="REAL_PROFILE_INVALID"):
+        sender_pipeline("428028")
+
+
+def test_offer_caps_are_not_prefabricated():
+    pipeline = sender_pipeline(PROFILE)
+    # Der Payloader muss Profil/Level und die Codec-Parameter selbst ermitteln.
+    for attribute in ("profile-level-id", "packetization-mode", "encoding-params"):
+        assert attribute not in pipeline
+    assert "aggregate-mode=none" in pipeline

@@ -27,6 +27,14 @@ class MediaLabSignalingTest {
             MediaLabSignaling.decode(ready,"stop")
         }
     }
+    @Test fun nativeSdpDiagnosticsDoNotExposeRawText() {
+        assertEquals("CODEC_OR_PROFILE",nativeSdpReason("No matching H264 codec 192.168.1.5"))
+        assertEquals("OTHER",nativeSdpReason("private ICE credential"))
+        assertEquals("428028,42e01f",h264ProfileDiagnostic(
+            "a=fmtp:96 profile-level-id=428028;packetization-mode=1\r\n" +
+            "a=fmtp:97 profile-level-id=42E01F;private=secret\r\n" +
+            "a=fmtp:98 profile-level-id=1234567\r\n"))
+    }
     @Test fun strictOfferAndFraming() {
         MediaLabSignaling.validateSdp(offer,"192.168.1.5","sendonly")
         assertEquals(offer,MediaLabSignaling.decode(MediaLabSignaling.encode("offer",offer).dropLast(1).toByteArray(),"offer"))

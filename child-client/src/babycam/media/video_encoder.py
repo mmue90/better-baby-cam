@@ -18,10 +18,19 @@ class EncodedFrame:
 
 class VideoEncoder:
     def __init__(
-        self, camera, queue_size=8, *, detach_before_stop=True, trace_sensor_timestamps=False
+        self,
+        camera,
+        queue_size=8,
+        *,
+        detach_before_stop=True,
+        trace_sensor_timestamps=False,
+        profile="baseline",
     ):
         if queue_size < 1:
             raise ValueError("Queue muss begrenzt und positiv sein")
+        if profile not in ("baseline", "constrained baseline"):
+            raise ValueError("Nicht freigegebenes H.264-Profil")
+        self.profile = profile
         self.camera = camera
         self.frames = Queue(maxsize=queue_size)
         self.failed = Event()
@@ -97,7 +106,7 @@ class VideoEncoder:
                     return pts
 
             encoder_type = TracedEncoder
-        encoder = encoder_type(bitrate=3000000, repeat=True, iperiod=25, profile="baseline")
+        encoder = encoder_type(bitrate=3000000, repeat=True, iperiod=25, profile=self.profile)
         self._encoder = encoder
         self._accepting.set()
         try:
