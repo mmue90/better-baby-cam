@@ -15,8 +15,7 @@ def summarize(lines):
             if row["schema"] != 1:
                 raise ValueError("Unbekanntes Messschema")
             if rows and (
-                row["profile_s"] != rows[0]["profile_s"]
-                or row["elapsed_s"] < rows[-1]["elapsed_s"]
+                row["profile_s"] != rows[0]["profile_s"] or row["elapsed_s"] < rows[-1]["elapsed_s"]
             ):
                 raise ValueError("Gemischte Sitzungen oder regressive Messzeit")
             rows.append(row)

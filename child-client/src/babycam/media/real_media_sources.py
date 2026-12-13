@@ -256,9 +256,7 @@ class RealSources:
             m["max_capture_to_submit_ns"] = max(
                 m["max_capture_to_submit_ns"], now - unit.capture_ns
             )
-            m["appsrc_peak_items_upper_bound"] = max(
-                m["appsrc_peak_items_upper_bound"], queued + 1
-            )
+            m["appsrc_peak_items_upper_bound"] = max(m["appsrc_peak_items_upper_bound"], queued + 1)
             m["appsrc_peak_bytes_upper_bound"] = max(
                 m["appsrc_peak_bytes_upper_bound"], queued_bytes + len(unit.data)
             )

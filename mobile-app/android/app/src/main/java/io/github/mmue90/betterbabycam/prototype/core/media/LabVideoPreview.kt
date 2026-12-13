@@ -41,6 +41,7 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
     @Volatile private var renderer: SurfaceViewRenderer? = null
     private var initialized = false
     private var released = false
+    private var releaseConfirmed = false
     private val frame = FrameLayout(context).apply { setBackgroundColor(Color.BLACK) }
     private val cover = TextView(context).apply {
         setBackgroundColor(Color.BLACK)
@@ -189,7 +190,7 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
                 else -> "Test fehlgeschlagen"
             }
             hide("Kein Livebild\n$message")
-            resultCaptureSafe = released && renderer == null && rootEgl == null
+            resultCaptureSafe = releaseConfirmed && released && renderer == null && rootEgl == null
             if(resultCaptureSafe) {
                 frame.visibility = View.GONE
                 resultScroll.layoutParams = LinearLayout.LayoutParams(-1,0,1f)
@@ -254,6 +255,7 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
                 catch(_: Exception) { failed = true }
                 released = true
                 if(failed) throw MediaCleanupException()
+                releaseConfirmed = true
             }
         } catch(_: Exception) { throw MediaCleanupException() }
     }
