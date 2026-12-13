@@ -19,6 +19,14 @@ class MediaLabSignalingTest {
         a=rtcp-mux
         a=rtpmap:97 opus/48000/2
     """.trimIndent()
+    @Test fun realReadyIsSeparateFromSyntheticProfileAndStop() {
+        assertNotEquals(MEDIA_LAB_ALPN,REAL_MEDIA_LAB_ALPN)
+        val ready = MediaLabSignaling.encode("ready").dropLast(1).toByteArray()
+        assertNull(MediaLabSignaling.decode(ready,"ready"))
+        assertThrows(IllegalArgumentException::class.java) {
+            MediaLabSignaling.decode(ready,"stop")
+        }
+    }
     @Test fun strictOfferAndFraming() {
         MediaLabSignaling.validateSdp(offer,"192.168.1.5","sendonly")
         assertEquals(offer,MediaLabSignaling.decode(MediaLabSignaling.encode("offer",offer).dropLast(1).toByteArray(),"offer"))

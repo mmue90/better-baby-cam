@@ -80,6 +80,7 @@ class MainActivity : Activity() {
     private lateinit var iceDiagButton: Button
     private lateinit var mediaLabButton: Button
     private lateinit var liveLabButton: Button
+    private lateinit var realLabButton: Button
     private var livePreview: LabVideoPreview? = null
     private var livePreviewDialog: AlertDialog? = null
     private lateinit var mediaCancelButton: Button
@@ -255,6 +256,7 @@ class MainActivity : Activity() {
         }
         mediaLabButton = button("A3b – synthetischer Medienempfang (15 s)") { startMediaLab() }
         liveLabButton = button("A3c – synthetisches Livebild (15 s)") { startMediaLab(true) }
+        realLabButton = button("D10c – echte Kamera und Mikrofon (15 s, Labor)") { startMediaLab(true,true) }
         mediaCancelButton = button("Medien-/ICE-Labortest abbrechen") { WebRtcReceiverProbe.cancelMedia() }
         webRtcStatus = label("",14f)
         timing = label("",15f)
@@ -423,11 +425,11 @@ class MainActivity : Activity() {
         content.addView(this)
     }
 
-    private fun startLivePreview(serverId: String,address: String) {
+    private fun startLivePreview(serverId: String,address: String,realMedia: Boolean = false) {
         if(!lifecycleActive || !previewForeground || page != 2 || LabRuntime.state.running || WebRtcReceiverProbe.running) return
-        val preview = LabVideoPreview(this)
+        val preview = LabVideoPreview(this,realMedia)
         val dialog = AlertDialog.Builder(this)
-            .setTitle("A3c · synthetisches Livebild")
+            .setTitle(if(realMedia) "D10c · echte Labormedien" else "A3c · synthetisches Livebild")
             .setView(preview.view)
             .setNegativeButton("Abbrechen",null).setCancelable(false).create()
         dialog.setOnDismissListener {
@@ -442,6 +444,7 @@ class MainActivity : Activity() {
         }
         livePreview = preview
         livePreviewDialog = dialog
+        if(realMedia) dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         dialog.show()
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
             if(preview.completed) dialog.dismiss()
@@ -453,14 +456,14 @@ class MainActivity : Activity() {
                 WebRtcReceiverProbe.requestUserMediaCancellation()
             }
         }
-        if(!WebRtcReceiverProbe.startMedia(applicationContext,serverId,address,preview)) {
+        if(!WebRtcReceiverProbe.startMedia(applicationContext,serverId,address,preview,realMedia)) {
             livePreview = null
             livePreviewDialog = null
             dialog.dismiss()
         }
     }
 
-    private fun startMediaLab(showPreview: Boolean = false) {
+    private fun startMediaLab(showPreview: Boolean = false,realMedia: Boolean = false) {
         if(LabRuntime.state.running || setupLoading || WebRtcReceiverProbe.running) return
         setupLoading = true; render()
         Thread({
@@ -478,14 +481,14 @@ class MainActivity : Activity() {
                 }
                 val peers = manifest.peers.filter { it.id in addresses }
                 if(peers.isEmpty()) { Toast.makeText(this,"Serveradresse zuerst speichern.",Toast.LENGTH_LONG).show(); return@runOnUiThread }
-                AlertDialog.Builder(this).setTitle(if(showPreview) "A3c · direktes lokales WLAN" else "A3b · direktes lokales WLAN")
-                    .setMessage("Normales Heim-WLAN mit Internet ist geeignet. Pi und Smartphone müssen direkt erreichbar sein. VPN ausschalten; Mobilfunk darf bei WLAN als Standardnetz aktiv bleiben. Nur synthetischen D10a-Sender starten, keinen gewöhnlichen WSS-Server am selben Port. Keine echte Überwachung.")
+                AlertDialog.Builder(this).setTitle(if(realMedia) "D10c · reale Medien im Labor" else if(showPreview) "A3c · direktes lokales WLAN" else "A3b · direktes lokales WLAN")
+                    .setMessage(if(realMedia) "Echte Kamera- und Mikrofondaten werden ausschließlich im beaufsichtigten Labor ohne Kind übertragen. Pi und Smartphone direkt im WLAN, VPN aus. Nur den ausdrücklich gestarteten D10c-Sender verwenden. Keine Produktüberwachung." else "Normales Heim-WLAN mit Internet ist geeignet. Pi und Smartphone müssen direkt erreichbar sein. VPN ausschalten; Mobilfunk darf bei WLAN als Standardnetz aktiv bleiben. Nur synthetischen D10a-Sender starten, keinen gewöhnlichen WSS-Server am selben Port. Keine echte Überwachung.")
                     .setNegativeButton("Abbrechen",null)
                     .setPositiveButton("Server wählen") { _,_ ->
                         AlertDialog.Builder(this).setTitle("Provisionierten Medien-Sender wählen")
                             .setItems(peers.map { "${addresses[it.id]}:${it.port}" }.toTypedArray()) { _,i ->
                                 if(lifecycleActive && page == 2 && !LabRuntime.state.running && !setupLoading) {
-                                    if(showPreview) startLivePreview(peers[i].id,addresses.getValue(peers[i].id))
+                                    if(showPreview) startLivePreview(peers[i].id,addresses.getValue(peers[i].id),realMedia)
                                     else WebRtcReceiverProbe.startMedia(applicationContext,peers[i].id,addresses.getValue(peers[i].id))
                                     render()
                                 }
@@ -753,6 +756,7 @@ class MainActivity : Activity() {
         webRtcButton.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running
         mediaLabButton.isEnabled = webRtcButton.isEnabled
         liveLabButton.isEnabled = webRtcButton.isEnabled
+        realLabButton.isEnabled = webRtcButton.isEnabled
         livePreview?.let { preview ->
             preview.showResult(WebRtcReceiverProbe.result)
             if(preview.completed) livePreviewDialog?.getButton(AlertDialog.BUTTON_NEGATIVE)?.let {

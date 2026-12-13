@@ -38,8 +38,10 @@ internal class MediaCleanupException : IllegalStateException("Native Bereinigung
 internal class MediaLabReceiver(
     private val context: Context,
     private val preview: LabVideoPreview? = null,
+    private val realMedia: Boolean = false,
 ) {
-    private val stageLabel = if(preview == null) "A3b" else "A3c"
+    init { require(!realMedia || preview != null) }
+    private val stageLabel = if(realMedia) "D10c" else if(preview == null) "A3b" else "A3c"
     private val cancelled = AtomicBoolean(false)
     private val userCancellation = MediaLabCancellation()
     private val stopDeadline = AtomicLong(Long.MAX_VALUE)
@@ -174,7 +176,7 @@ internal class MediaLabReceiver(
             checkRun()
             progress("$stageLabel: authentifiziere Labor-Sender …")
             raw.connect(InetSocketAddress(ip,tlsContext.peer.port),5000)
-            val tls = tlsContext.authenticate(raw,MEDIA_LAB_ALPN)
+            val tls = tlsContext.authenticate(raw,if(realMedia) REAL_MEDIA_LAB_ALPN else MEDIA_LAB_ALPN)
             tlsSocket = tls
             tls.soTimeout = 10000
             val local = checkNotNull(tls.localAddress.hostAddress)
@@ -361,6 +363,24 @@ internal class MediaLabReceiver(
                     throw MediaStatsException(MediaStatsIssue.PEER_NOT_CONNECTED)
                 return MediaProgress.from(values,local,address)
             }
+            if(realMedia) {
+                phase = "Geprüfte Direktverbindung / READY"
+                // Vor realen Medien die ausgewählte DTLS-/Host-ICE-Verbindung prüfen.
+                val readyDeadline = SystemClock.elapsedRealtime()+5000
+                while(true) {
+                    try {
+                        stats()
+                        break
+                    } catch(e: MediaStatsException) {
+                        if(e.issue !in listOf(MediaStatsIssue.NO_SELECTED_PAIR,MediaStatsIssue.PAIR_MISSING,
+                            MediaStatsIssue.DTLS_NOT_CONNECTED,MediaStatsIssue.PAIR_NOT_SUCCEEDED) ||
+                            SystemClock.elapsedRealtime() >= readyDeadline) throw e
+                        Thread.sleep(100)
+                    }
+                }
+                checkRun()
+                MediaLabSignaling.write(tls.outputStream,"ready")
+            }
             phase = "Medienstart"
             val firstDeadline = SystemClock.elapsedRealtime()+8000
             var initial = stats()
@@ -394,7 +414,7 @@ internal class MediaLabReceiver(
                     preview.observeStats(next)
                 }
                 last = next
-                progress("$stageLabel: synthetischer Empfang · ${last.frames-initial.frames} Bilder · ${last.samples-initial.samples} Audiosamples")
+                progress("$stageLabel: ${if(realMedia) "realer" else "synthetischer"} Empfang · ${last.frames-initial.frames} Bilder · ${last.samples-initial.samples} Audiosamples")
             }
             checkRun()
             userFinishing = userCancellation.beginFinish()
