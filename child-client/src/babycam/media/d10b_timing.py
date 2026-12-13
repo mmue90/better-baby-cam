@@ -217,6 +217,7 @@ def run_parallel(seconds, device, channel, buffer_ms, *, local_handoff=False, lo
     deadline = run_started + (seconds + 20) * SECOND
     success = False
     handoff_report = None
+    run_failure = cleanup_failure = None
     try:
         if handoff is not None:
             handoff.start()
@@ -228,15 +229,34 @@ def run_parallel(seconds, device, channel, buffer_ms, *, local_handoff=False, lo
             stop.set()
             barrier.abort()
             raise TimingError("parallel_cleanup_unverified")
-        if errors:
-            raise TimingError(json.dumps(errors, sort_keys=True))
-        success = True
+        success = not errors
+    except Exception as exc:
+        run_failure = str(exc) if isinstance(exc, TimingError) else type(exc).__name__
     finally:
         if not success:
             stop.set()
             barrier.abort()
         if handoff is not None:
-            handoff_report = handoff.close(success=success)
+            try:
+                handoff_report = handoff.close(success=success)
+            except Exception as exc:
+                cleanup_failure = str(exc) if isinstance(exc, TimingError) else type(exc).__name__
+    diagnostics = handoff.diagnostics() if handoff is not None else {}
+    consumer_failed = diagnostics.get("consumers") or diagnostics.get("consumer_cleanup")
+    if errors or run_failure or cleanup_failure or consumer_failed:
+        # Folgefehler der Produzenten dürfen die ursprüngliche Consumer-Ursache
+        # und einen unabhängigen Cleanup-Fehler nicht überschreiben.
+        raise TimingError(
+            json.dumps(
+                {
+                    "producers": errors,
+                    "run_failure": run_failure,
+                    "close_failure": cleanup_failure,
+                    **diagnostics,
+                },
+                sort_keys=True,
+            )
+        )
     video, audio = results["video"], results["audio"]
     if handoff_report is not None:
         for kind in ("video", "audio"):

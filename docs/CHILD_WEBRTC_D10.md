@@ -141,3 +141,6 @@ Nächster Schritt: mindestens einen weiteren unveränderten gemeinsamen 15-s-Lau
 
 
 13.12.2026 – D10b.4a lokale appsrc-/RTP-/Decoderprüfung implementiert; reale kodierte Daten ohne Netzwerk, getrennte Pipeline-Cleanups, RTP-Deltas und Ressourcenmessung. CI/Pi offen; 4b WebRTC und Produktfreigabe offen. [CHILD_WEBRTC_D10B.md](CHILD_WEBRTC_D10B.md).
+
+
+13.12.2026 – D10b.4a erster 10-s-Gerätetest fehlgeschlagen: babycam-D10b-rtp.log, Exit 1, IMX219 konfiguriert, beide Produzenten melden handoff_closed. Primärfehler nicht im Log: run_parallel meldete Produzenten-Folgefehler, close(success=False) ließ Consumer-Fehler unberücksichtigt; Cleanup konnte ursprünglichen Fehler überschreiben. Ursache des ursprünglichen RTP-/Decoderfehlers nicht nachgewiesen. Korrektur: frühe kontrollierte Consumer-Fehlerausgabe vor Widerruf, getrennte Phasen-/Cleanupfehler, zusammengeführte Fehlerdiagnose mit Teilzählern und begrenztem Bus-/appsrc-Kontext, Regressionstests. Keine Lockerung von Puffer-, Zeit-, IDR- oder Sicherheitsgrenzen; keine Netzmedien. CI und Wiederholung desselben 10-s-Aufrufs offen. D10b.4b zurückgestellt bis zur erfolgreichen lokalen Decoderprüfung.

@@ -1,6 +1,7 @@
-"""Lokale D10b.3-Geräteprüfung mit separaten, rein zählenden Verbrauchern."""
+"""Lokale D10b.3/4a-Geräteprüfung mit getrennten Verbrauchern."""
 
-from threading import Event, Thread
+import json
+from threading import Event, Lock, Thread
 
 from babycam.media.component_health import ComponentGeneration
 from babycam.media.d10b_clock import SECOND, TimingError
@@ -20,14 +21,35 @@ class HandoffProbe:
         self.normal_end = False
         self.ready = {kind: Event() for kind in ("video", "audio")}
         self.errors = {}
+        self.cleanup_errors = {}
         self.decoder_reports = {}
+        self.diagnostic_lock = Lock()
         self.workers = [
             Thread(target=self._consume, args=(kind,), name=f"d10b-local-{kind}", daemon=True)
             for kind in ("video", "audio")
         ]
 
+    def _record_failure(self, kind, stage, exc, *, cleanup=False):
+        reason = str(exc) if isinstance(exc, TimingError) else type(exc).__name__
+        detail = {"stage": stage, "reason": reason}
+        with self.diagnostic_lock:
+            target = self.cleanup_errors if cleanup else self.errors
+            target.setdefault(kind, detail)
+            # Vor Widerruf protokollieren: auch bei blockierendem nativen Cleanup.
+            print("D10b consumer failure: " + json.dumps({kind: detail}), flush=True)
+
+    def diagnostics(self):
+        with self.diagnostic_lock:
+            return {
+                "consumers": dict(self.errors),
+                "consumer_cleanup": dict(self.cleanup_errors),
+                "partial_decoder_reports": dict(self.decoder_reports),
+                "handoff": self.gate.report(),
+            }
+
     def _consume(self, kind):
         decoder = None
+        stage = "start"
         token = self.gate.token(kind)
         try:
             if self.local_rtp:
@@ -37,10 +59,13 @@ class HandoffProbe:
                 decoder.start()
             self.ready[kind].set()
             while True:
+                stage = "check"
                 if decoder is not None:
                     decoder.check()
+                stage = "claim"
                 claim = self.gate.claim(token)
                 if claim is not None:
+                    stage = "dispatch"
                     if decoder is None:
                         self.gate.commit_local(claim)
                     else:
@@ -56,25 +81,29 @@ class HandoffProbe:
                     claim = self.gate.claim(token)
                     if claim is None:
                         if decoder is not None and self.normal_end:
+                            stage = "finish"
                             if not self.gate.finish_local(token, decoder.finish):
                                 raise TimingError("local_rtp_finish_revoked")
                         break
+                    stage = "dispatch"
                     if decoder is None:
                         self.gate.commit_local(claim)
                     else:
                         self.gate.dispatch_local(claim, decoder.submit)
         except Exception as exc:
-            self.errors[kind] = str(exc) if isinstance(exc, TimingError) else type(exc).__name__
+            self._record_failure(kind, stage, exc)
             self.gate.revoke()
         finally:
             self.ready[kind].set()
             if decoder is not None:
                 try:
                     decoder.close()
-                    self.decoder_reports[kind] = decoder.report()
-                except Exception:
-                    self.errors[kind] = "local_rtp_cleanup_unverified"
+                except Exception as exc:
+                    self._record_failure(kind, "cleanup", exc, cleanup=True)
                     self.gate.revoke()
+                finally:
+                    with self.diagnostic_lock:
+                        self.decoder_reports[kind] = decoder.report()
 
     def start(self):
         if self.local_rtp:
@@ -86,8 +115,8 @@ class HandoffProbe:
         for ready in self.ready.values():
             if not ready.wait(5):
                 raise TimingError("handoff_consumer_start_timeout")
-        if self.errors:
-            raise TimingError("handoff_consumer_start_failed_" + repr(self.errors))
+        if self.errors or self.cleanup_errors:
+            raise TimingError("handoff_consumer_start_failed")
 
     def offer(self, kind, unit, source_observed_ns):
         if not self.gate.offer(self.gate.token(kind), unit, source_observed_ns=source_observed_ns):
@@ -108,8 +137,8 @@ class HandoffProbe:
                 raise TimingError("handoff_consumer_cleanup_unverified")
             report = self.gate.report()
             if success:
-                if self.errors:
-                    raise TimingError("handoff_consumer_failed_" + repr(self.errors))
+                if self.errors or self.cleanup_errors:
+                    raise TimingError("handoff_consumer_failed")
                 for path in report.values():
                     if (
                         path["fault"]

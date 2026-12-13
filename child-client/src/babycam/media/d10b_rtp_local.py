@@ -111,6 +111,7 @@ class LocalRtpDecoder:
         self.lock = Lock()
         self.rtp = RtpStats(kind)
         self.callback_fault = None
+        self.failure_context = {}
         self.submitted = 0
         self.submitted_bytes = 0
         self.decoded = 0
@@ -155,7 +156,7 @@ class LocalRtpDecoder:
                     self.rtp.observe(buffer.extract_dup(0, 12))
         except Exception as exc:
             with self.lock:
-                self.callback_fault = (
+                self.callback_fault = self.callback_fault or (
                     str(exc) if isinstance(exc, TimingError) else "local_rtp_probe_error"
                 )
         return self.gst.PadProbeReturn.OK
@@ -179,7 +180,7 @@ class LocalRtpDecoder:
                 self.decoded += 1
         except Exception as exc:
             with self.lock:
-                self.callback_fault = (
+                self.callback_fault = self.callback_fault or (
                     str(exc) if isinstance(exc, TimingError) else "local_decoded_callback_error"
                 )
 
@@ -195,6 +196,11 @@ class LocalRtpDecoder:
                 break
             if msg.type == gst.MessageType.ERROR:
                 details = bus_error_details(msg)
+                # Nur fest benannte Pipeline-Elemente, keine nativen Debugtexte.
+                name = msg.src.get_name() if msg.src is not None else None
+                if name not in ("encoded", "pay", "decoded"):
+                    name = "other"
+                self.failure_context = {"bus_element": name, **details}
                 raise TimingError(
                     f"local_rtp_bus_{self.kind}_{details['bus_domain']}_{details['bus_code']}"
                 )
@@ -209,7 +215,15 @@ class LocalRtpDecoder:
         items, limit = LIMITS[self.kind]
         level = self.src.get_property("current-level-buffers")
         size = self.src.get_property("current-level-bytes")
-        check_capacity(level, size, len(unit.data), items, limit)
+        try:
+            check_capacity(level, size, len(unit.data), items, limit)
+        except TimingError:
+            self.failure_context = {
+                "appsrc_items": level,
+                "appsrc_bytes": size,
+                "incoming_bytes": len(unit.data),
+            }
+            raise
         buffer = gst.Buffer.new_allocate(None, len(unit.data), None)
         if buffer.fill(0, unit.data) != len(unit.data):
             raise TimingError("local_rtp_buffer_copy")
@@ -287,4 +301,6 @@ class LocalRtpDecoder:
                 "decoded_last_pts_ns": self.last_pts,
                 "eos_confirmed": self.eos,
                 "cleanup_confirmed": self.cleanup_confirmed,
+                "callback_fault": self.callback_fault,
+                "failure_context": dict(self.failure_context),
             }
