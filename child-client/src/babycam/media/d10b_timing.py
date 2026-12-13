@@ -15,8 +15,9 @@ from babycam.media.gst_opus import FRAME_NS
 from babycam.media.pcm_handoff import BLOCK_SAMPLES
 
 
-def probe_video(seconds, barrier, stop):
+def probe_video(seconds, barrier, stop, handoff=None):
     from babycam.media.camera import Camera
+    from babycam.media.encoded_handoff import VIDEO_CLOCK, EncodedUnit
     from babycam.media.video_encoder import VideoEncoder
 
     stats = SourceStats(max_pts_gap_ns=120_000_000)
@@ -54,6 +55,21 @@ def probe_video(seconds, barrier, stop):
                 origins.add(frame.sensor_timestamp_ns - frame.timestamp_us * 1000)
                 idrs += int(validate_video_au(frame, first=stats.count == 0))
                 stats.observe(frame.timestamp_us * 1000, clock.after_ns, len(frame.data))
+                if handoff is not None:
+                    unit = EncodedUnit(
+                        stats.count,
+                        frame.timestamp_us * 1000,
+                        40_000_000,
+                        midpoint,
+                        clock.after_ns,
+                        VIDEO_CLOCK,
+                        frame.data,
+                        frame.keyframe,
+                        low,
+                        high,
+                    )
+                    handoff.offer("video", unit, clock.after_ns)
+                    del unit
                 del frame
             if encoder.failed.is_set():
                 raise TimingError("video_encoder_failed")
@@ -76,9 +92,10 @@ def probe_video(seconds, barrier, stop):
     return result
 
 
-def probe_audio(seconds, device, channel, buffer_ms, barrier, stop):
+def probe_audio(seconds, device, channel, buffer_ms, barrier, stop, handoff=None):
     from babycam.media.audio_health import AudioHealth
     from babycam.media.d10b_alsa_clock import AlsaClockCapture
+    from babycam.media.encoded_handoff import AUDIO_CLOCK, EncodedUnit
     from babycam.media.gst_opus import GstOpusPipeline
     from babycam.media.pcm_handoff import PcmBlock
 
@@ -115,7 +132,21 @@ def probe_audio(seconds, device, channel, buffer_ms, barrier, stop):
                     packet = pipeline.pull_encoded()
                     if packet is None:
                         break
-                    stats.observe(packet.info.pts, monotonic_ns(), len(packet.data))
+                    received_ns = monotonic_ns()
+                    stats.observe(packet.info.pts, received_ns, len(packet.data))
+                    if handoff is not None:
+                        # Nur Kandidat für lokale Übergabe, keine kalibrierte Opus-/ADC-Zeit.
+                        unit = EncodedUnit(
+                            stats.count,
+                            packet.info.pts,
+                            packet.info.duration,
+                            first_capture + packet.pcm_origin_ns + packet.info.pts,
+                            received_ns,
+                            AUDIO_CLOCK,
+                            packet.data,
+                        )
+                        handoff.offer("audio", unit, timing.received_ns)
+                        del unit
                     packet_duration += packet.info.duration
                     if len(first_packets) < 6:
                         first_packets.append(
@@ -144,7 +175,10 @@ def probe_audio(seconds, device, channel, buffer_ms, barrier, stop):
     return result
 
 
-def run_parallel(seconds, device, channel, buffer_ms):
+def run_parallel(seconds, device, channel, buffer_ms, *, local_handoff=False):
+    from babycam.media.d10b_handoff_probe import HandoffProbe
+
+    handoff = HandoffProbe(seconds) if local_handoff else None
     barrier = Barrier(2, timeout=10)
     stop = Event()
     results, errors = {}, {}
@@ -157,18 +191,23 @@ def run_parallel(seconds, device, channel, buffer_ms):
                 str(exc) if isinstance(exc, (TimingError, SourceProbeError)) else type(exc).__name__
             )
             stop.set()
+            if handoff is not None:
+                handoff.gate.revoke()
             barrier.abort()
 
     workers = [
         Thread(
             target=run,
-            args=("video", lambda: probe_video(seconds, barrier, stop)),
+            args=("video", lambda: probe_video(seconds, barrier, stop, handoff)),
             name="d10b-video-clock",
             daemon=True,
         ),
         Thread(
             target=run,
-            args=("audio", lambda: probe_audio(seconds, device, channel, buffer_ms, barrier, stop)),
+            args=(
+                "audio",
+                lambda: probe_audio(seconds, device, channel, buffer_ms, barrier, stop, handoff),
+            ),
             name="d10b-audio-clock",
             daemon=True,
         ),
@@ -176,17 +215,36 @@ def run_parallel(seconds, device, channel, buffer_ms):
     run_started = monotonic_ns()
     cpu_started = process_time_ns()
     deadline = run_started + (seconds + 20) * SECOND
-    for worker in workers:
-        worker.start()
-    for worker in workers:
-        worker.join(max(0, (deadline - monotonic_ns()) / SECOND))
-    if any(worker.is_alive() for worker in workers):
-        stop.set()
-        barrier.abort()
-        raise TimingError("parallel_cleanup_unverified")
-    if errors:
-        raise TimingError(json.dumps(errors, sort_keys=True))
+    success = False
+    handoff_report = None
+    try:
+        if handoff is not None:
+            handoff.start()
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(max(0, (deadline - monotonic_ns()) / SECOND))
+        if any(worker.is_alive() for worker in workers):
+            stop.set()
+            barrier.abort()
+            raise TimingError("parallel_cleanup_unverified")
+        if errors:
+            raise TimingError(json.dumps(errors, sort_keys=True))
+        success = True
+    finally:
+        if not success:
+            stop.set()
+            barrier.abort()
+        if handoff is not None:
+            handoff_report = handoff.close(success=success)
     video, audio = results["video"], results["audio"]
+    if handoff_report is not None:
+        for kind in ("video", "audio"):
+            path = handoff_report[kind]
+            if path["consumed"] != results[kind]["count"]:
+                raise TimingError("handoff_source_count_mismatch")
+            if path["consumed_bytes"] != results[kind]["bytes"]:
+                raise TimingError("handoff_source_bytes_mismatch")
     overlap = min(video["last_capture_estimate_ns"], audio["last_capture_estimate_ns"]) - max(
         video["first_capture_estimate_ns"], audio["first_capture_estimate_ns"]
     )
@@ -204,6 +262,7 @@ def run_parallel(seconds, device, channel, buffer_ms):
         "estimated_overlap_ns": overlap,
         "av_sync_validated": False,
         "network_media_authorized": False,
+        "local_handoff": handoff_report,
     }
 
 
@@ -214,18 +273,26 @@ def main():
     parser.add_argument("--buffer-ms", type=int, choices=(80, 160, 240), default=80)
     parser.add_argument("--seconds", type=int, choices=(10, 20, 30, 60), default=30)
     parser.add_argument("--confirm-local-capture", action="store_true", required=True)
+    parser.add_argument("--local-handoff", action="store_true")
     args = parser.parse_args()
     if os.geteuid() == 0:
         parser.error("Nicht als root ausführen")
-    print("D10b.2: parallele lokale Zeitdiagnose, keine Aufzeichnung oder Netzmedien", flush=True)
+    stage = "D10b.3" if args.local_handoff else "D10b.2"
+    print(f"{stage}: paralleler lokaler Test, keine Aufzeichnung oder Netzmedien", flush=True)
     try:
-        result = run_parallel(args.seconds, args.audio_device, args.channel, args.buffer_ms)
+        result = run_parallel(
+            args.seconds,
+            args.audio_device,
+            args.channel,
+            args.buffer_ms,
+            local_handoff=args.local_handoff,
+        )
     except Exception as exc:
         reason = str(exc) if isinstance(exc, TimingError) else type(exc).__name__
-        print("D10b.2 fehlgeschlagen: " + reason, flush=True)
+        print(f"{stage} fehlgeschlagen: " + reason, flush=True)
         return 1
     print(json.dumps(result, sort_keys=True, allow_nan=False), flush=True)
-    print("D10b.2: Zeitdiagnose abgeschlossen; AV-Synchronität nicht abgenommen", flush=True)
+    print(f"{stage}: lokaler Test abgeschlossen; AV-Synchronität nicht abgenommen", flush=True)
     return 0
 
 
