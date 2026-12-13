@@ -105,3 +105,10 @@ def test_offer_caps_are_not_prefabricated():
     for attribute in ("profile-level-id", "packetization-mode", "encoding-params"):
         assert attribute not in pipeline
     assert "aggregate-mode=none" in pipeline
+
+
+def test_named_rtp_filters_are_directly_before_webrtc():
+    pipeline = sender_pipeline(PROFILE)
+    assert 'capsfilter name=video_rtp caps="' in pipeline
+    assert 'capsfilter name=audio_rtp caps="' in pipeline
+    assert pipeline.count(" ! peer.") == 2

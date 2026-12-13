@@ -109,15 +109,17 @@ def real_caps(profile):
 
 def sender_pipeline(profile):
     caps = real_caps(profile)
+    video_caps, audio_caps = caps["video"], caps["audio"]
     return (
         "webrtcbin name=peer bundle-policy=max-bundle "
         "appsrc name=video_encoded is-live=true format=time block=false "
         "max-buffers=4 max-bytes=4194304 max-time=0 "
         'caps="video/x-h264,stream-format=byte-stream,alignment=au,framerate=25/1" ! '
         "h264parse ! rtph264pay pt=96 config-interval=-1 aggregate-mode=none mtu=1200 ! "
-        f"{caps['video']} ! peer. "
+        f'capsfilter name=video_rtp caps="{video_caps}" ! peer. '
         "appsrc name=audio_encoded is-live=true format=time block=false "
         "max-buffers=8 max-bytes=32768 max-time=0 "
         'caps="audio/x-opus,channel-mapping-family=(int)0,channels=(int)1,rate=(int)48000" ! '
-        f"rtpopuspay pt=97 mtu=1200 ! {caps['audio']} ! peer."
+        "rtpopuspay pt=97 mtu=1200 ! "
+        f'capsfilter name=audio_rtp caps="{audio_caps}" ! peer.'
     )
