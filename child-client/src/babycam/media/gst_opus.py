@@ -1,7 +1,7 @@
 """Lokale Opus-Pipeline; sämtliche GStreamer-Aufrufe im Besitzerthread."""
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from threading import Thread
 from time import monotonic
 
@@ -12,6 +12,7 @@ PREPARE_TIMEOUT = 5.0
 PREPARE_JOIN_TIMEOUT = 6.0
 REQUIRED_FACTORIES = ("appsrc", "audioconvert", "capsfilter", "opusenc", "appsink")
 FRAME_NS = 20_000_000
+MAX_ENCODED_PACKET_BYTES = 4096
 PIPELINE = (
     "appsrc name=pcm is-live=true format=time block=false "
     "max-buffers=2 max-bytes=7680 max-time=40000000 "
@@ -28,6 +29,14 @@ class PacketInfo:
     pts: int
     duration: int
     size: int
+
+
+@dataclass(frozen=True)
+class EncodedOpusPacket:
+    info: PacketInfo
+    # Relative PCM-Samplezeit der Pipeline, kein Hardware-/Monotonic-Zeitstempel.
+    pcm_origin_ns: int
+    data: bytes = field(repr=False)
 
 
 class OpusPipelineError(RuntimeError):
@@ -256,7 +265,7 @@ class GstOpusPipeline:
                 "opus_push_flow", "Opus-PCM-Übergabe fehlgeschlagen", flow_code=flow_code
             )
 
-    def pull(self, timeout_ns=0):
+    def _pull_buffer(self, timeout_ns):
         self.check()
         self._sample_sink_level()
         sample = self.sink.emit("try-pull-sample", timeout_ns)
@@ -269,7 +278,33 @@ class GstOpusPipeline:
             raise OpusPipelineError("opus_caps_invalid", "Unerwartetes Opus-Ausgabeformat")
         if buffer is None:
             raise OpusPipelineError("opus_buffer_missing", "Opus-Ausgabepuffer fehlt")
+        return buffer
+
+    def pull(self, timeout_ns=0):
+        # Bestehender IPC-v5-Worker bleibt rein metadatenbasiert.
+        buffer = self._pull_buffer(timeout_ns)
+        if buffer is None:
+            return None
         return PacketInfo(buffer.pts, buffer.duration, buffer.get_size())
+
+    def pull_encoded(self, timeout_ns=0):
+        # Nur expliziter lokaler D10b-Consumer; kein automatischer Nutzdatenpfad.
+        buffer = self._pull_buffer(timeout_ns)
+        if buffer is None:
+            return None
+        info = PacketInfo(buffer.pts, buffer.duration, buffer.get_size())
+        if (
+            self.origin is None
+            or not 0 <= self.origin < 2**63
+            or not 0 <= info.pts < 2**63
+            or not 0 < info.duration <= FRAME_NS
+            or not 0 < info.size <= MAX_ENCODED_PACKET_BYTES
+        ):
+            raise OpusPipelineError("opus_payload_invalid", "Ungültiges kodiertes Opus-Paket")
+        data = buffer.extract_dup(0, info.size)
+        if type(data) is not bytes or len(data) != info.size:
+            raise OpusPipelineError("opus_payload_copy", "Unvollständige Opus-Nutzdaten")
+        return EncodedOpusPacket(info, self.origin, data)
 
     def close(self):
         if self.pipeline is None:

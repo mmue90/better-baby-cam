@@ -212,3 +212,53 @@ def test_preparation_success_is_once_per_process():
     assert preparation.poll(start_allowed=True) == "READY"
     assert preparation.poll(start_allowed=True) == "READY"
     prepare.assert_called_once_with()
+
+
+def test_pull_encoded_explicitly_copies_bounded_payload():
+    sample = sample_with_caps(CapsDouble(fixed=True, subset=True))
+    buffer = sample.get_buffer()
+    buffer.extract_dup = Mock(return_value=b"x" * 80)
+    pipeline = pipeline_with_sample(sample)
+    pipeline.origin = 40_000_000
+    assert pipeline.pull() == PacketInfo(0, FRAME_NS, 80)
+    buffer.extract_dup.assert_not_called()
+    packet = pipeline.pull_encoded()
+    assert packet.info == PacketInfo(0, FRAME_NS, 80)
+    assert packet.pcm_origin_ns == 40_000_000
+    assert packet.data == b"x" * 80
+    assert "data=" not in repr(packet)
+    buffer.extract_dup.assert_called_once_with(0, 80)
+
+
+@pytest.mark.parametrize("size", [0, 4097])
+def test_pull_encoded_rejects_size_before_copy(size):
+    sample = sample_with_caps(CapsDouble(fixed=True, subset=True))
+    buffer = sample.get_buffer()
+    buffer.get_size = lambda: size
+    buffer.extract_dup = Mock()
+    pipeline = pipeline_with_sample(sample)
+    pipeline.origin = 0
+    with pytest.raises(OpusPipelineError) as error:
+        pipeline.pull_encoded()
+    assert error.value.code == "opus_payload_invalid"
+    buffer.extract_dup.assert_not_called()
+
+
+def test_pull_encoded_rejects_short_copy():
+    sample = sample_with_caps(CapsDouble(fixed=True, subset=True))
+    sample.get_buffer().extract_dup = Mock(return_value=b"x")
+    pipeline = pipeline_with_sample(sample)
+    pipeline.origin = 0
+    with pytest.raises(OpusPipelineError) as error:
+        pipeline.pull_encoded()
+    assert error.value.code == "opus_payload_copy"
+
+
+def test_pull_encoded_requires_pcm_origin():
+    sample = sample_with_caps(CapsDouble(fixed=True, subset=True))
+    sample.get_buffer().extract_dup = Mock()
+    pipeline = pipeline_with_sample(sample)
+    with pytest.raises(OpusPipelineError) as error:
+        pipeline.pull_encoded()
+    assert error.value.code == "opus_payload_invalid"
+    sample.get_buffer().extract_dup.assert_not_called()
