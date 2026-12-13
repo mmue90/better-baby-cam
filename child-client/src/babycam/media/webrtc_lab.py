@@ -90,7 +90,9 @@ def encode_message(kind, sdp=None):
     if kind in ("offer", "answer"):
         validate_sdp(sdp)
         message = {"type": kind, "sdp": sdp}
-    elif kind in ("stop", "done", "ready") and sdp is None:
+    elif kind in (
+        "stop", "done", "ready", "ready15", "ready60", "ready600", "ready3600", "alive"
+    ) and sdp is None:
         message = {"type": kind}
     else:
         raise LabError("Ungültige Signaling-Nachricht")
@@ -107,8 +109,18 @@ def decode_message(raw, expected):
         msg = json.loads(raw, object_pairs_hook=unique_pairs)
     except (ValueError, UnicodeError) as exc:
         raise LabError("Ungültiges Signaling-JSON") from exc
-    if not isinstance(msg, dict) or msg.get("type") != expected:
+    # D10c v2: nur explizit erlaubte Kontrolltypen, keine generische SDP-Auswahl.
+    control = expected == ("alive", "stop")
+    if not isinstance(msg, dict) or (
+        msg.get("type") not in expected if control else msg.get("type") != expected
+    ):
         raise LabError("Unerwartete Signaling-Nachricht")
+    if control:
+        kind = msg["type"]
+        if msg.keys() != {"type"}:
+            raise LabError("Unerwartete Signaling-Felder")
+        encode_message(kind)
+        return kind
     sdp = msg.get("sdp")
     if msg.keys() != ({"type", "sdp"} if expected in ("offer", "answer") else {"type"}):
         raise LabError("Unerwartete Signaling-Felder")

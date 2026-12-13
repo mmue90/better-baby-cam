@@ -16,6 +16,7 @@ from babycam.media.encoded_handoff import (
 )
 from babycam.media.gst_opus import FRAME_NS
 from babycam.media.pcm_handoff import BLOCK_SAMPLES
+from babycam.media.real_lab_profile import LEASE_SECONDS
 from babycam.media.real_media_profile import opus_packet_samples, sps_profile
 from babycam.media.real_rtp_gate import PRIME_PTS_NS, prime_diagnostics
 from babycam.media.webrtc_lab import LabError
@@ -134,13 +135,29 @@ class RealSources:
         self.lock = Lock()
         self.errors = {}
         self.counts = {"video": 0, "audio": 0}
+        self.measurements = {
+            kind: {
+                "bytes": 0,
+                "keyframes": 0,
+                "first_capture_ns": None,
+                "last_capture_ns": None,
+                "first_codec_pts_ns": None,
+                "last_codec_pts_ns": None,
+                "max_capture_gap_ns": 0,
+                "max_capture_to_submit_ns": 0,
+                "appsrc_peak_items_upper_bound": 0,
+                "appsrc_peak_bytes_upper_bound": 0,
+            }
+            for kind in LIMITS
+        }
         self.last = {}
         self.cleaned = set()
         self.gate = LocalEncodedHandoff(
             epoch=1,
             video_generation=ComponentGeneration(1, 1),
             audio_generation=ComponentGeneration(1, 1),
-            lease_ns=50 * SECOND,
+            lease_ns=LEASE_SECONDS * SECOND,
+            renewable=True,
         )
         self.started = monotonic_ns()
         self.workers = [
@@ -176,6 +193,23 @@ class RealSources:
             if any(now - timestamp > 500_000_000 for timestamp in self.last.values()):
                 raise LabError("REAL_SOURCE_STALE")
 
+    def renew(self):
+        if not self.gate.renew(LEASE_SECONDS * SECOND):
+            self.network_open.clear()
+            raise LabError("REAL_LEASE_RENEW_FAILED")
+
+    def diagnostics(self):
+        with self.lock:
+            result = {
+                kind: {"pushes": self.counts[kind], **values}
+                for kind, values in self.measurements.items()
+            }
+        # Nicht unter dem Quellschloss: Übergabe hat eigenes Schloss.
+        handoff = self.gate.report()
+        for kind in result:
+            result[kind]["handoff"] = handoff[kind]
+        return result
+
     def _submit(self, kind, unit, receipt):
         if self.stop.is_set():
             return
@@ -184,13 +218,10 @@ class RealSources:
         gst = self.peer.gst
         src = self.peer.pipeline.get_by_name(kind + "_encoded")
         items, size = LIMITS[kind]
-        check_capacity(
-            src.get_property("current-level-buffers"),
-            src.get_property("current-level-bytes"),
-            len(unit.data),
-            items,
-            size,
-        )
+        # Abgetastete Belegung plus neuer Buffer ist eine obere Schranke.
+        queued = src.get_property("current-level-buffers")
+        queued_bytes = src.get_property("current-level-bytes")
+        check_capacity(queued, queued_bytes, len(unit.data), items, size)
         buffer = gst.Buffer.new_allocate(None, len(unit.data), None)
         if buffer.fill(0, unit.data) != len(unit.data):
             raise LabError("REAL_BUFFER_COPY")
@@ -207,8 +238,30 @@ class RealSources:
         if src.emit("push-buffer", buffer) != gst.FlowReturn.OK:
             raise LabError("REAL_PUSH")
         with self.lock:
+            now = monotonic_ns()
             self.counts[kind] += 1
-            self.last[kind] = monotonic_ns()
+            self.last[kind] = now
+            m = self.measurements[kind]
+            m["bytes"] += len(unit.data)
+            m["keyframes"] += int(unit.keyframe)
+            if m["first_capture_ns"] is None:
+                m["first_capture_ns"] = unit.capture_ns
+                m["first_codec_pts_ns"] = unit.codec_pts_ns
+            else:
+                m["max_capture_gap_ns"] = max(
+                    m["max_capture_gap_ns"], unit.capture_ns - m["last_capture_ns"]
+                )
+            m["last_capture_ns"] = unit.capture_ns
+            m["last_codec_pts_ns"] = unit.codec_pts_ns
+            m["max_capture_to_submit_ns"] = max(
+                m["max_capture_to_submit_ns"], now - unit.capture_ns
+            )
+            m["appsrc_peak_items_upper_bound"] = max(
+                m["appsrc_peak_items_upper_bound"], queued + 1
+            )
+            m["appsrc_peak_bytes_upper_bound"] = max(
+                m["appsrc_peak_bytes_upper_bound"], queued_bytes + len(unit.data)
+            )
 
     def _offer(self, kind, unit, observed):
         if self.stop.is_set():

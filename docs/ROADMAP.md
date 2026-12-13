@@ -126,25 +126,4 @@ Nach Merge PR #76 (a2c9458ea3c347883c2fd556f1f98e5a419c8349) meldet der Nutzer v
 - Erfolg `babycam-D10c.8AUlBa40.log`: mTLS/ALPN/Client-Pin bestätigt, SPS 42c028 (Constrained Baseline Level 4.0), 1640×1232 konfiguriert. RTP-Vorlauf 24 Video-/1 Audiopaket verworfen, beide complete, 0 zugelassene Ereignisse vor Freigabe. OFFER/ANSWER/ICE_DTLS/READY erfolgreich, authentifiziertes READY, anschließend neue Livequellen. 395 Video- und 807 Audio-Pushes, 4522 Video-/807 Audio-Buffer-/List-Ereignisse am RTP-Gate (nicht Empfängerpaketzähler); beide Quellen-Cleanup und Sender-Cleanup bestätigt, Gate closed=true/fault=null, Runner exit=0. Android-Level-4-Aushandlung und reale Decodierung auf diesem Smartphone im normalen Laborpfad praktisch bestätigt; keine unabhängige senderseitige Transportprüfung und kein umfassender Sicherheitsnachweis.
 - CI des finalen PR-76-Commits 3332c0e: Python #1035, Android Prototype #179, Android Identity Update #82 und License/SBOM #102 erfolgreich.
 
-Status: **D10c direkter Android-Medienlabortest im Normalpfad bestanden (3 erfolgreiche Wiederholungen laut Nutzer; ein früher Fehlversuch offen).** Nicht gleichbedeutend mit vollständig bestandenem D10c-Produkt-Gate. Weitere Abnahme unten: STOP/DONE und erneuter Aufbau bestanden; WLAN-Verlust senderseitiger Cleanup bestätigt. Reaktionszeit, Empfängerwarnung, Wiederaufbau nach Verlust und Quellen-/Peer-Widerruf bleiben offen. Anschließend längerer beaufsichtigter Test mit CPU/RAM, Puffer-/Zeitdiagnostik, AV-Sync und Latenz, danach IPC-v5-/Ereignis-/autorisierte Peer-Integration. WSS-Timing-Risiko, Mehrclients und weitere Geräte bleiben offen. Keine Nutzung zur realen Kinderüberwachung. Keine Änderungen an Code, APK, PKI oder Puffergrenzen durch diese Dokumentation.
-
-
-### Weitere Abnahme Alpha 19 – manueller STOP und WLAN-Verlust
-
-Nutzer bestätigt erfolgreichen manuellen Abbruch während Bild/Ton und erfolgreichen erneuten Verbindungsaufbau, im zweiten Test WLAN am Smartphone unterbrochen. Zuordnung anhand Logreihenfolge (libcamera monotone Zeiten) und Exitstatus:
-
-| Prüfgröße | Manueller Abbruch `babycam-D10c.sTDk2qcz.log` | WLAN-Verlust `babycam-D10c.bHdHoFyZ.log` |
-|---|---:|---:|
-| Authentifizierung, SPS 42c028, OFFER/ANSWER/ICE_DTLS/READY | bestätigt | bestätigt |
-| Vorlauf verworfen Video/Audio | 24/1 | 24/1 |
-| RTP-Ereignisse vor READY | 0/0 | 0/0 |
-| Video-/Audio-Quell-Pushes | 98/213 | 964/1944 |
-| RTP-Gate Buffer-/List-Ereignisse Video/Audio | 1094/213 | 10800/1944 |
-| Nominale Quellmedienzeit Video/Audio (s) | 3,92/4,26 | 38,56/38,88 |
-| Quellen-/Sender-Cleanup | bestätigt | bestätigt |
-| Gate closed / fault | true / null | true / null |
-| Runner Exit | 0 | 1 |
-
-Manueller STOP/DONE-Pfad und anschließende neue Sitzung bestanden (Nutzerbeobachtung und regulärer Senderabschluss). WLAN-Verlust: Sender beendet Quellen und Pipeline, Gate geschlossen, erwarteter Fehlerexit 1; senderseitiger Abbruch/Cleanup bestanden. Fehler nur als `LabError` ausgegeben, genaue Auslösestelle nicht nachweisbar. Zeitpunkt der WLAN-Unterbrechung, Zeit bis zur Erkennung/Quellensperre, tatsächliche Android-Warnung, Ende von Bild/Ton auf Empfängerseite und Wiederaufbau nach WLAN-Verlust nicht separat dokumentiert. Die ca. 39 s nominale Quellmedienzeit ist ausdrücklich keine Ausfallerkennungszeit. Keine Aussage über Paketverluste, AV-Sync oder Rückholung bereits an native/Netzpuffer übergebener Daten. Kein unabhängiger Nachweis für Produkt-Verlustalarm oder maximale Erkennungszeit; diese Anforderungen bleiben offen.
-
-Nächster Schritt: längerer beaufsichtigter Android-Labortest (Vorschlag zunächst 60 s, explizite separate Daueroption auf beiden Seiten, konsistente Fristen/Lease; bisher 15-s-Test unverändert), CPU/RAM, Quell-/RTP-/Pufferdiagnostik, AV-Sync und Latenz, ergänzend zeitlich messbarer WLAN-Verlust samt Empfängerstatus und Wiederverbindung nach Verlust. Früher nicht erklärter Startfehler, genaue Abbruchdiagnose, Quellen-/Peer-Widerruf, IPC-v5-Integration und Produktabnahme weiter offen. Keine Code- oder APK-Änderung in dieser Dokumentationsfortschreibung.
+Status: **D10c direkter Android-Medienlabortest im Normalpfad bestanden (3 erfolgreiche Wiederholungen laut Nutzer; ein früher Fehlversuch offen).** Nicht gleichbedeutend mit vollständig bestandenem D10c-Produkt-Gate. Nächste Abnahme: manuelles STOP/DONE während Bild/Ton und erneuter Aufbau; dann kontrollierter WLAN-Verlust, Quellen-/Peer-Widerruf und keine erneute Freigabe ohne neue Sitzung. Anschließend längerer beaufsichtigter Test mit CPU/RAM, Puffer-/Zeitdiagnostik, AV-Sync und Latenz, danach IPC-v5-/Ereignis-/autorisierte Peer-Integration. WSS-Timing-Risiko, Mehrclients und weitere Geräte bleiben offen. Keine Nutzung zur realen Kinderüberwachung. Keine Änderungen an Code, APK, PKI oder Puffergrenzen durch diese Dokumentation.

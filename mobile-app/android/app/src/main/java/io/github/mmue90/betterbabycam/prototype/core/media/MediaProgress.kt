@@ -84,6 +84,31 @@ internal data class MediaProgress(val frames: Long,val samples: Long,val audioPa
                 "Samples=${counter(audio,"totalSamplesReceived")}, verdeckte Samples=${counter(audio,"concealedSamples")}, " +
                 "Audioenergie=${decimalCounter(audio,"totalAudioEnergy")}; unbekannte Streams=${inbound.size-video.size-audio.size}"
         }
+        // Nur ausgewählte numerische Felder aus WebRTC-Stats. RTT/Jitter sind
+        // Transportmesswerte, keine physische Glas-zu-Glas-Latenz oder AV-Sync.
+        fun performanceDiagnostic(stats: Map<String,RTCStats>): String {
+            val pairs = stats.values.filter { it.type == "transport" }
+                .mapNotNull { stats[it.members["selectedCandidatePairId"] as? String] }
+                .distinct()
+            fun values(items: List<RTCStats>,field: String): String =
+                items.mapNotNull { (it.members[field] as? Number)?.toDouble()?.takeIf { n ->
+                    n.isFinite()
+                } }.take(8).joinToString(",") { "%.6f".format(java.util.Locale.US,it) }.ifEmpty { "?" }
+            fun inbound(mime: String) = stats.values.filter {
+                it.type == "inbound-rtp" &&
+                    (stats[it.members["codecId"] as? String]?.members?.get("mimeType") as? String).equals(mime,true)
+            }
+            val video = inbound("video/H264")
+            val audio = inbound("audio/opus")
+            return "rtt_s=${values(pairs,"currentRoundTripTime")} " +
+                "video_jitter_s=${values(video,"jitter")} audio_jitter_s=${values(audio,"jitter")} " +
+                "video_lost=${values(video,"packetsLost")} audio_lost=${values(audio,"packetsLost")} " +
+                "video_dropped=${values(video,"framesDropped")} " +
+                "video_jitter_buffer_s=${values(video,"jitterBufferDelay")} " +
+                "audio_jitter_buffer_s=${values(audio,"jitterBufferDelay")} " +
+                "video_jitter_buffer_count=${values(video,"jitterBufferEmittedCount")} " +
+                "audio_jitter_buffer_count=${values(audio,"jitterBufferEmittedCount")}"
+        }
         // Ausgewählte Kandidaten UND entschlüsselte Medienfortschritte; ein
         // bloßes CONNECTED oder ein Bytezähler allein reicht nicht aus.
         fun from(stats: Map<String,RTCStats>,local: String,remote: String): MediaProgress {

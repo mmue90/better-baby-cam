@@ -92,17 +92,20 @@ class LocalEncodedHandoff:
         audio_generation,
         lease_ns,
         clock=monotonic_ns,
+        renewable=False,
     ):
         if (
             type(epoch) is not int
             or epoch < 1
             or not isinstance(video_generation, ComponentGeneration)
             or not isinstance(audio_generation, ComponentGeneration)
+            or type(renewable) is not bool
             or type(lease_ns) is not int
             or not 0 < lease_ns <= MAX_LEASE_NS
         ):
             raise ValueError("handoff_grant_invalid")
         self._clock = clock
+        self._renewable = renewable
         self._lock = Lock()
         self._start = clock()
         self._last_now = self._start
@@ -112,6 +115,18 @@ class LocalEncodedHandoff:
             "video": _Path(PathToken(session, epoch, "video", video_generation), 8, 4 * 1024**2),
             "audio": _Path(PathToken(session, epoch, "audio", audio_generation), 16, 64 * 1024),
         }
+
+    def renew(self, lease_ns):
+        # Nur expliziter Laborbesitzer nach authentifiziertem Lebenszeichen.
+        # Keine Wiederbelebung abgelaufener, widerrufener oder veralteter Pfade.
+        if not self._renewable or type(lease_ns) is not int or not 0 < lease_ns <= MAX_LEASE_NS:
+            return False
+        with self._lock:
+            now = self._now()
+            if now is None or not all(self._fresh(path, now) for path in self._paths.values()):
+                return False
+            self._expires = now + lease_ns
+            return True
 
     def token(self, kind):
         return self._paths[kind].token

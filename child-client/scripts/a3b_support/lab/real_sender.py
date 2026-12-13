@@ -7,6 +7,9 @@ import subprocess
 import time
 from pathlib import Path
 
+from babycam.media.real_lab_metrics import RealLabMetrics
+from babycam.media.real_lab_profile import (RealLabProfile, PROFILES, HEARTBEAT_FIRST_TIMEOUT,
+                                           HEARTBEAT_TIMEOUT)
 from babycam.media.real_media_profile import REAL_ALPN, sender_pipeline, validate_real_sdp
 from babycam.media.real_media_sources import (RealSources, pipeline_running_time, prime_rtp,
                                              probe_audio_prime, probe_video_prime)
@@ -30,6 +33,7 @@ def check_route(bind, client, interface):
 
 
 def serve(config, args):
+    lab = RealLabProfile(args.seconds)
     bind, client = config["bind_address"], args.client_address
     networks = [ipaddress.ip_network(n) for n in
                 ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16")]
@@ -41,11 +45,13 @@ def serve(config, args):
     context.set_alpn_protocols([REAL_ALPN])
     with listening_socket(bind, config["port"]) as listener:
         print("D10c: warte auf expliziten realen Labor-Empfänger", flush=True)
+        print("D10c Phase: TCP_ACCEPT", flush=True)
         raw, remote = listener.accept()
         with raw:
             if remote[0] != client:
                 raise LabError("REAL_CLIENT_ADDRESS")
             raw.settimeout(5)
+            print("D10c Phase: TLS_HANDSHAKE", flush=True)
             with context.wrap_socket(raw, server_side=True) as conn:
                 if conn.selected_alpn_protocol() != REAL_ALPN:
                     raise LabError("REAL_ALPN")
@@ -61,6 +67,8 @@ def serve(config, args):
                 sources = None
                 probes = []
                 stopped = False
+                metrics = None
+                media_started = last_heartbeat = None
                 try:
                     install_rtp_gate(peer, network_open, probes)
                     print("D10c Phase: ICE_BIND/RTP_PRIME", flush=True)
@@ -87,7 +95,11 @@ def serve(config, args):
 
                     def check():
                         nonlocal last_route_check
-                        peer.tick()
+                        try:
+                            peer.tick()
+                        except LabError:
+                            network_open.clear()
+                            raise LabError("REAL_PEER_TICK_FAILED") from None
                         network_open.check()
                         if not peer.connected():
                             network_open.clear()
@@ -98,22 +110,45 @@ def serve(config, args):
                             last_route_check = now
                         if sources is not None:
                             sources.check()
+                            if now - media_started >= lab.media_limit:
+                                network_open.clear()
+                                raise LabError("REAL_MEDIA_ABSOLUTE_TIMEOUT")
+                            metrics.emit(sources, network_open)
 
                     # Android bestätigt das ausgewählte direkte DTLS/ICE-Paar vor Medienstart.
                     print("D10c Phase: READY", flush=True)
-                    channel.receive("ready", 8, check)
+                    print(f"D10c Profil: {lab.seconds}s; erwarte {lab.ready}", flush=True)
+                    channel.receive(lab.ready, 8, check)
                     check_route(bind, client, args.interface)
                     # Neue Encoder/PCM-Aufnahme erst nach authentifiziertem READY.
                     # Pipeline-Running-Time trennt sie dauerhaft vom Vorlauf PTS=0.
                     pts_offset = pipeline_running_time(peer)
                     sources = RealSources(peer, profile, args.audio_device,
                                           args.channel, args.buffer_ms, network_open, pts_offset)
+                    metrics = RealLabMetrics(lab)
+                    media_started = last_heartbeat = time.monotonic()
                     network_open.open(pts_offset)
                     print("D10c: authentifiziertes READY, reale Quellen freigegeben", flush=True)
                     sources.start()
-                    channel.receive("stop", 45, check)
-                    network_open.check()
-                    stopped = True
+                    first = True
+                    while True:
+                        limit = HEARTBEAT_FIRST_TIMEOUT if first else HEARTBEAT_TIMEOUT
+                        remaining = lab.media_limit - (time.monotonic() - media_started)
+                        if remaining <= 0:
+                            raise LabError("REAL_MEDIA_ABSOLUTE_TIMEOUT")
+                        try:
+                            command = channel.receive(("alive", "stop"), min(limit, remaining), check)
+                        except ChannelError as exc:
+                            if str(exc) == "SIGNALING_TIMEOUT":
+                                raise LabError("REAL_HEARTBEAT_TIMEOUT") from None
+                            raise
+                        if command == "stop":
+                            network_open.check()
+                            stopped = True
+                            break
+                        sources.renew()
+                        last_heartbeat = time.monotonic()
+                        first = False
                 finally:
                     if sources is not None:
                         sources.stop.set()
@@ -122,6 +157,12 @@ def serve(config, args):
                         if sources is not None:
                             sources.close()
                     finally:
+                        if metrics is not None:
+                            now = time.monotonic()
+                            print("D10c Ende: media_elapsed_s=%.3f last_alive_age_s=%.3f" %
+                                  (now-media_started, now-last_heartbeat), flush=True)
+                            metrics.emit(sources, network_open, force=True,
+                                         reason="stop" if stopped else "failure")
                         # Keine native Pipeline parallel zu einem noch laufenden Producer abbauen.
                         if sources is None or not any(w.is_alive() for w in sources.workers):
                             peer.close()
@@ -142,6 +183,7 @@ def main():
     parser.add_argument("--audio-device", required=True)
     parser.add_argument("--channel", type=int, choices=(0, 1), default=0)
     parser.add_argument("--buffer-ms", type=int, choices=(80, 160, 240), default=80)
+    parser.add_argument("--seconds", type=int, choices=PROFILES, default=15)
     parser.add_argument("--confirm-real-media", required=True, action="store_true")
     args = parser.parse_args()
     try:

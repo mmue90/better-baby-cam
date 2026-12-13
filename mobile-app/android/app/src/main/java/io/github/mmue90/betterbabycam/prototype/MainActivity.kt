@@ -3,6 +3,9 @@ package io.github.mmue90.betterbabycam.prototype
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -27,6 +30,7 @@ import android.widget.Toast
 import android.view.View
 import io.github.mmue90.betterbabycam.prototype.core.media.WebRtcReceiverProbe
 import io.github.mmue90.betterbabycam.prototype.core.media.LabVideoPreview
+import io.github.mmue90.betterbabycam.prototype.core.media.MediaLabProfile
 import android.graphics.drawable.GradientDrawable
 import io.github.mmue90.betterbabycam.prototype.ui.StatusTone
 import io.github.mmue90.betterbabycam.prototype.ui.statusTone
@@ -82,7 +86,10 @@ class MainActivity : Activity() {
     private lateinit var liveLabButton: Button
     private lateinit var realLabButton: Button
     private var livePreview: LabVideoPreview? = null
-    private var livePreviewDialog: AlertDialog? = null
+    private var livePreviewDialog: Dialog? = null
+    private var livePreviewStop: Button? = null
+    private var livePreviewCopy: Button? = null
+    private var livePreviewExport: Button? = null
     private lateinit var mediaCancelButton: Button
     private val cameraDetails = MutableList(4) { "Nicht verfügbar" }
     private var page = 0
@@ -256,7 +263,13 @@ class MainActivity : Activity() {
         }
         mediaLabButton = button("A3b – synthetischer Medienempfang (15 s)") { startMediaLab() }
         liveLabButton = button("A3c – synthetisches Livebild (15 s)") { startMediaLab(true) }
-        realLabButton = button("D10c – echte Kamera und Mikrofon (15 s, Labor)") { startMediaLab(true,true) }
+        realLabButton = button("D10c – echte Kamera und Mikrofon (Laufzeit wählen)") {
+            val profiles = MediaLabProfile.entries
+            AlertDialog.Builder(this).setTitle("D10c-Testprofil")
+                .setItems(profiles.map { it.label }.toTypedArray()) { _,i ->
+                    startMediaLab(true,true,profiles[i])
+                }.setNegativeButton("Abbrechen",null).show()
+        }
         mediaCancelButton = button("Medien-/ICE-Labortest abbrechen") { WebRtcReceiverProbe.cancelMedia() }
         webRtcStatus = label("",14f)
         timing = label("",15f)
@@ -425,13 +438,42 @@ class MainActivity : Activity() {
         content.addView(this)
     }
 
-    private fun startLivePreview(serverId: String,address: String,realMedia: Boolean = false) {
+    private fun startLivePreview(serverId: String,address: String,realMedia: Boolean = false,
+                                 profile: MediaLabProfile = MediaLabProfile.QUICK) {
         if(!lifecycleActive || !previewForeground || page != 2 || LabRuntime.state.running || WebRtcReceiverProbe.running) return
-        val preview = LabVideoPreview(this,realMedia)
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(if(realMedia) "D10c · echte Labormedien" else "A3c · synthetisches Livebild")
-            .setView(preview.view)
-            .setNegativeButton("Abbrechen",null).setCancelable(false).create()
+        val preview = LabVideoPreview(this,realMedia,profile)
+        val dialog = Dialog(this,android.R.style.Theme_Material_NoActionBar)
+        dialog.setCancelable(false)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(this@MainActivity).apply {
+                text = if(realMedia) "D10c · ${profile.label}" else "A3c · synthetisches Livebild"
+                textSize = 20f
+                setPadding(dp(12),dp(8),dp(12),dp(8))
+            },LinearLayout.LayoutParams(-1,-2))
+            addView(preview.view,LinearLayout.LayoutParams(-1,0,1f))
+        }
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val stopButton = button("Abbrechen") {
+            if(preview.completed) dialog.dismiss()
+            else {
+                livePreviewStop?.isEnabled = false
+                livePreviewStop?.text = "Wird beendet …"
+                WebRtcReceiverProbe.requestUserMediaCancellation()
+            }
+        }
+        val copyButton = button("Kopieren") { copyMediaReport() }.apply { isEnabled = false }
+        val exportButton = button("Exportieren") {
+            if(preview.completed) {
+                dialog.dismiss()
+                exportMediaReport()
+            }
+        }.apply { isEnabled = false }
+        listOf(stopButton,copyButton,exportButton).forEach {
+            controls.addView(it,LinearLayout.LayoutParams(0,-2,1f))
+        }
+        panel.addView(controls,LinearLayout.LayoutParams(-1,-2))
+        dialog.setContentView(panel)
         dialog.setOnDismissListener {
             if(livePreview === preview) {
                 if(!preview.completed) {
@@ -440,30 +482,29 @@ class MainActivity : Activity() {
                 }
                 livePreview = null
                 livePreviewDialog = null
+                livePreviewStop = null
+                livePreviewCopy = null
+                livePreviewExport = null
             }
         }
         livePreview = preview
         livePreviewDialog = dialog
+        livePreviewStop = stopButton
+        livePreviewCopy = copyButton
+        livePreviewExport = exportButton
+        // Live-Kamera bleibt geschützt. Erst nach bestätigter Freigabe der
+        // Renderfläche wird ausschließlich die Ergebnisansicht screenshotfähig.
         if(realMedia) dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         dialog.show()
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
-            if(preview.completed) dialog.dismiss()
-            else {
-                // Standard-Dialoglistener würde die Surface vor dem Cleanup zerstören.
-                val button = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
-                button.isEnabled = false
-                button.text = "Wird beendet …"
-                WebRtcReceiverProbe.requestUserMediaCancellation()
-            }
-        }
-        if(!WebRtcReceiverProbe.startMedia(applicationContext,serverId,address,preview,realMedia)) {
-            livePreview = null
-            livePreviewDialog = null
+        dialog.window?.setLayout(-1,-1)
+        if(!WebRtcReceiverProbe.startMedia(applicationContext,serverId,address,preview,realMedia,profile)) {
             dialog.dismiss()
         }
     }
 
-    private fun startMediaLab(showPreview: Boolean = false,realMedia: Boolean = false) {
+    private fun startMediaLab(showPreview: Boolean = false,realMedia: Boolean = false,
+                              profile: MediaLabProfile = MediaLabProfile.QUICK) {
         if(LabRuntime.state.running || setupLoading || WebRtcReceiverProbe.running) return
         setupLoading = true; render()
         Thread({
@@ -482,13 +523,13 @@ class MainActivity : Activity() {
                 val peers = manifest.peers.filter { it.id in addresses }
                 if(peers.isEmpty()) { Toast.makeText(this,"Serveradresse zuerst speichern.",Toast.LENGTH_LONG).show(); return@runOnUiThread }
                 AlertDialog.Builder(this).setTitle(if(realMedia) "D10c · reale Medien im Labor" else if(showPreview) "A3c · direktes lokales WLAN" else "A3b · direktes lokales WLAN")
-                    .setMessage(if(realMedia) "Echte Kamera- und Mikrofondaten werden ausschließlich im beaufsichtigten Labor ohne Kind übertragen. Pi und Smartphone direkt im WLAN, VPN aus. Nur den ausdrücklich gestarteten D10c-Sender verwenden. Keine Produktüberwachung." else "Normales Heim-WLAN mit Internet ist geeignet. Pi und Smartphone müssen direkt erreichbar sein. VPN ausschalten; Mobilfunk darf bei WLAN als Standardnetz aktiv bleiben. Nur synthetischen D10a-Sender starten, keinen gewöhnlichen WSS-Server am selben Port. Keine echte Überwachung.")
+                    .setMessage(if(realMedia) "Echte Kamera- und Mikrofondaten werden ausschließlich im beaufsichtigten Labor ohne Kind übertragen. Pi und Smartphone direkt im WLAN, VPN aus. Nur den ausdrücklich gestarteten D10c-Sender mit --seconds ${profile.seconds} verwenden. Keine Produktüberwachung." else "Normales Heim-WLAN mit Internet ist geeignet. Pi und Smartphone müssen direkt erreichbar sein. VPN ausschalten; Mobilfunk darf bei WLAN als Standardnetz aktiv bleiben. Nur synthetischen D10a-Sender starten, keinen gewöhnlichen WSS-Server am selben Port. Keine echte Überwachung.")
                     .setNegativeButton("Abbrechen",null)
                     .setPositiveButton("Server wählen") { _,_ ->
                         AlertDialog.Builder(this).setTitle("Provisionierten Medien-Sender wählen")
                             .setItems(peers.map { "${addresses[it.id]}:${it.port}" }.toTypedArray()) { _,i ->
                                 if(lifecycleActive && page == 2 && !LabRuntime.state.running && !setupLoading) {
-                                    if(showPreview) startLivePreview(peers[i].id,addresses.getValue(peers[i].id),realMedia)
+                                    if(showPreview) startLivePreview(peers[i].id,addresses.getValue(peers[i].id),realMedia,profile)
                                     else WebRtcReceiverProbe.startMedia(applicationContext,peers[i].id,addresses.getValue(peers[i].id))
                                     render()
                                 }
@@ -685,6 +726,28 @@ class MainActivity : Activity() {
     }
 
     @Suppress("DEPRECATION")
+    private fun mediaReportText(): String? {
+        val report = WebRtcReceiverProbe.lastMediaReport ?: return null
+        val version = packageManager.getPackageInfo(packageName,0).versionName.orEmpty()
+        return "App: $version / ${BuildConfig.LAB_BUILD_REVISION}; Android SDK ${Build.VERSION.SDK_INT}\n$report"
+    }
+
+    private fun copyMediaReport() {
+        val report = mediaReportText() ?: return
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(
+            ClipData.newPlainText("Babycam Medienprotokoll",report))
+        Toast.makeText(this,"Medienprotokoll kopiert.",Toast.LENGTH_SHORT).show()
+    }
+
+    private fun exportMediaReport() {
+        val report = mediaReportText() ?: return
+        exportSnapshot = report
+        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "text/plain"
+            putExtra(Intent.EXTRA_TITLE,"babycam-medien-${System.currentTimeMillis()}.txt")
+        },201)
+    }
+
     private fun exportLog() {
         val state = LabRuntime.state
         if (state.log.isEmpty()) { Toast.makeText(this,"Noch kein Testprotokoll.",Toast.LENGTH_SHORT).show(); return }
@@ -759,9 +822,14 @@ class MainActivity : Activity() {
         realLabButton.isEnabled = webRtcButton.isEnabled
         livePreview?.let { preview ->
             preview.showResult(WebRtcReceiverProbe.result)
-            if(preview.completed) livePreviewDialog?.getButton(AlertDialog.BUTTON_NEGATIVE)?.let {
-                it.text = "Schließen"
-                it.isEnabled = true
+            if(preview.completed) {
+                livePreviewStop?.text = "Schließen"
+                livePreviewStop?.isEnabled = true
+                livePreviewCopy?.isEnabled = WebRtcReceiverProbe.lastMediaReport != null
+                livePreviewExport?.isEnabled = WebRtcReceiverProbe.lastMediaReport != null
+                livePreviewDialog?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                if(preview.resultCaptureSafe)
+                    livePreviewDialog?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
             }
         }
         iceDiagButton.isEnabled = webRtcButton.isEnabled
