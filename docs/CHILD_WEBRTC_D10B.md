@@ -2,7 +2,7 @@
 
 Stand 13.12.2026. A3c Alpha 16: drei Geräte-Regressionstests laut Nutzer bestanden, manueller STOP/DONE mit Sender-Cleanup und Exit 0. WSS-Timing-Risiko getrennt offen. Keine Produktfreigabe.
 
-## D10b.1 – lokale Quellenprüfung (implementiert, native Prüfung offen)
+## D10b.1 – lokale Quellenprüfung (implementiert, native Prüfung bestanden)
 
 - Bestehendes D9-Profil 1640 × 1232, 25 fps, H.264-Hardwareencoder 3 Mbit/s, baseline, repeat SPS/PPS, iperiod=25, geprüfter Picamera2-Detach-Pfad.
 - Bestehendes INMP441/ALSA-Format S32LE stereo 48 kHz, ausgewählter Monokanal; Opus 32 kbit/s, 20 ms, kein DTX.
@@ -36,3 +36,6 @@ Picamera2 liefert Encoder-PTS in µs; Ursprung und Bezug zu SensorTimestamp sowi
 Separater begrenzter Consumer je kodiertem Pfad, keine Blockierung der lokalen Erkennung. Video ausschließlich ab geeigneter SPS/PPS/IDR-Grenze; nach Überlauf/Sequenzfehler nicht mit beschädigter GOP fortsetzen. Epoch/Quellgeneration/Encodergeneration/Lease und getrennte autorisierte Peer-Sitzung, frische Quelle, erneute Prüfung direkt an der Ausgabegrenze, Widerruf leert Queues. Kein Rohmedien-IPC. Zeitbasis und Datenvertrag vor Anbindung von appsrc (video/x-h264 stream-format=byte-stream alignment=au; audio/x-opus); kein Re-Encoding, keine echten Netzmedien ohne zusätzliche Sicherheitsabnahme in D10c. Mehrere Empfänger D10d. Bestehender A3c-Laborsender bleibt synthetisch.
 
 JVM-/Android-Code unverändert. Python-Regressionstests prüfen Struktur, Zeitstempelgrenzen, Metadatenpfad ohne Kopie und explizite Opus-Nutzdatenkopie mit Größenlimit. CI und native Pi-Geräteprüfung offen.
+
+
+13.12.2026 – D10b.1 Geräteprüfung bestanden: babycam-D10b-video.log: libcamera 0.8.0+rpt20261104, IMX219, Main 1640×1232 YUV420, Lores 320×240, Raw 1640×1232 10 bit; 248 H.264-AUs, 10 IDR, 3.101.096 Byte, 25,005 fps, max. AU 57.298 Byte, max. PTS-Lücke 39,999 ms, max. Empfangslücke 42,865 ms, PTS-Spanne 9,877867 s, Empfangsspanne 9,880828791 s, Cleanup bestätigt. babycam-D10b-audio.log: 500 PCM-Blöcke, 499 Opus-Pakete, 28.518 Byte, 50,033/s, max. Paket 81 Byte, max. PTS-Lücke 20 ms, max. Empfangslücke 20,388066 ms, kein Clipping, PTS-Spanne 9,9535 s, Empfangsspanne 9,919372295 s, Cleanup bestätigt. Beide Logs melden lokale Quellenprüfung bestanden; Shell-Exitcodes nicht enthalten. Python CI #975 und License/SBOM #73 des Merge-Commits ff2f503 bestanden. Getrennte lokale Läufe, beide PTS beginnen bei null; keine gemeinsame Erfassungszeitbasis, keine Messung der AV-Synchronität, keine Decodier-/Hörbarkeits-/Lastabnahme oder Netzfreigabe. D10b.2 folgt: Kamera-Sensorzeit und Encoder-PTS pro tatsächlich zugeordnetem Frame untersuchen, ALSA-Zeitstempel-/Sampleposition samt Pufferverzögerung und Clock-Domain prüfen, dann parallele lokale Messung mit Unsicherheits-/Driftdiagnose. Opus-PTS-Ursprung und Anlauf-/Encoderverzögerung gesondert untersuchen; keine Synchronisierung über unabhängige erste Pakete. Keine Änderung an Android, Diensten, PKI oder Sender. WSS-Timing-Risiko getrennt offen. Keine Produktfreigabe.
