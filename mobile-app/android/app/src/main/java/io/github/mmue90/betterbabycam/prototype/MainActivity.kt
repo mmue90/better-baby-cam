@@ -85,6 +85,8 @@ class MainActivity : Activity() {
     private lateinit var mediaLabButton: Button
     private lateinit var liveLabButton: Button
     private lateinit var realLabButton: Button
+    private lateinit var mediaReportExportButton: Button
+    private lateinit var mediaReportCopyButton: Button
     private var livePreview: LabVideoPreview? = null
     private var livePreviewDialog: Dialog? = null
     private var livePreviewStop: Button? = null
@@ -272,6 +274,8 @@ class MainActivity : Activity() {
         }
         mediaCancelButton = button("Medien-/ICE-Labortest abbrechen") { WebRtcReceiverProbe.cancelMedia() }
         webRtcStatus = label("",14f)
+        mediaReportCopyButton = button("Letztes Medienprotokoll kopieren") { copyMediaReport() }
+        mediaReportExportButton = button("Letztes Medienprotokoll als Datei exportieren") { exportMediaReport() }
         timing = label("",15f)
         history = label("",13f)
         button("Diagnoseprotokoll exportieren") { exportLog() }
@@ -454,7 +458,12 @@ class MainActivity : Activity() {
             addView(preview.view,LinearLayout.LayoutParams(-1,0,1f))
         }
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val stopButton = button("Abbrechen") {
+        fun dialogButton(label: String, action: () -> Unit) = Button(this).apply {
+            text = label
+            isAllCaps = false
+            setOnClickListener { action() }
+        }
+        val stopButton = dialogButton("Abbrechen") {
             if(preview.completed) dialog.dismiss()
             else {
                 livePreviewStop?.isEnabled = false
@@ -462,8 +471,8 @@ class MainActivity : Activity() {
                 WebRtcReceiverProbe.requestUserMediaCancellation()
             }
         }
-        val copyButton = button("Kopieren") { copyMediaReport() }.apply { isEnabled = false }
-        val exportButton = button("Exportieren") {
+        val copyButton = dialogButton("Kopieren") { copyMediaReport() }.apply { isEnabled = false }
+        val exportButton = dialogButton("Exportieren") {
             if(preview.completed) {
                 dialog.dismiss()
                 exportMediaReport()
@@ -473,6 +482,18 @@ class MainActivity : Activity() {
             controls.addView(it,LinearLayout.LayoutParams(0,-2,1f))
         }
         panel.addView(controls,LinearLayout.LayoutParams(-1,-2))
+        @Suppress("DEPRECATION")
+        fun applyInsets() {
+            panel.setOnApplyWindowInsetsListener { view,insets ->
+                if(Build.VERSION.SDK_INT >= 30) {
+                    val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                    view.setPadding(bars.left,bars.top,bars.right,bars.bottom)
+                } else view.setPadding(insets.systemWindowInsetLeft,insets.systemWindowInsetTop,
+                    insets.systemWindowInsetRight,insets.systemWindowInsetBottom)
+                insets
+            }
+        }
+        applyInsets()
         dialog.setContentView(panel)
         dialog.setOnDismissListener {
             if(livePreview === preview) {
@@ -498,6 +519,7 @@ class MainActivity : Activity() {
         dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         dialog.show()
         dialog.window?.setLayout(-1,-1)
+        panel.requestApplyInsets()
         if(!WebRtcReceiverProbe.startMedia(applicationContext,serverId,address,preview,realMedia,profile)) {
             dialog.dismiss()
         }
@@ -835,6 +857,9 @@ class MainActivity : Activity() {
         iceDiagButton.isEnabled = webRtcButton.isEnabled
         mediaCancelButton.isEnabled = WebRtcReceiverProbe.mediaRunning
         webRtcStatus.text = WebRtcReceiverProbe.result
+        val reportAvailable = WebRtcReceiverProbe.lastMediaReport != null && !WebRtcReceiverProbe.mediaRunning
+        mediaReportCopyButton.isEnabled = reportAvailable
+        mediaReportExportButton.isEnabled = reportAvailable
         alarmSettingsButton.isEnabled = !state.running && !setupLoading
         alarmSettingsButton.text = "Alarmierung: ${AlarmSettings(this).category().label}"
         identityButton.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running

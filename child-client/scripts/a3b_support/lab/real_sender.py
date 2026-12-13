@@ -118,7 +118,14 @@ def serve(config, args):
                     # Android bestätigt das ausgewählte direkte DTLS/ICE-Paar vor Medienstart.
                     print("D10c Phase: READY", flush=True)
                     print(f"D10c Profil: {lab.seconds}s; erwarte {lab.ready}", flush=True)
-                    channel.receive(lab.ready, 8, check)
+                    try:
+                        channel.receive(lab.ready, 8, check)
+                    except ChannelError:
+                        raise
+                    except LabError as exc:
+                        if str(exc) == "Unerwartete Signaling-Nachricht":
+                            raise LabError("REAL_READY_PROFILE_MISMATCH_OR_INVALID") from None
+                        raise
                     check_route(bind, client, args.interface)
                     # Neue Encoder/PCM-Aufnahme erst nach authentifiziertem READY.
                     # Pipeline-Running-Time trennt sie dauerhaft vom Vorlauf PTS=0.
@@ -127,6 +134,7 @@ def serve(config, args):
                                           args.channel, args.buffer_ms, network_open, pts_offset)
                     metrics = RealLabMetrics(lab)
                     media_started = last_heartbeat = time.monotonic()
+                    metrics.emit(sources, network_open, force=True, reason="start")
                     network_open.open(pts_offset)
                     print("D10c: authentifiziertes READY, reale Quellen freigegeben", flush=True)
                     sources.start()
@@ -153,21 +161,28 @@ def serve(config, args):
                     if sources is not None:
                         sources.stop.set()
                     network_open.clear()
+                    revoked_at = time.monotonic()
                     try:
                         if sources is not None:
                             sources.close()
                     finally:
-                        if metrics is not None:
-                            now = time.monotonic()
-                            print("D10c Ende: media_elapsed_s=%.3f last_alive_age_s=%.3f" %
-                                  (now-media_started, now-last_heartbeat), flush=True)
-                            metrics.emit(sources, network_open, force=True,
-                                         reason="stop" if stopped else "failure")
                         # Keine native Pipeline parallel zu einem noch laufenden Producer abbauen.
-                        if sources is None or not any(w.is_alive() for w in sources.workers):
-                            peer.close()
-                            for pad, probe_id in probes:
-                                pad.remove_probe(probe_id)
+                        try:
+                            if sources is None or not any(w.is_alive() for w in sources.workers):
+                                peer.close()
+                                for pad, probe_id in probes:
+                                    pad.remove_probe(probe_id)
+                        finally:
+                            if metrics is not None:
+                                try:
+                                    print("D10c Ende: media_elapsed_s=%.3f last_alive_age_s=%.3f cleanup_elapsed_s=%.3f" %
+                                          (revoked_at-media_started, revoked_at-last_heartbeat,
+                                           time.monotonic()-revoked_at), flush=True)
+                                    metrics.emit(sources, network_open, force=True,
+                                                 reason="stop" if stopped else "failure")
+                                except Exception:
+                                    # Messdaten dürfen einen ursprünglichen Fehler nicht verdecken.
+                                    print("D10c METRICS_FINAL_UNAVAILABLE", flush=True)
                     print("D10c RTP-Gate: " + json.dumps(network_open.report()), flush=True)
                     print("D10c: Sender-Cleanup bestätigt", flush=True)
                 if stopped:

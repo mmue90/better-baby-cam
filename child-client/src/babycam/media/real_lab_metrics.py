@@ -41,17 +41,16 @@ class RealLabMetrics:
             return None
         cpu = self.cpu_clock()
         total = now - self.start
+        def percentage(cpu_seconds, wall_seconds):
+            return round(100 * cpu_seconds / wall_seconds, 2) if wall_seconds > 0 else None
+
         report = {
             "schema": 1,
             "profile_s": self.profile.seconds,
             "reason": reason,
             "elapsed_s": round(total, 3),
-            "cpu_percent_one_core_interval": round(100 * (cpu - self.cpu_last) / elapsed, 2)
-            if elapsed > 0
-            else None,
-            "cpu_percent_one_core_total": round(100 * (cpu - self.cpu_start) / total, 2)
-            if total > 0
-            else None,
+            "cpu_percent_one_core_interval": percentage(cpu - self.cpu_last, elapsed),
+            "cpu_percent_one_core_total": percentage(cpu - self.cpu_start, total),
             "rss_kib": read_rss_kib(),
             "max_rss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
             "temperature_zone0_c": read_temperature_c(),

@@ -15,6 +15,16 @@ import time
 MAX_MESSAGE = 65536
 NEGOTIATION_TIMEOUT = 30
 MAX_SECONDS = 60
+CONTROL_MESSAGES = (
+    "stop",
+    "done",
+    "ready",
+    "ready15",
+    "ready60",
+    "ready600",
+    "ready3600",
+    "alive",
+)
 SENDER_PIPELINE = (
     "webrtcbin name=peer bundle-policy=max-bundle "
     "videotestsrc is-live=true pattern=ball ! "
@@ -90,9 +100,7 @@ def encode_message(kind, sdp=None):
     if kind in ("offer", "answer"):
         validate_sdp(sdp)
         message = {"type": kind, "sdp": sdp}
-    elif kind in (
-        "stop", "done", "ready", "ready15", "ready60", "ready600", "ready3600", "alive"
-    ) and sdp is None:
+    elif kind in CONTROL_MESSAGES and sdp is None:
         message = {"type": kind}
     else:
         raise LabError("Ungültige Signaling-Nachricht")
@@ -110,17 +118,16 @@ def decode_message(raw, expected):
     except (ValueError, UnicodeError) as exc:
         raise LabError("Ungültiges Signaling-JSON") from exc
     # D10c v2: nur explizit erlaubte Kontrolltypen, keine generische SDP-Auswahl.
-    control = expected == ("alive", "stop")
-    if not isinstance(msg, dict) or (
-        msg.get("type") not in expected if control else msg.get("type") != expected
-    ):
+    if not isinstance(msg, dict):
         raise LabError("Unerwartete Signaling-Nachricht")
-    if control:
-        kind = msg["type"]
-        if msg.keys() != {"type"}:
+    if expected == ("alive", "stop"):
+        kind = msg.get("type")
+        if kind not in expected or msg.keys() != {"type"}:
             raise LabError("Unerwartete Signaling-Felder")
         encode_message(kind)
         return kind
+    if msg.get("type") != expected:
+        raise LabError("Unerwartete Signaling-Nachricht")
     sdp = msg.get("sdp")
     if msg.keys() != ({"type", "sdp"} if expected in ("offer", "answer") else {"type"}):
         raise LabError("Unerwartete Signaling-Felder")
