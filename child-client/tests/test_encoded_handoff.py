@@ -249,3 +249,27 @@ def test_payload_not_in_repr_or_receipt():
     receipt = handoff.commit_local(handoff.claim(handoff.token("audio")))
     assert receipt.size == len(unit.data)
     assert "PRIVATE_TEST_DATA" not in repr(receipt)
+
+
+def test_dispatch_does_not_call_sink_after_revoke():
+    clock = Clock()
+    handoff = gate(clock)
+    assert offer(handoff, clock, "video", video())
+    claim = handoff.claim(handoff.token("video"))
+    handoff.revoke()
+    calls = []
+    assert handoff.dispatch_local(claim, lambda *args: calls.append(args)) is None
+    assert calls == []
+
+
+def test_dispatch_passes_session_pts_and_payload_once():
+    clock = Clock()
+    handoff = gate(clock)
+    assert offer(handoff, clock, "video", video())
+    claim = handoff.claim(handoff.token("video"))
+    calls = []
+    assert handoff.dispatch_local(claim, lambda *args: calls.append(args)) is not None
+    assert handoff.dispatch_local(claim, lambda *args: calls.append(args)) is None
+    assert len(calls) == 1
+    assert calls[0][0].data == IDR
+    assert calls[0][1].session_pts_ns == 10_000
