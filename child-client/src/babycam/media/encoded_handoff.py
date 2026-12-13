@@ -249,10 +249,7 @@ class LocalEncodedHandoff:
                     path.skipped += 1
                     return False
                 path.waiting_idr = False
-            if (
-                len(path.queue) >= path.max_items
-                or path.bytes + len(unit.data) > path.max_bytes
-            ):
+            if len(path.queue) >= path.max_items or path.bytes + len(unit.data) > path.max_bytes:
                 self._close(path, "handoff_overflow")
                 return False
             path.queue.append(unit)

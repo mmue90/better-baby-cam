@@ -40,9 +40,7 @@ class HandoffProbe:
             worker.start()
 
     def offer(self, kind, unit, source_observed_ns):
-        if not self.gate.offer(
-            self.gate.token(kind), unit, source_observed_ns=source_observed_ns
-        ):
+        if not self.gate.offer(self.gate.token(kind), unit, source_observed_ns=source_observed_ns):
             report = self.gate.report()[kind]
             if report["fault"] or report["closed"]:
                 raise TimingError(report["fault"] or "handoff_closed")
