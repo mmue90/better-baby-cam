@@ -1,4 +1,4 @@
-# D10c – echte Medien zum Android-Empfänger (Alpha 18)
+# D10c – echte Medien zum Android-Empfänger (Alpha 19)
 
 Stand 13.12.2026. Implementierter erster isolierter Laborpfad, CI und Geräteprüfung offen. Nutzerentscheidung: kein lokaler Decoder auf dem Pi erforderlich. D10b.4a/.4b als Abnahme ersetzt, PR #72 geschlossen. Bestehende D10b.1–3 und synthetischer A3c Alpha 16 bleiben Regressionen.
 
@@ -13,7 +13,7 @@ Stand 13.12.2026. Implementierter erster isolierter Laborpfad, CI und Gerätepr�
 
 ## Geräteprüfung
 
-Erst nach erfolgreicher CI, Merge und erfolgreichem Android-Prerelease Alpha 18. Bestehende PKI bleibt; vorhandene Dienste auf dem Pi kontrolliert stoppen; Labor ohne Kind, Kamera auf Testobjekt, Mikrofon nur Testgeräusche. PC aktualisieren und child-client synchronisieren, APK aktualisieren. Aus child-client (PHONE_IP wie bisher setzen):
+Erst nach erfolgreicher CI, Merge und erfolgreichem Android-Prerelease Alpha 19. Bestehende PKI bleibt; vorhandene Dienste auf dem Pi kontrolliert stoppen; Labor ohne Kind, Kamera auf Testobjekt, Mikrofon nur Testgeräusche. PC aktualisieren und child-client synchronisieren, APK aktualisieren. Aus child-client (PHONE_IP wie bisher setzen):
 
 ```bash
 bash scripts/test_android_real.sh --confirm-real-media \
@@ -33,3 +33,6 @@ Native Peer-Verhandlung, tatsächliches SPS-Profil, Android-Decoder-Level, Timin
 
 
 13.12.2026 – Alpha 18 Geräteversuch (babycam-D10c.URXFb3qS.log): mTLS/ALPN/Client-Pin erfolgreich; tatsächliches SPS 42c028 (Constrained Baseline Level 4.0) bestätigt. ICE_BIND/RTP_PRIME → REAL_PRIME_RTP_TIMEOUT, je 0 Vorlauf-/freigegebene RTP-Ereignisse, kein Gate-Fehler, Cleanup bestätigt, Exit 1. Android Offer (IllegalArgumentException), Audio Starts=0. Offer nicht erzeugt; kein Nachweis zur Android-Level-Kompatibilität. Plausibler, nicht nachgewiesener Grund: interne WebRTC-Blockierung am bisherigen sink-Pad vor dessen Datenprobe. Korrektur: benannte RTP-Capsfilter und Gate auf direkt verbundenem vorgelagertem src-Pad, CAPS/Events unverändert, identische PTS-/READY-/Widerrufsprüfung. Bei Timeout skalare appsrc-/Caps-/Blocking-Diagnose vor Cleanup. Native CI-Regression mit künstlicher IDR/Stille in Ubuntu/Trixie prüft tatsächlichen RTP-Vorlauf, beide aktuellen Caps und null zugelassene Ereignisse; keine Kamera, kein Mikrofon, kein Netzempfänger. WebRTC-CI-Trigger auf realen Pfad erweitert. CI und Pi-Wiederholung offen; keine Änderung an Android Alpha 18, PKI oder Sicherheitsgrenzen. Native Medienfreigabe und AV-Sync weiter nicht abgenommen.
+
+
+13.12.2026 – D10c Alpha 18 (nach PR #75) Gerätetest babycam-D10c.ybfjWinX.log: SPS 42c028, RTP-Vorlauf 28 Video-/1 Audiopaket verworfen, beide complete, Offer/Answer erreicht, null zugelassene RTP-Buffer, Cleanup bestätigt, Exit 1 REAL_SDP_LEVEL_TOO_LOW_OR_INVALID. Android Decoder-Angebot und Answer 42e01f (CB Level 3.1), ICE/DTLS-Fehler Folge des Senderabbruchs. Tatsächlicher Decoder-Level nicht aus WebRTC-Standardangebot ableitbar. Alpha 19 nur realer D10c-Empfänger: MediaCodec-Hardwarefähigkeiten für Baseline/CB Level >=4.0, exakt 1640×1232/25 FPS/3 Mbit/s (Profil-/Level-Liste, Format-, Rate- und Bitrateprüfung, kein Secure-/Tunneled-Zwang) ermitteln; native HardwareVideoDecoderFactory mit Namensfilter auf genau qualifizierte Decoder begrenzen, vorhandenen CB-Mode-1-Eintrag als Level 4.0 (42e028) vor nativer Answer-Erstellung deklarieren, keine SDP-Umschreibung oder unqualifizierter Software-/Hardware-Fallback. Strikte Prüfung Offer/Answer/versandfertige Answer; fehlende Hardwarefähigkeit oder erneutes niedrigeres Level führt vor Medienfreigabe zum kontrollierten Abbruch. Herstellerangaben sind noch kein praktischer Dekodiernachweis, auch die native WebRTC-Verhandlung ist offen. Synthetischer Modus unverändert, Pi-Sender/PKI/Geometrie unverändert, Android-Version 0.1.0-alpha.19. Regressionstests für Profil-/Level-/Factory-Vertrag, CI und Geräteprüfung offen. Referenzen: https://developer.android.com/reference/android/media/MediaCodecInfo.CodecCapabilities ; https://webrtc.googlesource.com/src/+/refs/heads/main/sdk/android/api/org/webrtc/HardwareVideoDecoderFactory.java ; https://webrtc.googlesource.com/src/+/refs/heads/main/sdk/android/src/java/org/webrtc/MediaCodecVideoDecoderFactory.java .
