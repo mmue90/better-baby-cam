@@ -56,6 +56,7 @@ class LocalReceipt:
 class _Path:
     def __init__(self, token, max_items, max_bytes):
         self.token = token
+        self.dispatch_lock = Lock()
         self.max_items = max_items
         self.max_bytes = max_bytes
         self.queue = deque()
@@ -78,7 +79,7 @@ class _Path:
 class LocalEncodedHandoff:
     """Nur vertrauenswürdige lokale Besitzer; kein Ersatz für Peer-Authentifizierung.
 
-    Keine externen Callbacks unter dem Schloss, kein Warten auf freien Platz.
+    Keine externen Callbacks unter dem Queue-Schloss, kein Warten auf freien Platz.
     Claim enthält keine Medien. Commit und Widerruf sind atomar gegeneinander.
     Die lokale Senke zählt und verwirft; appsrc benötigt eine eigene Ausgabebarriere.
     """
@@ -269,8 +270,12 @@ class LocalEncodedHandoff:
             return path.claim
 
     def commit_local(self, claim):
-        # Keine Nutzdaten verlassen diese lokale Senke. Nach Widerruf kann
-        # selbst ein zuvor ausgegebener Claim keine Ausgabe mehr veranlassen.
+        admitted = self._admit(claim)
+        return None if admitted is None else admitted[1]
+
+    def _admit(self, claim):
+        # Atomare Aufnahme in einen lokalen Consumer; kein nativer Aufruf
+        # unter dem kurzen Queue-Schloss.
         if not isinstance(claim, Claim):
             return None
         with self._lock:
@@ -288,7 +293,7 @@ class LocalEncodedHandoff:
             path.bytes -= len(unit.data)
             path.consumed += 1
             path.consumed_bytes += len(unit.data)
-            return LocalReceipt(
+            return unit, LocalReceipt(
                 unit.sequence,
                 unit.capture_ns - self._start,
                 unit.codec_pts_ns,
@@ -296,16 +301,51 @@ class LocalEncodedHandoff:
                 unit.clock_basis,
             )
 
+    def dispatch_local(self, claim, submit):
+        # Ausschließlich vertrauenswürdige lokale Decoder-Senke. Kein Netzwerk.
+        # Ein bereits zugelassener nativer Aufruf kann nicht zurückgerufen werden.
+        if not isinstance(claim, Claim):
+            return None
+        path = self._path(claim.token)
+        if path is None:
+            return None
+        with path.dispatch_lock:
+            admitted = self._admit(claim)
+            if admitted is None:
+                return None
+            unit, receipt = admitted
+            submit(unit, receipt)
+            return receipt
+
+    def finish_local(self, token, finish):
+        # Auch EOS benötigt eine gültige Freigabe und einen leeren Übergabepfad.
+        path = self._path(token)
+        if path is None:
+            return False
+        with path.dispatch_lock:
+            with self._lock:
+                now = self._now()
+                if now is None or path.closed or path.queue or path.claim:
+                    return False
+            finish()
+            return True
+
     def revoke_path(self, token):
-        with self._lock:
-            path = self._path(token)
-            if path is not None:
+        path = self._path(token)
+        if path is not None:
+            # Zuerst neue Ausgaben sperren, danach laufenden Dispatch abwarten.
+            with self._lock:
                 self._close(path)
+            with path.dispatch_lock:
+                pass
 
     def revoke(self):
         with self._lock:
             for path in self._paths.values():
                 self._close(path)
+        for path in self._paths.values():
+            with path.dispatch_lock:
+                pass
 
     def report(self):
         with self._lock:

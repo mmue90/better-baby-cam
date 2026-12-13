@@ -175,10 +175,10 @@ def probe_audio(seconds, device, channel, buffer_ms, barrier, stop, handoff=None
     return result
 
 
-def run_parallel(seconds, device, channel, buffer_ms, *, local_handoff=False):
+def run_parallel(seconds, device, channel, buffer_ms, *, local_handoff=False, local_rtp=False):
     from babycam.media.d10b_handoff_probe import HandoffProbe
 
-    handoff = HandoffProbe(seconds) if local_handoff else None
+    handoff = HandoffProbe(seconds, local_rtp=local_rtp) if local_handoff or local_rtp else None
     barrier = Barrier(2, timeout=10)
     stop = Event()
     results, errors = {}, {}
@@ -245,6 +245,17 @@ def run_parallel(seconds, device, channel, buffer_ms, *, local_handoff=False):
                 raise TimingError("handoff_source_count_mismatch")
             if path["consumed_bytes"] != results[kind]["bytes"]:
                 raise TimingError("handoff_source_bytes_mismatch")
+    decoder_report = handoff.decoder_reports if local_rtp else None
+    if local_rtp:
+        for kind in ("video", "audio"):
+            decoded = decoder_report[kind]
+            if (
+                decoded["submitted"] != results[kind]["count"]
+                or decoded["submitted_bytes"] != results[kind]["bytes"]
+                or not decoded["eos_confirmed"]
+                or not decoded["cleanup_confirmed"]
+            ):
+                raise TimingError("local_rtp_source_mismatch")
     overlap = min(video["last_capture_estimate_ns"], audio["last_capture_estimate_ns"]) - max(
         video["first_capture_estimate_ns"], audio["first_capture_estimate_ns"]
     )
@@ -263,6 +274,7 @@ def run_parallel(seconds, device, channel, buffer_ms, *, local_handoff=False):
         "av_sync_validated": False,
         "network_media_authorized": False,
         "local_handoff": handoff_report,
+        "local_rtp": decoder_report,
     }
 
 
@@ -273,11 +285,13 @@ def main():
     parser.add_argument("--buffer-ms", type=int, choices=(80, 160, 240), default=80)
     parser.add_argument("--seconds", type=int, choices=(10, 20, 30, 60), default=30)
     parser.add_argument("--confirm-local-capture", action="store_true", required=True)
-    parser.add_argument("--local-handoff", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--local-handoff", action="store_true")
+    mode.add_argument("--local-rtp", action="store_true")
     args = parser.parse_args()
     if os.geteuid() == 0:
         parser.error("Nicht als root ausführen")
-    stage = "D10b.3" if args.local_handoff else "D10b.2"
+    stage = "D10b.4a" if args.local_rtp else "D10b.3" if args.local_handoff else "D10b.2"
     print(f"{stage}: paralleler lokaler Test, keine Aufzeichnung oder Netzmedien", flush=True)
     try:
         result = run_parallel(
@@ -286,6 +300,7 @@ def main():
             args.channel,
             args.buffer_ms,
             local_handoff=args.local_handoff,
+            local_rtp=args.local_rtp,
         )
     except Exception as exc:
         reason = str(exc) if isinstance(exc, TimingError) else type(exc).__name__
