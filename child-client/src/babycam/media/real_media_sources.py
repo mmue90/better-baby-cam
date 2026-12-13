@@ -32,7 +32,7 @@ def probe_profile():
     from babycam.media.video_encoder import VideoEncoder
 
     with Camera() as camera:
-        encoder = VideoEncoder(camera)
+        encoder = VideoEncoder(camera, profile="constrained baseline")
         try:
             encoder.start()
             end = monotonic_ns() + 3 * SECOND
@@ -163,7 +163,9 @@ class RealSources:
 
         sequence = 0
         with Camera() as camera:
-            encoder = VideoEncoder(camera, trace_sensor_timestamps=True)
+            encoder = VideoEncoder(
+                camera, trace_sensor_timestamps=True, profile="constrained baseline"
+            )
             try:
                 encoder.start()
                 while not self.stop.is_set():

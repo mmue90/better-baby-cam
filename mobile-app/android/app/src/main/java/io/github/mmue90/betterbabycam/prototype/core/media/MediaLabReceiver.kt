@@ -146,6 +146,7 @@ internal class MediaLabReceiver(
         var candidateDiagnostic = ""
         val attemptResults = mutableListOf<String>()
         var answerDeadline = Long.MAX_VALUE
+        var sdpDiagnostic = ""
         var mediaDiagnostic = "Noch kein RTCStats-Report."
         var mediaMissing = ""
         var rateDiagnostic = ""
@@ -197,6 +198,7 @@ internal class MediaLabReceiver(
             answerDeadline = SystemClock.elapsedRealtime()+A3B_ANSWER_BUDGET_MS
             phase = "SDP-Offer-Prüfung"
             MediaLabSignaling.validateSdp(offer,address,"sendonly")
+            if(realMedia) sdpDiagnostic = "H264-Offer: " + h264ProfileDiagnostic(offer)
             progress("$stageLabel: authentifiziertes Offer, ICE/DTLS …")
             fun waitFor(predicate: () -> Boolean,ms: Long) {
                 val deadline = minOf(SystemClock.elapsedRealtime()+ms,answerDeadline)
@@ -216,6 +218,14 @@ internal class MediaLabReceiver(
                 val attemptEgl = if(previewContext == null) EglBase.create() else null
                 egl = attemptEgl
                 val decoderContext = previewContext ?: checkNotNull(attemptEgl).eglBaseContext
+                val decoderFactory = DefaultVideoDecoderFactory(decoderContext)
+                if(realMedia) {
+                    val profiles = decoderFactory.supportedCodecs.filter { it.name.equals("H264",true) }
+                        .mapNotNull { it.params["profile-level-id"] }
+                        .filter { it.matches(Regex("[0-9a-fA-F]{6}")) }.distinct().take(8)
+                    sdpDiagnostic = "H264-Offer: " + h264ProfileDiagnostic(offer) +
+                        "; Decoder-Angebot: " + profiles.joinToString(",").ifEmpty { "keines" }
+                }
                 val audioState = LabAudioPlayback()
                 playback = audioState
                 // Empfang über den normalen Medien-Lautstärkeregler statt
@@ -236,7 +246,7 @@ internal class MediaLabReceiver(
                             disableNetworkMonitor = false
                         })
                         .setAudioDeviceModule(adm)
-                        .setVideoDecoderFactory(DefaultVideoDecoderFactory(decoderContext))
+                        .setVideoDecoderFactory(decoderFactory)
                         .createPeerConnectionFactory().also { factory = it }
                 } finally {
                     // Factory besitzt die native Referenz; eigene Referenz freigeben.
@@ -262,16 +272,19 @@ internal class MediaLabReceiver(
                 fun setDescription(description: SessionDescription,remote: Boolean) {
                     val done = CountDownLatch(1)
                     val success = AtomicBoolean(false)
+                    val failure = AtomicReference<String?>(null)
                     val observer = object : SdpObserver {
                         override fun onCreateSuccess(sdp: SessionDescription) = Unit
                         override fun onCreateFailure(error: String) = Unit
                         override fun onSetSuccess() { success.set(true); done.countDown() }
-                        override fun onSetFailure(error: String) { done.countDown() }
+                        override fun onSetFailure(error: String) {
+                            failure.set(nativeSdpReason(error)); done.countDown()
+                        }
                     }
                     if(remote) connection.setRemoteDescription(observer,description)
                     else connection.setLocalDescription(observer,description)
                     waitFor({ done.count == 0L },8000)
-                    check(success.get())
+                    if(!success.get()) throw NativeSdpFailure("SET_" + (failure.get() ?: "UNKNOWN"))
                 }
                 phase = "SDP-Audioaufnahme deaktivieren"
                 connection.setAudioRecording(false)
@@ -284,16 +297,22 @@ internal class MediaLabReceiver(
                 attemptTrack.addSink(sink)
                 phase = "SDP-Answer erzeugen"
                 val answer = AtomicReference<SessionDescription?>()
+                val createFailure = AtomicReference<String?>(null)
                 val done = CountDownLatch(1)
                 connection.createAnswer(object : SdpObserver {
                     override fun onCreateSuccess(sdp: SessionDescription) { answer.set(sdp); done.countDown() }
-                    override fun onCreateFailure(error: String) { done.countDown() }
+                    override fun onCreateFailure(error: String) {
+                        createFailure.set(nativeSdpReason(error)); done.countDown()
+                    }
                     override fun onSetSuccess() = Unit
                     override fun onSetFailure(error: String) = Unit
                 },MediaConstraints())
                 waitFor({ done.count == 0L },8000)
+                val createdAnswer = answer.getAndSet(null)
+                    ?: throw NativeSdpFailure("CREATE_" + (createFailure.get() ?: "NO_ANSWER"))
+                if(realMedia) sdpDiagnostic += "; H264-Answer: " + h264ProfileDiagnostic(createdAnswer.description)
                 phase = "SDP-Local-Answer setzen"
-                setDescription(checkNotNull(answer.getAndSet(null)),false)
+                setDescription(createdAnswer,false)
                 phase = "ICE-Gathering"
                 waitFor({ connection.iceGatheringState() == PeerConnection.IceGatheringState.COMPLETE },10000)
                 phase = "SDP-Answer-Prüfung"
@@ -479,11 +498,13 @@ internal class MediaLabReceiver(
             } else
                     "$stageLabel fehlgeschlagen: $phase (" +
                         (mediaIssue?.name ?: when(e) {
+                            is NativeSdpFailure -> e.code
                             is MediaSdpException -> e.issue.name
                             is MediaStatsException -> e.issue.name
                             else -> e.javaClass.simpleName
                         }) +
-                        ")." + (if(e is MediaSdpException && phase == "SDP-Answer-Prüfung")
+                        ")." + (if(sdpDiagnostic.isNotEmpty()) "\n$sdpDiagnostic" else "") +
+                        (if(e is MediaSdpException && phase == "SDP-Answer-Prüfung")
                             " ICE-Callbacks: ${iceCallbacks.get()}; UDP-Lokaltest: " +
                                 (if(udpProbePassed) "OK" else "nicht bestätigt") +
                                 "; ohne Adaptermaske: " + (if(useUnfilteredIce) "ja." else "nein.") +
