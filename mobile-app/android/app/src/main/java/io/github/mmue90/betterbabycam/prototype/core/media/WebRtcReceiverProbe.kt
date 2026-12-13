@@ -53,10 +53,11 @@ internal object WebRtcReceiverProbe {
         },"babycam-ice-diagnostics").apply { isDaemon = true; start() }
         return true
     }
-    fun startMedia(context: Context,serverId: String,address: String,preview: LabVideoPreview? = null): Boolean {
+    fun startMedia(context: Context,serverId: String,address: String,preview: LabVideoPreview? = null,realMedia: Boolean = false): Boolean {
+        require(!realMedia || preview != null)
         if(!busy.compareAndSet(false,true)) return false
-        val receiver = MediaLabReceiver(context.applicationContext,preview)
-        val stage = if(preview == null) "A3b" else "A3c"
+        val receiver = MediaLabReceiver(context.applicationContext,preview,realMedia)
+        val stage = if(realMedia) "D10c" else if(preview == null) "A3b" else "A3c"
         media = receiver
         result = "$stage startet …"
         Thread({

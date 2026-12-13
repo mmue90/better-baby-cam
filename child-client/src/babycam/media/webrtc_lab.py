@@ -90,7 +90,7 @@ def encode_message(kind, sdp=None):
     if kind in ("offer", "answer"):
         validate_sdp(sdp)
         message = {"type": kind, "sdp": sdp}
-    elif kind in ("stop", "done") and sdp is None:
+    elif kind in ("stop", "done", "ready") and sdp is None:
         message = {"type": kind}
     else:
         raise LabError("Ungültige Signaling-Nachricht")
@@ -262,10 +262,10 @@ def normalize_default_ice_reference(gst, webrtc):
 
 
 class Peer:
-    def __init__(self, sender):
+    def __init__(self, sender, *, sender_pipeline=None):
         self.gst, self.rtc, self.sdp, self.glib = load_gst(sender)
         if sender:
-            self.pipeline = self.gst.parse_launch(SENDER_PIPELINE)
+            self.pipeline = self.gst.parse_launch(sender_pipeline or SENDER_PIPELINE)
             self.peer = self.pipeline.get_by_name("peer")
         else:
             self.pipeline = self.gst.Pipeline.new("receiver")
@@ -408,8 +408,8 @@ class Peer:
         kind = self.rtc.WebRTCSDPType.OFFER if kind == "offer" else self.rtc.WebRTCSDPType.ANSWER
         self.promise("set-remote-description", self.rtc.WebRTCSessionDescription.new(kind, msg))
 
-    def local(self, kind):
-        if kind == "offer":
+    def local(self, kind, *, wait_caps=True):
+        if kind == "offer" and wait_caps:
             self.wait(
                 lambda: all(
                     self.peer.get_static_pad(f"sink_{i}").get_current_caps() is not None

@@ -1,0 +1,267 @@
+"""D10c: echte Quellen, begrenzte Übergabe; kein Decoder im Kinderclient."""
+
+from queue import Empty
+from threading import Event, Lock, Thread
+from time import monotonic_ns
+
+from babycam.media.component_health import ComponentGeneration
+from babycam.media.d10b_clock import SECOND, TimingError, sample_clocks
+from babycam.media.d10b_sources import validate_video_au
+from babycam.media.encoded_handoff import (
+    AUDIO_CLOCK,
+    VIDEO_CLOCK,
+    EncodedUnit,
+    LocalEncodedHandoff,
+)
+from babycam.media.gst_opus import FRAME_NS
+from babycam.media.pcm_handoff import BLOCK_SAMPLES
+from babycam.media.real_media_profile import opus_packet_samples, sps_profile
+from babycam.media.webrtc_lab import LabError
+
+LIMITS = {"video": (4, 4 * 1024**2), "audio": (8, 32 * 1024)}
+
+
+def check_capacity(items, size, incoming, max_items, max_bytes):
+    if items >= max_items or size + incoming > max_bytes:
+        raise LabError("REAL_APPSRC_FULL")
+
+
+def probe_profile():
+    # Nur SPS-Profil ermitteln; kein AU an eine Netzwerkpipeline übergeben.
+    from babycam.media.camera import Camera
+    from babycam.media.video_encoder import VideoEncoder
+
+    with Camera() as camera:
+        encoder = VideoEncoder(camera)
+        try:
+            encoder.start()
+            end = monotonic_ns() + 3 * SECOND
+            while monotonic_ns() < end:
+                try:
+                    frame = encoder.read(timeout=0.2)
+                except Empty:
+                    continue
+                profile = sps_profile(frame)
+                break
+            else:
+                raise LabError("REAL_PROFILE_TIMEOUT")
+        finally:
+            encoder.stop()
+    if not camera.cleanup_safe:
+        raise LabError("REAL_PROFILE_CLEANUP")
+    return profile
+
+
+class RealSources:
+    def __init__(self, peer, profile, device, channel, buffer_ms, network_open):
+        self.peer = peer
+        self.profile = profile
+        self.device = device
+        self.channel = channel
+        self.buffer_ms = buffer_ms
+        self.network_open = network_open
+        self.stop = Event()
+        self.lock = Lock()
+        self.errors = {}
+        self.counts = {"video": 0, "audio": 0}
+        self.last = {}
+        self.cleaned = set()
+        self.gate = LocalEncodedHandoff(
+            epoch=1,
+            video_generation=ComponentGeneration(1, 1),
+            audio_generation=ComponentGeneration(1, 1),
+            lease_ns=50 * SECOND,
+        )
+        self.started = monotonic_ns()
+        self.workers = [
+            Thread(target=self._run, args=(kind, action), daemon=True, name="real-" + kind)
+            for kind, action in (("video", self._video), ("audio", self._audio))
+        ]
+
+    def _run(self, kind, action):
+        try:
+            action()
+            with self.lock:
+                self.cleaned.add(kind)
+        except Exception as exc:
+            with self.lock:
+                self.errors[kind] = (
+                    str(exc) if isinstance(exc, (LabError, TimingError)) else type(exc).__name__
+                )
+                print("D10c source failure: " + kind + " " + self.errors[kind], flush=True)
+            self.network_open.clear()
+            self.stop.set()
+
+    def start(self):
+        for worker in self.workers:
+            worker.start()
+
+    def check(self):
+        with self.lock:
+            if self.errors:
+                raise LabError("REAL_SOURCE_FAILED")
+            now = monotonic_ns()
+            if now - self.started > 7 * SECOND and len(self.last) != 2:
+                raise LabError("REAL_SOURCE_START_TIMEOUT")
+            if any(now - timestamp > 500_000_000 for timestamp in self.last.values()):
+                raise LabError("REAL_SOURCE_STALE")
+
+    def _submit(self, kind, unit, receipt):
+        if self.stop.is_set():
+            return
+        if not self.network_open.is_set():
+            raise LabError("REAL_REVOKED")
+        gst = self.peer.gst
+        src = self.peer.pipeline.get_by_name(kind + "_encoded")
+        items, size = LIMITS[kind]
+        check_capacity(
+            src.get_property("current-level-buffers"),
+            src.get_property("current-level-bytes"),
+            len(unit.data),
+            items,
+            size,
+        )
+        buffer = gst.Buffer.new_allocate(None, len(unit.data), None)
+        if buffer.fill(0, unit.data) != len(unit.data):
+            raise LabError("REAL_BUFFER_COPY")
+        buffer.pts = buffer.dts = receipt.session_pts_ns
+        buffer.duration = unit.duration_ns
+        if kind == "video" and not unit.keyframe:
+            buffer.set_flags(gst.BufferFlags.DELTA_UNIT)
+        if self.stop.is_set():
+            return
+        if not self.network_open.is_set():
+            raise LabError("REAL_REVOKED")
+        if src.emit("push-buffer", buffer) != gst.FlowReturn.OK:
+            raise LabError("REAL_PUSH")
+        with self.lock:
+            self.counts[kind] += 1
+            self.last[kind] = monotonic_ns()
+
+    def _offer(self, kind, unit, observed):
+        if self.stop.is_set():
+            return
+        token = self.gate.token(kind)
+        if not self.gate.offer(token, unit, source_observed_ns=observed):
+            if not self.stop.is_set():
+                fault = self.gate.report()[kind]["fault"]
+                raise LabError(fault or "REAL_HANDOFF_REJECTED")
+            return
+        claim = self.gate.claim(token)
+        if claim is None:
+            if not self.stop.is_set():
+                raise LabError("REAL_CLAIM")
+            return
+        # Der zusätzliche RTP-Pad-Gate bleibt unabhängig vom Übergabevertrag.
+        if self.gate.dispatch_local(claim, lambda u, r: self._submit(kind, u, r)) is None:
+            if not self.stop.is_set():
+                raise LabError("REAL_DISPATCH")
+
+    def _video(self):
+        from babycam.media.camera import Camera
+        from babycam.media.video_encoder import VideoEncoder
+
+        sequence = 0
+        with Camera() as camera:
+            encoder = VideoEncoder(camera, trace_sensor_timestamps=True)
+            try:
+                encoder.start()
+                while not self.stop.is_set():
+                    try:
+                        frame = encoder.read(timeout=0.2)
+                    except Empty:
+                        continue
+                    if self.stop.is_set():
+                        break
+                    idr = validate_video_au(frame, first=sequence == 0)
+                    if idr and sps_profile(frame) != self.profile:
+                        raise LabError("REAL_PROFILE_CHANGED")
+                    clock = sample_clocks()
+                    low, high = clock.map_sensor(frame.sensor_timestamp_ns)
+                    unit = EncodedUnit(
+                        sequence,
+                        frame.timestamp_us * 1000,
+                        40_000_000,
+                        (low + high) // 2,
+                        clock.after_ns,
+                        VIDEO_CLOCK,
+                        frame.data,
+                        frame.keyframe,
+                        low,
+                        high,
+                    )
+                    self._offer("video", unit, clock.after_ns)
+                    sequence += 1
+            finally:
+                encoder.stop()
+        if not camera.cleanup_safe:
+            raise LabError("REAL_CAMERA_CLEANUP")
+
+    def _audio(self):
+        from babycam.media.audio_health import AudioHealth
+        from babycam.media.d10b_alsa_clock import AlsaClockCapture
+        from babycam.media.gst_opus import GstOpusPipeline
+        from babycam.media.pcm_handoff import PcmBlock
+
+        pipeline = GstOpusPipeline()
+        sequence = sample_index = 0
+        first_capture = None
+        try:
+            pipeline.start()
+            with AlsaClockCapture(self.device, self.channel, buffer_ms=self.buffer_ms) as source:
+                health = AudioHealth()
+                while not self.stop.is_set():
+                    samples, timing = source.read()
+                    if self.stop.is_set():
+                        break
+                    health.observe(samples)
+                    health.check()
+                    if first_capture is None:
+                        first_capture = timing.estimated_start_ns
+                    pipeline.push(PcmBlock(1, sample_index, samples.tobytes()))
+                    sample_index += BLOCK_SAMPLES
+                    del samples
+                    for _ in range(4):
+                        if self.stop.is_set():
+                            break
+                        packet = pipeline.pull_encoded()
+                        if packet is None:
+                            break
+                        opus_packet_samples(packet.data)
+                        if packet.pcm_origin_ns != 0:
+                            raise LabError("REAL_OPUS_ORIGIN")
+                        # 960 kodierte Samples pro Paket; RTP-Abstand 20 ms.
+                        # Gemeinsamer Start aus ALSA-Schätzung, nicht kalibrierte ADC-Zeit.
+                        received = monotonic_ns()
+                        unit = EncodedUnit(
+                            sequence,
+                            packet.info.pts,
+                            FRAME_NS,
+                            first_capture + sequence * FRAME_NS,
+                            received,
+                            AUDIO_CLOCK,
+                            packet.data,
+                        )
+                        self._offer("audio", unit, timing.received_ns)
+                        sequence += 1
+        finally:
+            pipeline.close()
+
+    def close(self):
+        self.stop.set()
+        self.network_open.clear()
+        self.gate.revoke()
+        deadline = monotonic_ns() + 3 * SECOND
+        for worker in self.workers:
+            if worker.ident is not None:
+                worker.join(max(0, (deadline - monotonic_ns()) / SECOND))
+        if any(worker.is_alive() for worker in self.workers):
+            raise LabError("REAL_SOURCE_CLEANUP_TIMEOUT")
+        with self.lock:
+            print(
+                f"D10c source pushes: video={self.counts['video']} audio={self.counts['audio']}",
+                flush=True,
+            )
+            if self.errors or self.cleaned != {"video", "audio"}:
+                raise LabError("REAL_SOURCE_CLEANUP_UNVERIFIED")
+        print("D10c source cleanup confirmed", flush=True)

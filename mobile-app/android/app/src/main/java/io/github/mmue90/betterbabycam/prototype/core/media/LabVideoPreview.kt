@@ -27,7 +27,8 @@ import java.util.concurrent.atomic.AtomicReference
 
 // Je explizitem A3c-Test genau eine Vorschau. UI/EGL-Initialisierung und
 // Freigabe auf Main; Peer/Decoder werden auf dem bestehenden Worker verwaltet.
-internal class LabVideoPreview(private val context: Context) {
+internal class LabVideoPreview(private val context: Context,private val realMedia: Boolean = false) {
+    private val stageLabel = if(realMedia) "D10c" else "A3c"
     private val main = Handler(Looper.getMainLooper())
     private val gate = LabMediaFreshness { SystemClock.elapsedRealtime() }
     private val closed = AtomicBoolean(false)
@@ -56,7 +57,7 @@ internal class LabVideoPreview(private val context: Context) {
         val pad = (12 * resources.displayMetrics.density).toInt()
         setPadding(pad,pad,pad,pad)
         addView(TextView(context).apply {
-            text = "Nur synthetischer Testball und Testton – keine echte Überwachung."
+            text = if(realMedia) "Reale Kamera und Mikrofon – beaufsichtigter Labortest ohne Kind. Keine Überwachung." else "Nur synthetischer Testball und Testton – keine echte Überwachung."
         })
         val screenHeight = resources.configuration.screenHeightDp
         val previewHeight = if(screenHeight > 0) (screenHeight / 3).coerceIn(100,240) else 240
@@ -91,7 +92,7 @@ internal class LabVideoPreview(private val context: Context) {
             }
             if(gate.isLive() && surfaceReady.get()) {
                 cover.visibility = View.GONE
-                status.text = "LIVE · synthetisch · Medienfortschritt bestätigt"
+                status.text = if(realMedia) "LIVE · reale Labormedien · Medienfortschritt bestätigt" else "LIVE · synthetisch · Medienfortschritt bestätigt"
                 status.setTextColor(0xFF3B82F6.toInt())
             } else {
                 cover.visibility = View.VISIBLE
@@ -176,8 +177,8 @@ internal class LabVideoPreview(private val context: Context) {
         main.post {
             result.text = text
             val message = when {
-                text.startsWith("A3c: 15-s-Labortest erfolgreich") -> "Test erfolgreich beendet"
-                text.startsWith("A3c abgebrochen") -> "Test abgebrochen"
+                text.startsWith("$stageLabel: 15-s-Labortest erfolgreich") -> "Test erfolgreich beendet"
+                text.startsWith("$stageLabel abgebrochen") -> "Test abgebrochen"
                 else -> "Test fehlgeschlagen"
             }
             hide("Kein Livebild\n$message")
