@@ -7,7 +7,7 @@ Stand 09.12.2026. D9e teilweise bestanden, für Fortsetzung ausreichend; D9d zur
 | Stufe | Inhalt | Stand |
 |---|---|---|
 | D10a | Synthetischer H.264-/Opus-WebRTC-Transport, lokaler und direkter Zwei-Host-Labortest | Implementiert; native CI bestanden, Pi/WLAN offen |
-| D10b | Begrenzte Übergabe tatsächlicher kodierter H.264-AUs und Opus-Pakete, Zeitbasis, Start/Stopp und Schlüsselbild | D10b.1 lokale Quellenprüfung: CI/Pi bestanden; restliche Stufen offen |
+| D10b | Begrenzte Übergabe tatsächlicher kodierter H.264-AUs und Opus-Pakete, Zeitbasis, Start/Stopp und Schlüsselbild | D10b.1 und D10b.2 Diagnose: CI/Pi bestanden; Zeitvertrag/weitere Stufen offen |
 | D10c | Echte Medien mit IPC-v5-Ereignissteuerung, authentifizierte Sitzungsfreigabe und unabhängige Fehlerpfade | Offen |
 | D10d | Zwei autorisierte Empfänger (R21), getrennte Warteschlangen, kein zweiter Encoder, Ressourcen/Fehler | Offen |
 | D10e | Empfängerinteroperabilität, Alarmregel, Latenz, AV-Sync, Netz-/Sicherheitsregression | Offen |
@@ -129,3 +129,9 @@ Nächster Schritt: mindestens einen weiteren unveränderten gemeinsamen 15-s-Lau
 
 
 13.12.2026 – D10b.2: parallele lokale Zeitdiagnose mit versionsgebundener Sensor-/Encoder-PTS-Zuordnung und separatem ALSA-MONOTONIC-Ringpositionspfad implementiert. Keine validierte AV-Synchronität oder reale Netzfreigabe. CI und Pi-Prüfung offen; siehe [CHILD_WEBRTC_D10B.md](CHILD_WEBRTC_D10B.md).
+
+
+13.12.2026 – D10b.2 parallele Gerätezeitdiagnose bestanden (babycam-D10b-timing.log, Shell-Exit 0 laut Nutzer; Merge PR #68 / 9fb666c50b07, Python CI #983 und License/SBOM #77 erfolgreich). Video: 747 AUs, 30 IDR, 25,005 fps, 9.336.140 Byte, max. AU 60.034 Byte, max. PTS-/Empfangslücke 40,009/45,139315 ms. SensorTimestamp minus Encoder-PTS konstant 2571682363000 ns; BOOTTIME-MONOTONIC-Intervallgrenzen über Lauf -3229 bis 49323 ns, maximale Klammerbreite 51771 ns (Uhrenumrechnung, keine Sensorlatenzgrenze). Sensor bis kodierter Consumer 60,027436–69,284087 ms. Audio: 1500 PCM-Blöcke/1499 Opus-Pakete, 50,011/s, 113101 Byte, kein Clipping, max. PTS-/Empfangslücke 20/82,389962 ms; ALSA avail 40–1370 Frames, Status bis Read 0,094635–1,549578 ms. Residuen gegen nominalen Sampleindex -154431 bis +26728 ns (Spannweite 181159 ns), Endresiduum -120171 ns; kein Nachweis physischer Drift/ADC-Genauigkeit. Erstes Opus-Paket PTS 0, Metadaten-Dauer 13,5 ms, danach 20 ms; PCM nominal 30 s, Summe gemeldeter Opus-Dauern 29,9735 s. Ursache/Clipping/Codec-Lookahead und RTP-Zeitabbildung separat prüfen, keine 6,5-ms-Korrektur allein aus Befund ableiten. Geschätzter Audio-Beginn 244,08634 ms vor Video; Überlappung 29,735793489 s. Beide Cleanups bestätigt. Prozess 32,866932279 s Wandzeit, 23,038266398 s CPU-Zeit, 70,1 % eines Kerns, Peak-RSS 73484 KiB (71,76 MiB); nicht gesamte Systemlast, keine thermische/Langzeitmessung. Keine AV-Sync-/Produktabnahme, keine echten Netzmedien. D10b.2 Diagnose bestanden; gemeinsamer Zeitstempelvertrag vorgeschlagen, Umsetzung/Validierung offen.
+
+
+13.12.2026 – D10b.3: einmaliger lokaler Übergabevertrag, begrenzte separate H.264-/Opus-Queues, Claim/Commit und Widerruf, gemeinsame Zeitmetadaten und optionaler paralleler Geräte-Drain implementiert. Keine IPC-/Peer-/Netzfreigabe, keine validierte AV-Synchronität. CI/Pi offen; [CHILD_WEBRTC_D10B.md](CHILD_WEBRTC_D10B.md).
