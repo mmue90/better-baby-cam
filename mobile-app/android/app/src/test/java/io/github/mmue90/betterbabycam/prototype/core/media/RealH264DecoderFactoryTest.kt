@@ -31,7 +31,7 @@ class RealH264DecoderFactoryTest {
         }
         fun codec(profile: String,mode: String = "1") = VideoCodecInfo("H264",hashMapOf(
             "profile-level-id" to profile,"packetization-mode" to mode,"level-asymmetry-allowed" to "1"
-        ))
+        ), mutableListOf())
         val original = codec("42e01f")
         val factory = RealH264DecoderFactory(delegate,original)
         assertEquals("42e028",factory.supportedCodecs.single().params["profile-level-id"])

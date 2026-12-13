@@ -72,7 +72,7 @@ internal class RealH264DecoderFactory(
     private val params = baseline.params.toMap() + ("profile-level-id" to LEVEL4_PROFILE)
 
     override fun getSupportedCodecs(): Array<VideoCodecInfo> =
-        arrayOf(VideoCodecInfo("H264",params.toMutableMap()))
+        arrayOf(VideoCodecInfo("H264",params.toMutableMap(), mutableListOf()))
 
     override fun createDecoder(info: VideoCodecInfo): VideoDecoder? {
         // Kein Rückfall auf ungeprüfte Decoder oder ein anderes Codec-Profil.
