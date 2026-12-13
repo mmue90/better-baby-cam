@@ -98,8 +98,7 @@ def prime_rtp(peer, gate, video, audio):
 
     def drained():
         return gate.primed() and all(
-            peer.pipeline.get_by_name(kind + "_encoded").get_property("current-level-buffers")
-            == 0
+            peer.pipeline.get_by_name(kind + "_encoded").get_property("current-level-buffers") == 0
             for kind in ("video", "audio")
         )
 
