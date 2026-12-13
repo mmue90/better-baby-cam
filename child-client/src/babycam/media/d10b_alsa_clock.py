@@ -85,6 +85,7 @@ class AlsaClockCapture:
         self.buffer_frames = buffer_ms * 48
         self.handle = C.c_void_p()
         self.lib = None
+        self.started = False
 
     def __enter__(self):
         self.lib = load_alsa()
@@ -95,6 +96,7 @@ class AlsaClockCapture:
             self._configure()
             checked(lib.snd_pcm_prepare(handle), "prepare")
             checked(lib.snd_pcm_start(handle), "start")
+            self.started = True
         except BaseException:
             self.close()
             raise
@@ -112,12 +114,8 @@ class AlsaClockCapture:
             checked(lib.snd_pcm_hw_params_set_format(handle, hw, fmt), "format")
             checked(lib.snd_pcm_hw_params_set_channels(handle, hw, 2), "channels")
             checked(lib.snd_pcm_hw_params_set_rate(handle, hw, 48000, 0), "rate")
-            checked(
-                lib.snd_pcm_hw_params_set_period_size(handle, hw, BLOCK_FRAMES, 0), "period"
-            )
-            checked(
-                lib.snd_pcm_hw_params_set_buffer_size(handle, hw, self.buffer_frames), "buffer"
-            )
+            checked(lib.snd_pcm_hw_params_set_period_size(handle, hw, BLOCK_FRAMES, 0), "period")
+            checked(lib.snd_pcm_hw_params_set_buffer_size(handle, hw, self.buffer_frames), "buffer")
             checked(lib.snd_pcm_hw_params(handle, hw), "hw_apply")
         finally:
             lib.snd_pcm_hw_params_free(hw)
@@ -147,9 +145,7 @@ class AlsaClockCapture:
         while frames < BLOCK_FRAMES:
             if monotonic_ns() >= deadline:
                 raise TimingError("alsa_read_timeout")
-            result = lib.snd_pcm_readi(
-                handle, C.byref(data, frames * 8), BLOCK_FRAMES - frames
-            )
+            result = lib.snd_pcm_readi(handle, C.byref(data, frames * 8), BLOCK_FRAMES - frames)
             if result in (0, -errno.EAGAIN):
                 checked(lib.snd_pcm_wait(handle, 50), "wait")
                 continue
@@ -164,9 +160,7 @@ class AlsaClockCapture:
         if lib.snd_pcm_state(handle) != 3 or not 0 <= stamp.nsec < SECOND:
             raise TimingError("alsa_status_state")
         status = stamp.sec * SECOND + stamp.nsec
-        estimated = estimate_pcm_start(
-            status, avail.value, frames, self.buffer_frames, received
-        )
+        estimated = estimate_pcm_start(status, avail.value, frames, self.buffer_frames, received)
         timing = CaptureTiming(status, avail.value, received, estimated)
         return decode_stereo(data.raw, self.channel), timing
 
@@ -175,8 +169,10 @@ class AlsaClockCapture:
             return
         handle, self.handle = self.handle, C.c_void_p()
         try:
-            checked(self.lib.snd_pcm_drop(handle), "drop")
+            if self.started:
+                checked(self.lib.snd_pcm_drop(handle), "drop")
         finally:
+            self.started = False
             checked(self.lib.snd_pcm_close(handle), "close")
 
     def __exit__(self, *exc):

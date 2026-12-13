@@ -3,9 +3,10 @@
 import argparse
 import json
 import os
+import resource
 from queue import Empty
 from threading import Barrier, Event, Thread
-from time import monotonic_ns
+from time import monotonic_ns, process_time_ns
 
 from babycam.common.video_format import VIDEO_FPS
 from babycam.media.d10b_clock import SECOND, Range, TimingError, sample_clocks, sample_time_ns
@@ -172,7 +173,9 @@ def run_parallel(seconds, device, channel, buffer_ms):
             daemon=True,
         ),
     ]
-    deadline = monotonic_ns() + (seconds + 20) * SECOND
+    run_started = monotonic_ns()
+    cpu_started = process_time_ns()
+    deadline = run_started + (seconds + 20) * SECOND
     for worker in workers:
         worker.start()
     for worker in workers:
@@ -189,7 +192,13 @@ def run_parallel(seconds, device, channel, buffer_ms):
     )
     if overlap < (seconds - 2) * SECOND:
         raise TimingError("parallel_overlap_low")
+    elapsed_ns = monotonic_ns() - run_started
+    cpu_ns = process_time_ns() - cpu_started
     return {
+        "process_wall_ns": elapsed_ns,
+        "process_cpu_ns": cpu_ns,
+        "process_cpu_percent_one_core": round(100 * cpu_ns / elapsed_ns, 1),
+        "process_peak_rss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
         "video": video,
         "audio": audio,
         "estimated_overlap_ns": overlap,

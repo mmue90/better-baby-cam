@@ -1,8 +1,9 @@
 """D10b.2: lokale Zeitkorrelation, ausdrücklich keine freigegebene AV-Zeitbasis."""
 
+import time
 from dataclasses import dataclass
 from threading import Lock
-from time import CLOCK_BOOTTIME, clock_gettime_ns, monotonic_ns
+from time import monotonic_ns
 
 SECOND = 1_000_000_000
 AUDIO_RATE = 48_000
@@ -79,7 +80,7 @@ class ClockBracket:
 
 def sample_clocks():
     before = monotonic_ns()
-    boot = clock_gettime_ns(CLOCK_BOOTTIME)
+    boot = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
     return ClockBracket(before, boot, monotonic_ns())
 
 
