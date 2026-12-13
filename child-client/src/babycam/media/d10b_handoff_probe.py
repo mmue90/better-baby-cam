@@ -56,7 +56,8 @@ class HandoffProbe:
                     claim = self.gate.claim(token)
                     if claim is None:
                         if decoder is not None and self.normal_end:
-                            decoder.finish()
+                            if not self.gate.finish_local(token, decoder.finish):
+                                raise TimingError("local_rtp_finish_revoked")
                         break
                     if decoder is None:
                         self.gate.commit_local(claim)

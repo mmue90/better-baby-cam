@@ -317,6 +317,19 @@ class LocalEncodedHandoff:
             submit(unit, receipt)
             return receipt
 
+    def finish_local(self, token, finish):
+        # Auch EOS benötigt eine gültige Freigabe und einen leeren Übergabepfad.
+        path = self._path(token)
+        if path is None:
+            return False
+        with path.dispatch_lock:
+            with self._lock:
+                now = self._now()
+                if now is None or path.closed or path.queue or path.claim:
+                    return False
+            finish()
+            return True
+
     def revoke_path(self, token):
         path = self._path(token)
         if path is not None:
