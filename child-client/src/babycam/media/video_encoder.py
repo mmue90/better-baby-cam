@@ -5,16 +5,21 @@ from importlib.metadata import PackageNotFoundError, version
 from queue import Empty, Full, Queue
 from threading import Event
 
+from babycam.media.d10b_clock import SensorTimestampMatcher, TimingError
+
 
 @dataclass(frozen=True)
 class EncodedFrame:
     data: bytes
     timestamp_us: int
     keyframe: bool
+    sensor_timestamp_ns: int | None = None
 
 
 class VideoEncoder:
-    def __init__(self, camera, queue_size=8, *, detach_before_stop=True):
+    def __init__(
+        self, camera, queue_size=8, *, detach_before_stop=True, trace_sensor_timestamps=False
+    ):
         if queue_size < 1:
             raise ValueError("Queue muss begrenzt und positiv sein")
         self.camera = camera
@@ -24,6 +29,7 @@ class VideoEncoder:
         self._accepting = Event()
         self._broken = False
         self._detach_before_stop = detach_before_stop
+        self._trace_sensor_timestamps = trace_sensor_timestamps
 
     def _validated_registry(self):
         # Nur die auf Zielhardware geprüfte Picamera2-Version zulassen.
@@ -51,7 +57,7 @@ class VideoEncoder:
             raise RuntimeError("Encoderfehler: Medienprozess neu starten")
         if self._encoder is not None:
             raise RuntimeError("Encoder bereits aktiv")
-        if self._detach_before_stop:
+        if self._detach_before_stop or self._trace_sensor_timestamps:
             self._validated_registry()
         from picamera2.encoders import H264Encoder
         from picamera2.outputs import Output
@@ -59,6 +65,7 @@ class VideoEncoder:
         self._clear()
         self.failed.clear()
         owner = self
+        matcher = SensorTimestampMatcher() if self._trace_sensor_timestamps else None
 
         class QueueOutput(Output):
             def outputframe(self, frame, keyframe=True, timestamp=None, packet=None, audio=False):
@@ -68,13 +75,29 @@ class VideoEncoder:
                 try:
                     if audio or timestamp is None or len(frame) > 2 * 1024 * 1024:
                         raise ValueError("Ungültiger Encoderframe")
+                    sensor_ns = matcher.take(int(timestamp)) if matcher is not None else None
                     owner.frames.put_nowait(
-                        EncodedFrame(bytes(frame), int(timestamp), bool(keyframe))
+                        EncodedFrame(bytes(frame), int(timestamp), bool(keyframe), sensor_ns)
                     )
-                except (Full, ValueError, TypeError):
+                except (Full, ValueError, TypeError, TimingError):
                     owner.failed.set()
 
-        encoder = H264Encoder(bitrate=3000000, repeat=True, iperiod=25, profile="baseline")
+        encoder_type = H264Encoder
+        if matcher is not None:
+            # Nur der lokale Zeitdiagnose-Lauf nutzt den versionsgebundenen Hook.
+            # Die native Zeitstempelerzeugung selbst bleibt unverändert.
+            class TracedEncoder(H264Encoder):
+                def _timestamp(self, request):
+                    pts = super()._timestamp(request)
+                    try:
+                        matcher.record(pts, int(request.get_metadata()["SensorTimestamp"]))
+                    except Exception:
+                        # Keine Exception aus dem nativen Kamera-Callback propagieren.
+                        owner.failed.set()
+                    return pts
+
+            encoder_type = TracedEncoder
+        encoder = encoder_type(bitrate=3000000, repeat=True, iperiod=25, profile="baseline")
         self._encoder = encoder
         self._accepting.set()
         try:

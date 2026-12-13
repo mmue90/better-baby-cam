@@ -7,7 +7,7 @@ Stand 09.12.2026. D9e teilweise bestanden, für Fortsetzung ausreichend; D9d zur
 | Stufe | Inhalt | Stand |
 |---|---|---|
 | D10a | Synthetischer H.264-/Opus-WebRTC-Transport, lokaler und direkter Zwei-Host-Labortest | Implementiert; native CI bestanden, Pi/WLAN offen |
-| D10b | Begrenzte Übergabe tatsächlicher kodierter H.264-AUs und Opus-Pakete, Zeitbasis, Start/Stopp und Schlüsselbild | D10b.1 lokale Quellenprüfung implementiert; CI/Pi offen, restliche Stufen offen |
+| D10b | Begrenzte Übergabe tatsächlicher kodierter H.264-AUs und Opus-Pakete, Zeitbasis, Start/Stopp und Schlüsselbild | D10b.1 lokale Quellenprüfung: CI/Pi bestanden; restliche Stufen offen |
 | D10c | Echte Medien mit IPC-v5-Ereignissteuerung, authentifizierte Sitzungsfreigabe und unabhängige Fehlerpfade | Offen |
 | D10d | Zwei autorisierte Empfänger (R21), getrennte Warteschlangen, kein zweiter Encoder, Ressourcen/Fehler | Offen |
 | D10e | Empfängerinteroperabilität, Alarmregel, Latenz, AV-Sync, Netz-/Sicherheitsregression | Offen |
@@ -123,3 +123,9 @@ Nächster Schritt: mindestens einen weiteren unveränderten gemeinsamen 15-s-Lau
 
 
 13.12.2026 – D10b.1: explizite lokale Quellenprüfung und begrenzte Opus-Nutzdatenkopie implementiert, bestehender Metadatenpfad unverändert. Keine echte Netzübertragung; Zeitbasis, autorisierte Übergabe und appsrc-Anbindung bleiben offen. Siehe [CHILD_WEBRTC_D10B.md](CHILD_WEBRTC_D10B.md).
+
+
+13.12.2026 – D10b.1 Geräteprüfung bestanden: babycam-D10b-video.log: libcamera 0.8.0+rpt20261104, IMX219, Main 1640×1232 YUV420, Lores 320×240, Raw 1640×1232 10 bit; 248 H.264-AUs, 10 IDR, 3.101.096 Byte, 25,005 fps, max. AU 57.298 Byte, max. PTS-Lücke 39,999 ms, max. Empfangslücke 42,865 ms, PTS-Spanne 9,877867 s, Empfangsspanne 9,880828791 s, Cleanup bestätigt. babycam-D10b-audio.log: 500 PCM-Blöcke, 499 Opus-Pakete, 28.518 Byte, 50,033/s, max. Paket 81 Byte, max. PTS-Lücke 20 ms, max. Empfangslücke 20,388066 ms, kein Clipping, PTS-Spanne 9,9535 s, Empfangsspanne 9,919372295 s, Cleanup bestätigt. Beide Logs melden lokale Quellenprüfung bestanden; Beide Shell-Exitcodes 0 durch Nutzer am 13.12.2026 bestätigt. Python CI #975 und License/SBOM #73 des Merge-Commits ff2f503 bestanden. Getrennte lokale Läufe, beide PTS beginnen bei null; keine gemeinsame Erfassungszeitbasis, keine Messung der AV-Synchronität, keine Decodier-/Hörbarkeits-/Lastabnahme oder Netzfreigabe. D10b.2 folgt: Kamera-Sensorzeit und Encoder-PTS pro tatsächlich zugeordnetem Frame untersuchen, ALSA-Zeitstempel-/Sampleposition samt Pufferverzögerung und Clock-Domain prüfen, dann parallele lokale Messung mit Unsicherheits-/Driftdiagnose. Opus-PTS-Ursprung und Anlauf-/Encoderverzögerung gesondert untersuchen; keine Synchronisierung über unabhängige erste Pakete. Keine Änderung an Android, Diensten, PKI oder Sender. WSS-Timing-Risiko getrennt offen. Keine Produktfreigabe.
+
+
+13.12.2026 – D10b.2: parallele lokale Zeitdiagnose mit versionsgebundener Sensor-/Encoder-PTS-Zuordnung und separatem ALSA-MONOTONIC-Ringpositionspfad implementiert. Keine validierte AV-Synchronität oder reale Netzfreigabe. CI und Pi-Prüfung offen; siehe [CHILD_WEBRTC_D10B.md](CHILD_WEBRTC_D10B.md).
