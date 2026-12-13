@@ -27,7 +27,8 @@ import java.util.concurrent.atomic.AtomicReference
 
 // Je explizitem A3c-Test genau eine Vorschau. UI/EGL-Initialisierung und
 // Freigabe auf Main; Peer/Decoder werden auf dem bestehenden Worker verwaltet.
-internal class LabVideoPreview(private val context: Context,private val realMedia: Boolean = false) {
+internal class LabVideoPreview(private val context: Context,private val realMedia: Boolean = false,
+                               private val profile: MediaLabProfile = MediaLabProfile.QUICK) {
     private val stageLabel = if(realMedia) "D10c" else "A3c"
     private val main = Handler(Looper.getMainLooper())
     private val gate = LabMediaFreshness { SystemClock.elapsedRealtime() }
@@ -40,6 +41,7 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
     @Volatile private var renderer: SurfaceViewRenderer? = null
     private var initialized = false
     private var released = false
+    private var releaseConfirmed = false
     private val frame = FrameLayout(context).apply { setBackgroundColor(Color.BLACK) }
     private val cover = TextView(context).apply {
         setBackgroundColor(Color.BLACK)
@@ -51,7 +53,13 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
         setTextColor(0xFF94A3B8.toInt())
         text = "Warte auf geprüfte Medien."
     }
-    private val result = TextView(context)
+    private val result = TextView(context).apply { setTextIsSelectable(true) }
+    private val resultScroll = ScrollView(context).apply {
+        isFillViewport = true
+        isVerticalScrollBarEnabled = true
+        isScrollbarFadingEnabled = false
+        addView(result)
+    }
     val view = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         val pad = (12 * resources.displayMetrics.density).toInt()
@@ -59,13 +67,10 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
         addView(TextView(context).apply {
             text = if(realMedia) "Reale Kamera und Mikrofon – beaufsichtigter Labortest ohne Kind. Keine Überwachung." else "Nur synthetischer Testball und Testton – keine echte Überwachung."
         })
-        val screenHeight = resources.configuration.screenHeightDp
-        val previewHeight = if(screenHeight > 0) (screenHeight / 3).coerceIn(100,240) else 240
-        addView(frame,LinearLayout.LayoutParams(-1,(previewHeight * resources.displayMetrics.density).toInt()))
+        addView(frame,LinearLayout.LayoutParams(-1,0,3f))
         frame.addView(cover,FrameLayout.LayoutParams(-1,-1))
         addView(status)
-        addView(ScrollView(context).apply { isFillViewport = true; isVerticalScrollBarEnabled = true; isScrollbarFadingEnabled = false; addView(result) },
-            LinearLayout.LayoutParams(-1,((if(screenHeight in 1..480) 64 else 112) * resources.displayMetrics.density).toInt()))
+        addView(resultScroll,LinearLayout.LayoutParams(-1,0,2f))
     }
 
     // Ein einmaliger Callback pro UI-Takt; scale=0 verlangt kein Bitmap.
@@ -170,6 +175,9 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
 
     @Volatile var completed = false
         private set
+    // Nur nach bestätigter nativer Renderer-/EGL-Freigabe Screenshots zulassen.
+    var resultCaptureSafe = false
+        private set
 
     fun showResult(text: String) { if(!completed) result.text = text }
 
@@ -177,11 +185,16 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
         main.post {
             result.text = text
             val message = when {
-                text.startsWith("$stageLabel: 15-s-Labortest erfolgreich") -> "Test erfolgreich beendet"
+                text.startsWith("$stageLabel: ${profile.seconds}-s-Labortest erfolgreich") -> "Test erfolgreich beendet"
                 text.startsWith("$stageLabel abgebrochen") -> "Test abgebrochen"
                 else -> "Test fehlgeschlagen"
             }
             hide("Kein Livebild\n$message")
+            resultCaptureSafe = releaseConfirmed && released && renderer == null && rootEgl == null
+            if(resultCaptureSafe) {
+                frame.visibility = View.GONE
+                resultScroll.layoutParams = LinearLayout.LayoutParams(-1,0,1f)
+            }
             completed = true
         }
     }
@@ -242,6 +255,7 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
                 catch(_: Exception) { failed = true }
                 released = true
                 if(failed) throw MediaCleanupException()
+                releaseConfirmed = true
             }
         } catch(_: Exception) { throw MediaCleanupException() }
     }

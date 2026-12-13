@@ -11,7 +11,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 
 internal const val MEDIA_LAB_ALPN = "babycam-media-lab/1"
-internal const val REAL_MEDIA_LAB_ALPN = "babycam-real-media-lab/1"
+internal const val REAL_MEDIA_LAB_ALPN = "babycam-real-media-lab/2"
 private const val LIMIT = 65536
 
 // Feste Diagnosecodes statt roher SDP-Zeilen oder nativer Fehlermeldungen.
@@ -57,7 +57,8 @@ internal fun h264ProfileDiagnostic(sdp: String): String {
 internal object MediaLabSignaling {
     fun encode(kind: String,sdp: String? = null): ByteArray {
         require((kind in listOf("offer","answer")) == (sdp != null))
-        require(kind in listOf("offer","answer","stop","done","ready"))
+        require(kind in listOf("offer","answer","stop","done","ready","alive") ||
+            MediaLabProfile.entries.any { it.ready == kind })
         val fields = linkedMapOf("type" to kind)
         if (sdp != null) fields["sdp"] = sdp
         return (Gson().toJson(fields)+"\n").toByteArray(Charsets.UTF_8).also { require(it.size <= LIMIT) }

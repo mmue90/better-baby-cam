@@ -53,11 +53,17 @@ internal object WebRtcReceiverProbe {
         },"babycam-ice-diagnostics").apply { isDaemon = true; start() }
         return true
     }
-    fun startMedia(context: Context,serverId: String,address: String,preview: LabVideoPreview? = null,realMedia: Boolean = false): Boolean {
+    @Volatile var lastMediaReport: String? = null
+        private set
+    fun startMedia(context: Context,serverId: String,address: String,preview: LabVideoPreview? = null,
+                   realMedia: Boolean = false,profile: MediaLabProfile = MediaLabProfile.QUICK): Boolean {
         require(!realMedia || preview != null)
+        require(realMedia || profile == MediaLabProfile.QUICK)
         if(!busy.compareAndSet(false,true)) return false
-        val receiver = MediaLabReceiver(context.applicationContext,preview,realMedia)
         val stage = if(realMedia) "D10c" else if(preview == null) "A3b" else "A3c"
+        val report = MediaLabReport(stage,profile)
+        lastMediaReport = null
+        val receiver = MediaLabReceiver(context.applicationContext,preview,realMedia,profile,report)
         media = receiver
         result = "$stage startet …"
         Thread({
@@ -94,6 +100,8 @@ internal object WebRtcReceiverProbe {
                 receiver.finalAudioSummary()?.let { audio ->
                     result = result.lines().filterNot { it.startsWith("Audioausgabe:") }.joinToString("\n") + "\n" + audio
                 }
+                report.finish(result)
+                lastMediaReport = report.text()
                 preview?.finishResult(result)
                 media = null
                 if(reusable) busy.set(false)

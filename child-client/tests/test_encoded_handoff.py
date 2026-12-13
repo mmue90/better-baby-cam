@@ -287,3 +287,23 @@ def test_eos_requires_empty_open_path():
     handoff.revoke()
     assert not handoff.finish_local(token, lambda: calls.append(2))
     assert calls == [1]
+
+
+def test_renewable_lease_does_not_resurrect_closed_or_expired_paths():
+    clock = Clock()
+    handoff = LocalEncodedHandoff(
+        epoch=1,
+        video_generation=GEN,
+        audio_generation=GEN,
+        lease_ns=100,
+        clock=clock,
+        renewable=True,
+    )
+    clock.now = START + 50
+    assert handoff.renew(100)
+    clock.now = START + 149
+    assert handoff.renew(100)
+    clock.now = START + 249
+    assert not handoff.renew(100)
+    assert all(p["closed"] for p in handoff.report().values())
+    assert not gate(Clock()).renew(100)
