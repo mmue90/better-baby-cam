@@ -446,7 +446,12 @@ class MainActivity : Activity() {
                                  profile: MediaLabProfile = MediaLabProfile.QUICK) {
         if(!lifecycleActive || !previewForeground || page != 2 || LabRuntime.state.running || WebRtcReceiverProbe.running) return
         val preview = LabVideoPreview(this,realMedia,profile)
-        val dialog = Dialog(this,android.R.style.Theme_Material_NoActionBar)
+        val dialog = object : Dialog(this,android.R.style.Theme_Material_NoActionBar) {
+            override fun onWindowFocusChanged(hasFocus: Boolean) {
+                super.onWindowFocusChanged(hasFocus)
+                WebRtcReceiverProbe.noteMediaLifecycle(if(hasFocus) "dialog_focus_gained" else "dialog_focus_lost")
+            }
+        }
         dialog.setCancelable(false)
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -496,6 +501,7 @@ class MainActivity : Activity() {
         applyInsets()
         dialog.setContentView(panel)
         dialog.setOnDismissListener {
+            WebRtcReceiverProbe.noteMediaLifecycle("dialog_dismiss")
             if(livePreview === preview) {
                 if(!preview.completed) {
                     preview.closeGate()
@@ -943,6 +949,7 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        WebRtcReceiverProbe.noteMediaLifecycle("activity_start")
         lifecycleActive = true
         checkStoredIdentity()
         handler.post(refresh)
@@ -950,10 +957,12 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        WebRtcReceiverProbe.noteMediaLifecycle("activity_resume")
         previewForeground = true
     }
 
     override fun onPause() {
+        WebRtcReceiverProbe.noteMediaLifecycle("activity_pause")
         previewForeground = false
         // A3c ist bewusst nur im sichtbaren Vordergrund zulässig.
         if(livePreview != null) {
@@ -965,6 +974,7 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        WebRtcReceiverProbe.noteMediaLifecycle("activity_stop")
         lifecycleActive = false
         identityCheckGeneration++
         WebRtcReceiverProbe.cancelMedia()

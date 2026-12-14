@@ -53,6 +53,14 @@ internal object WebRtcReceiverProbe {
         },"babycam-ice-diagnostics").apply { isDaemon = true; start() }
         return true
     }
+    @Volatile private var activeRuntimeDiagnostics: MediaRuntimeDiagnostics? = null
+
+    fun noteMediaLifecycle(event: String) {
+        if(event in setOf("activity_start","activity_resume","activity_pause","activity_stop",
+                "dialog_dismiss","dialog_focus_gained","dialog_focus_lost"))
+            activeRuntimeDiagnostics?.event(event)
+    }
+
     @Volatile var lastMediaReport: String? = null
         private set
     fun startMedia(context: Context,serverId: String,address: String,preview: LabVideoPreview? = null,
@@ -62,6 +70,11 @@ internal object WebRtcReceiverProbe {
         if(!busy.compareAndSet(false,true)) return false
         val stage = if(realMedia) "D10c" else if(preview == null) "A3b" else "A3c"
         val report = MediaLabReport(stage,profile)
+        if(realMedia) {
+            activeRuntimeDiagnostics = report.runtime
+            preview?.attachDiagnostics(report.runtime)
+            report.runtime.event("lab_session_started")
+        }
         lastMediaReport = null
         val receiver = MediaLabReceiver(context.applicationContext,preview,realMedia,profile,report)
         media = receiver
@@ -94,6 +107,7 @@ internal object WebRtcReceiverProbe {
                 // Renderer und gemeinsamer EGL-Kontext erst nach dem nativen
                 // Peer-/Factory-Cleanup freigeben; bei Fehler kein neuer Test.
                 try { preview?.release(nativeCleanupConfirmed) } catch(_: Exception) {
+                    if(realMedia) report.runtime.event("renderer_egl_cleanup=unverified")
                     reusable = false
                     result = "$stage: Renderer-Bereinigung nicht bestätigt. App neu starten."
                 }
@@ -101,6 +115,10 @@ internal object WebRtcReceiverProbe {
                     result = result.lines().filterNot { it.startsWith("Audioausgabe:") }.joinToString("\n") + "\n" + audio
                 }
                 report.finish(result)
+                if(realMedia) {
+                    report.runtime.event("lab_session_finished")
+                    activeRuntimeDiagnostics = null
+                }
                 lastMediaReport = report.text()
                 preview?.finishResult(result)
                 media = null

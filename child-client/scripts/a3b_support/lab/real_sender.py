@@ -33,6 +33,13 @@ def check_route(bind, client, interface):
         raise LabError("REAL_ROUTE_CHANGED")
 
 
+def failure_reason(exc):
+    # Keine Fremdtexte protokollieren.
+    return (diagnostic_reason(exc) if isinstance(exc, ChannelError)
+            else str(exc) if isinstance(exc, LabError) and str(exc).startswith("REAL_")
+            else type(exc).__name__)
+
+
 def serve(config, args):
     lab = RealLabProfile(args.seconds)
     bind, client = config["bind_address"], args.client_address
@@ -163,35 +170,56 @@ def serve(config, args):
                         sources.renew()
                         last_heartbeat = time.monotonic()
                         first = False
+                except Exception as exc:
+                    print("D10c PRIMARY_FAILURE " + failure_reason(exc), flush=True)
+                    raise
                 finally:
                     if sources is not None:
                         sources.stop.set()
                     network_open.clear()
                     revoked_at = time.monotonic()
                     ice.observe(peer, phase="revoked_stop" if stopped else "revoked_failure", final=True)
+                    source_cleanup_ok = sources is None
+                    pipeline_cleanup_ok = False
                     try:
                         if sources is not None:
                             sources.close()
+                            source_cleanup_ok = True
                     finally:
                         # Keine native Pipeline parallel zu einem noch laufenden Producer abbauen.
                         try:
                             if sources is None or not any(w.is_alive() for w in sources.workers):
-                                peer.close()
-                                for pad, probe_id in probes:
-                                    pad.remove_probe(probe_id)
+                                try:
+                                    peer.close()
+                                    for pad, probe_id in probes:
+                                        pad.remove_probe(probe_id)
+                                except Exception as exc:
+                                    print("D10c PIPELINE_CLEANUP unverified " + failure_reason(exc), flush=True)
+                                    raise
+                                else:
+                                    pipeline_cleanup_ok = True
+                                    print("D10c PIPELINE_CLEANUP confirmed", flush=True)
+                            else:
+                                print("D10c PIPELINE_CLEANUP skipped_live_worker", flush=True)
                         finally:
                             if metrics is not None:
                                 try:
                                     print("D10c Ende: media_elapsed_s=%.3f last_alive_age_s=%.3f cleanup_elapsed_s=%.3f" %
                                           (revoked_at-media_started, revoked_at-last_heartbeat,
                                            time.monotonic()-revoked_at), flush=True)
+                                    cleanup = sources.cleanup_report()
+                                    normal = (stopped and source_cleanup_ok and pipeline_cleanup_ok
+                                              and not cleanup["source_errors"] and not cleanup["cleanup_errors"])
                                     metrics.emit(sources, network_open, force=True,
-                                                 reason="stop" if stopped else "failure")
+                                                 reason="stop" if normal else "failure")
                                 except Exception:
                                     # Messdaten dürfen einen ursprünglichen Fehler nicht verdecken.
                                     print("D10c METRICS_FINAL_UNAVAILABLE", flush=True)
                     print("D10c RTP-Gate: " + json.dumps(network_open.report()), flush=True)
                     print("D10c: Sender-Cleanup bestätigt", flush=True)
+                    if sources is not None:
+                        # Ein während STOP erkannter Fehler darf niemals DONE erzeugen.
+                        sources.raise_if_failed()
                 if stopped:
                     network_open.check()
                     channel.send("done")
@@ -212,9 +240,7 @@ def main():
         serve(read_config(args.config), args)
     except Exception as exc:
         # Nur feste eigene Codes (keine SDP, Zertifikate, Adressen oder Fremdtexte).
-        reason = (diagnostic_reason(exc) if isinstance(exc, ChannelError)
-                  else str(exc) if isinstance(exc, LabError) and str(exc).startswith("REAL_")
-                  else type(exc).__name__)
+        reason = failure_reason(exc)
         print("D10c fehlgeschlagen: " + reason, flush=True)
         return 1
     return 0

@@ -1,6 +1,8 @@
 """D10c: echte Quellen, begrenzte Übergabe; kein Decoder im Kinderclient."""
 
 import json
+import re
+from contextlib import contextmanager
 from queue import Empty
 from threading import Event, Lock, Thread
 from time import monotonic_ns
@@ -122,6 +124,18 @@ def pipeline_running_time(peer):
     return now - base
 
 
+class SourceCleanupError(LabError):
+    """Native Freigabe nicht bestätigt; nicht mit einem Quellfehler verwechseln."""
+
+
+def source_error_code(exc):
+    if isinstance(exc, (LabError, TimingError)):
+        code = str(exc)
+        if re.fullmatch(r"[A-Za-z0-9_]{1,100}", code):
+            return code
+    return type(exc).__name__
+
+
 class RealSources:
     def __init__(self, peer, profile, device, channel, buffer_ms, network_open, pts_offset_ns):
         self.peer = peer
@@ -134,6 +148,14 @@ class RealSources:
         self.stop = Event()
         self.lock = Lock()
         self.errors = {}
+        self.cleanup_errors = {}
+        self.resources = {
+            "camera": "not_started",
+            "encoder": "not_started",
+            "alsa": "not_started",
+            "opus": "not_started",
+        }
+        self.rejected = {}
         self.counts = {"video": 0, "audio": 0}
         self.measurements = {
             kind: {
@@ -151,7 +173,7 @@ class RealSources:
             for kind in LIMITS
         }
         self.last = {}
-        self.cleaned = set()
+        self.finished = set()
         self.gate = LocalEncodedHandoff(
             epoch=1,
             video_generation=ComponentGeneration(1, 1),
@@ -165,28 +187,94 @@ class RealSources:
             for kind, action in (("video", self._video), ("audio", self._audio))
         ]
 
+    def _source_failure(self, kind, exc):
+        # Widerruf vor Diagnose und nativer Bereinigung; erster Quellfehler bleibt erhalten.
+        self.network_open.clear()
+        self.stop.set()
+        with self.lock:
+            if kind not in self.errors:
+                self.errors[kind] = source_error_code(exc)
+                print("D10c source failure: " + kind + " " + self.errors[kind], flush=True)
+
+    def _cleanup_failure(self, resource, exc):
+        self.network_open.clear()
+        self.stop.set()
+        with self.lock:
+            self.resources[resource] = "unverified"
+            self.cleanup_errors[resource] = source_error_code(exc)
+            print(
+                "D10c resource cleanup failure: " + resource + " " + self.cleanup_errors[resource],
+                flush=True,
+            )
+
+    @contextmanager
+    def _resource(
+        self, kind, name, start, close, *, verify=lambda: True, close_on_start_error=False
+    ):
+        with self.lock:
+            self.resources[name] = "pending"
+        started = False
+        try:
+            start()
+            started = True
+            yield
+        except SourceCleanupError:
+            raise
+        except Exception as exc:
+            self._source_failure(kind, exc)
+            raise
+        finally:
+            # Kamera/ALSA bereinigen einen fehlgeschlagenen Start intern. Ein
+            # zweiter no-op-Close wäre kein Nachweis; Startfehler konservativ behandeln.
+            if not started and not close_on_start_error:
+                self._cleanup_failure(name, SourceCleanupError("REAL_START_CLEANUP_UNVERIFIED"))
+            else:
+                try:
+                    close()
+                    if not verify():
+                        raise SourceCleanupError("REAL_RESOURCE_CLEANUP_UNVERIFIED")
+                except Exception as exc:
+                    self._cleanup_failure(name, exc)
+                    raise SourceCleanupError("REAL_RESOURCE_CLEANUP_UNVERIFIED") from None
+                else:
+                    if not started:
+                        # Ein Close nach Teilinitialisierung allein beweist nicht,
+                        # dass der fehlgeschlagene Start alle nativen Ressourcen erfasst hat.
+                        self._cleanup_failure(
+                            name, SourceCleanupError("REAL_START_CLEANUP_UNVERIFIED")
+                        )
+                    else:
+                        with self.lock:
+                            self.resources[name] = "confirmed"
+
     def _run(self, kind, action):
         try:
             action()
-            with self.lock:
-                self.cleaned.add(kind)
+        except SourceCleanupError:
+            # Ressourcenfehler wurde bereits separat erfasst.
+            pass
         except Exception as exc:
+            self._source_failure(kind, exc)
+        finally:
             with self.lock:
-                self.errors[kind] = (
-                    str(exc) if isinstance(exc, (LabError, TimingError)) else type(exc).__name__
-                )
-                print("D10c source failure: " + kind + " " + self.errors[kind], flush=True)
-            self.network_open.clear()
-            self.stop.set()
+                self.finished.add(kind)
+
+    def raise_if_failed(self):
+        with self.lock:
+            if self.cleanup_errors:
+                raise SourceCleanupError("REAL_SOURCE_CLEANUP_UNVERIFIED")
+            if self.errors:
+                if "REAL_APPSRC_FULL" in self.errors.values():
+                    raise LabError("REAL_APPSRC_FULL")
+                raise LabError("REAL_SOURCE_FAILED")
 
     def start(self):
         for worker in self.workers:
             worker.start()
 
     def check(self):
+        self.raise_if_failed()
         with self.lock:
-            if self.errors:
-                raise LabError("REAL_SOURCE_FAILED")
             now = monotonic_ns()
             if now - self.started > 7 * SECOND and len(self.last) != 2:
                 raise LabError("REAL_SOURCE_START_TIMEOUT")
@@ -198,10 +286,26 @@ class RealSources:
             self.network_open.clear()
             raise LabError("REAL_LEASE_RENEW_FAILED")
 
+    def cleanup_report(self):
+        with self.lock:
+            return {
+                "resources": self.resources.copy(),
+                "source_errors": self.errors.copy(),
+                "cleanup_errors": self.cleanup_errors.copy(),
+                "workers_finished": sorted(self.finished),
+                "workers_alive": [worker.name for worker in self.workers if worker.is_alive()],
+            }
+
     def diagnostics(self):
         with self.lock:
             result = {
-                kind: {"pushes": self.counts[kind], **values}
+                kind: {
+                    "pushes": self.counts[kind],
+                    **values,
+                    "last_push_monotonic_ns": self.last.get(kind),
+                    "appsrc_rejected": self.rejected.get(kind),
+                    "source_error": self.errors.get(kind),
+                }
                 for kind, values in self.measurements.items()
             }
         # Nicht unter dem Quellschloss: Übergabe hat eigenes Schloss.
@@ -221,7 +325,35 @@ class RealSources:
         # Abgetastete Belegung plus neuer Buffer ist eine obere Schranke.
         queued = src.get_property("current-level-buffers")
         queued_bytes = src.get_property("current-level-bytes")
-        check_capacity(queued, queued_bytes, len(unit.data), items, size)
+        try:
+            check_capacity(queued, queued_bytes, len(unit.data), items, size)
+        except LabError:
+            rejected_at = monotonic_ns()
+            self.network_open.clear()
+            self.stop.set()
+            # Zwei abgetastete native Properties, kein atomarer Queue-Snapshot.
+            with self.lock:
+                self.rejected[kind] = {
+                    "elapsed_ns": rejected_at - self.started,
+                    "queued_items": queued,
+                    "queued_bytes": queued_bytes,
+                    "limit_items": items,
+                    "limit_bytes": size,
+                    "incoming_bytes": len(unit.data),
+                    "incoming_age_ns": rejected_at - unit.capture_ns,
+                    "sequence": unit.sequence,
+                    "keyframe": unit.keyframe,
+                    "last_push_age_ns": (
+                        rejected_at - self.last[kind] if kind in self.last else None
+                    ),
+                    "reason": "items" if queued >= items else "bytes",
+                }
+                diagnostic = self.rejected[kind].copy()
+            print(
+                "D10c APPSRC_REJECT " + json.dumps({"kind": kind, **diagnostic}),
+                flush=True,
+            )
+            raise
         buffer = gst.Buffer.new_allocate(None, len(unit.data), None)
         if buffer.fill(0, unit.data) != len(unit.data):
             raise LabError("REAL_BUFFER_COPY")
@@ -285,12 +417,16 @@ class RealSources:
         from babycam.media.video_encoder import VideoEncoder
 
         sequence = 0
-        with Camera() as camera:
+        camera = Camera()
+        with self._resource(
+            "video", "camera", camera.start, camera.close, verify=lambda: camera.cleanup_safe
+        ):
             encoder = VideoEncoder(
                 camera, trace_sensor_timestamps=True, profile="constrained baseline"
             )
-            try:
-                encoder.start()
+            with self._resource(
+                "video", "encoder", encoder.start, encoder.stop, close_on_start_error=True
+            ):
                 while not self.stop.is_set():
                     try:
                         frame = encoder.read(timeout=0.2)
@@ -317,10 +453,6 @@ class RealSources:
                     )
                     self._offer("video", unit, clock.after_ns)
                     sequence += 1
-            finally:
-                encoder.stop()
-        if not camera.cleanup_safe:
-            raise LabError("REAL_CAMERA_CLEANUP")
 
     def _audio(self):
         from babycam.media.audio_health import AudioHealth
@@ -331,9 +463,11 @@ class RealSources:
         pipeline = GstOpusPipeline()
         sequence = sample_index = 0
         first_capture = None
-        try:
-            pipeline.start()
-            with AlsaClockCapture(self.device, self.channel, buffer_ms=self.buffer_ms) as source:
+        with self._resource(
+            "audio", "opus", pipeline.start, pipeline.close, close_on_start_error=True
+        ):
+            source = AlsaClockCapture(self.device, self.channel, buffer_ms=self.buffer_ms)
+            with self._resource("audio", "alsa", source.__enter__, source.close):
                 health = AudioHealth()
                 while not self.stop.is_set():
                     samples, timing = source.read()
@@ -369,8 +503,6 @@ class RealSources:
                         )
                         self._offer("audio", unit, timing.received_ns)
                         sequence += 1
-        finally:
-            pipeline.close()
 
     def close(self):
         self.stop.set()
@@ -380,13 +512,25 @@ class RealSources:
         for worker in self.workers:
             if worker.ident is not None:
                 worker.join(max(0, (deadline - monotonic_ns()) / SECOND))
-        if any(worker.is_alive() for worker in self.workers):
-            raise LabError("REAL_SOURCE_CLEANUP_TIMEOUT")
+        status = self.cleanup_report()
+        print("D10c SOURCE_CLEANUP " + json.dumps(status, sort_keys=True), flush=True)
+        if status["workers_alive"]:
+            raise SourceCleanupError("REAL_SOURCE_CLEANUP_TIMEOUT")
         with self.lock:
             print(
                 f"D10c source pushes: video={self.counts['video']} audio={self.counts['audio']}",
                 flush=True,
             )
-            if self.errors or self.cleaned != {"video", "audio"}:
-                raise LabError("REAL_SOURCE_CLEANUP_UNVERIFIED")
+            expected = {
+                kind for kind, worker in zip(("video", "audio"), self.workers, strict=True)
+                if worker.ident is not None
+            }
+            if (
+                self.finished != expected
+                or self.cleanup_errors
+                or any(
+                    state not in ("confirmed", "not_started") for state in self.resources.values()
+                )
+            ):
+                raise SourceCleanupError("REAL_SOURCE_CLEANUP_UNVERIFIED")
         print("D10c source cleanup confirmed", flush=True)

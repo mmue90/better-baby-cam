@@ -35,6 +35,19 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
     private val closed = AtomicBoolean(false)
     private val callbackPending = AtomicBoolean(false)
     private val surfaceReady = AtomicBoolean(false)
+    @Volatile private var diagnostics: MediaRuntimeDiagnostics? = null
+    fun attachDiagnostics(value: MediaRuntimeDiagnostics) {
+        if(realMedia) diagnostics = value
+    }
+
+    fun noteRuntime(message: String) { diagnostics?.event(message) }
+
+    fun captureFreshness() {
+        val target = diagnostics ?: return
+        val (current,first) = gate.diagnosticSnapshot()
+        target.snapshot("$current surface_ready=${surfaceReady.get()} listener_pending=${callbackPending.get()}",first)
+    }
+
     private val audioManager = checkNotNull(context.getSystemService(AudioManager::class.java))
     private var focus: AudioFocusRequest? = null
     private var rootEgl: EglBase? = null
@@ -137,12 +150,22 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
             .setAudioAttributes(attributes)
             .setWillPauseWhenDucked(true)
             .setOnAudioFocusChangeListener({ change ->
+                val event = when(change) {
+                    AudioManager.AUDIOFOCUS_GAIN -> "GAIN"
+                    AudioManager.AUDIOFOCUS_LOSS -> "LOSS"
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> "LOSS_TRANSIENT"
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> "LOSS_TRANSIENT_CAN_DUCK"
+                    else -> "OTHER"
+                }
+                noteRuntime("audio_focus=$event")
                 if(!closed.get() && change != AudioManager.AUDIOFOCUS_GAIN) {
                     gate.invalidate(MediaStatsIssue.AUDIO_FOCUS_LOST)
                     hide("Kein Livebild\nAudiofokus verloren")
                 }
             },main).build()
-        if(audioManager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        val focusResult = audioManager.requestAudioFocus(request)
+        noteRuntime("audio_focus_request=" + if(focusResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) "GRANTED" else "DENIED")
+        if(focusResult != AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
             throw MediaStatsException(MediaStatsIssue.AUDIO_FOCUS_DENIED)
         focus = request
         val egl = EglBase.create()
@@ -154,12 +177,17 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
         target.init(egl.eglBaseContext,null)
         initialized = true
         target.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: SurfaceHolder) { surfaceReady.set(holder.surface.isValid) }
+            override fun surfaceCreated(holder: SurfaceHolder) {
+                surfaceReady.set(holder.surface.isValid)
+                noteRuntime("surface_created valid=${surfaceReady.get()}")
+            }
             override fun surfaceChanged(holder: SurfaceHolder,format: Int,width: Int,height: Int) {
                 surfaceReady.set(holder.surface.isValid && width > 0 && height > 0)
+                noteRuntime("surface_changed valid=${surfaceReady.get()} width=$width height=$height")
             }
             override fun surfaceDestroyed(holder: SurfaceHolder) {
                 surfaceReady.set(false)
+                noteRuntime("surface_destroyed")
                 if(gate.active()) {
                     gate.invalidate(MediaStatsIssue.RENDER_SURFACE_LOST)
                     hide("Kein Livebild\nRenderfläche verloren")
@@ -226,6 +254,7 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
     fun closeGate() {
         if(!closed.compareAndSet(false,true)) return
         gate.close()
+        captureFreshness()
         if(Looper.myLooper() == Looper.getMainLooper()) {
             hide("Kein Livebild\nTest wird beendet …")
         } else main.post { hide("Kein Livebild\nTest wird beendet …") }
@@ -256,6 +285,7 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
                 released = true
                 if(failed) throw MediaCleanupException()
                 releaseConfirmed = true
+                noteRuntime("renderer_egl_cleanup=confirmed")
             }
         } catch(_: Exception) { throw MediaCleanupException() }
     }
