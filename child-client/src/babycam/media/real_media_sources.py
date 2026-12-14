@@ -578,7 +578,7 @@ class RealSources:
                         first_capture = timing.estimated_start_ns
                     with self.audio_diagnostics.measure("opus_push"):
                         block = PcmBlock(1, sample_index, samples.tobytes())
-                        invoke("push", lambda: pipeline.push(block))
+                        invoke("push", lambda block=block: pipeline.push(block))
                         del block
                     sample_index += BLOCK_SAMPLES
                     del samples
