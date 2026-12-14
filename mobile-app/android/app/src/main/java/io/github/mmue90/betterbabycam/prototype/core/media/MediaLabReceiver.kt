@@ -10,6 +10,7 @@ import io.github.mmue90.betterbabycam.prototype.core.network.LocalAddress
 import io.github.mmue90.betterbabycam.prototype.core.network.NetworkSelector
 import io.github.mmue90.betterbabycam.prototype.core.security.IdentityStore
 import io.github.mmue90.betterbabycam.prototype.core.security.TlsContextFactory
+import org.webrtc.AudioTrack
 import org.webrtc.DefaultVideoDecoderFactory
 import org.webrtc.EglBase
 import org.webrtc.IceCandidate
@@ -151,7 +152,7 @@ internal class MediaLabReceiver(
         var factory: PeerConnectionFactory? = null
         var peer: PeerConnection? = null
         var tlsSocket: SSLSocket? = null
-        var track: VideoTrack? = null
+        val receiverTracks = AttemptReceiverTracks<VideoTrack,AudioTrack>()
         val decoded = AtomicLong(0)
         val iceCallbacks = AtomicLong(0)
         var udpProbePassed = false
@@ -179,7 +180,7 @@ internal class MediaLabReceiver(
         var phase = "mTLS"
         var cleanupFailed = false
         fun disposeAttempt() {
-            val oldTrack = track.also { track = null }
+            val oldTrack = receiverTracks.current?.video
             val oldPeer = peer.also { peer = null }
             val oldFactory = factory.also { factory = null }
             val oldEgl = egl.also { egl = null }
@@ -188,6 +189,7 @@ internal class MediaLabReceiver(
             try { oldFactory?.dispose() } catch (_: Exception) { cleanupFailed = true }
             try { oldEgl?.release() } catch (_: Exception) { cleanupFailed = true }
             if(cleanupFailed) throw MediaCleanupException()
+            receiverTracks.resetAfterCleanup()
         }
         try {
             checkRun()
@@ -333,9 +335,12 @@ internal class MediaLabReceiver(
                 phase = "SDP-Remote-Offer setzen"
                 setDescription(SessionDescription(SessionDescription.Type.OFFER,offer),true)
                 phase = "SDP-Video-Track"
-                val attemptTrack = connection.receivers.mapNotNull { it.track() as? VideoTrack }.single()
-                track = attemptTrack
-                attemptTrack.addSink(sink)
+                val tracks = receiverTracks.capture(realMedia,
+                    read = { connection.receivers.mapNotNull { it.track() } },
+                    video = { it as? VideoTrack },
+                    audio = { it as? AudioTrack })
+                tracks.video.addSink(sink)
+                if(realMedia) report.runtime.event("receiver_tracks_bound video=1 audio=1")
                 phase = "SDP-Answer erzeugen"
                 val answer = AtomicReference<SessionDescription?>()
                 val createFailure = AtomicReference<String?>(null)
@@ -418,9 +423,7 @@ internal class MediaLabReceiver(
             var audioMutedForRecheck = false
             var recoveryPath: IcePath? = null
             var captured = false
-            val remoteAudio = if(realMedia) connection.receivers.mapNotNull {
-                it.track() as? org.webrtc.AudioTrack
-            }.single() else null
+            val remoteAudio = if(realMedia) checkNotNull(receiverTracks.current?.audio) else null
             fun readStats(limitMs: Long = 3000): Map<String,org.webrtc.RTCStats> {
                 checkRun()
                 val beforeState = connection.connectionState()
