@@ -231,6 +231,26 @@ class GstOpusPipeline:
             "appsink_level_supported": self.appsink_level_supported,
         }
 
+    def failure_queue_levels(self):
+        """Optionale Momentaufnahme nach Fehler, nur im Pipeline-Besitzerthread."""
+
+        def level(element, name):
+            try:
+                value = element.get_property(name)
+                return int(value) if int(value) >= 0 else None
+            except Exception:
+                return None
+
+        return {
+            "appsrc_buffers": level(getattr(self, "src", None), "current-level-buffers"),
+            "appsrc_bytes": level(getattr(self, "src", None), "current-level-bytes"),
+            "appsink_buffers": (
+                level(getattr(self, "sink", None), "current-level-buffers")
+                if self.appsink_level_supported
+                else None
+            ),
+        }
+
     def _sample_sink_level(self):
         if not self.appsink_level_supported:
             return

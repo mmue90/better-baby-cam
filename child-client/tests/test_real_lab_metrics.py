@@ -64,6 +64,9 @@ def test_summary_retains_failure_and_does_not_claim_latency():
     row["sources"]["audio"] = {**path, "capture_diagnostics": {"xrun_count": 1}}
     report = summarize(["D10c METRICS " + json.dumps(row)])
     assert report["paths"]["audio"]["capture_diagnostics"] == {"xrun_count": 1}
+    row["sources"]["audio"]["opus_diagnostics"] = {"encoded_packets_pulled": 4}
+    report = summarize(["D10c METRICS " + json.dumps(row)])
+    assert report["paths"]["audio"]["opus_diagnostics"] == {"encoded_packets_pulled": 4}
     with pytest.raises(ValueError, match="Keine D10c"):
         summarize([])
 
