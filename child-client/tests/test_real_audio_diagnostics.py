@@ -2,7 +2,7 @@
 
 from threading import Event
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -127,7 +127,7 @@ def test_audio_worker_starts_after_video_and_fails_closed_on_xrun(monkeypatch):
     from babycam.media import d10b_alsa_clock, gst_opus
 
     pipeline = Mock()
-    source = Mock(buffer_frames=7680)
+    source = MagicMock(buffer_frames=7680)
     source.read.side_effect = TimingError("alsa_read_32")
     monkeypatch.setattr(gst_opus, "GstOpusPipeline", lambda: pipeline)
     gate = Mock()
