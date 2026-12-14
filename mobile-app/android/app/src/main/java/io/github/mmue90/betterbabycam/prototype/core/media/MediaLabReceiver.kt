@@ -51,6 +51,7 @@ internal class MediaLabReceiver(
     private val cancelled = AtomicBoolean(false)
     private val userCancellation = MediaLabCancellation()
     private val stopDeadline = AtomicLong(Long.MAX_VALUE)
+    private val recheckDeadline = AtomicLong(Long.MAX_VALUE)
     fun requestUserCancellation() {
         // Vor der geprüften Medienphase ist STOP/DONE nicht garantiert zulässig.
         if(userCancellation.request() == MediaLabCancellation.Request.EARLY)
@@ -108,6 +109,7 @@ internal class MediaLabReceiver(
             check(!cancelled.get()) { "Abgebrochen" }
             val now = SystemClock.elapsedRealtime()
             if(now >= stopDeadline.get()) throw MediaStopTimeout()
+            if(now >= recheckDeadline.get()) throw MediaStatsException(MediaStatsIssue.PAIR_NOT_SUCCEEDED)
             check(now<end) { "Gesamtfrist" }
             isolationIssue()?.let { throw MediaPreparationException(it) }
         }
@@ -409,7 +411,17 @@ internal class MediaLabReceiver(
             phase = "ICE/DTLS"
             waitFor({ connection.connectionState() == PeerConnection.PeerConnectionState.CONNECTED },15000)
             mediaPhase = true
-            fun stats(): MediaProgress {
+            val recheck = IceRecheck { SystemClock.elapsedRealtime() }
+            var readySent = false
+            var latestObservation: IceObservation? = null
+            var recovering = false
+            var audioMutedForRecheck = false
+            var recoveryPath: IcePath? = null
+            var captured = false
+            val remoteAudio = if(realMedia) connection.receivers.mapNotNull {
+                it.track() as? org.webrtc.AudioTrack
+            }.single() else null
+            fun readStats(limitMs: Long = 3000): Map<String,org.webrtc.RTCStats> {
                 checkRun()
                 val beforeState = connection.connectionState()
                 if(realMedia) report.ice.polledPeer(beforeState.name)
@@ -417,7 +429,7 @@ internal class MediaLabReceiver(
                     throw MediaStatsException(MediaStatsIssue.PEER_NOT_CONNECTED)
                 val report = AtomicReference<RTCStatsReport?>()
                 connection.getStats { report.set(it) }
-                val deadline = SystemClock.elapsedRealtime()+3000
+                val deadline = SystemClock.elapsedRealtime()+limitMs
                 while(report.get()==null) {
                     checkRun()
                     if(SystemClock.elapsedRealtime()>=deadline)
@@ -427,7 +439,7 @@ internal class MediaLabReceiver(
                 checkRun()
                 val values = checkNotNull(report.get()).statsMap
                 mediaDiagnostic = MediaProgress.diagnostic(values)
-                var captured = false
+                captured = false
                 if(realMedia) {
                     performanceDiagnostic = MediaProgress.performanceDiagnostic(values)
                     this@MediaLabReceiver.report.runtime.pollAudio(audioManager)
@@ -438,9 +450,64 @@ internal class MediaLabReceiver(
                 if(realMedia) this@MediaLabReceiver.report.ice.polledPeer(afterState.name)
                 if(afterState!=PeerConnection.PeerConnectionState.CONNECTED)
                     throw MediaStatsException(MediaStatsIssue.PEER_NOT_CONNECTED)
+                latestObservation = if(realMedia) IceObservation.read(values,local,address) else null
+                return values
+            }
+            fun strict(values: Map<String,org.webrtc.RTCStats>): MediaProgress {
                 val checked = MediaProgress.from(values,local,address)
-                if(captured) this@MediaLabReceiver.report.ice.markValidated()
+                if(captured) report.ice.markValidated()
                 return checked
+            }
+            fun stats(): MediaProgress {
+                var values = readStats()
+                val checked = try {
+                    strict(values)
+                } catch(e: MediaStatsException) {
+                    if(!realMedia || !readySent || recovering || e.issue != MediaStatsIssue.PAIR_NOT_SUCCEEDED ||
+                        !recheck.begin(latestObservation)) throw e
+                    // Nur noch streng geprüfte Medien dürfen die Freigabe verlängern.
+                    recheckDeadline.set(SystemClock.elapsedRealtime()+recheck.remaining())
+                    recoveryPath = checkNotNull(latestObservation).path
+                    preview?.setIceRechecking(true)
+                    recovering = true
+                    remoteAudio?.setVolume(0.0)
+                    audioMutedForRecheck = true
+                    report.runtime.event("ice_recheck_started")
+                    while(true) {
+                        checkRun()
+                        val remaining = recheck.remaining()
+                        if(remaining <= 0) throw MediaStatsException(MediaStatsIssue.PAIR_NOT_SUCCEEDED)
+                        Thread.sleep(minOf(IceRecheck.INTERVAL_MS,remaining))
+                        if(recheck.remaining() <= 0) throw MediaStatsException(MediaStatsIssue.PAIR_NOT_SUCCEEDED)
+                        values = readStats(recheck.remaining())
+                        if(!recheck.inspect(latestObservation)) continue
+                        val result = strict(values)
+                        recheck.complete(checkNotNull(latestObservation))
+                        report.runtime.event("ice_recheck_validated")
+                        // Erst nach dem nächsten vollständigen Mediencheck sichtbar/hörbar.
+                        return result
+                    }
+                    @Suppress("UNREACHABLE_CODE")
+                    throw e
+                }
+                if(recovering && (latestObservation?.eligible != true || latestObservation?.path != recoveryPath))
+                    throw MediaStatsException(MediaStatsIssue.PAIR_NOT_SUCCEEDED)
+                if(realMedia) recheck.remember(latestObservation)
+                return checked
+            }
+            fun resumeCheckedMedia(progressConfirmed: Boolean) {
+                if(!recovering) return
+                checkRun()
+                if(!progressConfirmed || preview?.videoDelayed() == true) return
+                playback.check()
+                if(audioMutedForRecheck) remoteAudio?.setVolume(1.0)
+                checkRun()
+                audioMutedForRecheck = false
+                recovering = false
+                recoveryPath = null
+                recheckDeadline.set(Long.MAX_VALUE)
+                preview?.setIceRechecking(false)
+                report.runtime.event("ice_recheck_media_resumed")
             }
             if(realMedia) {
                 phase = "Geprüfte Direktverbindung / READY"
@@ -460,10 +527,11 @@ internal class MediaLabReceiver(
                 checkRun()
                 MediaLabSignaling.write(tls.outputStream,profile.ready)
                 lastAlive = SystemClock.elapsedRealtime()
+                readySent = true
                 report.event("READY ${profile.seconds}s; direktes Host-ICE-Paar und DTLS geprüft")
             }
             fun alive() {
-                if(!realMedia) return
+                if(!realMedia || recovering || preview?.videoDelayed() == true) return
                 val now = SystemClock.elapsedRealtime()
                 if(now-lastAlive >= 1000L) {
                     checkRun()
@@ -478,7 +546,10 @@ internal class MediaLabReceiver(
                 alive()
                 val missing = initial.missing(decoded.get())
                 mediaMissing = missing.joinToString(", ")
-                if(missing.isEmpty()) break
+                if(missing.isEmpty()) {
+                    resumeCheckedMedia(true)
+                    break
+                }
                 if(SystemClock.elapsedRealtime()>=firstDeadline)
                     throw MediaStatsException(MediaStatsIssue.FIRST_MEDIA_TIMEOUT)
                 Thread.sleep(250); initial = stats()
@@ -508,6 +579,8 @@ internal class MediaLabReceiver(
                     playback.check()
                     preview.observeStats(next)
                 }
+                resumeCheckedMedia(next.frames > last.frames && next.samples > last.samples &&
+                    next.audioPackets > last.audioPackets)
                 last = next
                 lastAt = SystemClock.elapsedRealtime()
                 lastSink = decoded.get()
@@ -519,6 +592,9 @@ internal class MediaLabReceiver(
                     "${last.frames-initial.frames} Bilder · ${last.samples-initial.samples} Audiosamples")
             }
             checkRun()
+            if(recovering) throw MediaStatsException(MediaStatsIssue.PAIR_NOT_SUCCEEDED)
+            if(realMedia && preview?.videoDelayed() == true)
+                throw MediaStatsException(MediaStatsIssue.VIDEO_FRAME_STALE)
             userFinishing = userCancellation.beginFinish()
             if(userFinishing) {
                 // Keine 15-s-Erfolgsmeldung für einen verkürzten Test. Echte

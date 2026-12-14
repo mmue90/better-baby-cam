@@ -25,12 +25,16 @@ class VideoEncoder:
         detach_before_stop=True,
         trace_sensor_timestamps=False,
         profile="baseline",
+        keyframe_interval=25,
     ):
         if queue_size < 1:
             raise ValueError("Queue muss begrenzt und positiv sein")
         if profile not in ("baseline", "constrained baseline"):
             raise ValueError("Nicht freigegebenes H.264-Profil")
+        if type(keyframe_interval) is not int or not 1 <= keyframe_interval <= 25:
+            raise ValueError("Ungültiges Schlüsselbildintervall")
         self.profile = profile
+        self.keyframe_interval = keyframe_interval
         self.camera = camera
         self.frames = Queue(maxsize=queue_size)
         self.failed = Event()
@@ -106,7 +110,9 @@ class VideoEncoder:
                     return pts
 
             encoder_type = TracedEncoder
-        encoder = encoder_type(bitrate=3000000, repeat=True, iperiod=25, profile=self.profile)
+        encoder = encoder_type(
+            bitrate=3000000, repeat=True, iperiod=self.keyframe_interval, profile=self.profile
+        )
         self._encoder = encoder
         self._accepting.set()
         try:

@@ -34,6 +34,17 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
     private val gate = LabMediaFreshness { SystemClock.elapsedRealtime() }
     private val closed = AtomicBoolean(false)
     private val callbackPending = AtomicBoolean(false)
+    private val rechecking = AtomicBoolean(false)
+    private var wasDelayed = false
+
+    fun setIceRechecking(value: Boolean) {
+        rechecking.set(value)
+        if(value) main.post {
+            if(!closed.get() && rechecking.get()) hide("Kein freigegebenes Livebild\nICE-Nachprüfung")
+        }
+    }
+
+    fun videoDelayed(): Boolean = gate.videoDelayed()
     private val surfaceReady = AtomicBoolean(false)
     @Volatile private var diagnostics: MediaRuntimeDiagnostics? = null
     fun attachDiagnostics(value: MediaRuntimeDiagnostics) {
@@ -108,7 +119,17 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
                     catch(_: Exception) { gate.invalidate(MediaStatsIssue.RENDERER_INIT) }
                 }
             }
-            if(gate.isLive() && surfaceReady.get()) {
+            val delayed = realMedia && gate.videoDelayed()
+            if(delayed != wasDelayed) {
+                noteRuntime(if(delayed) "video_progress_degraded" else "video_progress_recovered")
+                wasDelayed = delayed
+            }
+            if(rechecking.get() || delayed) {
+                cover.text = if(rechecking.get()) "ICE-Nachprüfung" else "Videofortschritt gestört"
+                cover.visibility = View.VISIBLE
+                status.text = cover.text
+                status.setTextColor(0xFF94A3B8.toInt())
+            } else if(gate.isLive() && surfaceReady.get()) {
                 cover.visibility = View.GONE
                 status.text = if(realMedia) "LIVE · reale Labormedien · Medienfortschritt bestätigt" else "LIVE · synthetisch · Medienfortschritt bestätigt"
                 status.setTextColor(0xFF3B82F6.toInt())
