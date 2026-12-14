@@ -157,7 +157,10 @@ class AlsaClockCapture:
         checked(lib.snd_pcm_htimestamp(handle, C.byref(avail), C.byref(stamp)), "htimestamp")
         received = monotonic_ns()
         # RUNNING=3. Auch XRUN nach erfolgreichem Lesen darf nicht ignoriert werden.
-        if lib.snd_pcm_state(handle) != 3 or not 0 <= stamp.nsec < SECOND:
+        state = lib.snd_pcm_state(handle)
+        if state == 4:  # SND_PCM_STATE_XRUN
+            raise TimingError("alsa_status_xrun")
+        if state != 3 or not 0 <= stamp.nsec < SECOND:
             raise TimingError("alsa_status_state")
         status = stamp.sec * SECOND + stamp.nsec
         estimated = estimate_pcm_start(status, avail.value, frames, self.buffer_frames, received)

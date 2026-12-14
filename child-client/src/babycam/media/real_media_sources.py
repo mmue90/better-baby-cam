@@ -18,6 +18,11 @@ from babycam.media.encoded_handoff import (
 )
 from babycam.media.gst_opus import FRAME_NS
 from babycam.media.pcm_handoff import BLOCK_SAMPLES
+from babycam.media.real_audio_diagnostics import (
+    START_TIMEOUT_NS,
+    AudioDiagnostics,
+    wait_video_start,
+)
 from babycam.media.real_backpressure import MAX_RETRY_AGE_NS, CapacityError, wait_capacity
 from babycam.media.real_lab_profile import LEASE_SECONDS
 from babycam.media.real_media_profile import opus_packet_samples, sps_profile
@@ -150,6 +155,8 @@ class RealSources:
         self.network_open = network_open
         self.pts_offset_ns = pts_offset_ns
         self.stop = Event()
+        self.video_ready = Event()
+        self.audio_diagnostics = AudioDiagnostics(buffer_ms)
         self.lock = Lock()
         self.errors = {}
         self.cleanup_errors = {}
@@ -221,7 +228,9 @@ class RealSources:
             self.resources[name] = "pending"
         started = False
         try:
-            start()
+            stage = name + "_start"
+            with self.audio_diagnostics.measure(stage):
+                start()
             started = True
             yield
         except SourceCleanupError:
@@ -282,7 +291,7 @@ class RealSources:
         self.raise_if_failed()
         with self.lock:
             now = monotonic_ns()
-            if now - self.started > 7 * SECOND and len(self.last) != 2:
+            if now - self.started > START_TIMEOUT_NS and len(self.last) != 2:
                 raise LabError("REAL_SOURCE_START_TIMEOUT")
             if any(now - timestamp > 500_000_000 for timestamp in self.last.values()):
                 raise LabError("REAL_SOURCE_STALE")
@@ -314,6 +323,7 @@ class RealSources:
                 }
                 for kind, values in self.measurements.items()
             }
+        result["audio"]["capture_diagnostics"] = self.audio_diagnostics.report()
         # Nicht unter dem Quellschloss: Übergabe hat eigenes Schloss.
         handoff = self.gate.report()
         for kind in result:
@@ -412,7 +422,12 @@ class RealSources:
         ):
             self.network_open.clear()
             raise LabError("REAL_RETRY_GRANT_EXPIRED")
-        if src.emit("push-buffer", buffer) != gst.FlowReturn.OK:
+        if kind == "audio":
+            with self.audio_diagnostics.measure("audio_appsrc"):
+                flow = src.emit("push-buffer", buffer)
+        else:
+            flow = src.emit("push-buffer", buffer)
+        if flow != gst.FlowReturn.OK:
             raise LabError("REAL_PUSH")
         with self.lock:
             now = monotonic_ns()
@@ -440,6 +455,8 @@ class RealSources:
             m["appsrc_peak_bytes_upper_bound"] = max(
                 m["appsrc_peak_bytes_upper_bound"], queued_bytes + len(unit.data)
             )
+        if kind == "video":
+            self.video_ready.set()
 
     def _offer(self, kind, unit, observed):
         if self.stop.is_set():
@@ -517,24 +534,40 @@ class RealSources:
         with self._resource(
             "audio", "opus", pipeline.start, pipeline.close, close_on_start_error=True
         ):
+            # Opus darf parallel zur Kamera initialisieren, ALSA erst nach
+            # der ersten erfolgreichen Video-Übergabe. Kein Mikrofon vor READY.
+            with self.audio_diagnostics.measure("video_start_wait"):
+                if not wait_video_start(
+                    self.video_ready,
+                    self.stop,
+                    self.network_open.is_set,
+                    self.started + START_TIMEOUT_NS,
+                ):
+                    return
+            if self.stop.is_set():
+                return
             source = AlsaClockCapture(self.device, self.channel, buffer_ms=self.buffer_ms)
             with self._resource("audio", "alsa", source.__enter__, source.close):
+                self.audio_diagnostics.confirmed_geometry(source.buffer_frames)
                 health = AudioHealth()
                 while not self.stop.is_set():
-                    samples, timing = source.read()
+                    samples, timing = self.audio_diagnostics.read(source)
                     if self.stop.is_set():
                         break
-                    health.observe(samples)
-                    health.check()
+                    with self.audio_diagnostics.measure("audio_health"):
+                        health.observe(samples)
+                        health.check()
                     if first_capture is None:
                         first_capture = timing.estimated_start_ns
-                    pipeline.push(PcmBlock(1, sample_index, samples.tobytes()))
+                    with self.audio_diagnostics.measure("opus_push"):
+                        pipeline.push(PcmBlock(1, sample_index, samples.tobytes()))
                     sample_index += BLOCK_SAMPLES
                     del samples
                     for _ in range(4):
                         if self.stop.is_set():
                             break
-                        packet = pipeline.pull_encoded()
+                        with self.audio_diagnostics.measure("opus_pull"):
+                            packet = pipeline.pull_encoded()
                         if packet is None:
                             break
                         opus_packet_samples(packet.data)
@@ -552,7 +585,8 @@ class RealSources:
                             AUDIO_CLOCK,
                             packet.data,
                         )
-                        self._offer("audio", unit, timing.received_ns)
+                        with self.audio_diagnostics.measure("audio_handoff"):
+                            self._offer("audio", unit, timing.received_ns)
                         sequence += 1
 
     def close(self):
