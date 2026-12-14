@@ -40,4 +40,19 @@ class MediaRuntimeDiagnosticsTest {
         assertTrue(diag.text().contains("Letzte Frischebeobachtung: t=0.500s last"))
         assertTrue(diag.text().contains("Letzter Audiozustand: audio_mode=IN_CALL media_volume=0/25 muted=true"))
     }
+    @Test fun earlyVideoWarningRecoversButHardDeadlineDoesNot() {
+        var now = 100L
+        val gate = LabMediaFreshness { now }
+        gate.begin(MediaProgress(1,960,1))
+        assertTrue(gate.acceptFrame())
+        gate.rendered()
+        now += 500L
+        assertTrue(gate.videoDelayed())
+        assertNull(gate.issue())
+        assertTrue(gate.acceptFrame())
+        assertFalse(gate.videoDelayed())
+        now += 1000L
+        assertEquals(MediaStatsIssue.VIDEO_FRAME_STALE,gate.issue())
+        assertFalse(gate.acceptFrame())
+    }
 }

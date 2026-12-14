@@ -18,12 +18,14 @@ from babycam.media.encoded_handoff import (
 )
 from babycam.media.gst_opus import FRAME_NS
 from babycam.media.pcm_handoff import BLOCK_SAMPLES
+from babycam.media.real_backpressure import MAX_RETRY_AGE_NS, CapacityError, wait_capacity
 from babycam.media.real_lab_profile import LEASE_SECONDS
 from babycam.media.real_media_profile import opus_packet_samples, sps_profile
 from babycam.media.real_rtp_gate import PRIME_PTS_NS, prime_diagnostics
 from babycam.media.webrtc_lab import LabError
 
 LIMITS = {"video": (4, 4 * 1024**2), "audio": (8, 32 * 1024)}
+LAB_KEYFRAME_INTERVAL = 12
 
 
 def check_capacity(items, size, incoming, max_items, max_bytes):
@@ -37,7 +39,9 @@ def probe_video_prime():
     from babycam.media.video_encoder import VideoEncoder
 
     with Camera() as camera:
-        encoder = VideoEncoder(camera, profile="constrained baseline")
+        encoder = VideoEncoder(
+            camera, profile="constrained baseline", keyframe_interval=LAB_KEYFRAME_INTERVAL
+        )
         try:
             encoder.start()
             end = monotonic_ns() + 3 * SECOND
@@ -169,6 +173,8 @@ class RealSources:
                 "max_capture_to_submit_ns": 0,
                 "appsrc_peak_items_upper_bound": 0,
                 "appsrc_peak_bytes_upper_bound": 0,
+                "appsrc_retry_recovered": 0,
+                "appsrc_retry_max_ns": 0,
             }
             for kind in LIMITS
         }
@@ -323,11 +329,26 @@ class RealSources:
         src = self.peer.pipeline.get_by_name(kind + "_encoded")
         items, size = LIMITS[kind]
         # Abgetastete Belegung plus neuer Buffer ist eine obere Schranke.
-        queued = src.get_property("current-level-buffers")
-        queued_bytes = src.get_property("current-level-bytes")
+
+        def sample():
+            return (
+                src.get_property("current-level-buffers"),
+                src.get_property("current-level-bytes"),
+            )
+
+        earliest = unit.clock_low_ns if unit.clock_low_ns is not None else unit.capture_ns
         try:
-            check_capacity(queued, queued_bytes, len(unit.data), items, size)
-        except LabError:
+            capacity = wait_capacity(
+                kind,
+                len(unit.data),
+                (items, size),
+                earliest,
+                sample,
+                lambda: not self.stop.is_set() and self.network_open.is_set(),
+                self.stop.wait,
+            )
+        except CapacityError as exc:
+            queued, queued_bytes = exc.items, exc.size
             rejected_at = monotonic_ns()
             self.network_open.clear()
             self.stop.set()
@@ -346,7 +367,14 @@ class RealSources:
                     "last_push_age_ns": (
                         rejected_at - self.last[kind] if kind in self.last else None
                     ),
-                    "reason": "items" if queued >= items else "bytes",
+                    "reason": (
+                        "items"
+                        if queued >= items
+                        else "bytes"
+                        if queued_bytes + len(unit.data) > size
+                        else "retry_deadline"
+                    ),
+                    "retry_wait_ns": exc.waited_ns,
                 }
                 diagnostic = self.rejected[kind].copy()
             print(
@@ -354,6 +382,17 @@ class RealSources:
                 flush=True,
             )
             raise
+        if capacity is None:
+            if self.stop.is_set():
+                return
+            raise LabError("REAL_REVOKED")
+        queued, queued_bytes, waited = capacity
+        if waited and (
+            monotonic_ns() - earliest >= MAX_RETRY_AGE_NS
+            or not self.gate.dispatch_current(self.gate.token(kind), unit)
+        ):
+            self.network_open.clear()
+            raise LabError("REAL_RETRY_GRANT_EXPIRED")
         buffer = gst.Buffer.new_allocate(None, len(unit.data), None)
         if buffer.fill(0, unit.data) != len(unit.data):
             raise LabError("REAL_BUFFER_COPY")
@@ -367,6 +406,12 @@ class RealSources:
             return
         if not self.network_open.is_set():
             raise LabError("REAL_REVOKED")
+        if waited and (
+            monotonic_ns() - earliest >= MAX_RETRY_AGE_NS
+            or not self.gate.dispatch_current(self.gate.token(kind), unit)
+        ):
+            self.network_open.clear()
+            raise LabError("REAL_RETRY_GRANT_EXPIRED")
         if src.emit("push-buffer", buffer) != gst.FlowReturn.OK:
             raise LabError("REAL_PUSH")
         with self.lock:
@@ -376,6 +421,9 @@ class RealSources:
             m = self.measurements[kind]
             m["bytes"] += len(unit.data)
             m["keyframes"] += int(unit.keyframe)
+            if waited:
+                m["appsrc_retry_recovered"] += 1
+                m["appsrc_retry_max_ns"] = max(m["appsrc_retry_max_ns"], waited)
             if m["first_capture_ns"] is None:
                 m["first_capture_ns"] = unit.capture_ns
                 m["first_codec_pts_ns"] = unit.codec_pts_ns
@@ -422,7 +470,10 @@ class RealSources:
             "video", "camera", camera.start, camera.close, verify=lambda: camera.cleanup_safe
         ):
             encoder = VideoEncoder(
-                camera, trace_sensor_timestamps=True, profile="constrained baseline"
+                camera,
+                trace_sensor_timestamps=True,
+                profile="constrained baseline",
+                keyframe_interval=LAB_KEYFRAME_INTERVAL,
             )
             with self._resource(
                 "video", "encoder", encoder.start, encoder.stop, close_on_start_error=True

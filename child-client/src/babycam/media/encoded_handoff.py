@@ -332,6 +332,21 @@ class LocalEncodedHandoff:
             submit(unit, receipt)
             return receipt
 
+    def dispatch_current(self, token, unit):
+        # Nur der vertrauenswürdige Consumer innerhalb seines dispatch_lock.
+        # Bei einer Kapazitätsnachprüfung die ursprüngliche Lease und Frische
+        # erneut prüfen; keine Wiederbelebung und keine Verlängerung.
+        with self._lock:
+            path = self._path(token)
+            now = self._now()
+            return (
+                path is not None
+                and self._fresh(path, now)
+                and path.last is not None
+                and path.last[0] == unit.sequence
+                and now - self._earliest(unit) <= MAX_AGE_NS
+            )
+
     def finish_local(self, token, finish):
         # Auch EOS benötigt eine gültige Freigabe und einen leeren Übergabepfad.
         path = self._path(token)

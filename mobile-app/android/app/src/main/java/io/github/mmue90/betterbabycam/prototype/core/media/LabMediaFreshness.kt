@@ -78,6 +78,12 @@ internal class LabMediaFreshness(private val clock: () -> Long) {
 
     @Synchronized fun issue(): MediaStatsIssue? = expire(clock())
 
+    // Frühwarnung ohne Verlängerung der harten Fristen; keine Wiederbelebung.
+    @Synchronized fun videoDelayed(): Boolean {
+        val now = clock()
+        return started && !closed && (now-frameAt >= 500L || now-renderAt >= 1000L)
+    }
+
     @Synchronized fun active(): Boolean = started && !closed && expire(clock()) == null
 
     @Synchronized fun acceptFrame(): Boolean {

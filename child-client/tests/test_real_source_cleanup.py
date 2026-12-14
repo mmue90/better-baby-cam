@@ -74,7 +74,9 @@ def test_full_appsrc_is_rejected_without_push(kind, items):
     src.get_property.side_effect = lambda name: items if name == "current-level-buffers" else 100
     sources.peer = SimpleNamespace(gst=Mock(), pipeline=Mock())
     sources.peer.pipeline.get_by_name.return_value = src
-    unit = SimpleNamespace(data=b"x", capture_ns=sources.started, sequence=12, keyframe=False)
+    unit = SimpleNamespace(
+        data=b"x", capture_ns=sources.started, clock_low_ns=None, sequence=12, keyframe=False
+    )
     with pytest.raises(LabError, match="REAL_APPSRC_FULL"):
         sources._submit(kind, unit, None)
     assert sources.stop.is_set()
