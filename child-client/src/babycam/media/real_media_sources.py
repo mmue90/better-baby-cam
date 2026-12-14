@@ -16,7 +16,7 @@ from babycam.media.encoded_handoff import (
     EncodedUnit,
     LocalEncodedHandoff,
 )
-from babycam.media.gst_opus import FRAME_NS
+from babycam.media.gst_opus import FRAME_NS, OpusPipelineError
 from babycam.media.pcm_handoff import BLOCK_SAMPLES
 from babycam.media.real_audio_diagnostics import (
     START_TIMEOUT_NS,
@@ -26,6 +26,7 @@ from babycam.media.real_audio_diagnostics import (
 from babycam.media.real_backpressure import MAX_RETRY_AGE_NS, CapacityError, wait_capacity
 from babycam.media.real_lab_profile import LEASE_SECONDS
 from babycam.media.real_media_profile import opus_packet_samples, sps_profile
+from babycam.media.real_opus_diagnostics import OpusDiagnostics, opus_error_code
 from babycam.media.real_rtp_gate import PRIME_PTS_NS, prime_diagnostics
 from babycam.media.webrtc_lab import LabError
 
@@ -138,6 +139,8 @@ class SourceCleanupError(LabError):
 
 
 def source_error_code(exc):
+    if isinstance(exc, OpusPipelineError):
+        return opus_error_code(exc)
     if isinstance(exc, (LabError, TimingError)):
         code = str(exc)
         if re.fullmatch(r"[A-Za-z0-9_]{1,100}", code):
@@ -157,6 +160,7 @@ class RealSources:
         self.stop = Event()
         self.video_ready = Event()
         self.audio_diagnostics = AudioDiagnostics(buffer_ms)
+        self.opus_diagnostics = OpusDiagnostics()
         self.lock = Lock()
         self.errors = {}
         self.cleanup_errors = {}
@@ -324,6 +328,7 @@ class RealSources:
                 for kind, values in self.measurements.items()
             }
         result["audio"]["capture_diagnostics"] = self.audio_diagnostics.report()
+        result["audio"]["opus_diagnostics"] = self.opus_diagnostics.report()
         # Nicht unter dem Quellschloss: Übergabe hat eigenes Schloss.
         handoff = self.gate.report()
         for kind in result:
@@ -531,8 +536,20 @@ class RealSources:
         pipeline = GstOpusPipeline()
         sequence = sample_index = 0
         first_capture = None
+
+        def revoke():
+            self.network_open.clear()
+            self.stop.set()
+
+        def invoke(stage, action):
+            return self.opus_diagnostics.invoke(stage, pipeline, action, revoke)
+
         with self._resource(
-            "audio", "opus", pipeline.start, pipeline.close, close_on_start_error=True
+            "audio",
+            "opus",
+            lambda: invoke("start", pipeline.start),
+            lambda: invoke("close", pipeline.close),
+            close_on_start_error=True,
         ):
             # Opus darf parallel zur Kamera initialisieren, ALSA erst nach
             # der ersten erfolgreichen Video-Übergabe. Kein Mikrofon vor READY.
@@ -560,14 +577,16 @@ class RealSources:
                     if first_capture is None:
                         first_capture = timing.estimated_start_ns
                     with self.audio_diagnostics.measure("opus_push"):
-                        pipeline.push(PcmBlock(1, sample_index, samples.tobytes()))
+                        block = PcmBlock(1, sample_index, samples.tobytes())
+                        invoke("push", lambda block=block: pipeline.push(block))
+                        del block
                     sample_index += BLOCK_SAMPLES
                     del samples
                     for _ in range(4):
                         if self.stop.is_set():
                             break
                         with self.audio_diagnostics.measure("opus_pull"):
-                            packet = pipeline.pull_encoded()
+                            packet = invoke("pull", pipeline.pull_encoded)
                         if packet is None:
                             break
                         opus_packet_samples(packet.data)

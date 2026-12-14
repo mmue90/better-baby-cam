@@ -49,6 +49,8 @@ def summarize(lines):
         # Optionale Alpha-25-Messwerte; ältere Protokolle bleiben lesbar.
         if kind == "audio" and "capture_diagnostics" in source:
             paths[kind]["capture_diagnostics"] = source["capture_diagnostics"]
+        if kind == "audio" and "opus_diagnostics" in source:
+            paths[kind]["opus_diagnostics"] = source["opus_diagnostics"]
     rss_delta = None
     if last["rss_kib"] is not None and first["rss_kib"] is not None:
         rss_delta = last["rss_kib"] - first["rss_kib"]
