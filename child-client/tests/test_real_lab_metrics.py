@@ -60,6 +60,10 @@ def test_summary_retains_failure_and_does_not_claim_latency():
     assert report["paths"]["video"]["source_units_per_s"] == 25
     assert report["runner_exit"] == 1
     assert not report["physical_av_sync_or_latency_validated"]
+    assert "capture_diagnostics" not in report["paths"]["audio"]
+    row["sources"]["audio"] = {**path, "capture_diagnostics": {"xrun_count": 1}}
+    report = summarize(["D10c METRICS " + json.dumps(row)])
+    assert report["paths"]["audio"]["capture_diagnostics"] == {"xrun_count": 1}
     with pytest.raises(ValueError, match="Keine D10c"):
         summarize([])
 

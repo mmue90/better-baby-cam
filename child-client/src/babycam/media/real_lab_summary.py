@@ -46,6 +46,9 @@ def summarize(lines):
             "appsrc_peak_bytes_upper_bound": source["appsrc_peak_bytes_upper_bound"],
             "handoff_fault": source["handoff"]["fault"],
         }
+        # Optionale Alpha-25-Messwerte; ältere Protokolle bleiben lesbar.
+        if kind == "audio" and "capture_diagnostics" in source:
+            paths[kind]["capture_diagnostics"] = source["capture_diagnostics"]
     rss_delta = None
     if last["rss_kib"] is not None and first["rss_kib"] is not None:
         rss_delta = last["rss_kib"] - first["rss_kib"]

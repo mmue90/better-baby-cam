@@ -7,6 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 
+from babycam.media.real_audio_diagnostics import BUFFER_CHOICES, DEFAULT_BUFFER_MS
 from babycam.media.real_ice_diagnostics import RealIceDiagnostics
 from babycam.media.real_lab_metrics import RealLabMetrics
 from babycam.media.real_lab_profile import (RealLabProfile, PROFILES, HEARTBEAT_FIRST_TIMEOUT,
@@ -149,6 +150,8 @@ def serve(config, args):
                     media_started = last_heartbeat = time.monotonic()
                     metrics.emit(sources, network_open, force=True, reason="start")
                     network_open.open(pts_offset)
+                    print(f"D10c AUDIO_CONFIG buffer_ms={args.buffer_ms}; ALSA nach erster Video-Übergabe",
+                          flush=True)
                     print("D10c: authentifiziertes READY, reale Quellen freigegeben", flush=True)
                     sources.start()
                     first = True
@@ -232,7 +235,7 @@ def main():
     parser.add_argument("--interface", default="wlan0")
     parser.add_argument("--audio-device", required=True)
     parser.add_argument("--channel", type=int, choices=(0, 1), default=0)
-    parser.add_argument("--buffer-ms", type=int, choices=(80, 160, 240), default=80)
+    parser.add_argument("--buffer-ms", type=int, choices=BUFFER_CHOICES, default=DEFAULT_BUFFER_MS)
     parser.add_argument("--seconds", type=int, choices=PROFILES, default=15)
     parser.add_argument("--confirm-real-media", required=True, action="store_true")
     args = parser.parse_args()
