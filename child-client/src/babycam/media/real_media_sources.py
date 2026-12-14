@@ -522,7 +522,8 @@ class RealSources:
                 flush=True,
             )
             expected = {
-                kind for kind, worker in zip(("video", "audio"), self.workers, strict=True)
+                kind
+                for kind, worker in zip(("video", "audio"), self.workers, strict=True)
                 if worker.ident is not None
             }
             if (
