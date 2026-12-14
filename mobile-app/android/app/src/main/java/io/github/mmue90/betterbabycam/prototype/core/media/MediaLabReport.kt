@@ -13,6 +13,7 @@ internal class MediaLabReport(
     private val clock: () -> Long = { SystemClock.elapsedRealtime() },
 ) {
     private val started = clock()
+    val ice = MediaIceDiagnostics(clock)
     private val entries = ArrayList<String>()
     private var dropped = 0
     private var lastSample = Long.MIN_VALUE
@@ -42,6 +43,11 @@ internal class MediaLabReport(
         appendLine("Zeitreihe (monotone relative Zeit; keine Bild-/Toninhalte)")
         entries.forEach { appendLine(it) }
         if(dropped > 0) appendLine("Weitere Einträge verworfen: $dropped")
+        val iceText = ice.text()
+        if(iceText.isNotEmpty()) {
+            appendLine()
+            append(iceText)
+        }
     }
 
     fun sample(progress: MediaProgress,sink: Long,diagnostic: String,extra: String,force: Boolean = false) {

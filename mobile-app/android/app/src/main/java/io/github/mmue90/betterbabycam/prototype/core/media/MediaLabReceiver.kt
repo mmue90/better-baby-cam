@@ -281,7 +281,23 @@ internal class MediaLabReceiver(
                     disableIPv6OnWifi = true
                     maxIPv6Networks = 0
                 }
+                val diagnosticAttempt = if(realMedia) report.ice.beginAttempt() else 0
                 val observer = object : PeerConnection.Observer by WebRtcReceiverProbe.EmptyObserver() {
+                    override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
+                        if(realMedia) report.ice.state(diagnosticAttempt,"ice",state.name)
+                    }
+                    override fun onConnectionChange(state: PeerConnection.PeerConnectionState) {
+                        if(realMedia) report.ice.state(diagnosticAttempt,"peer",state.name)
+                    }
+                    override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {
+                        if(realMedia) report.ice.state(diagnosticAttempt,"gathering",state.name)
+                    }
+                    override fun onSignalingChange(state: PeerConnection.SignalingState) {
+                        if(realMedia) report.ice.state(diagnosticAttempt,"signaling",state.name)
+                    }
+                    override fun onIceConnectionReceivingChange(receiving: Boolean) {
+                        if(realMedia) report.ice.state(diagnosticAttempt,"receiving",receiving.toString())
+                    }
                     override fun onIceCandidate(candidate: IceCandidate) {
                         // Nur Anzahl, niemals Adressen oder ICE-Zugangsdaten speichern/protokollieren.
                         iceCallbacks.incrementAndGet()
@@ -392,7 +408,9 @@ internal class MediaLabReceiver(
             mediaPhase = true
             fun stats(): MediaProgress {
                 checkRun()
-                if(connection.connectionState()!=PeerConnection.PeerConnectionState.CONNECTED)
+                val beforeState = connection.connectionState()
+                if(realMedia) report.ice.polledPeer(beforeState.name)
+                if(beforeState!=PeerConnection.PeerConnectionState.CONNECTED)
                     throw MediaStatsException(MediaStatsIssue.PEER_NOT_CONNECTED)
                 val report = AtomicReference<RTCStatsReport?>()
                 connection.getStats { report.set(it) }
@@ -406,10 +424,19 @@ internal class MediaLabReceiver(
                 checkRun()
                 val values = checkNotNull(report.get()).statsMap
                 mediaDiagnostic = MediaProgress.diagnostic(values)
-                if(realMedia) performanceDiagnostic = MediaProgress.performanceDiagnostic(values)
-                if(connection.connectionState()!=PeerConnection.PeerConnectionState.CONNECTED)
+                var captured = false
+                if(realMedia) {
+                    performanceDiagnostic = MediaProgress.performanceDiagnostic(values)
+                    // Vor der strikten Paarprüfung erfassen, auch wenn sie gleich fehlschlägt.
+                    captured = runCatching { this@MediaLabReceiver.report.ice.observe(values,local,address) }.isSuccess
+                }
+                val afterState = connection.connectionState()
+                if(realMedia) this@MediaLabReceiver.report.ice.polledPeer(afterState.name)
+                if(afterState!=PeerConnection.PeerConnectionState.CONNECTED)
                     throw MediaStatsException(MediaStatsIssue.PEER_NOT_CONNECTED)
-                return MediaProgress.from(values,local,address)
+                val checked = MediaProgress.from(values,local,address)
+                if(captured) this@MediaLabReceiver.report.ice.markValidated()
+                return checked
             }
             if(realMedia) {
                 phase = "Geprüfte Direktverbindung / READY"
@@ -505,6 +532,8 @@ internal class MediaLabReceiver(
                 tls.soTimeout = 5000
                 MediaLabSignaling.stopAndAwaitDone(tls.inputStream,tls.outputStream,::checkSafety)
                 stopDeadline.set(Long.MAX_VALUE)
+                if(realMedia) report.ice.terminal("USER_STOP_DONE",
+                    (SystemClock.elapsedRealtime()-lastAlive).takeIf { lastAlive > 0 })
                 return "$stageLabel abgebrochen: Benutzerabbruch; Sender-Cleanup bestätigt. Keine reale Überwachung." +
                     "\nICE-Versuche: " + attemptResults.joinToString(" | ") +
                     "\n$mediaDiagnostic; Video-Sink=${decoded.get()}."
@@ -531,6 +560,8 @@ internal class MediaLabReceiver(
             MediaLabSignaling.write(tls.outputStream,"stop")
             MediaLabSignaling.read(tls.inputStream,"done",::checkRun)
             report.event("DONE; Sender-Cleanup bestätigt")
+            if(realMedia) report.ice.terminal("NORMAL_DONE",
+                (SystemClock.elapsedRealtime()-lastAlive).takeIf { lastAlive > 0 })
             return "$stageLabel: ${profile.seconds}-s-Labortest erfolgreich · %.1f Bilder/s · %.0f Audiosamples/s · direktes Host-ICE-Paar bestätigt. Hörbarkeit separat prüfen.".format(java.util.Locale.GERMANY,fps,audioRate) +
                 "\nICE: ${publishedCounts.wifiUdp} von ${gatheredCounts.total} WLAN-UDP-Host-Kandidaten veröffentlicht; Versuch $attempt." +
                 "\n$audioDiagnostic" + (renderDiagnostic?.let { "\n$it" } ?: "")
@@ -540,6 +571,8 @@ internal class MediaLabReceiver(
             val mediaIssue = guardMediaIssue.get() ?: (e as? MediaStatsException)?.issue
             val actual = guardFailure.get() ?: e
             report.event("Abbruchphase: $phase; " + (mediaIssue?.name ?: issue?.name ?: actual.javaClass.simpleName))
+            if(realMedia) report.ice.terminal(mediaIssue?.name ?: issue?.name ?: "OTHER_FAILURE",
+                (SystemClock.elapsedRealtime()-lastAlive).takeIf { lastAlive > 0 })
             return if(issue != null) {
                 val label = if(preview == null) "abgebrochen" else "fehlgeschlagen"
                 "$stageLabel $label: " + issue.message()

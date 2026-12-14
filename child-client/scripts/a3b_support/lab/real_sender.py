@@ -7,6 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 
+from babycam.media.real_ice_diagnostics import RealIceDiagnostics
 from babycam.media.real_lab_metrics import RealLabMetrics
 from babycam.media.real_lab_profile import (RealLabProfile, PROFILES, HEARTBEAT_FIRST_TIMEOUT,
                                            HEARTBEAT_TIMEOUT)
@@ -63,6 +64,7 @@ def serve(config, args):
                 print("D10c: SPS profile-level-id=" + profile, flush=True)
                 channel = TlsChannel(conn)
                 peer = Peer(True, sender_pipeline=sender_pipeline(profile))
+                ice = RealIceDiagnostics()
                 network_open = RealRtpGate()
                 sources = None
                 probes = []
@@ -74,6 +76,7 @@ def serve(config, args):
                     print("D10c Phase: ICE_BIND/RTP_PRIME", flush=True)
                     peer.bind_local_ice(bind)
                     peer.start()
+                    ice.observe(peer, phase="started", force=True)
                     prime_rtp(peer, network_open, video_prime, audio_prime)
                     del video_prime, audio_prime
                     network_open.check()
@@ -89,8 +92,10 @@ def serve(config, args):
                     answer = local_sdp(channel.receive("answer", 30, peer.tick), client, "recvonly")
                     validate_real_sdp(answer, profile)
                     peer.remote("answer", answer)
+                    ice.observe(peer, phase="answer", force=True)
                     print("D10c Phase: ICE_DTLS", flush=True)
                     peer.wait(peer.connected, 15, "REAL_NOT_CONNECTED")
+                    ice.observe(peer, phase="connected", force=True)
                     last_route_check = 0.0
 
                     def check():
@@ -101,6 +106,7 @@ def serve(config, args):
                             network_open.clear()
                             raise LabError("REAL_PEER_TICK_FAILED") from None
                         network_open.check()
+                        ice.observe(peer)
                         if not peer.connected():
                             network_open.clear()
                             raise LabError("REAL_PEER_LOST")
@@ -162,6 +168,7 @@ def serve(config, args):
                         sources.stop.set()
                     network_open.clear()
                     revoked_at = time.monotonic()
+                    ice.observe(peer, phase="revoked_stop" if stopped else "revoked_failure", final=True)
                     try:
                         if sources is not None:
                             sources.close()
