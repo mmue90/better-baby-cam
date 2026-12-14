@@ -47,8 +47,7 @@ class AudioDiagnostics:
         self._origin = clock()
         self._lock = Lock()
         self._stages = {
-            name: {"calls": 0, "max_ns": 0, "total_ns": 0, "first_end_ns": None}
-            for name in STAGES
+            name: {"calls": 0, "max_ns": 0, "total_ns": 0, "first_end_ns": None} for name in STAGES
         }
         self._requested = buffer_ms
         self._confirmed = None
