@@ -167,6 +167,7 @@ internal class MediaLabReceiver(
         var userFinishing = false
         var playback = LabAudioPlayback()
         val audioManager = context.getSystemService(AudioManager::class.java)
+        if(realMedia) report.runtime.pollAudio(audioManager,true)
         // A3b zählt nur. A3c gibt Frames ausschließlich nach frischer Prüfung
         // an den nativen Renderer weiter; keine appseitige Kopie/Aufzeichnung.
         val sink = VideoSink { frame ->
@@ -246,7 +247,9 @@ internal class MediaLabReceiver(
                         realFactory.supportedCodecs.joinToString(",") { it.params["profile-level-id"] ?: "keines" }
                     realFactory
                 } else DefaultVideoDecoderFactory(decoderContext)
-                val audioState = LabAudioPlayback()
+                val audioState = LabAudioPlayback { message ->
+                    if(realMedia) report.runtime.event(message)
+                }
                 playback = audioState
                 // Empfang über den normalen Medien-Lautstärkeregler statt
                 // der standardmäßigen WebRTC-Sprachanruf-Audioattribute.
@@ -427,6 +430,7 @@ internal class MediaLabReceiver(
                 var captured = false
                 if(realMedia) {
                     performanceDiagnostic = MediaProgress.performanceDiagnostic(values)
+                    this@MediaLabReceiver.report.runtime.pollAudio(audioManager)
                     // Vor der strikten Paarprüfung erfassen, auch wenn sie gleich fehlschlägt.
                     captured = runCatching { this@MediaLabReceiver.report.ice.observe(values,local,address) }.isSuccess
                 }
@@ -509,6 +513,7 @@ internal class MediaLabReceiver(
                 lastSink = decoded.get()
                 alive()
                 report.sample(last,lastSink,mediaDiagnostic,performanceDiagnostic)
+                if(realMedia) preview?.captureFreshness()
                 progress("$stageLabel: ${(lastAt-started)/1000}/${profile.seconds} s · " +
                     "${if(realMedia) "realer" else "synthetischer"} Empfang · " +
                     "${last.frames-initial.frames} Bilder · ${last.samples-initial.samples} Audiosamples")
@@ -612,8 +617,16 @@ internal class MediaLabReceiver(
             finished.set(true); guard.interrupt()
             runCatching { socket.getAndSet(null)?.close() }
             runCatching { tlsSocket?.close() }
-            try { disposeAttempt() }
-            finally { finalAudioDiagnostic = playback.summary(audioManager) }
+            try {
+                disposeAttempt()
+                if(realMedia) report.runtime.event("peer_factory_cleanup=confirmed")
+            } catch(e: Exception) {
+                if(realMedia) report.runtime.event("peer_factory_cleanup=unverified")
+                throw e
+            } finally {
+                if(realMedia) report.runtime.pollAudio(audioManager,true)
+                finalAudioDiagnostic = playback.summary(audioManager)
+            }
         }
     }
 }

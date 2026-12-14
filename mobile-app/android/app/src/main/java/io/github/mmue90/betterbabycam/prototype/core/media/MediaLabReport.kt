@@ -14,6 +14,7 @@ internal class MediaLabReport(
 ) {
     private val started = clock()
     val ice = MediaIceDiagnostics(clock)
+    val runtime = MediaRuntimeDiagnostics(clock,started)
     private val entries = ArrayList<String>()
     private var dropped = 0
     private var lastSample = Long.MIN_VALUE
@@ -47,6 +48,11 @@ internal class MediaLabReport(
         if(iceText.isNotEmpty()) {
             appendLine()
             append(iceText)
+        }
+        val runtimeText = runtime.text()
+        if(runtimeText.isNotEmpty()) {
+            appendLine()
+            append(runtimeText)
         }
     }
 

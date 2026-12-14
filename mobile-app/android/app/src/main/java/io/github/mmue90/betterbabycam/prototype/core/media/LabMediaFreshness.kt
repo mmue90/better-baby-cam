@@ -21,6 +21,29 @@ internal class LabMediaFreshness(private val clock: () -> Long) {
     private var samplesAt = 0L
     private var packetsAt = 0L
     private var renders = 0L
+    private var rawFrameAt: Long? = null
+    private var rawFrames = 0L
+    private var acceptedFrames = 0L
+    private var firstFailure: String? = null
+
+    // Keine Zustandsänderung durch Diagnose. Zeiten beim ersten Fehler einfrieren.
+    private fun snapshotAt(now: Long): String {
+        fun age(at: Long) = if(started) (now-at).toString() else "?"
+        return "started=$started closed=$closed issue=${failure?.name ?: "none"} " +
+            "raw_frames=$rawFrames accepted_frames=$acceptedFrames renders=$renders " +
+            "raw_frame_age_ms=${rawFrameAt?.let { now-it } ?: "?"} " +
+            "accepted_frame_age_ms=${age(frameAt)} render_age_ms=${age(renderAt)} " +
+            "stats_age_ms=${age(statsAt)} video_stats_age_ms=${age(videoAt)} " +
+            "audio_samples_age_ms=${age(samplesAt)} audio_packets_age_ms=${age(packetsAt)} " +
+            "frames=${previous?.frames ?: "?"} samples=${previous?.samples ?: "?"} " +
+            "audio_packets=${previous?.audioPackets ?: "?"}"
+    }
+
+    @Synchronized fun diagnosticSnapshot(): Pair<String,String?> = snapshotAt(clock()) to firstFailure
+
+    private fun freezeFailure(now: Long) {
+        if(failure != null && firstFailure == null) firstFailure = snapshotAt(now)
+    }
 
     @Synchronized fun begin(initial: MediaProgress) {
         check(!started && !closed && failure == null)
@@ -49,6 +72,7 @@ internal class LabMediaFreshness(private val clock: () -> Long) {
             now - samplesAt >= STATS_LIMIT_MS -> MediaStatsIssue.AUDIO_SAMPLES_STALE
             else -> null
         }
+        freezeFailure(now)
         return failure
     }
 
@@ -58,8 +82,13 @@ internal class LabMediaFreshness(private val clock: () -> Long) {
 
     @Synchronized fun acceptFrame(): Boolean {
         val now = clock()
+        // Roh-Sink-Callback auch vor Gate-Freigabe/bei verspätetem Frame zählen.
+        // expire bleibt vor Aktualisierung der akzeptierten Frame-Zeit.
+        rawFrames++
+        rawFrameAt = now
         if(!started || closed || expire(now) != null) return false
         frameAt = now
+        acceptedFrames++
         return true
     }
 
@@ -77,6 +106,7 @@ internal class LabMediaFreshness(private val clock: () -> Long) {
         val old = checkNotNull(previous)
         try { next.checkAfter(old) } catch(e: MediaStatsException) {
             failure = e.issue
+            freezeFailure(now)
             throw e
         }
         if(next.frames > old.frames) videoAt = now
@@ -100,7 +130,10 @@ internal class LabMediaFreshness(private val clock: () -> Long) {
     }
 
     @Synchronized fun invalidate(issue: MediaStatsIssue) {
-        if(!closed && failure == null) failure = issue
+        if(!closed && failure == null) {
+            failure = issue
+            freezeFailure(clock())
+        }
     }
 
     @Synchronized fun close() { closed = true }
