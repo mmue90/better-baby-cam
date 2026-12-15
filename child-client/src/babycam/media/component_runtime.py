@@ -15,6 +15,7 @@ from babycam.media.real_audio_diagnostics import DEFAULT_BUFFER_MS
 from babycam.media.real_media_sources import LAB_KEYFRAME_INTERVAL
 from babycam.media.runtime_encoded import RuntimeEncodedOutput
 from babycam.media.runtime_encoded_lab import LocalRuntimeSink
+from babycam.media.runtime_webrtc_lab import RuntimeWebRtcLab
 from babycam.media.v5_encoder import V5EncoderSlot
 from babycam.media.video_components import VideoComponents
 from babycam.media.video_encoder import VideoEncoder
@@ -286,8 +287,12 @@ class ComponentRuntime:
                         self.preparation.close()
 
 
-def run_components(config, stop, duration=None, *, ipc_socket, lab_fault=None, encoded_lab=False):
-    if encoded_lab and lab_fault is not None:
+def run_components(
+    config, stop, duration=None, *, ipc_socket, lab_fault=None, encoded_lab=False, webrtc_lab=False
+):
+    if encoded_lab and webrtc_lab:
+        raise ValueError("Nur eine lokale Prüfsenke zulässig")
+    if (encoded_lab or webrtc_lab) and lab_fault is not None:
         raise ValueError("Kodierter Labortest ohne Fehlerinjektion erforderlich")
     fault = None
     if lab_fault is not None:
@@ -297,9 +302,13 @@ def run_components(config, stop, duration=None, *, ipc_socket, lab_fault=None, e
     runtime = ComponentRuntime(
         config,
         opus_prepare=fault.prepare if lab_fault == "preparation" else None,
-        encoded_output=encoded_lab,
+        encoded_output=encoded_lab or webrtc_lab,
     )
-    sink = LocalRuntimeSink(runtime.output) if encoded_lab else None
+    sink = None
+    if encoded_lab:
+        sink = LocalRuntimeSink(runtime.output)
+    elif webrtc_lab:
+        sink = RuntimeWebRtcLab(runtime.output)
     server = IpcServer(ipc_socket, runtime.bridge)
     deadline = None if duration is None else monotonic() + duration
     previous = None
@@ -354,7 +363,11 @@ def run_components(config, stop, duration=None, *, ipc_socket, lab_fault=None, e
         LOG.error("lab_v5_fault_not_injected target=%s", fault.target)
         return 2
     if sink is not None:
-        LOG.info("v5_encoded_result %s", json.dumps(sink.report(), separators=(",", ":")))
+        LOG.info(
+            "%s %s",
+            "v5_webrtc_result" if webrtc_lab else "v5_encoded_result",
+            json.dumps(sink.report(), separators=(",", ":")),
+        )
         if not sink.passed():
             return 1
     return int(runtime.failure_seen or (fault is not None and fault.injected))
