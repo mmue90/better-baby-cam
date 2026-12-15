@@ -553,3 +553,5 @@ Künftige Änderungen mit Versionsnummer, Datum, betroffenen IDs und Migrationsh
 
 
 - Vierter Runtime-WebRTC-Pi-Test: Audio ohne Ausgabefehler (6376/6376 RTP), Video weiterhin vier Ausgabe-Faults und vier PTS-Gaps. RTP-only-Loopback-Empfänger zählt über native Sink-Statistiken statt Python-Paketcallbacks; erste RTP-Latenz je neuer PTS diagnostiziert, Sicherheitsgrenzen unverändert. Native Wiederholung offen.
+
+- Fünfter Runtime-WebRTC-Pi-Test: lokale Encoder stabil (3939/7876), Video nur 18 AUs/187 RTP, Audio 7743/7743 RTP, ein Videoausgabefehler, keine Audioausgabefehler oder PTS-Gaps, Cleanup bestätigt. Nutzerentscheidung: weitere Loopback-Testreihe beenden und Android-Laborempfänger anbinden. Umsetzungsreihenfolge dokumentiert; keine Laufzeit-/APK-Änderung.
