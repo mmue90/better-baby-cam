@@ -246,3 +246,8 @@ R08/R20, T08/T17 und entsprechende App-Prüfungen: mit monotone FakeClock und sp
 D9e: gezielte 30-min-Regression mit vorhandenem D9c-Runner und manueller Ereigniszeit-/Positionsnotiz; Details CHILD_CAMERA_D9.md. Bekannte Stoppabweichung separat dokumentieren, keine Lockerung von Test-/Laufzeitgrenzen. D9d zurückgestellt, T18 entfällt.
 
 09.12.2026: D9e 30-min-Regression vollständig gelaufen, 16 vollständige AV-Zyklen plus Abschlusszyklus, keine Prozess-/Komponenten-Recovery oder Pufferfehler, fünf bekannte kurze DEGRADED/STOPPING-Abweichungen (Runner Exit 1). Strikt teilweise bestanden, gemäß D9d-Rückstellung ausreichend zur Prototypfortsetzung; lokale Entwicklung vorläufig abgeschlossen, WebRTC-Laboranbindung als nächster Schritt. Bildqualität/Empfindlichkeit, isolierte VOX-Regressionsabdeckung, Stopp-Ereignisrandfall, Alarmregel, Netz-/Sicherheits-/Langzeitabnahme offen. Siehe CHILD_CAMERA_D9.md. Keine Produktfreigabe.
+
+
+## 15.12.2026 – Alpha 28 Referenzstand und P09
+
+[Alpha-28-Gerätebefunde](CHILD_WEBRTC_ALPHA28_RESULTS.md): PR #84 / Merge 8c03d860, CI bestanden; P01, P04 (3600 s ohne vollständigen Sitzungsneuaufbau, Exit 0, 23/23 ICE-Nachprüfungen, vier kurze Video-Frühwarnungen, kein Quellen-/Cleanup-Fehler), P07a–d (P07d gezielt falscher Client-Pin) und P01-Kontrolltest bestanden. Keine Produktfreigabe; P02/P03 frühere Revisionen. [P09/T19 Messaufbau und Auswertung](CHILD_WEBRTC_P09.md) vorbereitet: unabhängige externe Kamera/Ton, mindestens zehn Klackereignisse Anfang/Ende eines 600-s-Laufs, physische Video-/Audio-Latenz und AV-Versatz mit Unsicherheitsintervallen. Messung offen, P08/P10 offen. Keine Änderung an Medienlaufzeit, Android-APK, PKI oder Sicherheitsfristen; IPC-v5-Produktintegration und D10d/e offen.
