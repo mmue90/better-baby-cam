@@ -1,0 +1,97 @@
+"""Expliziter einmaliger D10c-Android-Test mit der IPC-v5-Runtime."""
+
+import argparse
+import logging
+import os
+import signal
+from threading import Event
+from time import monotonic
+
+from babycam.common.config import load_config
+from babycam.media.real_lab_profile import RealLabProfile
+from babycam.media.real_media_profile import REAL_ALPN
+from babycam.media.runtime_android_host import run_authenticated_runtime
+from babycam.media.runtime_webrtc_lab import diagnostic_code
+from babycam.media.webrtc_lab import LabError
+
+from .real_sender import check_direct_route, failure_reason
+from .security import authorize, read_config, tls_context
+from .webrtc_sender import TlsChannel, listening_socket, local_sdp
+
+
+def error_code(exc):
+    if isinstance(exc, LabError) and str(exc).startswith("RUNTIME_"):
+        return diagnostic_code(exc)
+    return failure_reason(exc)
+
+
+def serve(config, media_config, args, stop):
+    bind, client = config["bind_address"], args.client_address
+
+    def route_check():
+        check_direct_route(bind, client, args.interface)
+
+    route_check()
+    context = tls_context(config)
+    context.set_alpn_protocols([REAL_ALPN])
+    print("D10c Runtime: warte auf einen provisionierten Android-Laborempfänger", flush=True)
+    with listening_socket(bind, config["port"]) as listener:
+        listener.settimeout(0.25)
+        deadline = monotonic() + 60
+        while not stop.is_set() and monotonic() < deadline:
+            try:
+                raw, remote = listener.accept()
+                break
+            except TimeoutError:
+                continue
+        else:
+            raise LabError("RUNTIME_ANDROID_ACCEPT_TIMEOUT_OR_STOP")
+    # Nur eine Verbindung; Listener ist bereits geschlossen.
+    with raw:
+        if remote[0] != client or stop.is_set():
+            raise LabError("REAL_CLIENT_ADDRESS")
+        raw.settimeout(5)
+        with context.wrap_socket(raw, server_side=True) as conn:
+            if conn.selected_alpn_protocol() != REAL_ALPN:
+                raise LabError("REAL_ALPN")
+            authorize(conn.getpeercert(binary_form=True), config["allowed_clients"])
+            route_check()
+            if stop.is_set():
+                raise LabError("RUNTIME_ANDROID_CANCELLED")
+            print("D10c Runtime: mTLS, ALPN, Client-Pin bestätigt; IPC-v5-Start", flush=True)
+            return run_authenticated_runtime(
+                media_config, args.media_config, TlsChannel(conn),
+                RealLabProfile(args.seconds), stop,
+                bind=bind, client=client, route_check=route_check,
+                sdp_check=local_sdp, error_code=error_code,
+            )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", required=True)
+    parser.add_argument("--client-address", required=True)
+    parser.add_argument("--media-config", default="/etc/babycam/config.yaml")
+    parser.add_argument("--interface", default="wlan0")
+    parser.add_argument("--seconds", type=int, choices=(15, 60), default=15)
+    parser.add_argument("--confirm-real-media", required=True, action="store_true")
+    args = parser.parse_args()
+    if os.geteuid() == 0:
+        parser.error("Ausführung nur als normaler Laborbenutzer")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    stop = Event()
+    previous = {}
+    try:
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            previous[sig] = signal.signal(sig, lambda *_: stop.set())
+        return serve(read_config(args.config), load_config(args.media_config), args, stop)
+    except Exception as exc:
+        print("D10c Runtime fehlgeschlagen: " + error_code(exc), flush=True)
+        return 1
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
