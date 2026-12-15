@@ -67,9 +67,7 @@ class RuntimeAndroidSession:
             raise LabError("RUNTIME_ANDROID_CANCELLED")
 
     def _live_allowed(self, auth, kind, pts):
-        return (
-            not self.stop.is_set() and monotonic() < self.deadline and auth.allowed(kind, pts)
-        )
+        return not self.stop.is_set() and monotonic() < self.deadline and auth.allowed(kind, pts)
 
     def _check_output(self):
         if any(path["faults"] for path in self.output.report().values()):
@@ -142,6 +140,7 @@ class RuntimeAndroidSession:
             self.channel.receive(self.lab.ready, 8, ready_check)
             ready_check()
             self.route_check()
+            ready_check()
             self._check_output()
             self._check_stop()
             # Erst das authentifizierte, profilgenaue READY öffnet die Live-Sitzung.
