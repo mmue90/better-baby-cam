@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 umask 077
 if [[ $# -lt 3 || "$1" != --confirm-real-media || $EUID -eq 0 ]]; then
-    echo "Aufruf als Laborbenutzer: bash test_android_runtime.sh --confirm-real-media CONFIG PHONE_IPV4 [--seconds 15|60] [--interface wlan0] [--media-config YAML]" >&2
+    echo "Aufruf als Laborbenutzer: bash test_android_runtime.sh --confirm-real-media CONFIG PHONE_IPV4 [--seconds 15|60] [--interface wlan0] [--media-config YAML] [--profile-transport]" >&2
     exit 2
 fi
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,7 +14,14 @@ seconds=15
 iface=wlan0
 media_config=/etc/babycam/config.yaml
 declare -A seen=()
+profile_args=()
 while [[ $# -gt 0 ]]; do
+    if [[ "$1" == --profile-transport ]]; then
+        if (( ${#profile_args[@]} != 0 )); then echo "Doppelte Testoption." >&2; exit 2; fi
+        profile_args=(--profile-transport)
+        shift
+        continue
+    fi
     if [[ $# -lt 2 ]]; then echo "Fehlender Optionswert." >&2; exit 2; fi
     case "$1" in
         --seconds|--interface|--media-config) ;;
@@ -40,7 +47,7 @@ log="$(mktemp "$HOME/babycam-D10c-runtime.XXXXXXXX.log")"
 set +e
 timeout --kill-after=5s "${outer}s" /opt/babycam/venv/bin/python -m lab.runtime_sender \
     --config "$config" --client-address "$client" --interface "$iface" \
-    --media-config "$media_config" --seconds "$seconds" --confirm-real-media 2>&1 | tee "$log"
+    --media-config "$media_config" --seconds "$seconds" --confirm-real-media "${profile_args[@]}" 2>&1 | tee "$log"
 rcs=("${PIPESTATUS[@]}")
 set -e
 rc="${rcs[0]}"
