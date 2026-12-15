@@ -31,16 +31,18 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
                                private val profile: MediaLabProfile = MediaLabProfile.QUICK) {
     private val stageLabel = if(realMedia) "D10c" else "A3c"
     private val main = Handler(Looper.getMainLooper())
-    private val gate = LabMediaFreshness { SystemClock.elapsedRealtime() }
+    @Volatile private var gate = LabMediaFreshness { SystemClock.elapsedRealtime() }
     private val closed = AtomicBoolean(false)
     private val callbackPending = AtomicBoolean(false)
     private val rechecking = AtomicBoolean(false)
     private var wasDelayed = false
+    private var reconnectPending = false
 
     fun setIceRechecking(value: Boolean) {
         rechecking.set(value)
+        val owner = gate
         if(value) main.post {
-            if(!closed.get() && rechecking.get()) hide("Kein freigegebenes Livebild\nICE-Nachprüfung")
+            if(gate === owner && !closed.get() && rechecking.get()) hide("Kein freigegebenes Livebild\nICE-Nachprüfung")
         }
     }
 
@@ -100,9 +102,9 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
     // Ein einmaliger Callback pro UI-Takt; scale=0 verlangt kein Bitmap.
     // Es wird nur der Fortschritt des Renderer-Threads gezählt, nicht der
     // physische Bildschirm oder die Ende-zu-Ende-Latenz gemessen.
-    private val rendered = EglRenderer.FrameListener {
-        gate.rendered()
-        callbackPending.set(false)
+    private fun rendered(owner: LabMediaFreshness) = EglRenderer.FrameListener {
+        owner.rendered()
+        if(gate === owner) callbackPending.set(false)
     }
 
     private val refresh = object : Runnable {
@@ -115,7 +117,7 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
             }
             if(gate.active() && surfaceReady.get()) {
                 if(callbackPending.compareAndSet(false,true)) {
-                    try { renderer?.addFrameListener(rendered,0f) }
+                    try { renderer?.addFrameListener(rendered(gate),0f) }
                     catch(_: Exception) { gate.invalidate(MediaStatsIssue.RENDERER_INIT) }
                 }
             }
@@ -130,13 +132,15 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
                 status.text = cover.text
                 status.setTextColor(0xFF94A3B8.toInt())
             } else if(gate.isLive() && surfaceReady.get()) {
+                if(reconnectPending) noteRuntime("reconnect_live_confirmed")
+                reconnectPending = false
                 cover.visibility = View.GONE
                 status.text = if(realMedia) "LIVE · reale Labormedien · Medienfortschritt bestätigt" else "LIVE · synthetisch · Medienfortschritt bestätigt"
                 status.setTextColor(0xFF3B82F6.toInt())
             } else {
                 cover.visibility = View.VISIBLE
-                status.text = "Kein freigegebenes Livebild."
-                status.setTextColor(0xFF94A3B8.toInt())
+                status.text = if(reconnectPending) "Verbindung verloren – prüfe neue Sitzung." else "Kein freigegebenes Livebild."
+                status.setTextColor(if(reconnectPending) 0xFFFF7070.toInt() else 0xFF94A3B8.toInt())
             }
             main.postDelayed(this,100)
         }
@@ -165,6 +169,7 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
 
     fun initialize(): EglBase.Context = onMain {
         check(!closed.get())
+        val owner = gate
         val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
@@ -179,8 +184,8 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
                     else -> "OTHER"
                 }
                 noteRuntime("audio_focus=$event")
-                if(!closed.get() && change != AudioManager.AUDIOFOCUS_GAIN) {
-                    gate.invalidate(MediaStatsIssue.AUDIO_FOCUS_LOST)
+                if(gate === owner && !closed.get() && change != AudioManager.AUDIOFOCUS_GAIN) {
+                    owner.invalidate(MediaStatsIssue.AUDIO_FOCUS_LOST)
                     hide("Kein Livebild\nAudiofokus verloren")
                 }
             },main).build()
@@ -199,14 +204,17 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
         initialized = true
         target.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
+                if(gate !== owner) return
                 surfaceReady.set(holder.surface.isValid)
                 noteRuntime("surface_created valid=${surfaceReady.get()}")
             }
             override fun surfaceChanged(holder: SurfaceHolder,format: Int,width: Int,height: Int) {
+                if(gate !== owner) return
                 surfaceReady.set(holder.surface.isValid && width > 0 && height > 0)
                 noteRuntime("surface_changed valid=${surfaceReady.get()} width=$width height=$height")
             }
             override fun surfaceDestroyed(holder: SurfaceHolder) {
+                if(gate !== owner) return
                 surfaceReady.set(false)
                 noteRuntime("surface_destroyed")
                 if(gate.active()) {
@@ -236,6 +244,7 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
             val message = when {
                 text.startsWith("$stageLabel: ${profile.seconds}-s-Labortest erfolgreich") -> "Test erfolgreich beendet"
                 text.startsWith("$stageLabel abgebrochen") -> "Test abgebrochen"
+                text.startsWith("D10c: Test mit Unterbrechung") -> "Test mit Unterbrechung beendet"
                 else -> "Test fehlgeschlagen"
             }
             hide("Kein Livebild\n$message")
@@ -257,10 +266,16 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
 
     fun checkFreshness() { gate.issue()?.let { throw MediaStatsException(it) } }
 
-    fun onFrame(videoFrame: VideoFrame) {
-        if(!closed.get() && gate.acceptFrame() && surfaceReady.get()) {
-            try { renderer?.onFrame(videoFrame) }
-            catch(_: Exception) { gate.invalidate(MediaStatsIssue.RENDERER_INIT) }
+    fun frameReceiver(): (VideoFrame) -> Unit {
+        val owner = gate
+        return { videoFrame ->
+            if(gate === owner && !closed.get() && owner.acceptFrame() && surfaceReady.get()) {
+                val target = renderer
+                if(gate === owner && !closed.get()) {
+                    try { target?.onFrame(videoFrame) }
+                    catch(_: Exception) { owner.invalidate(MediaStatsIssue.RENDERER_INIT) }
+                }
+            }
         }
     }
 
@@ -278,7 +293,33 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
         captureFreshness()
         if(Looper.myLooper() == Looper.getMainLooper()) {
             hide("Kein Livebild\nTest wird beendet …")
-        } else main.post { hide("Kein Livebild\nTest wird beendet …") }
+        } else {
+            val owner = gate
+            main.post { if(gate === owner) hide("Kein Livebild\nTest wird beendet …") }
+        }
+    }
+
+    fun reconnectWarning(attempt: Int) = onMain {
+        check(realMedia && released && releaseConfirmed && closed.get())
+        hide("Verbindung verloren\nWiederverbindung $attempt/3 – keine Überwachung")
+        status.setTextColor(0xFFFF7070.toInt())
+    }
+
+    fun prepareReconnect() = onMain {
+        check(realMedia && released && releaseConfirmed && closed.get() &&
+            renderer == null && rootEgl == null && focus == null)
+        // Neuer Wächter erst nach bestätigter Freigabe aller alten nativen Objekte.
+        gate = LabMediaFreshness { SystemClock.elapsedRealtime() }
+        surfaceReady.set(false)
+        callbackPending.set(false)
+        rechecking.set(false)
+        wasDelayed = false
+        reconnectPending = true
+        released = false
+        releaseConfirmed = false
+        closed.set(false)
+        hide("Verbindung verloren\nAuthentifiziere neue Sitzung …")
+        status.setTextColor(0xFFFF7070.toInt())
     }
 
     fun release(nativeCleanupConfirmed: Boolean = true) {
