@@ -173,3 +173,8 @@ Opt-in `ComponentRuntime(encoded_output=True)`: Kamera → H.264-Hardwareencoder
 ### D10c – Runtime-WebRTC-Adapter (15.12.2026)
 
 Implementiert im Aufgabenbranch: bestehende Encoder → RuntimeEncodedOutput → RuntimeWebRtcOutput → D10c-appsrc/Payloader → RealRtpGate (zusätzlich PTS-gebundene Generation/Freigabe) → Peer/webrtcbin. Vorlauf aus demselben Encoderpfad, gemeinsame monotone Live-PTS über Ereigniszyklen, kein weiterer Hardwarebesitzer. Lokaler RTP-only-Empfänger per 127.0.0.1 und direkter In-Process-SDP-Übergabe; keine externe Sitzung. Keine Änderungen am IPC-v5-Wire-Vertrag oder Android-ALPN. Native Prüfung, authentifizierte externe Sitzungssteuerung, Alarm-/Status- und Mehrfachsitzungsintegration offen. Siehe CHILD_WEBRTC_D10.md.
+
+
+### D10c – authentifizierter Android-Runtime-Vergleich (15.12.2026)
+
+Implementiert im Aufgabenbranch: lab.runtime_sender authentifiziert genau einen Android-Laborempfänger vor ComponentRuntime-Start, startet separaten babycam-core mit begrenztem --lab-continuous über privaten IPC-v5-Socket. Medien-Hauptthread besitzt vorhandene Hardware/Supervisor; RuntimeAndroidSession besitzt Peer und TLS-Kanal im Transportthread, nutzt RuntimeEncodedOutput und RuntimeWebRtcOutput ohne zusätzliche Hardwarequelle. Lokaler Prime, profilgenaues READY und konkrete IPC-Epoch/Generationen, Alive-Lease 5 s; DONE erst nach Transport-/Core-/Hardware-/IPC-Cleanup. Vorläufiger kontinuierlicher Einmal-Labortest, keine produktive Core-Sitzungsverwaltung, kein ALPN-/Wire-/APK-Wechsel. R10/R20/R21-Produktintegration, Zielhardwareprüfung und Alarmierung offen. Details CHILD_WEBRTC_D10.md.
