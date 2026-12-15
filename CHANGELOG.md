@@ -545,3 +545,5 @@ Künftige Änderungen mit Versionsnummer, Datum, betroffenen IDs und Migrationsh
 - Lokaler Pi-Encoderbefund: zwei vollständige Zyklen, 1973 Video-AUs und 3875 Audiopakete an Prüfsenke, keine Gate-/PCM-Fehler; eine selektive Motion-Recovery beim Start, Gesamttest teilweise bestanden.
 - RuntimeEncodedOutput an D10c-appsrc/Peer/RealRtpGate angeschlossen; Vorlauf aus bereits laufenden Encodern, keine zusätzlichen Hardwareinstanzen. PTS-Zuordnung über Ereignisgrenzen, Metadatenprüfung am RTP-Pad, Widerruf und begrenzte Kapazität.
 - Neuer `--lab-runtime-webrtc`-Modus: UDP-Loopback-DTLS-SRTP und RTP-only-Zähler, keine externen Empfänger, kein Produkt-READY. Unit-Tests, Pi-Testanleitung, native Prüfung offen. IPC-Schema, PKI/ALPN und bisherige Labormodi unverändert. Keine Freigabe.
+
+- Zweiter Runtime-WebRTC-Pi-Test: SDP-Answer scheitert an REAL_SDP_PROFILE, Prime-Gate vollständig und Cleanup sicher; lokale Encoder/Erkennung stabil. RTP-only-Empfänger explizit mit RECVONLY-Codec-Preferences aus validiertem Offer konfigurieren, keine Profil-/Sicherheitsprüfung gelockert. Ergänzte Profildiagnose und Regressionstests; native Wiederholung offen (PR #86).
