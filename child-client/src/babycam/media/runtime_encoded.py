@@ -25,7 +25,7 @@ class _Path:
     token: tuple | None = None
     queue: deque = field(default_factory=deque, repr=False)
     size: int = 0
-    last: EncodedUnit | None = field(default=None, repr=False)
+    last: tuple[int, int, int] | None = None
     waiting_idr: bool = True
     fault: str | None = None
     accepted: int = 0
@@ -33,6 +33,8 @@ class _Path:
 
 
 def video_unit(frame, sequence):
+    if type(frame.sensor_timestamp_ns) is not int:
+        raise ValueError("runtime_sensor_timestamp_missing")
     clock = sample_clocks()
     low, high = clock.map_sensor(frame.sensor_timestamp_ns)
     return EncodedUnit(
@@ -75,13 +77,15 @@ class RuntimeEncodedOutput:
         self.clock = clock
         self.lock = Lock()
         self.session = None
+        self.closed = False
+        self.retired = dict.fromkeys(LIMITS)
         self.started = self.expires = None
         self.paths = {kind: _Path() for kind in LIMITS}
 
     def begin(self):
         with self.lock:
-            if self.session is not None:
-                raise RuntimeError("runtime_session_already_open")
+            if self.closed or self._live(self.clock()):
+                raise RuntimeError("runtime_session_unavailable")
             self.session = object()
             self.started = self.clock()
             self.expires = self.started + LEASE_NS
@@ -116,6 +120,24 @@ class RuntimeEncodedOutput:
             if session is self.session:
                 self._end()
 
+    def close(self):
+        with self.lock:
+            self.closed = True
+            self._end()
+
+    def retire(self, kind, epoch, generation):
+        # Auch vor dem nächsten IPC-Poll darf ein beendeter Worker nicht liefern.
+        token = (epoch, tuple(generation))
+        with self.lock:
+            previous = self.retired[kind]
+            if previous is None or token > previous:
+                self.retired[kind] = token
+            path = self.paths[kind]
+            if path.token == token:
+                path.queue.clear()
+                path.size = 0
+                path.last = None
+
     def _path(self, kind, now):
         path = self.paths[kind]
         if not self._live(now):
@@ -127,7 +149,8 @@ class RuntimeEncodedOutput:
             path = self.paths[kind] = _Path(
                 token=token, accepted=path.accepted, consumed=path.consumed
             )
-        if token is None:
+        retired = self.retired[kind]
+        if token is None or (retired is not None and token <= retired):
             return None
         if path.queue and now - self._earliest(path.queue[0]) > MAX_AGE_NS:
             self._fail(path, "runtime_queue_stale")
@@ -139,23 +162,59 @@ class RuntimeEncodedOutput:
 
     @staticmethod
     def _fail(path, reason):
-        path.fault = reason
+        path.fault = path.fault or reason
         path.queue.clear()
         path.size = 0
         path.last = None
 
-    def offer(self, kind, epoch, generation, unit):
+    def producer_session(self, kind, epoch, generation):
+        with self.lock:
+            path = self._path(kind, self.clock())
+            if path is None or path.fault or path.token != (epoch, tuple(generation)):
+                return None
+            return self.session
+
+    def fail(self, session, kind, epoch, generation, reason):
+        with self.lock:
+            if session is not self.session:
+                return
+            path = self._path(kind, self.clock())
+            if path is not None and path.token == (epoch, tuple(generation)):
+                self._fail(path, reason)
+
+    def publish_video(self, epoch, generation, frame, sequence):
+        session = self.producer_session("video", epoch, generation)
+        if session is None:
+            return False
+        try:
+            unit = video_unit(frame, sequence)
+        except (ValueError, RuntimeError, TypeError):
+            self.fail(session, "video", epoch, generation, "runtime_video_timing")
+            return False
+        return self.offer(session, "video", epoch, generation, unit)
+
+    def publish_audio(self, epoch, generation, packet, sequence, first_capture_ns, observed_ns):
+        session = self.producer_session("audio", epoch, generation)
+        if session is None:
+            return False
+        try:
+            unit = audio_unit(packet, sequence, first_capture_ns, observed_ns)
+        except (ValueError, RuntimeError, TypeError):
+            self.fail(session, "audio", epoch, generation, "runtime_audio_timing")
+            return False
+        return self.offer(session, "audio", epoch, generation, unit)
+
+    def offer(self, session, kind, epoch, generation, unit):
         token = (epoch, tuple(generation))
         # Die bereits in D10b getestete Strukturprüfung wiederverwenden.
         try:
             idr = LocalEncodedHandoff._validate(unit, kind)
         except (ValueError, RuntimeError):
-            with self.lock:
-                path = self._path(kind, self.clock())
-                if path is not None and path.token == token:
-                    self._fail(path, "runtime_unit_invalid")
+            self.fail(session, kind, epoch, generation, "runtime_unit_invalid")
             return False
         with self.lock:
+            if session is not self.session:
+                return False
             now = self.clock()
             path = self._path(kind, now)
             if path is None or path.token != token or path.fault:
@@ -172,10 +231,10 @@ class RuntimeEncodedOutput:
                 return False
             previous = path.last
             if previous is not None and (
-                unit.sequence != previous.sequence + 1
-                or not 0 < unit.codec_pts_ns - previous.codec_pts_ns
+                unit.sequence != previous[0] + 1
+                or not 0 < unit.codec_pts_ns - previous[1]
                 <= (120_000_000 if kind == "video" else 2 * FRAME_NS)
-                or unit.capture_ns <= previous.capture_ns
+                or unit.capture_ns <= previous[2]
             ):
                 self._fail(path, "runtime_sequence_invalid")
                 return False
@@ -190,7 +249,7 @@ class RuntimeEncodedOutput:
             path.queue.append(unit)
             path.size += len(unit.data)
             # Nur die Sequenzmetadaten werden benötigt; die AU bleibt begrenzt.
-            path.last = unit
+            path.last = (unit.sequence, unit.codec_pts_ns, unit.capture_ns)
             path.accepted += 1
             return True
 
