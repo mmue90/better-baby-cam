@@ -10,7 +10,7 @@ from babycam.media.encoded_handoff import MAX_AGE_NS
 from babycam.media.gst_opus import FRAME_NS
 from babycam.media.real_rtp_gate import RealRtpGate
 from babycam.media.runtime_webrtc import RtpAuthorization, RuntimeWebRtcOutput
-from babycam.media.runtime_webrtc_lab import loopback_sdp
+from babycam.media.runtime_webrtc_lab import diagnostic_code, loopback_sdp
 from babycam.media.webrtc_lab import LabError
 
 
@@ -157,3 +157,17 @@ def test_loopback_rejects_nonlocal_candidates_and_wrong_direction():
         loopback_sdp(sdp("192.168.1.1"), "sendonly")
     with pytest.raises(LabError, match="RUNTIME_LOOPBACK_DIRECTION"):
         loopback_sdp(sdp("127.0.0.1"), "recvonly")
+
+
+@pytest.mark.parametrize(
+    ("message", "code"),
+    [
+        ("REAL_SDP_PROFILE", "REAL_SDP_PROFILE"),
+        ("REAL_SDP_LEVEL_TOO_LOW_OR_INVALID", "REAL_SDP_LEVEL_TOO_LOW_OR_INVALID"),
+        ("ICE-Gathering-Zeitlimit", "GST_ICE_GATHER_TIMEOUT"),
+        ("GStreamer-SDP-Operation fehlgeschlagen", "GST_SDP_OPERATION"),
+        ("fremder nativer SDP-Text", "LabError"),
+    ],
+)
+def test_diagnostic_code_is_specific_without_raw_sdp(message, code):
+    assert diagnostic_code(LabError(message)) == code
