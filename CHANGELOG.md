@@ -567,3 +567,5 @@ Künftige Änderungen mit Versionsnummer, Datum, betroffenen IDs und Migrationsh
 - D10c Android-Runtime: Schritt 1 unabhängige Video-/Audio-appsrc-Worker statt Medienpump im TLS-Loop. Unveränderte Queue-/Frische-/Retry-/IPC-/RTP-Grenzen; 5-ms-Poll je Track, sichere Join-Reihenfolge vor Peer-NULL, Fehler-/Laufzeitdiagnose. Tests mit realen Threads und Doubles, native Hardwareprüfung offen. Producer-Weckung folgt separat.
 
 - Android-Runtime-Hardwaretest Schritt 1: unabhängige Worker und Join/Cleanup bestätigt, max Schleifenabstand 36,5/20,3 ms; Video-Retry-Altersfrist weiterhin überschritten (17 AUs/184 RTP, 77 Audio-RTP, Runner Exit 1). Schritt 1 funktional bestanden, kontinuierlicher Videodurchsatz offen. Befund dokumentiert; keine Laufzeitänderung.
+
+- D10c Android-Runtime: Schritt 2 ereignisgesteuerte Producer-Weckung getrennter Transportworker bei leer->nicht leer (Condition unter Queue-Lock); 100-ms-Leerlauf-Fallback, unveränderter 5-ms-Kapazitätsretry, Stop/Sessionende weckt beide. Neue Warte-/Retrydiagnose und Thread-Regressionen, keine Änderung der Sicherheits-/Queue-/Zeitstempelgrenzen. Native Android-Prüfung offen.
