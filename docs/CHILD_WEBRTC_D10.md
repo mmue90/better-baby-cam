@@ -8,7 +8,7 @@ Stand 09.12.2026. D9e teilweise bestanden, für Fortsetzung ausreichend; D9d zur
 |---|---|---|
 | D10a | Synthetischer H.264-/Opus-WebRTC-Transport, lokaler und direkter Zwei-Host-Labortest | Implementiert; native CI bestanden, Pi/WLAN offen |
 | D10b | Begrenzte Übergabe tatsächlicher kodierter H.264-AUs und Opus-Pakete, Zeitbasis, Start/Stopp und Schlüsselbild | D10b.1 und D10b.2 Diagnose: CI/Pi bestanden; Zeitvertrag/weitere Stufen offen |
-| D10c | Echte Medien mit IPC-v5-Ereignissteuerung, authentifizierte Sitzungsfreigabe und unabhängige Fehlerpfade | Direkter Android-Labor-Normalpfad bestanden; Fehlerfälle und IPC-v5-Integration offen |
+| D10c | Echte Medien mit IPC-v5-Ereignissteuerung, authentifizierte Sitzungsfreigabe und unabhängige Fehlerpfade | Direkter Android-Labor-Normalpfad bestanden; lokale IPC-v5-Encoderanbindung implementiert, Transportintegration und Zielhardwareprüfung offen |
 | D10d | Zwei autorisierte Empfänger (R21), getrennte Warteschlangen, kein zweiter Encoder, Ressourcen/Fehler | Offen |
 | D10e | Empfängerinteroperabilität, Alarmregel, Latenz, AV-Sync, Netz-/Sicherheitsregression | Offen |
 
@@ -254,3 +254,38 @@ Android höchstens drei Wiederholungen pro explizitem Test (4/5/10 s Backoff), n
 Neuer ALPN babycam-real-media-lab/3, ausschließlich für beide aktualisierten Clients; kein /2-Fallback, keine neue Provisionierung erforderlich. Synthetischer A3b/A3c-Modus unverändert. Sitzungsmarker D10c SESSION attempt=N im Pi-Log, Android exportiert getrennte vollständige Sitzungsberichte bei Retry. Offline-Summary wertet jede Sitzung separat aus. Erfolgreicher STOP/DONE nach Wiederverbindung: Pi Exit 3 und RECONNECT_COMPLETE, Android "Test mit Unterbrechung beendet"; P04 bleibt nicht unterbrechungsfrei bestanden. Exit 0 weiterhin normaler Abschluss ohne Retry. Keine automatische Verlängerung der ursprünglichen Messdauer. Das Labor bleibt beaufsichtigt und ohne Kind.
 
 Tests (implementiert, CI/Gerät offen): Identitätsbindung, Retrylimit, Frist ohne Verlängerung, STOP-Sperre, Zertifikats-/Protokoll-/Cleanup-Fehler nicht wiederholbar, getrennte Auswertung. P01 normaler 15-s-Test, dann P07a 60-s- oder 600-s-Test: AP-seitig nur Smartphone für einige Sekunden vom WLAN trennen (App geöffnet lassen), Verlustanzeige, alter Gate-Cleanup, neuer mTLS/ALPN/Pin/ICE/DTLS/READY, frische Bild-/Tonwiedergabe und STOP/DONE prüfen; Unterbrechungsdauer extern messen. P07b längere Unterbrechung bis Retry-/Fristlimit, kein Livebild, kein Quellbetrieb nach Widerruf. P07c STOP oder App-Wechsel während Wartephase, keine weitere Verbindungsaufnahme. P07d falsche Client-/Serveridentität im isolierten Labor ablehnen, keine neue Medienfreigabe. Danach P04, unterbrechungsfrei und mit Recovery getrennt bewerten. Produkt-Reconnect (D10d/e, Hintergrundüberwachung, Discovery/DHCP-Wechsel und Alarmierung) bleibt offen.
+
+
+## D10c – IPC-v5-Encoderanbindung (15.12.2026)
+
+Aufgabenbranch `feature/child-webrtc-runtime-integration`, Alpha-28-Basis 8c03d860. Implementiert, Zielhardware und integrierter WebRTC-Transport noch nicht geprüft. Die eigenständige D10c-/Android-Laborpipeline bleibt unverändert. Kein neuer ALPN, keine APK-/PKI-/Installationsänderung.
+
+- Opt-in `ComponentRuntime(encoded_output=True)` erzeugt genau eine `RuntimeEncodedOutput`-Instanz am bestehenden `ComponentBridge`. V5EncoderSlot bindet EncoderSession-AU-Callbacks an den beim Start gültigen IPC-Epoch und Generationstoken; OpusSlot bindet den OpusWorker analog. Standardbetrieb ohne Opt-in bleibt metadatenbasiert. Keine Mediendaten über IPC.
+- Video: Hardwareencoder wie D10c (constrained baseline, 3 Mbit/s, IDR alle 12 Frames, wiederholte SPS/PPS, bestehendes 1640×1232/25-FPS-Profil). Der geprüfte Picamera2-0.3.39-Hook ordnet Encoder-PTS dem tatsächlichen SensorTimestamp zu. D10b-ClockBracket bildet BOOTTIME auf MONOTONIC mit Unter-/Obergrenze ab. Fehlende Zeitstempel werden nicht durch die Empfangszeit ersetzt.
+- Audio: genau ein gemeinsamer Capture-Worker mit AlsaClockCapture (160 ms Puffer, 960 Samples/20 ms), der PCM und ALSA-Ringzeit-Schätzung an VOX/Opus weitergibt. Kein zweiter Mikrofonzugriff, kein zusätzlicher Encoder, kein PCM-Mitschnitt. Opus-Worker nutzt pull_encoded nur im Opt-in. Beginn des Encoderzyklus = geschätzter Aufnahmebeginn des ersten tatsächlich an Opus übergebenen PCM-Blocks. Paketzeit = dieser MONOTONIC-Ursprung + Paketindex × 20 ms; Codec-PTS und nicht notwendigerweise nullbasierter PCM-Ursprung bleiben separat. Letzte PCM-Beobachtung muss frisch sein. Wie D10c keine kalibrierte ADC-/Opus-Zeitbasis; Drift und physische A/V-Synchronität (T19/P09) bleiben offen.
+- Lokales Gate: Sitzung und IPC-Freigabe/Generation müssen gültig sein, getrennt je Kanal. Vor Sitzungsbeginn erfasste Medien werden verworfen. Video beginnt an validierter SPS/PPS/IDR-AU. Maximales Alter 500 ms, 4 AUs/4 MiB und 8 Opus-Pakete/32 KiB. Lease 5 s; nur der jeweilige lokale Sitzungsbesitzer darf erneuern. Rückstau verriegelt den betroffenen Ausgabepfad, nicht die lokale Erkennung; Fehler werden gezählt. Ende/Leaseablauf/Grantwechsel/Worker-Stopp leeren bzw. invalidieren die Ausgabe; späte Callbacks des alten Tokens dürfen keine neue Generation beeinflussen. Bei Ausgabe muss current() erneut geprüft werden. Keine atomare Garantie für native appsrc/RTP-Daten: zusätzlicher RTP-Gate, Sitzungsauthentifizierung und Transportfehlerstatus sind zwingend für die Folgestufe.
+- Kein Netzwerkauthentifizierungsnachweis durch begin()/renew(). IPC-v5-Labormodus erlaubt lokale Ereigniskodierung wie zuvor; niemals für Netzwerkfreigabe umdeuten. Ausgabeprobleme sind im lokalen Ergebnis sichtbar, noch kein übertragener Elternclientstatus. R20/R21 und produktive Alarm-/Netzwerkfreigaben bleiben offen.
+
+### Lokale Pi-Prüfung ohne Netzwerk (neuer Opt-in)
+
+Vorher bisherigen Laborsender und andere Kamera-/Mikrofonbesitzer beenden; beaufsichtigter Test ohne Kind. Bestehende venv und YAML nutzen, nur aktualisierten child-client synchronisieren; kein Git-Checkout auf dem Pi erforderlich. Im synchronisierten child-client-Ordner in zwei Terminals als derselbe normale Laborbenutzer:
+
+Terminal 1:
+
+```bash
+ipc_dir="$(mktemp -d /tmp/babycam-encoded.XXXXXXXX)"
+printf 'IPC-Socket: %s/media.sock\n' "$ipc_dir"
+PYTHONPATH="$PWD/src" /opt/babycam/venv/bin/python -m babycam.media.main \
+  --lab-ipc-v5 --lab-encoded-output --ipc-socket "$ipc_dir/media.sock" --duration 120
+```
+
+Terminal 2 (den ausgegebenen tatsächlichen Pfad einsetzen, zeitnah nach Terminal 1):
+
+```bash
+PYTHONPATH="$PWD/src" /opt/babycam/venv/bin/python -m babycam.core.main \
+  --lab-ipc-v5 --ipc-socket /tmp/babycam-encoded.XXXXXXXX/media.sock --duration 100
+```
+
+Bewegung und relevantes Geräusch auslösen, anschließend mindestens 30 s Ruhe; erneut auslösen. Beide Logs sichern. Soll: getrennte IPC-v5-Generationen und normale OFF/ACTIVE-Zyklen, v5_encoded_result mit counts.video/audio > 0, faults=0 je Pfad, sink_failed=false, Cleanup bestätigt, Exit 0. Die lokale Prüfsenke verwirft alle Daten und erfasst nur Anzahlen/Bytes. Dieser Minimalcheck beweist keine Lückenfreiheit, keine physische AV-Synchronität und keinen Netzwerkempfang; Ereignis-/Leerlaufverhalten und Encoderzyklen zusätzlich aus den Statuslogs beurteilen. Keine Fehlerinjektion in diesem neuen CLI-Modus. Bei Abweichung Logs analysieren, keinen Sicherheitsmechanismus umgehen. Softwaretests: Hardware-Doubles für beide Encoder und selektiven Widerruf, Zeitabbildung, alte Sitzungen/Generationen, Queueüberlauf und Leaseablauf. CI-/Hardwarestand gesondert dokumentieren.
+
+Nächster Schritt: authentifizierten Sitzungsbesitzer und IPC-Steuerung anbinden, SDP-Profil ohne zweiten Kamerabesitzer bereitstellen, appsrc/RTP mit erneuter Freigabe und unabhängigen Medienpfaden, kontinuierlicher Status auch ohne RTP sowie Android-Frischelogik und Alarmierung. Erst danach integrierter beaufsichtigter WLAN-Test.
