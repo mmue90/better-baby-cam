@@ -164,7 +164,7 @@ class Channel:
         raise LabError("Signaling-Zeitlimit")
 
 
-def load_gst(sender):
+def load_gst(sender, *, rtp_only=False):
     import gi
 
     gi.require_version("Gst", "1.0")
@@ -185,6 +185,8 @@ def load_gst(sender):
             "queue",
         )
         if sender
+        else ("fakesink",)
+        if rtp_only
         else ("openh264dec", "opusdec", "rtph264depay", "rtpopusdepay", "fakesink", "queue")
     )
     for name in common + factories:
@@ -281,8 +283,9 @@ def normalize_default_ice_reference(gst, webrtc):
 
 
 class Peer:
-    def __init__(self, sender, *, sender_pipeline=None):
-        self.gst, self.rtc, self.sdp, self.glib = load_gst(sender)
+    def __init__(self, sender, *, sender_pipeline=None, rtp_only=False):
+        self.gst, self.rtc, self.sdp, self.glib = load_gst(sender, rtp_only=rtp_only)
+        self.rtp_only = rtp_only
         if sender:
             self.pipeline = self.gst.parse_launch(sender_pipeline or SENDER_PIPELINE)
             self.peer = self.pipeline.get_by_name("peer")
@@ -298,7 +301,14 @@ class Peer:
         self.callback_error = None
         self.branches = {}
         if not sender:
-            for media, chain in RECEIVER_CHAINS.items():
+            chains = (
+                dict.fromkeys(
+                    RECEIVER_CHAINS, "fakesink name=sink sync=false async=false signal-handoffs=true"
+                )
+                if rtp_only
+                else RECEIVER_CHAINS
+            )
+            for media, chain in chains.items():
                 branch = self.gst.parse_bin_from_description(chain, True)
                 branch.get_by_name("sink").connect("handoff", self.handoff, media)
                 self.pipeline.add(branch)
@@ -327,7 +337,7 @@ class Peer:
 
     def handoff(self, sink, buffer, pad, media):
         with self.lock:
-            self.counts[media] += 1 if media == "video" else buffer.get_size() // 2
+            self.counts[media] += 1 if self.rtp_only or media == "video" else buffer.get_size() // 2
 
     def pad_added(self, element, pad):
         stage = "direction"
