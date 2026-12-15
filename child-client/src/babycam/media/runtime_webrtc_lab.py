@@ -16,6 +16,47 @@ LOOPBACK = "127.0.0.1"
 PRIME_TIMEOUT = 60
 LOG = logging.getLogger(__name__)
 
+# Nur bekannte, selbst definierte Fehlercodes ausgeben, niemals fremde SDP-/Bus-Texte.
+SDP_ERRORS = {
+    "GStreamer-Busfehler oder EOS": "GST_BUS_ERROR_OR_EOS",
+    "WebRTC-Verbindung fehlgeschlagen": "GST_PEER_FAILED",
+    "GStreamer-Promise-Zeitlimit": "GST_PROMISE_TIMEOUT",
+    "GStreamer-Promise nicht bestätigt": "GST_PROMISE_NOT_REPLIED",
+    "GStreamer-SDP-Operation fehlgeschlagen": "GST_SDP_OPERATION",
+    "SDP-Antwort fehlt": "GST_SDP_REPLY_MISSING",
+    "ICE-Gathering-Zeitlimit": "GST_ICE_GATHER_TIMEOUT",
+    "Lokale SDP fehlt": "GST_LOCAL_SDP_MISSING",
+    "Native SDP-Prüfung fehlgeschlagen": "GST_NATIVE_SDP_INVALID",
+    "Ungültige SDP-Größe": "SDP_SIZE",
+    "Nur zwei verschlüsselte RTP-Medien erlaubt": "SDP_MEDIA",
+    "SHA-256-DTLS-Fingerprint fehlt oder ungültig": "SDP_FINGERPRINT",
+    "Nur direkte ICE-Hostkandidaten erlaubt": "SDP_HOST_CANDIDATES",
+    "Unerwartete SDP-Schlüsselaushandlung": "SDP_KEY_NEGOTIATION",
+}
+PROFILE_ERRORS = frozenset(
+    {
+        "REAL_SDP_VIDEO",
+        "REAL_SDP_PAYLOAD",
+        "REAL_SDP_CODEC",
+        "REAL_SDP_FMTP",
+        "REAL_SDP_PROFILE",
+        "REAL_SDP_PROFILE_MISMATCH",
+        "REAL_SDP_LEVEL_TOO_LOW_OR_INVALID",
+        "REAL_SDP_PACKETIZATION",
+    }
+)
+
+
+def diagnostic_code(exc):
+    if not isinstance(exc, LabError):
+        return type(exc).__name__
+    reason = str(exc)
+    if reason in SDP_ERRORS:
+        return SDP_ERRORS[reason]
+    if reason in PROFILE_ERRORS or reason.startswith("RUNTIME_"):
+        return reason
+    return "LabError"
+
 
 def loopback_sdp(sdp, direction):
     # Kein Listener, kein externes Signaling, keine fremden ICE-Kandidaten.
@@ -137,9 +178,13 @@ class RuntimeWebRtcLab:
             offer = loopback_sdp(sender.local("offer"), "sendonly")
             validate_real_sdp(offer, profile)
             receiver.remote("offer", offer)
-            self.stage = "answer"
-            answer = loopback_sdp(receiver.local("answer"), "recvonly")
+            self.stage = "answer_create"
+            answer = receiver.local("answer")
+            self.stage = "answer_loopback"
+            loopback_sdp(answer, "recvonly")
+            self.stage = "answer_profile"
             validate_real_sdp(answer, profile)
+            self.stage = "answer_apply"
             sender.remote("answer", answer)
 
             def connected():
@@ -181,9 +226,8 @@ class RuntimeWebRtcLab:
         except Exception as exc:
             if not self.stop.is_set():
                 # Keine SDP-, ICE-, Medien- oder nativen Fehlertexte ausgeben.
-                self.error = type(exc).__name__
-                if isinstance(exc, LabError) and str(exc).startswith("RUNTIME_"):
-                    self.error = str(exc)
+                self.error = diagnostic_code(exc)
+                LOG.error("v5_webrtc_failure stage=%s error=%s", self.stage, self.error)
         finally:
             self.gate.clear()
             if adapter is not None:
@@ -209,6 +253,7 @@ class RuntimeWebRtcLab:
             if receiver is not None:
                 with receiver.lock:
                     self.report_data["received_rtp"] = receiver.counts.copy()
+            self.report_data.setdefault("rtp", self.gate.report())
 
     def close(self):
         self.stop.set()
