@@ -12,7 +12,9 @@ PRIME_PTS_NS = 0
 class RealRtpGate:
     """Einmaliger Gate vor webrtcbin; keine Freigabe durch den CAPS-Vorlauf."""
 
-    def __init__(self):
+    def __init__(self, *, live_check=None):
+        self._live_check = live_check
+        self._live_discarded = dict.fromkeys(PAYLOAD, 0)
         self._lock = Lock()
         self._closed = False
         self._fault = None
@@ -93,6 +95,12 @@ class RealRtpGate:
                 # Auch nach READY niemals Vorlauf- oder gemischte alte Listen zulassen.
                 self._fail_locked("REAL_RTP_GATE_OLD_PTS")
                 return False
+            # Optionaler Runtime-Vertrag: alle PTS der Liste vor Ausgabe prüfen.
+            if self._live_check is not None and not self._live_check(
+                kind, tuple(pts for pts, _ in packets)
+            ):
+                self._live_discarded[kind] += len(packets)
+                return False
             self._admitted[kind] += 1
             return True
 
@@ -102,6 +110,7 @@ class RealRtpGate:
                 "prime_packets_discarded": dict(self._discarded),
                 "prime_complete": dict(self._primed),
                 "admitted_buffer_events": dict(self._admitted),
+                "live_packets_discarded": dict(self._live_discarded),
                 "fault": self._fault,
                 "closed": self._closed,
             }
