@@ -184,9 +184,7 @@ class OpusWorker:
                         # D10c: erster realer PCM-Ringzeitpunkt + 960 Samples/Paket.
                         # Der PCM-Ursprung kann bei laufender VOX-Aufnahme ungleich 0 sein.
                         observed_ns = monotonic_ns()
-                        session = self.output.producer_session(
-                            "audio", self.epoch, self.generation
-                        )
+                        session = self.output.producer_session("audio", self.epoch, self.generation)
                         if session is not None and self.allowed():
                             if (
                                 first_capture_ns is None
