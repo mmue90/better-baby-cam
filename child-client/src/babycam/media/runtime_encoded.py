@@ -15,7 +15,7 @@ from babycam.media.encoded_handoff import (
 )
 from babycam.media.gst_opus import FRAME_NS
 from babycam.media.real_media_profile import opus_packet_samples
-from babycam.media.runtime_transport_profile import timed_lock
+from babycam.media.runtime_transport_profile import span, timed_lock
 
 LIMITS = {"video": (4, 4 * 1024**2), "audio": (8, 32 * 1024)}
 LEASE_NS = 5_000_000_000
@@ -162,7 +162,8 @@ class RuntimeEncodedOutput:
         path = self.paths[kind]
         if not self._live(now):
             return None
-        epoch, grant, _ = self.bridge.authorization(kind)
+        with span("bridge_authorization"):
+            epoch, grant, _ = self.bridge.authorization(kind)
         token = None if grant is None else (epoch, tuple(grant))
         if token != path.token:
             # Neue Generation: alte AUs/Pakete und Fehler sind nicht übertragbar.
