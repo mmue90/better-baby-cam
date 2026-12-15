@@ -330,3 +330,33 @@ def test_join_timeout_prevents_native_pipeline_cleanup(session_setup):
     assert not session.cleanup_safe
     assert not session.gate.is_set()
     assert session.report()["rtp"]["closed"] is True
+
+
+def test_early_live_failure_reports_resources(session_setup):
+    session, state, events = session_setup
+    state.command_error = EOFError()
+    with pytest.raises(EOFError):
+        session.run()
+    report = session.report()
+    assert report["live_resources"]["elapsed_s"] >= 0
+    assert report["live_resources"]["cpu_s"] >= 0
+    assert report["transport_profile"] is None
+    assert "peer_closed" in events
+    assert session.cleanup_safe
+
+
+def test_optional_profile_is_installed_and_reported(session_setup, monkeypatch):
+    session, _, events = session_setup
+    session.profile = android.TransportProfile()
+
+    def install(peer, gate, probes, *, profile):
+        assert profile is session.profile
+        events.append("profile_probes")
+
+    monkeypatch.setattr(android, "install_rtp_gate", install)
+    monkeypatch.setattr(android, "install_stage_probes", install)
+    session.run()
+    assert events.count("profile_probes") == 2
+    assert events.index("profile_probes") < events.index("peer_started")
+    assert session.report()["transport_profile"] is not None
+    assert session.cleanup_safe
