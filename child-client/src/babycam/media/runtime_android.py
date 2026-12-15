@@ -37,9 +37,7 @@ def require_grants(bridge, tokens):
 class RuntimeAndroidSession:
     """Nur nach mTLS/ALPN/Pin-Prüfung aufrufen, keine Produkt-Sitzungsverwaltung."""
 
-    def __init__(
-        self, output, channel, lab, stop, *, bind, client, route_check, sdp_check
-    ):
+    def __init__(self, output, channel, lab, stop, *, bind, client, route_check, sdp_check):
         if lab.seconds not in (15, 60):
             raise ValueError("Nur kurze Runtime-Vergleichsprofile")
         self.output = output
@@ -70,9 +68,7 @@ class RuntimeAndroidSession:
 
     def _live_allowed(self, auth, kind, pts):
         return (
-            not self.stop.is_set()
-            and monotonic() < self.deadline
-            and auth.allowed(kind, pts)
+            not self.stop.is_set() and monotonic() < self.deadline and auth.allowed(kind, pts)
         )
 
     def _check_output(self):
@@ -94,7 +90,9 @@ class RuntimeAndroidSession:
             self._check_stop()
             self.route_check()
             auth = RtpAuthorization(self.output, expected_tokens=tokens)
-            self.gate = RealRtpGate(live_check=lambda kind, pts: self._live_allowed(auth, kind, pts))
+            self.gate = RealRtpGate(
+                live_check=lambda kind, pts: self._live_allowed(auth, kind, pts)
+            )
             self.stage = "peer_create"
             peer = Peer(True, sender_pipeline=sender_pipeline(profile))
             install_rtp_gate(peer, self.gate, probes)
