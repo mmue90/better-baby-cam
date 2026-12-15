@@ -222,9 +222,7 @@ class NetworkDiagnostics:
             return
         self.worker = Thread(target=self._wifi_loop, name="babycam-wifi-diag", daemon=True)
         self.worker.start()
-        self.event_worker = Thread(
-            target=self._event_loop, name="babycam-wifi-events", daemon=True
-        )
+        self.event_worker = Thread(target=self._event_loop, name="babycam-wifi-events", daemon=True)
         self.event_worker.start()
 
     def _event_loop(self):
@@ -418,8 +416,7 @@ class NetworkDiagnostics:
                     for worker in (self.worker, self.event_worker)
                 )
                 self.output(
-                    "D10c NETWORK_TAIL "
-                    + json.dumps(self.final_report, separators=(",", ":")),
+                    "D10c NETWORK_TAIL " + json.dumps(self.final_report, separators=(",", ":")),
                     flush=True,
                 )
         except Exception:
