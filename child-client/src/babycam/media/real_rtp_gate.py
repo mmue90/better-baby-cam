@@ -2,6 +2,7 @@
 
 from threading import Lock
 
+from babycam.media.runtime_transport_profile import span, timed_lock
 from babycam.media.webrtc_lab import LabError
 
 PAYLOAD = {"video": 96, "audio": 97}
@@ -65,7 +66,7 @@ class RealRtpGate:
     def admit(self, kind, packets):
         # Ein Buffer-List-Ereignis vollständig prüfen, bevor es freigegeben wird.
         # Nur PTS und die ersten 12 RTP-Headerbytes, keine Payload behalten.
-        with self._lock:
+        with timed_lock(self._lock, "gate_lock"):
             if self._closed:
                 return False
             if kind not in PAYLOAD or not 1 <= len(packets) <= MAX_GROUP:
@@ -116,7 +117,7 @@ class RealRtpGate:
             }
 
 
-def install_rtp_gate(peer, gate, probes):
+def install_rtp_gate(peer, gate, probes, *, profile=None):
     # Source-Pad-Datenproben laufen vor den Proben des nachfolgenden Sink-Pads.
     # Der interne WebRTC-Verbindungsaufbau darf die Vorlauf-Verwerfung nicht
     # blockieren. CAPS-/Segment-Events bleiben von dieser Probe unberührt.
@@ -141,13 +142,28 @@ def install_rtp_gate(peer, gate, probes):
                 else:
                     buffer = info.get_buffer()
                     packets = [(int(buffer.pts), buffer.extract_dup(0, 12))]
-                if gate.admit(media, packets):
+                if profile is not None:
+                    profile.mark(media, "rtp_entry", [pts for pts, _ in packets])
+                with span("gate_admit"):
+                    admitted = gate.admit(media, packets)
+                if admitted:
+                    if profile is not None:
+                        profile.mark(media, "rtp_admit", [pts for pts, _ in packets])
                     return gst.PadProbeReturn.OK
             except Exception:
                 gate.fail()
             return gst.PadProbeReturn.DROP
 
-        probe_id = pad.add_probe(gst.PadProbeType.BUFFER | gst.PadProbeType.BUFFER_LIST, guard)
+        def measured_guard(_pad, info, media=kind, original=guard):
+            try:
+                with profile.callback(media):
+                    return original(_pad, info)
+            except Exception:
+                gate.fail()
+                return gst.PadProbeReturn.DROP
+
+        callback = guard if profile is None else measured_guard
+        probe_id = pad.add_probe(gst.PadProbeType.BUFFER | gst.PadProbeType.BUFFER_LIST, callback)
         if not probe_id:
             raise LabError("REAL_RTP_GATE")
         probes.append((pad, probe_id))
