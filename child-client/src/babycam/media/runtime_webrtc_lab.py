@@ -140,8 +140,7 @@ def collect_runtime_prime(output, stop, *, timeout=PRIME_TIMEOUT):
                             prime[kind] = (token, unit)
             # Beide Referenzen müssen beim Abschluss frisch und autorisiert sein.
             if len(prime) == 2 and all(
-                output.current(session, kind, token, unit)
-                for kind, (token, unit) in prime.items()
+                output.current(session, kind, token, unit) for kind, (token, unit) in prime.items()
             ):
                 video, audio = prime["video"][1], prime["audio"][1]
                 profile = sps_profile(video)
