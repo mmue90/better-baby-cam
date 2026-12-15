@@ -186,3 +186,7 @@ Schritt 1 der Rückstauanalyse: Android-Runtime-Sitzung startet nach READY zwei 
 ### D10c – Producer-Weckung der Transportworker (15.12.2026)
 
 Schritt 2: RuntimeEncodedOutput verwendet trackbezogene Condition unter bestehendem Queue-Lock; akzeptiertes Angebot bei leer->nicht leer benachrichtigt genau den Track. Prädikat unter demselben Schloss verhindert verlorene Weckung. Worker warten bei leerer Queue bis zur Benachrichtigung, mit 100-ms-Fallback; ausstehende AU bei nativer Kapazität weiter im bisherigen 5-ms-Retry. Kein neuer Queue-/Hardwarebesitzer, keine zusätzliche Threadinstanz, keine Änderung des IPC-/RTP-Vertrags. Stop und Sitzungsende wecken beide Waiter, Join vor Pipeline-NULL unverändert. Alter Pump und lokale Labore unverändert. Software-/Hardwareprüfung getrennt; Durchsatzwirkung offen.
+
+### D10c – optionale Runtime-Transportdiagnose (15.12.2026)
+
+Schritt 5a: --profile-transport nur im Android-Runtime-Labor. Begrenzte PTS-Korrelation (128 je Track) von submit über appsrc/Parser/RTP-Guard bis webrtcbin-Eingang; optionale native Pad-Probes, keine Änderung der Topologie. Threadlokale RTP-Callback-Wand-/CPU-Zeit und verschachtelte Gate-/Runtime-/IPC-Lock-Warte-/Haltedauer. Keine Nutzdaten/absoluten Zeitstempel im Bericht. Finaler Ressourcen-Snapshot auch bei kurzem Livebetrieb. Native Durchsatzmessung und gezielte Optimierung offen; zusätzliche Profil-Overheads beachten.
