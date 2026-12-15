@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 from threading import Event, Thread
 from time import monotonic
 
@@ -61,6 +62,24 @@ def diagnostic_code(exc):
     if reason in PROFILE_ERRORS or reason.startswith("RUNTIME_"):
         return reason
     return "LabError"
+
+
+def answer_profile_summary(sdp):
+    # Nur die sechs Hexzeichen des Codecprofils oder feste Statuswerte loggen.
+    video = next((part for part in sdp.split("m=")[1:] if part.startswith("video ")), "")
+    fmtp = [line[10:] for line in video.splitlines() if line.startswith("a=fmtp:96 ")]
+    if len(fmtp) != 1:
+        return "fmtp_missing_or_ambiguous"
+    values = [
+        pair.strip().partition("=")[2]
+        for pair in fmtp[0].split(";")
+        if pair.strip().partition("=")[0] == "profile-level-id"
+    ]
+    if not values:
+        return "missing"
+    if len(values) != 1 or not re.fullmatch(r"[0-9a-fA-F]{6}", values[0]):
+        return "invalid"
+    return values[0].lower()
 
 
 def loopback_sdp(sdp, direction):
@@ -192,8 +211,8 @@ class RuntimeWebRtcLab:
             self.stage = "answer_loopback"
             loopback_sdp(answer, "recvonly")
             self.stage = "answer_profile"
-            answered_profile = validate_real_sdp(answer, profile)
-            LOG.info("v5_webrtc_profile answer=%s", answered_profile)
+            LOG.info("v5_webrtc_profile answer=%s", answer_profile_summary(answer))
+            validate_real_sdp(answer, profile)
             self.stage = "answer_apply"
             sender.remote("answer", answer)
 
