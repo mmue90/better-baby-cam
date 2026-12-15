@@ -1,0 +1,216 @@
+"""Begrenztes In-Process-WebRTC-Labor mit echten IPC-v5-Encoderpaketen."""
+
+from threading import Event, Thread
+from time import monotonic
+
+from babycam.media.real_media_profile import sender_pipeline, sps_profile, validate_real_sdp
+from babycam.media.real_media_sources import prime_rtp
+from babycam.media.real_rtp_gate import RealRtpGate, install_rtp_gate
+from babycam.media.runtime_encoded import LIMITS
+from babycam.media.runtime_webrtc import RtpAuthorization, RuntimeWebRtcOutput
+from babycam.media.webrtc_lab import LabError, Peer, validate_sdp
+
+LOOPBACK = "127.0.0.1"
+PRIME_TIMEOUT = 60
+
+
+def loopback_sdp(sdp, direction):
+    # Kein Listener, kein externes Signaling, keine fremden ICE-Kandidaten.
+    validate_sdp(sdp)
+    lines = sdp.splitlines()
+    for line in lines:
+        if line.startswith("a=candidate:"):
+            fields = line.split()
+            if fields[1] != "1" or fields[2].lower() != "udp" or fields[4] != LOOPBACK:
+                raise LabError("RUNTIME_LOOPBACK_CANDIDATE")
+        elif line.startswith("c=") and line not in (
+            "c=IN IP4 " + LOOPBACK,
+            "c=IN IP4 0.0.0.0",
+        ):
+            raise LabError("RUNTIME_LOOPBACK_ADDRESS")
+        elif line.startswith("a=rtcp:"):
+            fields = line.split()
+            if len(fields) != 1 and fields[1:] not in (
+                ["IN", "IP4", LOOPBACK],
+                ["IN", "IP4", "0.0.0.0"],
+            ):
+                raise LabError("RUNTIME_LOOPBACK_ADDRESS")
+    sections = sdp.split("m=")[1:]
+    for section in sections:
+        directions = [
+            line for line in section.splitlines()
+            if line in ("a=sendonly", "a=recvonly", "a=sendrecv", "a=inactive")
+        ]
+        if directions != ["a=" + direction]:
+            raise LabError("RUNTIME_LOOPBACK_DIRECTION")
+    return sdp
+
+
+class RuntimeWebRtcLab:
+    """Lokaler Empfänger zählt RTP nach DTLS-SRTP; keine Decoder, keine Aufzeichnung."""
+
+    def __init__(self, output):
+        self.output = output
+        self.stop = Event()
+        self.thread = None
+        self.error = None
+        self.authorization = RtpAuthorization(output)
+        self.gate = RealRtpGate(live_check=self.authorization.allowed)
+        self.report_data = {}
+        self.cleanup_safe = False
+
+    def start(self):
+        if self.thread is not None:
+            raise RuntimeError("Runtime-WebRTC-Labor nicht erneut startbar")
+        self.thread = Thread(target=self._run, name="babycam-webrtc-lab", daemon=True)
+        self.thread.start()
+
+    def _check_stop(self):
+        if self.stop.is_set():
+            raise LabError("RUNTIME_LAB_STOPPED")
+
+    def _collect_prime(self):
+        # Ausschließlich aus dem vorhandenen Encoderzyklus lesen. RTP-Gate noch zu.
+        session = self.output.begin()
+        prime = {}
+        deadline = monotonic() + PRIME_TIMEOUT
+        renew_at = monotonic()
+        try:
+            while monotonic() < deadline:
+                self._check_stop()
+                if monotonic() >= renew_at:
+                    if not self.output.renew(session):
+                        raise LabError("RUNTIME_PRIME_LEASE")
+                    renew_at = monotonic() + 1
+                for kind, (limit, _) in LIMITS.items():
+                    for _ in range(limit):
+                        item = self.output.take(session, kind)
+                        if item is None:
+                            break
+                        token, unit = item
+                        if self.output.current(session, kind, token, unit):
+                            if kind == "audio" or unit.keyframe:
+                                prime[kind] = (token, unit)
+                # Beide Referenzen müssen beim Abschluss frisch und autorisiert sein.
+                if len(prime) == 2 and all(
+                    self.output.current(session, kind, token, unit)
+                    for kind, (token, unit) in prime.items()
+                ):
+                    video, audio = prime["video"][1], prime["audio"][1]
+                    profile = sps_profile(video)
+                    report = self.output.report()
+                    if any(path["faults"] for path in report.values()):
+                        raise LabError("RUNTIME_PRIME_OUTPUT_FAULT")
+                    return profile, video.data, audio.data
+                self.stop.wait(0.01)
+            raise LabError("RUNTIME_PRIME_TIMEOUT")
+        finally:
+            self.output.end(session)
+
+    def _run(self):
+        sender = receiver = adapter = None
+        probes = []
+        try:
+            profile, video_prime, audio_prime = self._collect_prime()
+            self._check_stop()
+            sender = Peer(True, sender_pipeline=sender_pipeline(profile))
+            receiver = Peer(False, rtp_only=True)
+            install_rtp_gate(sender, self.gate, probes)
+            sender.bind_local_ice(LOOPBACK)
+            receiver.bind_local_ice(LOOPBACK)
+            sender.start()
+            receiver.start()
+            prime_rtp(sender, self.gate, video_prime, audio_prime)
+            del video_prime, audio_prime
+            self._check_stop()
+            offer = loopback_sdp(sender.local("offer"), "sendonly")
+            validate_real_sdp(offer, profile)
+            receiver.remote("offer", offer)
+            answer = loopback_sdp(receiver.local("answer"), "recvonly")
+            validate_real_sdp(answer, profile)
+            sender.remote("answer", answer)
+
+            def connected():
+                self._check_stop()
+                receiver.tick()
+                return sender.connected() and receiver.connected()
+
+            sender.wait(connected, 15, "RUNTIME_LOOPBACK_NOT_CONNECTED")
+            with receiver.lock:
+                if any(receiver.counts.values()):
+                    raise LabError("RUNTIME_LOOPBACK_PRE_READY_RTP")
+            self._check_stop()
+            adapter = RuntimeWebRtcOutput(
+                self.output, sender, self.gate, self.authorization, profile
+            )
+            adapter.activate()
+            renew_at = monotonic()
+            while not self.stop.is_set():
+                receiver.tick()
+                if not receiver.connected():
+                    raise LabError("RUNTIME_LOOPBACK_RECEIVER_LOST")
+                if monotonic() >= renew_at:
+                    adapter.renew()
+                    renew_at = monotonic() + 1
+                adapter.pump()
+                self.stop.wait(0.005)
+        except Exception as exc:
+            if not self.stop.is_set():
+                # Keine SDP-, ICE-, Medien- oder nativen Fehlertexte ausgeben.
+                self.error = type(exc).__name__
+                if isinstance(exc, LabError) and str(exc).startswith("RUNTIME_"):
+                    self.error = str(exc)
+        finally:
+            self.gate.clear()
+            if adapter is not None:
+                adapter.close()
+            try:
+                # Gate bleibt bis bestätigtem NULL installiert.
+                if sender is not None:
+                    sender.close()
+                    for pad, probe in probes:
+                        pad.remove_probe(probe)
+            except Exception:
+                self.error = "RUNTIME_LOOPBACK_SENDER_CLEANUP"
+            else:
+                self.cleanup_safe = True
+            try:
+                if receiver is not None:
+                    receiver.close()
+            except Exception:
+                self.cleanup_safe = False
+                self.error = "RUNTIME_LOOPBACK_RECEIVER_CLEANUP"
+            if adapter is not None:
+                self.report_data = adapter.report()
+            if receiver is not None:
+                with receiver.lock:
+                    self.report_data["received_rtp"] = receiver.counts.copy()
+
+    def close(self):
+        self.stop.set()
+        self.gate.clear()
+        if self.thread is not None and self.thread.ident is not None:
+            # SDP-Promises/ICE-Wartephasen haben eigene endliche Fristen.
+            self.thread.join(timeout=60)
+            if self.thread.is_alive():
+                raise RuntimeError("Runtime-WebRTC-Labor nicht beendet")
+
+    def report(self):
+        if self.thread is not None and self.thread.is_alive():
+            raise RuntimeError("Runtime-WebRTC-Labor läuft noch")
+        return {
+            **self.report_data,
+            "error": self.error,
+            "cleanup_safe": self.cleanup_safe,
+        }
+
+    def passed(self):
+        report = self.report()
+        return (
+            report["error"] is None
+            and report["cleanup_safe"]
+            and all(report.get("submitted", {}).get(kind, 0) > 0 for kind in LIMITS)
+            and all(report.get("received_rtp", {}).get(kind, 0) > 0 for kind in LIMITS)
+            and report["rtp"]["fault"] is None
+            and all(not path["faults"] for path in report["output"].values())
+        )
