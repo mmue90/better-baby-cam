@@ -243,7 +243,8 @@ class RuntimeEncodedOutput:
             previous = path.last
             if previous is not None and (
                 unit.sequence != previous[0] + 1
-                or not 0 < unit.codec_pts_ns - previous[1]
+                or not 0
+                < unit.codec_pts_ns - previous[1]
                 <= (120_000_000 if kind == "video" else 2 * FRAME_NS)
                 or unit.capture_ns <= previous[2]
             ):
