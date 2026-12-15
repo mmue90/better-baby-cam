@@ -151,7 +151,7 @@ class ComponentState:
             self._degraded = False
             self._recovered_at = now
 
-    def decision(self, now, *, permitted):
+    def decision(self, now, *, permitted, continuous=False):
         if not current(self.status, now):
             return DomainDecision("UNKNOWN", "UNAVAILABLE", False, False)
         if self._starting(now):
@@ -168,6 +168,14 @@ class ComponentState:
         preparing = self._preparing(now, usable, analyses)
         if (not all(usable) or not analyses) and not preparing:
             return DomainDecision("DEGRADED", "FALLBACK", *(permitted and ok for ok in usable))
+        if continuous:
+            # Expliziter lokaler Vergleichstest, keine Netzwerkautorisierung.
+            return DomainDecision(
+                "DEGRADED" if preparing else "MONITORING",
+                "LAB_CONTINUOUS",
+                permitted and usable[0],
+                permitted and usable[1] and not preparing,
+            )
         records = self.status["components"]
         last = max(
             (
@@ -200,8 +208,8 @@ class ComponentState:
             event.hold_remaining,
         )
 
-    def requests(self, now, *, permitted):
-        decision = self.decision(now, permitted=permitted)
+    def requests(self, now, *, permitted, continuous=False):
+        decision = self.decision(now, permitted=permitted, continuous=continuous)
         wanted = (decision.video_requested, decision.audio_requested)
         if not current(self.status, now):
             return None, None
@@ -243,7 +251,9 @@ class ComponentState:
         return video, audio
 
 
-async def run_core_v5(config, path, stop, duration=None):
+async def run_core_v5(config, path, stop, duration=None, *, continuous=False):
+    if continuous and (duration is None or not 0 < duration <= 205):
+        raise ValueError("Kontinuierliches IPC-Labor benötigt eine begrenzte Laufzeit")
     log = logging.getLogger("babycam.core")
     state = ComponentState(config.hold_seconds)
     client = ComponentClient(path)
@@ -257,10 +267,12 @@ async def run_core_v5(config, path, stop, duration=None):
                 if client.writer is None:
                     await client.connect()
                     state.reset()
-                status = await client.exchange(*state.requests(monotonic(), permitted=True))
+                status = await client.exchange(
+                    *state.requests(monotonic(), permitted=True, continuous=continuous)
+                )
                 now = monotonic()
                 state.update(status, now)
-                decision = state.decision(now, permitted=True)
+                decision = state.decision(now, permitted=True, continuous=continuous)
                 signature = (
                     status["epoch"],
                     decision.state,
@@ -299,7 +311,10 @@ async def run_core_v5(config, path, stop, duration=None):
                     await asyncio.sleep(0.05)
                 retry = min(2.0, retry * 2)
         # DEGRADED bleibt ein sichtbarer Teilausfall.
-        return int(state.decision(monotonic(), permitted=False).state != "MONITORING")
+        return int(
+            state.decision(monotonic(), permitted=False, continuous=continuous).state
+            != "MONITORING"
+        )
     finally:
         state.reset()
         await client.close()
