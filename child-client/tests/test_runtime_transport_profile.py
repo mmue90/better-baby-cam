@@ -7,11 +7,12 @@ import pytest
 from test_ipc_v5 import grant_both, setup_gate
 from test_real_rtp_gate import packet, prime
 
-from babycam.media.real_rtp_gate import RealRtpGate
+from babycam.media.real_rtp_gate import RealRtpGate, install_rtp_gate
 from babycam.media.runtime_encoded import RuntimeEncodedOutput
 from babycam.media.runtime_transport_profile import (
     MAX_RECORDS,
     TransportProfile,
+    install_stage_probes,
     span,
     timed_lock,
 )
@@ -122,3 +123,73 @@ def test_profiled_real_authorization_still_revokes_video():
         assert stats["audio"][key]["count"] >= 1
     assert gate.report()["live_packets_discarded"]["video"] == 1
     assert output.report()["audio"]["faults"] == 0
+
+
+def test_stage_and_gate_probes_with_native_doubles():
+    class Pad:
+        def __init__(self):
+            self.other = None
+            self.callback = None
+
+        def get_peer(self):
+            return self.other
+
+        def add_probe(self, mask, callback):
+            assert mask == 3
+            self.callback = callback
+            return 1
+
+    video_source, audio_source, parser_src = Pad(), Pad(), Pad()
+    video_rtp, audio_rtp, video_sink, audio_sink = Pad(), Pad(), Pad(), Pad()
+    parser = SimpleNamespace(
+        get_factory=lambda: SimpleNamespace(get_name=lambda: "h264parse"),
+        get_static_pad=lambda name: parser_src,
+    )
+    video_source.other = SimpleNamespace(get_parent_element=lambda: parser)
+    video_rtp.other, audio_rtp.other = video_sink, audio_sink
+
+    def element(pad):
+        return SimpleNamespace(get_static_pad=lambda name: pad)
+
+    elements = {
+        "video_encoded": element(video_source),
+        "audio_encoded": element(audio_source),
+        "video_rtp": element(video_rtp),
+        "audio_rtp": element(audio_rtp),
+    }
+    peer = SimpleNamespace(
+        gst=SimpleNamespace(
+            PadProbeType=SimpleNamespace(BUFFER=1, BUFFER_LIST=2),
+            PadProbeReturn=SimpleNamespace(OK="ok", DROP="drop"),
+        ),
+        pipeline=SimpleNamespace(get_by_name=elements.get),
+        peer=SimpleNamespace(
+            get_static_pad={"sink_0": video_sink, "sink_1": audio_sink}.get
+        ),
+    )
+    profile = TransportProfile()
+    gate = RealRtpGate()
+    probes = []
+    install_rtp_gate(peer, gate, probes, profile=profile)
+    install_stage_probes(peer, gate, profile, probes)
+    assert len(probes) == 7
+
+    def info(pts):
+        buf = SimpleNamespace(pts=pts, extract_dup=lambda offset, length: packet(pts=pts)[1])
+        return SimpleNamespace(type=1, get_buffer=lambda: buf)
+
+    assert video_rtp.callback(video_rtp, info(0)) == "drop"
+    assert not gate.is_set()
+    # Prime hier mit dem bereits getesteten Gate-Vertrag abschließen.
+    prime(gate)
+    profile.reset()
+    gate.open(100)
+    profile.submit("video", 100)
+    for pad in (video_source, parser_src, video_rtp, video_sink):
+        assert pad.callback(pad, info(100)) == "ok"
+    report = profile.report()
+    assert report["stages"]["video"]["webrtc_sink"]["matched"] == 1
+    assert report["timing"]["video"]["rtp_callback"]["count"] == 1
+    assert report["timing"]["video"]["rtp_callback_cpu"]["count"] == 1
+    gate.clear()
+    assert video_rtp.callback(video_rtp, info(100)) == "drop"
