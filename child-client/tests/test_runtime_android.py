@@ -1,5 +1,8 @@
-"""D10c-Runtime-Android: Freigabe und Cleanup ohne Hardware-/GStreamer-Doubles mit Netz."""
+"""D10c-Runtime-Android: Freigabe und Cleanup mit Doubles, ohne Hardware oder Netzwerk."""
 
+import shutil
+import subprocess
+from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
 
@@ -291,3 +294,11 @@ def test_done_only_after_all_cleanup(monkeypatch, failure):
     else:
         assert result == 1
         assert "done" not in events
+
+
+def test_runtime_runner_shell_syntax():
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("Bash nicht verfügbar")
+    runner = Path(__file__).resolve().parents[1] / "scripts" / "test_android_runtime.sh"
+    subprocess.run([bash, "-n", str(runner)], check=True)
