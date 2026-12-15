@@ -85,9 +85,7 @@ class RuntimeAndroidSession:
     def _live_allowed(self, auth, kind, pts):
         with span("rtp_authorization"):
             return (
-                not self.stop.is_set()
-                and monotonic() < self.deadline
-                and auth.allowed(kind, pts)
+                not self.stop.is_set() and monotonic() < self.deadline and auth.allowed(kind, pts)
             )
 
     def _check_output(self):
