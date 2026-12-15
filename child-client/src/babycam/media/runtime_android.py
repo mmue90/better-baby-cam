@@ -14,6 +14,7 @@ from babycam.media.real_lab_profile import HEARTBEAT_FIRST_TIMEOUT, HEARTBEAT_TI
 from babycam.media.real_media_profile import sender_pipeline, validate_real_sdp
 from babycam.media.real_media_sources import prime_rtp
 from babycam.media.real_rtp_gate import RealRtpGate, install_rtp_gate
+from babycam.media.runtime_transport_profile import TransportProfile, install_stage_probes, span
 from babycam.media.runtime_webrtc import RtpAuthorization, RuntimeWebRtcOutput
 from babycam.media.runtime_webrtc_lab import collect_runtime_prime
 from babycam.media.webrtc_lab import LabError, Peer
@@ -37,7 +38,10 @@ def require_grants(bridge, tokens):
 class RuntimeAndroidSession:
     """Nur nach mTLS/ALPN/Pin-Prüfung aufrufen, keine Produkt-Sitzungsverwaltung."""
 
-    def __init__(self, output, channel, lab, stop, *, bind, client, route_check, sdp_check):
+    def __init__(
+        self, output, channel, lab, stop, *, bind, client, route_check, sdp_check,
+        profile_transport=False,
+    ):
         if lab.seconds not in (15, 60):
             raise ValueError("Nur kurze Runtime-Vergleichsprofile")
         self.output = output
@@ -55,6 +59,9 @@ class RuntimeAndroidSession:
         self.stopped = False
         self.cleanup_safe = False
         self.report_data = {}
+        self.profile = TransportProfile() if profile_transport else None
+        self.live_started = None
+        self.live_resources = None
 
     def cancel(self):
         # Auch vom Runtime-Besitzer aufrufbar. Das Gate ist endgültig.
@@ -67,7 +74,8 @@ class RuntimeAndroidSession:
             raise LabError("RUNTIME_ANDROID_CANCELLED")
 
     def _live_allowed(self, auth, kind, pts):
-        return not self.stop.is_set() and monotonic() < self.deadline and auth.allowed(kind, pts)
+        with span("rtp_authorization"):
+            return not self.stop.is_set() and monotonic() < self.deadline and auth.allowed(kind, pts)
 
     def _check_output(self):
         if any(path["faults"] for path in self.output.report().values()):
@@ -87,13 +95,17 @@ class RuntimeAndroidSession:
             require_grants(self.output.bridge, tokens)
             self._check_stop()
             self.route_check()
-            auth = RtpAuthorization(self.output, expected_tokens=tokens)
+            auth = RtpAuthorization(self.output, expected_tokens=tokens, profile=self.profile)
             self.gate = RealRtpGate(
                 live_check=lambda kind, pts: self._live_allowed(auth, kind, pts)
             )
             self.stage = "peer_create"
             peer = Peer(True, sender_pipeline=sender_pipeline(profile))
-            install_rtp_gate(peer, self.gate, probes)
+            if self.profile is None:
+                install_rtp_gate(peer, self.gate, probes)
+            else:
+                install_rtp_gate(peer, self.gate, probes, profile=self.profile)
+                install_stage_probes(peer, self.gate, self.profile, probes)
             self.stage = "ice_bind_prime"
             peer.bind_local_ice(self.bind)
             peer.start()
@@ -146,6 +158,7 @@ class RuntimeAndroidSession:
             # Erst das authentifizierte, profilgenaue READY öffnet die Live-Sitzung.
             self.adapter = RuntimeWebRtcOutput(self.output, peer, self.gate, auth, profile)
             self.deadline = monotonic() + self.lab.media_limit
+            self.live_started = (monotonic(), process_time())
             self.adapter.activate()
             self.adapter.start_workers()
             self.stage = "live"
@@ -156,6 +169,18 @@ class RuntimeAndroidSession:
             if self.gate is not None:
                 self.gate.clear()
             try:
+                if self.live_started is not None:
+                    wall, cpu = self.live_started
+                    elapsed = monotonic() - wall
+                    cpu_seconds = process_time() - cpu
+                    self.live_resources = {
+                        "elapsed_s": round(elapsed, 6),
+                        "cpu_s": round(cpu_seconds, 6),
+                        "media_process_cpu_percent": round(100 * cpu_seconds / elapsed, 1)
+                        if elapsed > 0 else None,
+                        "rss_kib": read_rss_kib(),
+                        "temperature_zone0_c": read_temperature_c(),
+                    }
                 if self.adapter is not None:
                     self.adapter.close()
                 # Bei Join-Timeout kein NULL parallel zu einem nativen Push.
@@ -249,4 +274,6 @@ class RuntimeAndroidSession:
             "stage": self.stage,
             "stop_received": self.stopped,
             "pipeline_cleanup_safe": self.cleanup_safe,
+            "live_resources": self.live_resources,
+            "transport_profile": None if self.profile is None else self.profile.report(),
         }
