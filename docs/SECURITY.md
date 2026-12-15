@@ -114,3 +114,7 @@ Getrennte appsrc-Worker ändern keine Autorisierungs-/Frische-/Lease-/IPC-/RTP-G
 ### D10c – Producer-Weckung (15.12.2026)
 
 Condition-Weckung ist keine Autorisierung. take/current/current_group und RealRtpGate/RtpAuthorization prüfen unverändert Sitzung, IPC-Generation, Lease und Medienalter. Queue-Prädikat/Notify atomar unter gemeinsamem Queue-Lock, keine native Operation unter diesem Schloss. Stop/Ende/erkanntes Leaseende wecken beide Waiter, alte Sitzung kann keine neue Queue beanspruchen. 100-ms-Leerlauf-Fallback ändert keine Sicherheitsfrist; bestehender Owner-Wächter und RTP-Prüfung bleiben aktiv. Pending-Retry, Gate-Widerruf, Join und DONE unverändert. Native Hardwarewirkung offen.
+
+### D10c – optionale Performance-Diagnose (15.12.2026)
+
+Keine Autorisierung durch Diagnose. Bestehende Gate-/IPC-/Frische-/Lease-Prüfungen und Lock-Reihenfolge bleiben erhalten; Zeitmessung innerhalb des RTP-Callbacks, Profilzusammenfassung nach Gate-Rückkehr. PTS-Metadaten begrenzt und nur im RAM, aggregierte relative Zeiten/Zähler im Log, keine Bild-/Toninhalte, Schlüssel, Adressen oder absolute PTS. Pad-Probe-Fehler fail-closed; kein Vorlaufversand und kein neues Protokoll. Native Diagnosewirkung offen.
