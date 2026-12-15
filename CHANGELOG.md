@@ -538,3 +538,10 @@ Künftige Änderungen mit Versionsnummer, Datum, betroffenen IDs und Migrationsh
 - `RuntimeEncodedOutput` an V5EncoderSlot, EncoderSession und OpusWorker angebunden; opt-in in ComponentRuntime. Alte IPC-v5- und D10c-Labormodi bleiben unverändert. IPC-Schema v5 und Android-ALPN unverändert.
 - D10b-SensorTimestamp/ClockBracket und D10c-ALSA-Ringzeit/Opus-Paketzeit weiterverwendet; ein gemeinsamer Capture-Worker mit 160-ms-Puffer, keine zweite Kamera-/Mikrofoninstanz. Ausgabe-Lease, Generationswiderruf, IDR-Grenze, begrenzte Warteschlangen und getrennte Fehlerdiagnose.
 - Neue lokale Prüfsenke `--lab-ipc-v5 --lab-encoded-output` (private IPC, begrenzte Dauer, keine Aufzeichnung und kein Netzwerk), Unit-/Worker-Integrationstests. Testanleitung in docs/CHILD_WEBRTC_D10.md. Software-CI und Zielhardware separat zu bestätigen; kein Merge/Deployment/Release, kein Produkt-READY.
+
+
+## Kinderclient – D10c Runtime-WebRTC (15.12.2026, Entwicklungsbranch)
+
+- Lokaler Pi-Encoderbefund: zwei vollständige Zyklen, 1973 Video-AUs und 3875 Audiopakete an Prüfsenke, keine Gate-/PCM-Fehler; eine selektive Motion-Recovery beim Start, Gesamttest teilweise bestanden.
+- RuntimeEncodedOutput an D10c-appsrc/Peer/RealRtpGate angeschlossen; Vorlauf aus bereits laufenden Encodern, keine zusätzlichen Hardwareinstanzen. PTS-Zuordnung über Ereignisgrenzen, Metadatenprüfung am RTP-Pad, Widerruf und begrenzte Kapazität.
+- Neuer `--lab-runtime-webrtc`-Modus: UDP-Loopback-DTLS-SRTP und RTP-only-Zähler, keine externen Empfänger, kein Produkt-READY. Unit-Tests, Pi-Testanleitung, native Prüfung offen. IPC-Schema, PKI/ALPN und bisherige Labormodi unverändert. Keine Freigabe.
