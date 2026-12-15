@@ -278,6 +278,10 @@ class RuntimeEncodedOutput:
             return path.token, unit
 
     def current(self, session, kind, token, unit):
+        return self.current_capture(session, kind, token, self._earliest(unit))
+
+    def current_capture(self, session, kind, token, earliest):
+        # RTP-Pad-Probes benötigen ausschließlich Metadaten, keine AU-Referenzen.
         with self.lock:
             now = self.clock()
             if session is not self.session:
@@ -287,8 +291,8 @@ class RuntimeEncodedOutput:
                 path is not None
                 and path.token == token
                 and not path.fault
-                and self.started <= self._earliest(unit) <= now
-                and now - self._earliest(unit) <= MAX_AGE_NS
+                and self.started <= earliest <= now
+                and now - earliest <= MAX_AGE_NS
             )
 
     def report(self):
