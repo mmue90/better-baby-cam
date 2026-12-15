@@ -45,11 +45,7 @@ class RtpAuthorization:
             records = [self.entries[kind].get(pts) for pts in set(pts_group)]
         if session is None or any(record is None for record in records):
             raise LabError("RUNTIME_RTP_UNKNOWN_PTS")
-        current = [
-            self.output.current_capture(session, kind, token, earliest)
-            for token, earliest in records
-        ]
-        if all(current):
+        if self.output.current_group(session, kind, records):
             return True
         # Ein nicht mehr frischer Buffer darf keine abhängigen Frames hinterlassen.
         # Bei normalem Generationswiderruf ist producer_session bereits gesperrt.
@@ -114,7 +110,11 @@ class RuntimeWebRtcOutput:
             return
         previous = self.last[kind]
         if kind == "video" and (previous is None or previous[0] != token or unit.keyframe):
-            if not unit.keyframe or sps_profile(unit) != self.profile:
+            try:
+                valid = unit.keyframe and sps_profile(unit) == self.profile
+            except (ValueError, RuntimeError):
+                valid = False
+            if not valid:
                 self._discard(kind, token, "runtime_video_profile_changed")
                 return
         pts = self.floor_ns + unit.capture_ns - self.origin_ns
