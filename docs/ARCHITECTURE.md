@@ -182,3 +182,7 @@ Implementiert im Aufgabenbranch: lab.runtime_sender authentifiziert genau einen 
 ### D10c – getrennte Runtime-Transportworker (15.12.2026)
 
 Schritt 1 der Rückstauanalyse: Android-Runtime-Sitzung startet nach READY zwei unabhängige appsrc-Worker (ein Schreiber je Track). EncoderSession und OpusWorker bleiben Producer der begrenzten RuntimeEncodedOutput-Queues; je Track 5-ms-Poll/Retry, eigene Pending-/PTS-/Metrikzustände. Sitzungsbesitzer überwacht Peer/TLS/Route/Lease ohne Medienpump. Gemeinsame RTP-Autorisierung und IPC-v5-Freigaben unverändert. Gate-/Lease-Widerruf vor Worker-Join (gemeinsam 2 s), Peer-NULL erst nach Join; Timeout verhindert Cleanup-Bestätigung/DONE. Alter Pump für isoliertes Loopback und Tests bleibt. Hardwarewirkung offen, Producer-Weckung und R20/R21-Produktverhalten offen.
+
+### D10c – Producer-Weckung der Transportworker (15.12.2026)
+
+Schritt 2: RuntimeEncodedOutput verwendet trackbezogene Condition unter bestehendem Queue-Lock; akzeptiertes Angebot bei leer->nicht leer benachrichtigt genau den Track. Prädikat unter demselben Schloss verhindert verlorene Weckung. Worker warten bei leerer Queue bis zur Benachrichtigung, mit 100-ms-Fallback; ausstehende AU bei nativer Kapazität weiter im bisherigen 5-ms-Retry. Kein neuer Queue-/Hardwarebesitzer, keine zusätzliche Threadinstanz, keine Änderung des IPC-/RTP-Vertrags. Stop und Sitzungsende wecken beide Waiter, Join vor Pipeline-NULL unverändert. Alter Pump und lokale Labore unverändert. Software-/Hardwareprüfung getrennt; Durchsatzwirkung offen.
