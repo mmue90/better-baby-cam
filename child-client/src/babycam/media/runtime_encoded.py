@@ -28,6 +28,8 @@ class _Path:
     last: tuple[int, int, int] | None = None
     waiting_idr: bool = True
     fault: str | None = None
+    faults: int = 0
+    last_fault: str | None = None
     accepted: int = 0
     consumed: int = 0
 
@@ -53,6 +55,8 @@ def video_unit(frame, sequence):
 
 def audio_unit(packet, sequence, first_capture_ns, observed_ns):
     opus_packet_samples(packet.data)
+    if packet.info.size != len(packet.data) or type(first_capture_ns) is not int:
+        raise ValueError("runtime_audio_packet_invalid")
     return EncodedUnit(
         sequence,
         packet.info.pts,
@@ -147,7 +151,11 @@ class RuntimeEncodedOutput:
         if token != path.token:
             # Neue Generation: alte AUs/Pakete und Fehler sind nicht übertragbar.
             path = self.paths[kind] = _Path(
-                token=token, accepted=path.accepted, consumed=path.consumed
+                token=token,
+                accepted=path.accepted,
+                consumed=path.consumed,
+                faults=path.faults,
+                last_fault=path.last_fault,
             )
         retired = self.retired[kind]
         if token is None or (retired is not None and token <= retired):
@@ -162,7 +170,9 @@ class RuntimeEncodedOutput:
 
     @staticmethod
     def _fail(path, reason):
-        path.fault = path.fault or reason
+        if path.fault is None:
+            path.fault = path.last_fault = reason
+            path.faults += 1
         path.queue.clear()
         path.size = 0
         path.last = None
@@ -193,8 +203,9 @@ class RuntimeEncodedOutput:
             return False
         return self.offer(session, "video", epoch, generation, unit)
 
-    def publish_audio(self, epoch, generation, packet, sequence, first_capture_ns, observed_ns):
-        session = self.producer_session("audio", epoch, generation)
+    def publish_audio(
+        self, session, epoch, generation, packet, sequence, first_capture_ns, observed_ns
+    ):
         if session is None:
             return False
         try:
@@ -289,6 +300,8 @@ class RuntimeEncodedOutput:
                     "consumed": path.consumed,
                     "queued": len(path.queue),
                     "fault": path.fault,
+                    "faults": path.faults,
+                    "last_fault": path.last_fault,
                 }
                 for kind, path in self.paths.items()
             }
