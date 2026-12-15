@@ -138,13 +138,12 @@ class OpusWorker:
                     now = monotonic()
                     metrics["pull_calls"] += 1
                     try:
-                        encoded = (
-                            pipeline.pull_encoded() if self.output is not None else None
-                        )
-                        packet = (
-                            pipeline.pull() if self.output is None
-                            else None if encoded is None else encoded.info
-                        )
+                        encoded = None
+                        if self.output is None:
+                            packet = pipeline.pull()
+                        else:
+                            encoded = pipeline.pull_encoded()
+                            packet = None if encoded is None else encoded.info
                     finally:
                         maximum("pull_max_ms", (monotonic() - now) * 1000)
                     if packet is None:
@@ -197,13 +196,21 @@ class OpusWorker:
                                 or not 0 <= observed_ns - last_pcm_received <= MAX_AGE_NS
                             ):
                                 self.output.fail(
-                                    session, "audio", self.epoch, self.generation,
+                                    session,
+                                    "audio",
+                                    self.epoch,
+                                    self.generation,
                                     "runtime_audio_pcm_clock",
                                 )
                             else:
                                 self.output.publish_audio(
-                                    self.epoch, self.generation, encoded, sequence,
-                                    first_capture_ns, observed_ns,
+                                    session,
+                                    self.epoch,
+                                    self.generation,
+                                    encoded,
+                                    sequence,
+                                    first_capture_ns,
+                                    observed_ns,
                                 )
                     sequence += 1
         except Exception as exc:
