@@ -15,7 +15,6 @@ from babycam.media.encoded_handoff import (
 )
 from babycam.media.gst_opus import FRAME_NS
 from babycam.media.real_media_profile import opus_packet_samples
-
 from babycam.media.runtime_transport_profile import timed_lock
 
 LIMITS = {"video": (4, 4 * 1024**2), "audio": (8, 32 * 1024)}
