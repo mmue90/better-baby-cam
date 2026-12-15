@@ -167,7 +167,9 @@ class ComponentRuntime:
             config.sound, startup_timeout=config.startup_timeout, **audio_options
         )
         self.opus = (
-            None if opus_factory is None else OpusSlot(self.bridge, opus_factory, output=self.output)
+            None
+            if opus_factory is None
+            else OpusSlot(self.bridge, opus_factory, output=self.output)
         )
         if opus_prepare is None and opus_factory is GstOpusPipeline:
             opus_prepare = prepare_gstreamer
