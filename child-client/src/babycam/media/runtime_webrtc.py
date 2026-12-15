@@ -8,6 +8,7 @@ from babycam.media.real_backpressure import MAX_RETRY_AGE_NS, WAIT_NS
 from babycam.media.real_media_profile import sps_profile
 from babycam.media.real_media_sources import pipeline_running_time
 from babycam.media.runtime_encoded import LIMITS
+from babycam.media.runtime_transport_profile import span, timed_lock
 from babycam.media.webrtc_lab import LabError
 
 # Nur Metadaten; selbst bei blockiertem RTP-Pfad keine unbegrenzte Historie.
@@ -20,9 +21,10 @@ WORKER_JOIN_SECONDS = 2.0
 class RtpAuthorization:
     """Bindet jede native RTP-PTS an Sitzung, IPC-Generation und Aufnahmezeit."""
 
-    def __init__(self, output, *, clock=monotonic_ns, expected_tokens=None):
+    def __init__(self, output, *, clock=monotonic_ns, expected_tokens=None, profile=None):
         self.output = output
         self.clock = clock
+        self.profile = profile
         self.expected_tokens = None if expected_tokens is None else dict(expected_tokens)
         self.session = None
         self.lock = Lock()
@@ -52,7 +54,7 @@ class RtpAuthorization:
 
     def allowed(self, kind, pts_group):
         # Aufruf vom RTP-Pad; keine Gst-Operation und keine Nutzdaten.
-        with self.lock:
+        with timed_lock(self.lock, "rtp_authorization_lock"):
             session = self.session
             entries = self.entries[kind]
             points = set(pts_group)
@@ -64,7 +66,11 @@ class RtpAuthorization:
             token != self.expected_tokens[kind] for token, _, _ in records
         ):
             raise LabError("RUNTIME_RTP_GRANT_CHANGED")
-        if self.output.current_group(session, kind, [(token, age) for token, age, _ in records]):
+        with span("encoded_current_group"):
+            allowed = self.output.current_group(
+                session, kind, [(token, age) for token, age, _ in records]
+            )
+        if allowed:
             # Genau die erste zugelassene RTP-Gruppe je neuer PTS messen; weitere
             # Fragmente derselben AU benötigen keinen zusätzlichen Diagnose-Lock.
             newest = max(points)
@@ -75,7 +81,7 @@ class RtpAuthorization:
                     if last_sample is None or pts > last_sample
                 ]
                 now = self.clock()
-                with self.lock:
+                with timed_lock(self.lock, "rtp_authorization_lock"):
                     self.sampled_pts[kind] = newest
                     metrics = self.latency[kind]
                     metrics["first_rtp_samples"] += len(fresh)
@@ -91,7 +97,7 @@ class RtpAuthorization:
         # Diagnose je zuletzt abgewiesener Generation; keine Medien oder absoluten PTS.
         now = self.clock()
         token, earliest, _ = min(records, key=lambda record: record[1])
-        with self.lock:
+        with timed_lock(self.lock, "rtp_authorization_lock"):
             if self.rejection_token[kind] != token:
                 self.rejection_token[kind] = token
                 self.first_rejection[kind] = {
@@ -269,6 +275,8 @@ class RuntimeWebRtcOutput:
             return
         # Registrierung vor push-buffer, da die RTP-Probe asynchron laufen kann.
         self.authorization.register(kind, pts, token, earliest)
+        if self.authorization.profile is not None:
+            self.authorization.profile.submit(kind, pts)
         before = monotonic_ns()
         if src.emit("push-buffer", buffer) != gst.FlowReturn.OK:
             raise LabError("RUNTIME_APPSRC_PUSH")
