@@ -465,3 +465,5 @@ bash scripts/test_android_runtime.sh --confirm-real-media \
   --seconds 15 --profile-transport
 ```
 Pi-Log und Android-Export derselben Sitzung sichern, insbesondere transport_profile und live_resources im letzten JSON. Kontrolllauf ohne Schalter möglichst gleiche Bedingungen, falls Profilbefund sich deutlich vom vorherigen Test unterscheidet. D10c-Referenzvergleich weiterhin separat offen; keine Änderung des alten Referenzsenders durch zusätzliche Probes. Erst aus Stufen-/Lock-/CPU-Messwerten gezielte Maßnahme 5b ableiten; 60/600/3600 s erst nach kontinuierlichem Kurztest und Erweiterung der noch auf 15/60 s begrenzten Runtime-Profile. Keine Produktabnahme.
+
+Softwareprüfung Schritt 5a: Code-Commit `3ee7967bb6fe080a5a0316aeecd8fbcfc00315db`, [Python CI 49660261585](https://github.com/mmue90/better-baby-cam/actions/runs/49660261585). Frühere Läufe scheiterten an Ruff-Zeilenlänge bzw. Formatierung; korrigiert, keine Prüfregeln gelockert. Abschließendes CI-Resultat vor nativer Prüfung kontrollieren. Kein Merge/Release/Deployment.
