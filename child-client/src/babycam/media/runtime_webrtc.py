@@ -17,13 +17,19 @@ LEDGER_LIMIT = 128
 class RtpAuthorization:
     """Bindet jede native RTP-PTS an Sitzung, IPC-Generation und Aufnahmezeit."""
 
-    def __init__(self, output):
+    def __init__(self, output, *, clock=monotonic_ns):
         self.output = output
+        self.clock = clock
         self.session = None
         self.lock = Lock()
         self.entries = {kind: OrderedDict() for kind in LIMITS}
         self.first_rejection = dict.fromkeys(LIMITS)
         self.rejection_token = dict.fromkeys(LIMITS)
+        self.sampled_pts = dict.fromkeys(LIMITS)
+        self.latency = {
+            kind: {"first_rtp_samples": 0, "capture_to_rtp_max_ns": 0, "submit_to_rtp_max_ns": 0}
+            for kind in LIMITS
+        }
 
     def bind(self, session):
         with self.lock:
@@ -36,7 +42,7 @@ class RtpAuthorization:
             entries = self.entries[kind]
             if self.session is None or (entries and pts <= next(reversed(entries))):
                 raise LabError("RUNTIME_RTP_PTS")
-            entries[pts] = (token, earliest)
+            entries[pts] = (token, earliest, self.clock())
             if len(entries) > LEDGER_LIMIT:
                 entries.popitem(last=False)
 
@@ -44,16 +50,38 @@ class RtpAuthorization:
         # Aufruf vom RTP-Pad; keine Gst-Operation und keine Nutzdaten.
         with self.lock:
             session = self.session
-            records = [self.entries[kind].get(pts) for pts in set(pts_group)]
+            entries = self.entries[kind]
+            points = sorted(set(pts_group))
+            records = [entries.get(pts) for pts in points]
+            last_sample = self.sampled_pts[kind]
         if session is None or any(record is None for record in records):
             raise LabError("RUNTIME_RTP_UNKNOWN_PTS")
-        if self.output.current_group(session, kind, records):
+        if self.output.current_group(session, kind, [(token, age) for token, age, _ in records]):
+            # Genau die erste zugelassene RTP-Gruppe je neuer PTS messen; weitere
+            # Fragmente derselben AU benötigen keinen zusätzlichen Diagnose-Lock.
+            fresh = [
+                record
+                for pts, record in zip(points, records, strict=True)
+                if last_sample is None or pts > last_sample
+            ]
+            if fresh:
+                now = self.clock()
+                with self.lock:
+                    self.sampled_pts[kind] = points[-1]
+                    metrics = self.latency[kind]
+                    metrics["first_rtp_samples"] += len(fresh)
+                    metrics["capture_to_rtp_max_ns"] = max(
+                        metrics["capture_to_rtp_max_ns"], max(now - age for _, age, _ in fresh)
+                    )
+                    metrics["submit_to_rtp_max_ns"] = max(
+                        metrics["submit_to_rtp_max_ns"], max(now - sent for _, _, sent in fresh)
+                    )
             return True
         # Ein nicht mehr frischer Buffer darf keine abhängigen Frames hinterlassen.
         # Bei normalem Generationswiderruf ist producer_session bereits gesperrt.
         # Diagnose je zuletzt abgewiesener Generation; keine Medien oder absoluten PTS.
-        now = monotonic_ns()
-        token, earliest = min(records, key=lambda record: record[1])
+        now = self.clock()
+        token, earliest, _ = min(records, key=lambda record: record[1])
         with self.lock:
             if self.rejection_token[kind] != token:
                 self.rejection_token[kind] = token
@@ -61,13 +89,17 @@ class RtpAuthorization:
                     "age_ns": now - earliest,
                     "group_size": len(pts_group),
                 }
-        for token, _ in records:
+        for token, _, _ in records:
             self.output.fail(session, kind, *token, "runtime_rtp_discard")
         return False
 
     def report(self):
         with self.lock:
             return self.first_rejection.copy()
+
+    def latency_report(self):
+        with self.lock:
+            return {kind: metrics.copy() for kind, metrics in self.latency.items()}
 
 
 class RuntimeWebRtcOutput:
@@ -268,6 +300,7 @@ class RuntimeWebRtcOutput:
             "transport": self.metrics,
             "pump_gap_max_ns": self.pump_gap_max_ns,
             "rtp_first_rejection": self.authorization.report(),
+            "rtp_latency": self.authorization.latency_report(),
             "rtp": self.gate.report(),
             "output": self.output.report(),
         }
