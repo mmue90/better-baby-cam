@@ -607,3 +607,20 @@ def test_real_analysis_failure_during_preparation_not_hidden():
     core.update(gate_status(status), 10.0)
     assert core.decision(10.0, permitted=True).event == "FALLBACK"
     assert core.requests(10.0, permitted=True) == (PAIR, None)
+
+
+def test_continuous_lab_keeps_generation_without_events_but_respects_permissions():
+    core = ComponentState(30)
+    status = gate_status(publication())
+    core.update(status, 10.0)
+    assert core.requests(10.0, permitted=True) == (None, None)
+    assert core.requests(10.0, permitted=True, continuous=True) == (PAIR, None)
+    assert core.requests(10.0, permitted=False, continuous=True) == (None, None)
+    status = refreshed(status, 10.1)
+    status["components"]["h264"] = record("h264", 10.1, "ACTIVE")
+    status["granted"]["video"] = list(PAIR)
+    status["off_ready"]["video"] = None
+    core.update(status, 10.1)
+    assert core.requests(10.1, permitted=True, continuous=True) == (PAIR, PAIR)
+    assert core.decision(10.1, permitted=True, continuous=True).event == "LAB_CONTINUOUS"
+    assert core.requests(12.0, permitted=True, continuous=True) == (None, None)
