@@ -303,7 +303,8 @@ class Peer:
         if not sender:
             chains = (
                 dict.fromkeys(
-                    RECEIVER_CHAINS, "fakesink name=sink sync=false async=false signal-handoffs=true"
+                    RECEIVER_CHAINS,
+                    "fakesink name=sink sync=false async=false signal-handoffs=true",
                 )
                 if rtp_only
                 else RECEIVER_CHAINS
