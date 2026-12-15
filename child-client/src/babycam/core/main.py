@@ -101,6 +101,9 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--lab-ipc-v3", action="store_true")
     mode.add_argument("--lab-recovery", action="store_true")
     mode.add_argument("--lab-ipc-v5", action="store_true")
+    parser.add_argument(
+        "--lab-continuous", action="store_true", help="Nur begrenzter lokaler IPC-v5-Vergleichstest"
+    )
     parser.add_argument("--ipc-socket", default=DEFAULT_SOCKET)
     parser.add_argument("--config", default="/etc/babycam/config.yaml")
     parser.add_argument("--duration", type=float)
@@ -110,6 +113,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if args.duration is not None and (not isfinite(args.duration) or args.duration <= 0):
         parser.error("--duration muss positiv und endlich sein")
+    if args.lab_continuous and (
+        not args.lab_ipc_v5 or args.duration is None or args.duration > 205
+    ):
+        parser.error("--lab-continuous nur mit IPC-v5 und begrenzter Dauer bis 205 s")
     from babycam.common.config import ConfigError, load_config
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -131,7 +138,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.lab_ipc_v5:
             from babycam.core.ipc_v5 import run_core_v5
 
-            return asyncio.run(run_core_v5(config, args.ipc_socket, stop, args.duration))
+            return asyncio.run(
+                run_core_v5(
+                    config, args.ipc_socket, stop, args.duration, continuous=args.lab_continuous
+                )
+            )
         if args.lab_recovery:
             from babycam.core.ipc_v3 import run_core_v3
 
