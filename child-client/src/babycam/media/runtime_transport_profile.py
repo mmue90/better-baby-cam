@@ -5,8 +5,6 @@ from contextlib import contextmanager, nullcontext
 from threading import Lock, local
 from time import monotonic_ns
 
-from babycam.media.webrtc_lab import LabError
-
 TRACKS = ("video", "audio")
 STAGES = ("submit", "appsrc", "parser", "rtp_entry", "rtp_admit", "webrtc_sink")
 MAX_RECORDS = 128
@@ -40,15 +38,19 @@ def span(name):
 @contextmanager
 def _timed_lock(lock, name, stats, clock):
     before = clock()
-    with lock:
-        acquired = clock()
-        try:
-            yield
-        finally:
-            released = clock()
-    # Keine Statistikschlösser unter den Autorisierungsschlössern erwerben.
-    _add(stats, name + ".wait", acquired - before)
-    _add(stats, name + ".hold", released - acquired)
+    acquired = released = None
+    try:
+        with lock:
+            acquired = clock()
+            try:
+                yield
+            finally:
+                released = clock()
+    finally:
+        # Keine Statistikschlösser unter den Autorisierungsschlössern erwerben.
+        if acquired is not None and released is not None:
+            _add(stats, name + ".wait", acquired - before)
+            _add(stats, name + ".hold", released - acquired)
 
 
 def timed_lock(lock, name):
@@ -143,6 +145,8 @@ class TransportProfile:
 
 def install_stage_probes(peer, gate, profile, probes):
     """Nur optionale Labormesspunkte. Keine Änderung der Pipeline-Verkabelung."""
+    from babycam.media.webrtc_lab import LabError
+
     gst = peer.gst
 
     def attach(pad, kind, stage):
