@@ -281,18 +281,25 @@ class RuntimeEncodedOutput:
         return self.current_capture(session, kind, token, self._earliest(unit))
 
     def current_capture(self, session, kind, token, earliest):
-        # RTP-Pad-Probes benötigen ausschließlich Metadaten, keine AU-Referenzen.
+        return self.current_group(session, kind, ((token, earliest),))
+
+    def current_group(self, session, kind, records):
+        # Eine RTP-BufferList unter derselben Freigabe und Uhrprobe prüfen.
+        # Keine AU-Referenzen oder Gst-Aufrufe unter dem Schloss.
         with self.lock:
             now = self.clock()
-            if session is not self.session:
+            if session is None or session is not self.session or not records:
                 return False
             path = self._path(kind, now)
             return (
                 path is not None
-                and path.token == token
                 and not path.fault
-                and self.started <= earliest <= now
-                and now - earliest <= MAX_AGE_NS
+                and all(
+                    path.token == token
+                    and self.started <= earliest <= now
+                    and now - earliest <= MAX_AGE_NS
+                    for token, earliest in records
+                )
             )
 
     def report(self):
