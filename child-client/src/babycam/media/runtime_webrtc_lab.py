@@ -223,9 +223,8 @@ class RuntimeWebRtcLab:
 
             self.stage = "connect"
             sender.wait(connected, 15, "RUNTIME_LOOPBACK_NOT_CONNECTED")
-            with receiver.lock:
-                if any(receiver.counts.values()):
-                    raise LabError("RUNTIME_LOOPBACK_PRE_READY_RTP")
+            if any(receiver.rtp_counts().values()):
+                raise LabError("RUNTIME_LOOPBACK_PRE_READY_RTP")
             self._check_stop()
             adapter = RuntimeWebRtcOutput(
                 self.output, sender, self.gate, self.authorization, profile
@@ -245,8 +244,7 @@ class RuntimeWebRtcLab:
                     renew_at = monotonic() + 1
                 adapter.pump()
                 if monotonic() >= next_report:
-                    with receiver.lock:
-                        received = receiver.counts.copy()
+                    received = receiver.rtp_counts()
                     cpu_now, wall_now = process_time(), monotonic()
                     elapsed = wall_now - wall_at
                     cpu_percent = (
@@ -284,6 +282,12 @@ class RuntimeWebRtcLab:
                 self.error = "RUNTIME_LOOPBACK_SENDER_CLEANUP"
             else:
                 self.cleanup_safe = True
+            # Stats vor NULL lesen: GstBaseSink setzt Zähler beim Zustandswechsel zurück.
+            if receiver is not None:
+                try:
+                    receiver.rtp_counts()
+                except Exception as exc:
+                    self.error = self.error or diagnostic_code(exc)
             try:
                 if receiver is not None:
                     receiver.close()
@@ -293,8 +297,7 @@ class RuntimeWebRtcLab:
             if adapter is not None:
                 self.report_data = adapter.report()
             if receiver is not None:
-                with receiver.lock:
-                    self.report_data["received_rtp"] = receiver.counts.copy()
+                self.report_data["received_rtp"] = receiver.counts.copy()
             self.report_data.setdefault("rtp", self.gate.report())
 
     def close(self):
