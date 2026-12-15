@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# D10c: authentifizierter kontinuierlicher IPC-v5-Vergleich, ohne Loopback-Empfänger.
+set -Eeuo pipefail
+umask 077
+if [[ $# -lt 3 || "$1" != --confirm-real-media || $EUID -eq 0 ]]; then
+    echo "Aufruf als Laborbenutzer: bash test_android_runtime.sh --confirm-real-media CONFIG PHONE_IPV4 [--seconds 15|60] [--interface wlan0] [--media-config YAML]" >&2
+    exit 2
+fi
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+config="$2"
+client="$3"
+shift 3
+seconds=15
+iface=wlan0
+media_config=/etc/babycam/config.yaml
+declare -A seen=()
+while [[ $# -gt 0 ]]; do
+    if [[ $# -lt 2 ]]; then echo "Fehlender Optionswert." >&2; exit 2; fi
+    case "$1" in
+        --seconds|--interface|--media-config) ;;
+        *) echo "Ungültige Testoption." >&2; exit 2 ;;
+    esac
+    if [[ -v 'seen[$1]' ]]; then echo "Doppelte Testoption." >&2; exit 2; fi
+    seen["$1"]=1
+    case "$1" in
+        --seconds) seconds="$2" ;;
+        --interface) iface="$2" ;;
+        --media-config) media_config="$2" ;;
+    esac
+    shift 2
+done
+case "$seconds" in 15|60) ;; *) echo "Ungültige Testdauer." >&2; exit 2;; esac
+outer=$((seconds + 145))
+bash "$root/scripts/test_android_a3b.sh" check "$config" "$client" "$iface"
+unset GST_DEBUG GST_DEBUG_FILE GST_DEBUG_DUMP_DOT_DIR SSLKEYLOGFILE
+ulimit -c 0
+export PYTHONPATH="$root/scripts/a3b_support:$root/src"
+export PYTHONNOUSERSITE=1
+log="$(mktemp "$HOME/babycam-D10c-runtime.XXXXXXXX.log")"
+set +e
+timeout --kill-after=5s "${outer}s" /opt/babycam/venv/bin/python -m lab.runtime_sender \
+    --config "$config" --client-address "$client" --interface "$iface" \
+    --media-config "$media_config" --seconds "$seconds" --confirm-real-media 2>&1 | tee "$log"
+rcs=("${PIPESTATUS[@]}")
+set -e
+rc="${rcs[0]}"
+if (( rcs[1] != 0 )); then rc=1; fi
+printf 'D10c Runtime runner exit=%s sender=%s tee=%s profile_s=%s\nLog: %s\n' \
+    "$rc" "${rcs[0]}" "${rcs[1]}" "$seconds" "$log" | tee -a "$log"
+exit "$rc"
