@@ -269,3 +269,7 @@ Neue Regressionen mit echten Workerthreads und GStreamer-Doubles: blockierter Vi
 ### Ergänzung 15.12.2026 – D10c Producer-Weckung
 
 Regressionen: Angebot vor und während Wait, nur betroffenen Track beim Übergang leer->nicht leer benachrichtigen, Sessionende/Close/Stop/Leaseablauf wecken, alte Sitzung nicht mit neuer Queue verwechseln, IPC-Widerruf trotz Weckung, echte getrennte Worker mit Doubles ohne Fallback-Timeout, Kapazitätsretry ohne neues Angebot. Nach CI Android-15-s-Vergleich wie bisher, worker_wait_mode=event, idle_data_ready bei Leerlauf, keine Output-Faults/Workerfehler, Join/Cleanup und DONE, Pi-/Android-Logs. Keine neue Loopback-Hardwareprüfung. Native Durchsatzwirkung offen.
+
+### Ergänzung 15.12.2026 – D10c Schritt 5a Profilierung
+
+Tests der PTS-Korrelation, Historienbegrenzung, Reset, Lock-Warte-/Haltedauer inklusive Exception, profilierten tatsächlichen IPC-Widerrufsprüfung und Pad-Doubles, optionaler Aktivierung sowie kurzer Live-Ressourcenmessung. Nativer 15-s-Android-Vergleich mit --profile-transport, bei Bedarf Kontrolllauf ohne Schalter. Stufenmatched/unmatched, count/total_ns/max_ns, Callback-Wand-/Thread-CPU-Zeit und Lock-Warte-/Haltedauer, live_resources, bisherige Output-/RTP-/Cleanup-Kriterien und Android-Export auswerten. Kein Beweis der exakten nativen downstream-Push-Dauer durch Pad-Probes. Zielhardware offen.
