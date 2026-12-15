@@ -115,7 +115,7 @@ def analyze(source, *, ref_m, phone_m, distance_error_m, video_extra_ms, audio_e
             if status != "pending" and not row["note"].strip():
                 raise ValueError(f"CSV-Zeile {reader.line_num}: fehlender Ausschlussgrund")
             if any(row[key].strip() for key in TIME_FIELDS):
-                raise ValueError(f"CSV-Zeile {reader.line_num}: unvollständiges Ereignis mit Zeiten")
+                raise ValueError(f"CSV-Zeile {reader.line_num}: Zeitwerte bei fehlendem Ereignis")
             continue
 
         def read_interval(signal, row=row):
@@ -129,7 +129,7 @@ def analyze(source, *, ref_m, phone_m, distance_error_m, video_extra_ms, audio_e
             audio_extra_ms
         )
         if video.hi < 0 or audio.hi < 0:
-            raise ValueError(f"CSV-Zeile {reader.line_num}: Empfänger vor Referenz; Zuordnung prüfen")
+            raise ValueError(f"CSV-Zeile {reader.line_num}: Empfänger vor Referenz; prüfen")
         av = audio - video
         status = target_status(video, av)
         results.append(status)
@@ -161,8 +161,9 @@ def analyze(source, *, ref_m, phone_m, distance_error_m, video_extra_ms, audio_e
     for kind in ("video", "audio", "av"):
         early, late = summaries["early"][kind], summaries["late"][kind]
         if early is not None and late is not None:
-            e, l = early["median_interval"], late["median_interval"]
-            delta = Interval(l["lo_ms"], l["hi_ms"]) - Interval(e["lo_ms"], e["hi_ms"])
+            first = early["median_interval"]
+            last = late["median_interval"]
+            delta = Interval(last["lo_ms"], last["hi_ms"]) - Interval(first["lo_ms"], first["hi_ms"])
             drift[kind] = {
                 "median_mid_change_ms": late["median_mid_ms"] - early["median_mid_ms"],
                 "conservative_interval": delta.report(),
