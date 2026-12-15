@@ -191,9 +191,8 @@ internal object WebRtcReceiverProbe {
                 result = "Native Bibliothek nicht verfügbar. App neu starten."
             } finally {
                 val count = plan?.retryCount() ?: 0
-                if(count > 0 && result.startsWith("D10c: ${profile.seconds}-s-Labortest erfolgreich"))
-                    result = "D10c: Test mit Unterbrechung beendet; Wiederverbindung erfolgreich. Kein unterbrechungsfreier Dauertest.\n" +
-                        result.substringAfter("erfolgreich · ","Restmessung bestätigt.")
+                if(count > 0 && result.startsWith("D10c: Restmessung erfolgreich"))
+                    result = "D10c: Test mit Unterbrechung beendet; Wiederverbindung erfolgreich. Kein unterbrechungsfreier Dauertest.\n$result"
                 lastMediaReport = if(attempts.size <= 1 && count == 0) attempts.firstOrNull() ?: result else buildString {
                     appendLine("D10c Wiederverbindung · Versuche=${attempts.size} · Wiederholungen=$count · uninterrupted=false")
                     appendLine(result)

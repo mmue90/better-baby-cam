@@ -8,6 +8,9 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.io.EOFException
 import java.security.cert.X509Certificate
+import java.security.cert.CertificateException
+import javax.net.ssl.SSLException
+import io.github.mmue90.betterbabycam.prototype.core.security.IdentityException
 
 // Nur Labor: fester Gesamttest, maximal drei neue Sitzungen, keine Wiederbelebung
 // einer abgelaufenen Freigabe. Kein Fallback auf andere Adressen oder Identitäten.
@@ -77,3 +80,12 @@ internal fun reconnectMedia(issue: MediaStatsIssue?): Boolean = issue in setOf(
 internal fun reconnectIo(error: Throwable,authenticated: Boolean): Boolean =
     error is ConnectException || error is NoRouteToHostException || error is SocketTimeoutException ||
         (authenticated && (error is EOFException || error is SocketException))
+
+// Sicherheits-/Protokollfehler haben Vorrang vor einem gleichzeitig ausgelösten Wächter.
+internal fun reconnectForbidden(error: Throwable): Boolean = when(error) {
+    is SSLException, is CertificateException, is IdentityException,
+    is MediaSdpException, is NativeSdpFailure, is SecurityException -> true
+    is MediaPreparationException -> !reconnectPreparation(error.issue)
+    is MediaStatsException -> !reconnectMedia(error.issue)
+    else -> false
+}

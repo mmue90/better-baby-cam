@@ -145,9 +145,7 @@ def summarize_run(lines, *, android=False):
             result.append({"attempt": attempt, "metrics": None})
             continue
         result.append({"attempt": attempt, "metrics": analyze(session)})
-    profiles = {
-        row["metrics"]["profile_s"] for row in result if row["metrics"] is not None
-    }
+    profiles = {row["metrics"]["profile_s"] for row in result if row["metrics"] is not None}
     if len(profiles) != 1:
         raise ValueError("Keine eindeutigen D10c-Profile im Wiederverbindungsprotokoll")
     return {

@@ -665,7 +665,9 @@ internal class MediaLabReceiver(
             report.event("DONE; Sender-Cleanup bestätigt")
             if(realMedia) report.ice.terminal("NORMAL_DONE",
                 (SystemClock.elapsedRealtime()-lastAlive).takeIf { lastAlive > 0 })
-            return "$stageLabel: ${profile.seconds}-s-Labortest erfolgreich · %.1f Bilder/s · %.0f Audiosamples/s · direktes Host-ICE-Paar bestätigt. Hörbarkeit separat prüfen.".format(java.util.Locale.GERMANY,fps,audioRate) +
+            val completion = if((reconnect?.retryCount() ?: 0) > 0)
+                "$stageLabel: Restmessung erfolgreich" else "$stageLabel: ${profile.seconds}-s-Labortest erfolgreich"
+            return "$completion · %.1f Bilder/s · %.0f Audiosamples/s · direktes Host-ICE-Paar bestätigt. Hörbarkeit separat prüfen.".format(java.util.Locale.GERMANY,fps,audioRate) +
                 "\nICE: ${publishedCounts.wifiUdp} von ${gatheredCounts.total} WLAN-UDP-Host-Kandidaten veröffentlicht; Versuch $attempt." +
                 "\n$audioDiagnostic" + (renderDiagnostic?.let { "\n$it" } ?: "")
         } catch (e: Exception) {
@@ -674,7 +676,8 @@ internal class MediaLabReceiver(
             val mediaIssue = guardMediaIssue.get() ?: (e as? MediaStatsException)?.issue
             val actual = guardFailure.get() ?: e
             retryableFailure = realMedia && reconnect?.hasMedia() == true && !userCancellation.stopping() &&
-                !userFinishing && (reconnectPreparation(issue) || reconnectMedia(mediaIssue) ||
+                !userFinishing && !reconnectForbidden(e) && !reconnectForbidden(actual) &&
+                (reconnectPreparation(issue) || reconnectMedia(mediaIssue) ||
                     (issue == null && mediaIssue == null && reconnectIo(actual,tlsSocket != null)))
             report.event("Abbruchphase: $phase; " + (mediaIssue?.name ?: issue?.name ?: actual.javaClass.simpleName))
             if(realMedia) report.network.event("terminal " + (mediaIssue?.name ?: issue?.name ?: "OTHER_FAILURE"))
