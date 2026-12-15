@@ -261,3 +261,7 @@ Vorheriger lokaler Encoder-Hardwarelauf: Encoderübergabe bestanden, Gesamttest 
 ### Ergänzung 15.12.2026 – D10c Android-Runtime-Vergleich
 
 Neue Softwaretests: begrenzte kontinuierliche Core-Freigabe mit OFF-Ack/Permission/Frische, READY vor Live, Alive-Lease, falsches READY, EOF, Epoch/Generationswechsel, DONE ausschließlich nach bestätigtem Cleanup, TLS-Pollframing und Bash-Syntax. Native 15-/60-s-Vergleiche mit vorhandener Alpha-28-App (P01/P02-Teilprüfung) statt weiterer Loopback-Hardwaretests; Pi-/Android-Logs, kontinuierliche Medienraten, Ressourcen, kein Vorlaufversand, Output-/PTS-/Gate-Fehler null, core_exit=0, done=true, Runner Exit 0. Dann P05/P06/P08 und negative Autorisierungstests. Keine neue Abnahme-ID; R08/R10/R20/R21, physische AV-Sync und Produktfreigabe offen.
+
+### Ergänzung 15.12.2026 – D10c getrennte Transportworker
+
+Neue Regressionen mit echten Workerthreads und GStreamer-Doubles: blockierter Video-push-buffer bei weiterhin möglicher Audioübergabe und separater Owner-Prüfung; erneuter Start/Mischbetrieb abgelehnt; Worker-Ausnahme widerruft Gate; Join-Timeout verweigert RTP und verhindert paralleles Pipeline-NULL. Wiederholung des 15-s-Android-Vergleichs nach CI, gleicher Runner/Alpha 28, zusätzliche Abnahmefelder transport_mode=workers, worker_errors null/null, workers_joined=true, keine Video-/Audio-Faults, kontinuierliche Wiedergabe und regulärer STOP/DONE. Keine weiteren Loopback-Hardwaretests. Native Prüfung offen.
