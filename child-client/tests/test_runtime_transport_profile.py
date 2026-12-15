@@ -163,9 +163,7 @@ def test_stage_and_gate_probes_with_native_doubles():
             PadProbeReturn=SimpleNamespace(OK="ok", DROP="drop"),
         ),
         pipeline=SimpleNamespace(get_by_name=elements.get),
-        peer=SimpleNamespace(
-            get_static_pad={"sink_0": video_sink, "sink_1": audio_sink}.get
-        ),
+        peer=SimpleNamespace(get_static_pad={"sink_0": video_sink, "sink_1": audio_sink}.get),
     )
     profile = TransportProfile()
     gate = RealRtpGate()
