@@ -251,3 +251,8 @@ D9e: gezielte 30-min-Regression mit vorhandenem D9c-Runner und manueller Ereigni
 ## Ergänzung 15.12.2026 – D10c Encoder-Runtime (Teilprüfungen T07/T08/T17/T19)
 
 Neue Unit-/Worker-Integrationstests für D10b-Zeitintervall, PCM-Zeitmetadaten, D10c-Opus-Anker, fehlende Zeitstempel, Session-/IPC-/Generationswiderruf, Ablauf der Lease, unabhängigen Queueüberlauf und lokale Erkennung bei Medienwiderruf. Keine neuen Abnahme-IDs. Pi: begrenzter lokaler IPC-v5-Opt-in-Test, Bewegung/Geräusch, Ruhe/Nachlauf, erneuter Zyklus und Cleanup; beide kodierten Pfade müssen tatsächlich Daten geliefert haben, keine Ausgabefehler. Siehe CHILD_WEBRTC_D10.md. Netzwerk, physische AV-Synchronität und produktive R20/R21-Abnahme bleiben offen. Keine Hardwareprüfung ausgeführt.
+
+
+### Ergänzung 15.12.2026 – D10c Runtime-WebRTC
+
+Vorheriger lokaler Encoder-Hardwarelauf: Encoderübergabe bestanden, Gesamttest teilweise bestanden (selektive Motion-Recovery während Vorbereitung, Ursache offen). Neue Softwaretests: PTS-Ledger, gemischte RTP-Listen, selektiver Widerruf nach appsrc, alte Sitzungen, abgelaufene Aufnahmezeit, kontinuierliche PTS bei neuem Encoderzyklus, Loopback-SDP-Negativtest. Neuer Pi-Test mit lokalem Peer/RTP-only-Empfänger, Vorlauf gesperrt, beide Medien nach CONNECTED, Medienpause und erneute Generation, Cleanup. Details CHILD_WEBRTC_D10.md; keine neue Test-ID, keine Produkt-/Android-/AV-Sync-Abnahme. Native Prüfung offen.
