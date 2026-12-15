@@ -41,7 +41,8 @@ def loopback_sdp(sdp, direction):
     sections = sdp.split("m=")[1:]
     for section in sections:
         directions = [
-            line for line in section.splitlines()
+            line
+            for line in section.splitlines()
             if line in ("a=sendonly", "a=recvonly", "a=sendrecv", "a=inactive")
         ]
         if directions != ["a=" + direction]:
