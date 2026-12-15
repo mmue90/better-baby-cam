@@ -72,10 +72,13 @@ class _RecoveryHealth:
 class AudioSourceWorker(_Worker):
     """Einziger Besitzer der ALSA-Quelle; kein Aufruf eines Detektors im Capture-Thread."""
 
-    def __init__(self, config, generation, startup_timeout, *, source_factory=AlsaCapture):
+    def __init__(
+        self, config, generation, startup_timeout, *, source_factory=AlsaCapture, timed_capture=False
+    ):
         super().__init__(ComponentGeneration(generation, 1), startup_timeout)
         self._config = config
         self._factory = source_factory
+        self._timed_capture = timed_capture
         self._consumer_lock = Lock()
         self._consumers = {}
 
@@ -127,7 +130,19 @@ class AudioSourceWorker(_Worker):
                 sample_index = 0
                 try:
                     while not self._stop.is_set():
-                        samples = source.read()
+                        capture_ns = received_ns = None
+                        if self._timed_capture:
+                            samples, timing = source.read()
+                            capture_ns = timing.estimated_start_ns
+                            received_ns = timing.received_ns
+                            if (
+                                type(capture_ns) is not int
+                                or type(received_ns) is not int
+                                or not 0 < capture_ns <= received_ns < 2**63
+                            ):
+                                raise ValueError("Ungültige ALSA-Aufnahmezeit")
+                        else:
+                            samples = source.read()
                         if self._stop.is_set():
                             break
                         if samples.shape != (BLOCK_SAMPLES,) or samples.dtype != np.dtype("<i4"):
@@ -138,7 +153,13 @@ class AudioSourceWorker(_Worker):
                             break
                         with self._consumer_lock:
                             if self._consumers and not self._stop.is_set():
-                                block = PcmBlock(self.token.source, sample_index, samples.tobytes())
+                                block = PcmBlock(
+                                    self.token.source,
+                                    sample_index,
+                                    samples.tobytes(),
+                                    capture_ns,
+                                    received_ns,
+                                )
                                 # Ein Überlauf ist ausschließlich ein Verbraucherfehler.
                                 for consumer in self._consumers.values():
                                     consumer.offer(consumer.generation, block)
@@ -265,12 +286,14 @@ class AudioComponents:
         *,
         startup_timeout=8.0,
         source_factory=AlsaCapture,
+        timed_capture=False,
         detector_factory=SoundDetector,
         recovery_clock=monotonic,
     ):
         self._config = config
         self._startup_timeout = startup_timeout
         self._source_factory = source_factory
+        self._timed_capture = timed_capture
         self._detector_factory = detector_factory
         self._clock = recovery_clock
         self._source = RecoveryPath("audio-source", self._make_source, clock=recovery_clock)
@@ -284,7 +307,11 @@ class AudioComponents:
 
     def _make_source(self, generation):
         worker = AudioSourceWorker(
-            self._config, generation, self._startup_timeout, source_factory=self._source_factory
+            self._config,
+            generation,
+            self._startup_timeout,
+            source_factory=self._source_factory,
+            timed_capture=self._timed_capture,
         )
         return worker, _RecoveryHealth(worker)
 
