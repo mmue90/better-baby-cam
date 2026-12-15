@@ -1,5 +1,7 @@
 """Begrenztes In-Process-WebRTC-Labor mit echten IPC-v5-Encoderpaketen."""
 
+import json
+import logging
 from threading import Event, Thread
 from time import monotonic
 
@@ -12,6 +14,7 @@ from babycam.media.webrtc_lab import LabError, Peer, validate_sdp
 
 LOOPBACK = "127.0.0.1"
 PRIME_TIMEOUT = 60
+LOG = logging.getLogger(__name__)
 
 
 def loopback_sdp(sdp, direction):
@@ -54,6 +57,7 @@ class RuntimeWebRtcLab:
         self.stop = Event()
         self.thread = None
         self.error = None
+        self.stage = "not_started"
         self.authorization = RtpAuthorization(output)
         self.gate = RealRtpGate(live_check=self.authorization.allowed)
         self.report_data = {}
@@ -111,21 +115,28 @@ class RuntimeWebRtcLab:
         sender = receiver = adapter = None
         probes = []
         try:
+            self.stage = "prime_collect"
+            LOG.info("v5_webrtc_phase prime_collect; Bewegung oder Geräusch auslösen")
             profile, video_prime, audio_prime = self._collect_prime()
             self._check_stop()
+            self.stage = "peer_create"
             sender = Peer(True, sender_pipeline=sender_pipeline(profile))
             receiver = Peer(False, rtp_only=True)
             install_rtp_gate(sender, self.gate, probes)
+            self.stage = "ice_bind"
             sender.bind_local_ice(LOOPBACK)
             receiver.bind_local_ice(LOOPBACK)
             sender.start()
             receiver.start()
+            self.stage = "rtp_prime"
             prime_rtp(sender, self.gate, video_prime, audio_prime)
             del video_prime, audio_prime
             self._check_stop()
+            self.stage = "offer"
             offer = loopback_sdp(sender.local("offer"), "sendonly")
             validate_real_sdp(offer, profile)
             receiver.remote("offer", offer)
+            self.stage = "answer"
             answer = loopback_sdp(receiver.local("answer"), "recvonly")
             validate_real_sdp(answer, profile)
             sender.remote("answer", answer)
@@ -135,6 +146,7 @@ class RuntimeWebRtcLab:
                 receiver.tick()
                 return sender.connected() and receiver.connected()
 
+            self.stage = "connect"
             sender.wait(connected, 15, "RUNTIME_LOOPBACK_NOT_CONNECTED")
             with receiver.lock:
                 if any(receiver.counts.values()):
@@ -143,8 +155,11 @@ class RuntimeWebRtcLab:
             adapter = RuntimeWebRtcOutput(
                 self.output, sender, self.gate, self.authorization, profile
             )
+            self.stage = "activate"
             adapter.activate()
-            renew_at = monotonic()
+            self.stage = "live"
+            LOG.info("v5_webrtc_ready local_only=true pre_ready_received=0")
+            renew_at = next_report = monotonic()
             while not self.stop.is_set():
                 receiver.tick()
                 if not receiver.connected():
@@ -153,6 +168,14 @@ class RuntimeWebRtcLab:
                     adapter.renew()
                     renew_at = monotonic() + 1
                 adapter.pump()
+                if monotonic() >= next_report:
+                    with receiver.lock:
+                        received = receiver.counts.copy()
+                    LOG.info(
+                        "v5_webrtc_progress %s",
+                        json.dumps({**adapter.report(), "received_rtp": received}),
+                    )
+                    next_report = monotonic() + 5
                 self.stop.wait(0.005)
         except Exception as exc:
             if not self.stop.is_set():
@@ -201,6 +224,7 @@ class RuntimeWebRtcLab:
         return {
             **self.report_data,
             "error": self.error,
+            "stage": self.stage,
             "cleanup_safe": self.cleanup_safe,
         }
 
