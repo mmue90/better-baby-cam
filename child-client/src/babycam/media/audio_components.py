@@ -73,7 +73,13 @@ class AudioSourceWorker(_Worker):
     """Einziger Besitzer der ALSA-Quelle; kein Aufruf eines Detektors im Capture-Thread."""
 
     def __init__(
-        self, config, generation, startup_timeout, *, source_factory=AlsaCapture, timed_capture=False
+        self,
+        config,
+        generation,
+        startup_timeout,
+        *,
+        source_factory=AlsaCapture,
+        timed_capture=False,
     ):
         super().__init__(ComponentGeneration(generation, 1), startup_timeout)
         self._config = config
