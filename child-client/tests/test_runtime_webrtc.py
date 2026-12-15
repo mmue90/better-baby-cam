@@ -10,7 +10,7 @@ from babycam.media.encoded_handoff import MAX_AGE_NS
 from babycam.media.gst_opus import FRAME_NS
 from babycam.media.real_rtp_gate import RealRtpGate
 from babycam.media.runtime_webrtc import RtpAuthorization, RuntimeWebRtcOutput
-from babycam.media.runtime_webrtc_lab import diagnostic_code, loopback_sdp
+from babycam.media.runtime_webrtc_lab import answer_profile_summary, diagnostic_code, loopback_sdp
 from babycam.media.webrtc_lab import LabError
 
 
@@ -171,3 +171,17 @@ def test_loopback_rejects_nonlocal_candidates_and_wrong_direction():
 )
 def test_diagnostic_code_is_specific_without_raw_sdp(message, code):
     assert diagnostic_code(LabError(message)) == code
+
+
+@pytest.mark.parametrize(
+    ("fmtp", "summary"),
+    [
+        ("packetization-mode=1;profile-level-id=42E028", "42e028"),
+        ("packetization-mode=1", "missing"),
+        ("profile-level-id=private-native-text", "invalid"),
+        ("profile-level-id=42e028;profile-level-id=42c028", "invalid"),
+    ],
+)
+def test_answer_profile_summary_is_redacted(fmtp, summary):
+    answer = f"m=video 9 UDP/TLS/RTP/SAVPF 96\r\na=fmtp:96 {fmtp}\r\n"
+    assert answer_profile_summary(answer) == summary
