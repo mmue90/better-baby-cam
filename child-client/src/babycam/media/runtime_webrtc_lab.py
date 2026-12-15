@@ -5,7 +5,12 @@ import logging
 from threading import Event, Thread
 from time import monotonic
 
-from babycam.media.real_media_profile import sender_pipeline, sps_profile, validate_real_sdp
+from babycam.media.real_media_profile import (
+    receiver_codec_preferences,
+    sender_pipeline,
+    sps_profile,
+    validate_real_sdp,
+)
 from babycam.media.real_media_sources import prime_rtp
 from babycam.media.real_rtp_gate import RealRtpGate, install_rtp_gate
 from babycam.media.runtime_encoded import LIMITS
@@ -169,21 +174,26 @@ class RuntimeWebRtcLab:
             sender.bind_local_ice(LOOPBACK)
             receiver.bind_local_ice(LOOPBACK)
             sender.start()
-            receiver.start()
             self.stage = "rtp_prime"
             prime_rtp(sender, self.gate, video_prime, audio_prime)
             del video_prime, audio_prime
             self._check_stop()
             self.stage = "offer"
             offer = loopback_sdp(sender.local("offer"), "sendonly")
-            validate_real_sdp(offer, profile)
+            offered_profile = validate_real_sdp(offer, profile)
+            LOG.info("v5_webrtc_profile sps=%s offer=%s", profile, offered_profile)
+            self.stage = "receiver_caps"
+            receiver.configure_rtp_receiver(receiver_codec_preferences(offer, profile))
+            receiver.start()
+            self.stage = "offer_apply"
             receiver.remote("offer", offer)
             self.stage = "answer_create"
             answer = receiver.local("answer")
             self.stage = "answer_loopback"
             loopback_sdp(answer, "recvonly")
             self.stage = "answer_profile"
-            validate_real_sdp(answer, profile)
+            answered_profile = validate_real_sdp(answer, profile)
+            LOG.info("v5_webrtc_profile answer=%s", answered_profile)
             self.stage = "answer_apply"
             sender.remote("answer", answer)
 
