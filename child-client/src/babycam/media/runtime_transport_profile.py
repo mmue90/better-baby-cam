@@ -3,7 +3,7 @@
 from collections import OrderedDict
 from contextlib import contextmanager, nullcontext
 from threading import Lock, local
-from time import monotonic_ns
+from time import monotonic_ns, thread_time_ns
 
 TRACKS = ("video", "audio")
 STAGES = ("submit", "appsrc", "parser", "rtp_entry", "rtp_admit", "webrtc_sink")
@@ -63,8 +63,9 @@ def timed_lock(lock, name):
 class TransportProfile:
     """Nur feste Zähler und maximal 128 PTS-Metadatensätze pro Track."""
 
-    def __init__(self, *, clock=monotonic_ns):
+    def __init__(self, *, clock=monotonic_ns, cpu_clock=thread_time_ns):
         self.clock = clock
+        self.cpu_clock = cpu_clock
         self.lock = Lock()
         self.reset()
 
@@ -84,15 +85,20 @@ class TransportProfile:
     def callback(self, kind):
         previous = getattr(_context, "active", None)
         stats = {}
+        target_timing = self.timing
+        cpu_start = self.cpu_clock()
         _context.active = (stats, self.clock)
         try:
             with span("rtp_callback"):
                 yield
         finally:
             _context.active = previous
+            _add(stats, "rtp_callback_cpu", self.cpu_clock() - cpu_start)
             # Erst nach Rückkehr aus dem Gate zusammenfassen.
             with self.lock:
                 for name, value in stats.items():
+                    if target_timing is not self.timing:
+                        break
                     target = self.timing[kind].setdefault(
                         name, {"count": 0, "total_ns": 0, "max_ns": 0}
                     )
