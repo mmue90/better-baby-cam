@@ -75,9 +75,7 @@ class TransportProfile:
             self.records = {kind: OrderedDict() for kind in TRACKS}
             self.timing = {kind: {} for kind in TRACKS}
             self.stages = {
-                kind: {
-                    stage: {"matched": 0, "unmatched": 0, "events": 0} for stage in STAGES
-                }
+                kind: {stage: {"matched": 0, "unmatched": 0, "events": 0} for stage in STAGES}
                 for kind in TRACKS
             }
 
