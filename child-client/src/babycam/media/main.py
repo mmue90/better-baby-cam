@@ -186,6 +186,11 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--lab-ipc-v3", action="store_true")
     mode.add_argument("--lab-recovery", action="store_true")
     mode.add_argument("--lab-ipc-v5", action="store_true")
+    parser.add_argument(
+        "--lab-encoded-output",
+        action="store_true",
+        help="IPC-v5 mit echten Zeitstempeln und lokaler kodierter Prüfsenke, kein Netzwerk",
+    )
     parser.add_argument("--ipc-socket", default=None)
     parser.add_argument("--config", default="/etc/babycam/config.yaml")
     parser.add_argument("--duration", type=float)
@@ -214,6 +219,15 @@ def main(argv: list[str] | None = None) -> int:
         or args.lab_recovery
         or args.lab_ipc_v5
     )
+    if args.lab_encoded_output and (
+        not args.lab_ipc_v5
+        or args.lab_v5_fault is not None
+        or args.duration is None
+        or not isfinite(args.duration)
+        or not 0 < args.duration <= 600
+        or args.ipc_socket is None
+    ):
+        parser.error("--lab-encoded-output nur mit IPC-v5, privatem Socket und bis 600 s")
     if args.lab_v5_fault is not None and (
         not args.lab_ipc_v5
         or args.duration is None
@@ -304,6 +318,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.duration,
                 ipc_socket=args.ipc_socket or DEFAULT_SOCKET,
                 lab_fault=args.lab_v5_fault,
+                encoded_lab=args.lab_encoded_output,
             )
         if args.lab_recovery:
             from babycam.common.protocol import DEFAULT_SOCKET
