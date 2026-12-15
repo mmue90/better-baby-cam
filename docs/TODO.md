@@ -248,3 +248,5 @@ T36/T39/T44 (10.12.2026): Alpha 5 veröffentlicht, vollständige Emulator-Update
 15.12.2026 – D10c Rückstauregression: Schritt 1 separate Video-/Audio-appsrc-Worker im Android-Vergleich implementiert, bestehende 5-ms-Abfrage und Autorisierung unverändert. Native 15-s-Wiederholung offen; Schritt 2 Producer-Weckung und gegebenenfalls Gate-/IPC-Optimierung separat. Keine Produktabnahme.
 
 15.12.2026 – D10c Rückstauregression: Schritt 2 trackbezogene Producer-Weckung mit 100-ms-Leerlauf-Fallback implementiert; 5-ms-Retry nur bei pending AU, keine Änderung an Autorisierung oder Fristen. 15-s-Android-Prüfung offen, anschließend bei weiterem Videoengpass Stufendiagnose/RTP-IPC-Performanceanalyse. R20/R21-Produktverhalten offen.
+
+15.12.2026 – D10c: Schritt 5a optionale Stufen-/RTP-/IPC-Profilierung und finaler CPU/RSS/Temperatur-Snapshot implementiert. Native 15-s-Prüfung mit --profile-transport offen. Nach Messung gezielte Optimierung 5b, keine Sicherheitsgrenzen lockern. Referenzvergleich und Dauerläufe offen; Runtime-Profile derzeit 15/60 s.
