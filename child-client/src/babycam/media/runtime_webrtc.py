@@ -17,9 +17,10 @@ LEDGER_LIMIT = 128
 class RtpAuthorization:
     """Bindet jede native RTP-PTS an Sitzung, IPC-Generation und Aufnahmezeit."""
 
-    def __init__(self, output, *, clock=monotonic_ns):
+    def __init__(self, output, *, clock=monotonic_ns, expected_tokens=None):
         self.output = output
         self.clock = clock
+        self.expected_tokens = None if expected_tokens is None else dict(expected_tokens)
         self.session = None
         self.lock = Lock()
         self.entries = {kind: OrderedDict() for kind in LIMITS}
@@ -56,6 +57,10 @@ class RtpAuthorization:
             last_sample = self.sampled_pts[kind]
         if session is None or any(record is None for record in records):
             raise LabError("RUNTIME_RTP_UNKNOWN_PTS")
+        if self.expected_tokens is not None and any(
+            token != self.expected_tokens[kind] for token, _, _ in records
+        ):
+            raise LabError("RUNTIME_RTP_GRANT_CHANGED")
         if self.output.current_group(session, kind, [(token, age) for token, age, _ in records]):
             # Genau die erste zugelassene RTP-Gruppe je neuer PTS messen; weitere
             # Fragmente derselben AU benötigen keinen zusätzlichen Diagnose-Lock.
