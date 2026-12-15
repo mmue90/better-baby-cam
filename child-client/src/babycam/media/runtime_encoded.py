@@ -1,0 +1,235 @@
+"""Begrenzte kodierte Übergabe aus IPC-v5-Encoderzyklen, ohne Netzwerkzugriff."""
+
+from collections import deque
+from dataclasses import dataclass, field
+from threading import Lock
+from time import monotonic_ns
+
+from babycam.media.d10b_clock import sample_clocks
+from babycam.media.encoded_handoff import (
+    AUDIO_CLOCK,
+    MAX_AGE_NS,
+    VIDEO_CLOCK,
+    EncodedUnit,
+    LocalEncodedHandoff,
+)
+from babycam.media.gst_opus import FRAME_NS
+from babycam.media.real_media_profile import opus_packet_samples
+
+LIMITS = {"video": (4, 4 * 1024**2), "audio": (8, 32 * 1024)}
+LEASE_NS = 5_000_000_000
+
+
+@dataclass
+class _Path:
+    token: tuple | None = None
+    queue: deque = field(default_factory=deque, repr=False)
+    size: int = 0
+    last: EncodedUnit | None = field(default=None, repr=False)
+    waiting_idr: bool = True
+    fault: str | None = None
+    accepted: int = 0
+    consumed: int = 0
+
+
+def video_unit(frame, sequence):
+    clock = sample_clocks()
+    low, high = clock.map_sensor(frame.sensor_timestamp_ns)
+    return EncodedUnit(
+        sequence,
+        frame.timestamp_us * 1000,
+        40_000_000,
+        (low + high) // 2,
+        clock.after_ns,
+        VIDEO_CLOCK,
+        frame.data,
+        frame.keyframe,
+        low,
+        high,
+    )
+
+
+def audio_unit(packet, sequence, first_capture_ns, observed_ns):
+    opus_packet_samples(packet.data)
+    return EncodedUnit(
+        sequence,
+        packet.info.pts,
+        FRAME_NS,
+        first_capture_ns + sequence * FRAME_NS,
+        observed_ns,
+        AUDIO_CLOCK,
+        packet.data,
+    )
+
+
+class RuntimeEncodedOutput:
+    """Nur lokale Besitzer. begin/renew sind keine Peer-Authentifizierung.
+
+    Der spätere Transport muss zuvor die Gegenstelle authentifizieren und
+    unmittelbar vor RTP-Ausgabe erneut Freigabe und Generation prüfen.
+    Keine native Operation oder externe Senke unter dem Queue-Schloss.
+    """
+
+    def __init__(self, bridge, *, clock=monotonic_ns):
+        self.bridge = bridge
+        self.clock = clock
+        self.lock = Lock()
+        self.session = None
+        self.started = self.expires = None
+        self.paths = {kind: _Path() for kind in LIMITS}
+
+    def begin(self):
+        with self.lock:
+            if self.session is not None:
+                raise RuntimeError("runtime_session_already_open")
+            self.session = object()
+            self.started = self.clock()
+            self.expires = self.started + LEASE_NS
+            self.paths = {kind: _Path() for kind in LIMITS}
+            return self.session
+
+    def _live(self, now):
+        if self.session is None:
+            return False
+        if not self.started <= now < self.expires:
+            self._end()
+            return False
+        return True
+
+    def renew(self, session):
+        with self.lock:
+            now = self.clock()
+            if session is not self.session or not self._live(now):
+                return False
+            self.expires = now + LEASE_NS
+            return True
+
+    def _end(self):
+        self.session = None
+        for path in self.paths.values():
+            path.queue.clear()
+            path.size = 0
+            path.last = None
+
+    def end(self, session):
+        with self.lock:
+            if session is self.session:
+                self._end()
+
+    def _path(self, kind, now):
+        path = self.paths[kind]
+        if not self._live(now):
+            return None
+        epoch, grant, _ = self.bridge.authorization(kind)
+        token = None if grant is None else (epoch, tuple(grant))
+        if token != path.token:
+            # Neue Generation: alte AUs/Pakete und Fehler sind nicht übertragbar.
+            path = self.paths[kind] = _Path(
+                token=token, accepted=path.accepted, consumed=path.consumed
+            )
+        if token is None:
+            return None
+        if path.queue and now - self._earliest(path.queue[0]) > MAX_AGE_NS:
+            self._fail(path, "runtime_queue_stale")
+        return path
+
+    @staticmethod
+    def _earliest(unit):
+        return unit.capture_ns if unit.clock_low_ns is None else unit.clock_low_ns
+
+    @staticmethod
+    def _fail(path, reason):
+        path.fault = reason
+        path.queue.clear()
+        path.size = 0
+        path.last = None
+
+    def offer(self, kind, epoch, generation, unit):
+        token = (epoch, tuple(generation))
+        # Die bereits in D10b getestete Strukturprüfung wiederverwenden.
+        try:
+            idr = LocalEncodedHandoff._validate(unit, kind)
+        except (ValueError, RuntimeError):
+            with self.lock:
+                path = self._path(kind, self.clock())
+                if path is not None and path.token == token:
+                    self._fail(path, "runtime_unit_invalid")
+            return False
+        with self.lock:
+            now = self.clock()
+            path = self._path(kind, now)
+            if path is None or path.token != token or path.fault:
+                return False
+            earliest = self._earliest(unit)
+            if earliest < self.started:
+                # Bereits vor Sitzungsbeginn erfasste Medien nie übernehmen.
+                return False
+            if not earliest <= unit.capture_ns <= unit.received_ns <= now:
+                self._fail(path, "runtime_clock_invalid")
+                return False
+            if now - earliest > MAX_AGE_NS:
+                self._fail(path, "runtime_unit_stale")
+                return False
+            previous = path.last
+            if previous is not None and (
+                unit.sequence != previous.sequence + 1
+                or not 0 < unit.codec_pts_ns - previous.codec_pts_ns
+                <= (120_000_000 if kind == "video" else 2 * FRAME_NS)
+                or unit.capture_ns <= previous.capture_ns
+            ):
+                self._fail(path, "runtime_sequence_invalid")
+                return False
+            if kind == "video" and path.waiting_idr:
+                if not idr:
+                    return False
+                path.waiting_idr = False
+            max_items, max_bytes = LIMITS[kind]
+            if len(path.queue) >= max_items or path.size + len(unit.data) > max_bytes:
+                self._fail(path, "runtime_queue_overflow")
+                return False
+            path.queue.append(unit)
+            path.size += len(unit.data)
+            # Nur die Sequenzmetadaten werden benötigt; die AU bleibt begrenzt.
+            path.last = unit
+            path.accepted += 1
+            return True
+
+    def take(self, session, kind):
+        with self.lock:
+            if session is not self.session:
+                return None
+            path = self._path(kind, self.clock())
+            if path is None or path.fault or not path.queue:
+                return None
+            unit = path.queue.popleft()
+            path.size -= len(unit.data)
+            path.consumed += 1
+            return path.token, unit
+
+    def current(self, session, kind, token, unit):
+        with self.lock:
+            now = self.clock()
+            if session is not self.session:
+                return False
+            path = self._path(kind, now)
+            return (
+                path is not None
+                and path.token == token
+                and not path.fault
+                and self.started <= self._earliest(unit) <= now
+                and now - self._earliest(unit) <= MAX_AGE_NS
+            )
+
+    def report(self):
+        with self.lock:
+            for kind in LIMITS:
+                self._path(kind, self.clock())
+            return {
+                kind: {
+                    "accepted": path.accepted,
+                    "consumed": path.consumed,
+                    "queued": len(path.queue),
+                    "fault": path.fault,
+                }
+                for kind, path in self.paths.items()
+            }
