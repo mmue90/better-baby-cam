@@ -291,3 +291,44 @@ Bewegung und relevantes Geräusch auslösen, anschließend mindestens 30 s Ruhe;
 Nächster Schritt: authentifizierten Sitzungsbesitzer und IPC-Steuerung anbinden, SDP-Profil ohne zweiten Kamerabesitzer bereitstellen, appsrc/RTP mit erneuter Freigabe und unabhängigen Medienpfaden, kontinuierlicher Status auch ohne RTP sowie Android-Frischelogik und Alarmierung. Erst danach integrierter beaufsichtigter WLAN-Test.
 
 Softwareprüfung 15.12.2026: Commit `37089696c1a865da22f2fd13737760e125cea87b`, [Python CI 49608718973](https://github.com/mmue90/better-baby-cam/actions/runs/49608718973): Ruff-Lint und Formatprüfung sowie 561/561 Tests jeweils Python 3.11 und 3.13 erfolgreich, einschließlich neun neuer Runtime-Tests. Zwei frühere Läufe scheiterten ausschließlich an Lint bzw. Format; korrigiert, keine Prüfungen gelockert. PR #86 als Entwurf, kein Merge. Native Pi-/GStreamer-/ALSA-Prüfung des integrierten Pfads, physische AV-Sync und WebRTC-Sitzungsanbindung offen. Dieser Nachtrag ändert keinen Laufzeitcode.
+
+
+### Hardwarebefund 15.12.2026 – lokale Encoderanbindung
+
+Nutzerlogs babycam-encoded-media.log und babycam-encoded-core.log: zwei vollständige Encoderzyklen (Generation [1,1] und [1,2]), H.264 1081+892 AUs; Opus 2106+1772 Pakete. Lokale Senke zählt 1973 Video-AUs und 3875 Audiopakete, 24 721 861 bzw. 256 972 Byte. Audio 3878 angenommen, 3875 entnommen; drei Pakete Differenz, vermutlich durch Widerruf verworfen, Zeitpunkt nicht nachweisbar. Keine Gate-/PCM-Fehler, beide Queues leer, worker_finished/cleanup_safe true. Kamera/Capture bleiben Generation [1,1], Nachlauf 30 s und Neustart der Encoder beobachtet. Einmal Motion component_stale (407,91 ms Fortschrittsalter, Grenze 350 ms) zeitlich nahe GStreamer-Import 604,59 ms/Init 881,21 ms; selektive Recovery in ca. 3,15 s erfolgreich. Ursache nicht bewiesen. Gesamtlauf teilweise bestanden (failure_seen, tatsächlicher Exitcode nicht vorgelegt), Encoderübergabe bestanden. Unveränderte Kaltstartwiederholungen zur Diagnose sinnvoll; keine Lockerung von Frischegrenzen. Physische AV-Sync und Ressourcenmessung offen.
+
+### D10c – Runtime-WebRTC-Adapter und lokaler DTLS-SRTP-Test
+
+Implementiert im Aufgabenbranch, kein Produktbetrieb. `RuntimeWebRtcOutput` nutzt `Peer`, `sender_pipeline`, `RealRtpGate`, `prime_rtp` und `wait_capacity` aus D10c. Keine weiteren Kamera-, Capture- oder Encoderinstanzen. Vorlauf: eine gültige SPS/PPS/IDR-AU und ein 20-ms-Opus-Paket ausschließlich aus laufender, IPC-v5-freigegebener Ausgabe entnehmen; lokale Vorlaufsitzung beenden. Native RTP-Caps mit PTS 0 erzeugen, RTP-Gate verwirft den gesamten Vorlauf. Keine Aufzeichnung. Live-Sitzung nach CONNECTED/vertrauenswürdiger Freigabe separat beginnen (im Loopback nur fest eingebauter lokaler Empfänger, kein externes READY); vor Sitzungsbeginn erfasste Medien bleiben gesperrt. Kein neuer ALPN oder IPC-Schema.
+
+Einmalige Zeitabbildung je Peer: Pipeline-Running-Time plus (MONOTONIC-Aufnahmezeit minus MONOTONIC-Anker), nicht Codec-PTS pro neuem Encoderzyklus. Nach Sendepause keine Rücksetzung der Pipeline-Zeitachse. IDR und tatsächliches SPS-Profil je neuem Videozyklus prüfen. Dauer 40/20 ms; H.264 DELTA_UNIT bei Nicht-IDR. Vor appsrc Kapazität und aktuelle Freigabe prüfen, kein Warten über D10c-Budget. Fehler eines lokalen Ausgabepfads verriegeln dessen aktuelle Generation; der andere Pfad kann weiterlaufen. Bus-/Peer-/RTP-Strukturfehler sind sitzungsweit.
+
+`RtpAuthorization`: je Track höchstens 128 PTS-Metadatensätze, keine AU-Referenzen. PTS vor push-buffer an IPC-Epoch, Generation, lokale Sitzung und früheste Aufnahmezeit binden. `RealRtpGate` prüft zusätzlich sämtliche PTS einer RTP-BufferList gemeinsam gegen aktuelle IPC-Freigabe/Lease (500 ms Medienalter). Unbekannte PTS sind ein Gate-Fehler; alte Generation und nicht frische Buffer werden verworfen. Wenn ein gemischter BufferList auch aktuell freigegebene Daten enthält, betroffenen Pfad vorsorglich sperren. Widerruf schließt das Gate vor nativer NULL-Freigabe; bereits hinter dem Pad angenommene RTP-/SRTP-Daten sind nicht rückholbar. Keine Behauptung, dass RTP-Zähler Medienwiedergabe oder vollständige Fehlerfreiheit beweisen.
+
+`RuntimeWebRtcLab`: ausschließlich expliziter begrenzter Test, beide Peers in einem Prozess, UDP-Host-ICE an 127.0.0.1 gebunden, lokale SDP-Übergabe, keine Listener/externen ICE-Server. Nicht-Loopback-Kandidaten und falsche Medienrichtung werden abgelehnt. Empfänger fakesink zählt RTP nach DTLS-SRTP, ohne Dekoder/Renderer/Audiosenke. GStreamer- und libnice-Loopback-Verhalten und exakte native RTP-PTS-Zuordnung auf Pi noch offen. Keine externe Peer-Authentifizierung implementiert oder durch Loopback ersetzt. `activate`/`renew` sind nur interne Schnittstellen, künftig vom authentifizierten Sitzungsbesitzer aufzurufen. Keine Freigabe für LAN-/Android-Betrieb durch diesen Test.
+
+#### Pi-Prüfung (beaufsichtigt, ohne Kind)
+
+Repository wie zuvor auf Entwicklungsbranch aktualisieren und child-client synchronisieren; alte Laborsender und andere Hardwarebesitzer beenden. Zwei Terminals im synchronisierten child-client, derselbe normale Laborbenutzer. Terminal 1:
+
+```bash
+ipc_dir="$(mktemp -d /tmp/babycam-webrtc.XXXXXXXX)"
+echo "IPC-Socket: $ipc_dir/media.sock"
+PYTHONPATH="$PWD/src" /opt/babycam/venv/bin/python -m babycam.media.main \
+  --lab-ipc-v5 --lab-runtime-webrtc --ipc-socket "$ipc_dir/media.sock" --duration 180 \
+  2>&1 | tee "$HOME/babycam-runtime-webrtc-media.log"
+echo "Exitcode: ${PIPESTATUS[0]}"
+```
+
+Terminal 2 (tatsächlichen Socketpfad einsetzen):
+
+```bash
+PYTHONPATH="$PWD/src" /opt/babycam/venv/bin/python -m babycam.core.main \
+  --lab-ipc-v5 --ipc-socket /tmp/babycam-webrtc.XXXXXXXX/media.sock --duration 160 \
+  2>&1 | tee "$HOME/babycam-runtime-webrtc-core.log"
+echo "Exitcode: ${PIPESTATUS[0]}"
+```
+
+Bei prime_collect innerhalb 60 s Bewegung/Geräusch auslösen. Nach v5_webrtc_ready weitere Bewegung/Geräusch für einige Sekunden; danach mindestens 40 s Ruhe (beide Encoder OFF), erneut auslösen, abschließend Ruhe und reguläres Ende. Fortschritt v5_webrtc_progress etwa alle 5 s; Soll: pre_ready_received=0, beide Prime-Pfade vollständig, live submitted und received_rtp je >0, mindestens zwei Live-Encodergenerationen bei wiederholtem Ereignis (aus Fortschrittslogs beurteilen), keine neuen Pakete im stabilen IDLE, Ausgabe-/RTP-Faults null, reguläres Cleanup, beide Exitcodes 0. RTP- und AU-Zähler sind verschiedene Einheiten. Bei frühem Fehler stage/error im v5_webrtc_result und beide Logs sichern. Fehlerfreie Initialisierung separat bewerten. Kein CPU-/RAM- oder Latenz-/AV-Sync-Nachweis. Softwaretests ohne native Bibliotheken; Geräteprüfung und externe authentifizierte Sitzung weiterhin offen.
+
+Nächster Schritt nach nativem Nachweis: authentifizierten Sitzungsbesitzer in babycam-core, sicherer IPC-Signaling-Vertrag, kontinuierlicher Status auch ohne RTP, Android-Frischelogik und Alarmierung. R20/R21-Produktabnahme offen.
