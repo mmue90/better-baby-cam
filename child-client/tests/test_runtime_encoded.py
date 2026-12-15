@@ -52,9 +52,7 @@ def setup_output():
 
 
 def audio_packet(sequence, *, origin=7 * FRAME_NS):
-    return EncodedOpusPacket(
-        PacketInfo(sequence * FRAME_NS, FRAME_NS, len(OPUS)), origin, OPUS
-    )
+    return EncodedOpusPacket(PacketInfo(sequence * FRAME_NS, FRAME_NS, len(OPUS)), origin, OPUS)
 
 
 def offer_audio(output, session, clock, sequence, *, origin=1_000_000_000, epoch=1, gen=PAIR):
@@ -212,9 +210,7 @@ class TimedCapture(Capture):
         samples = super().read()
         sleep(0.01)
         now = monotonic_ns()
-        return samples, SimpleNamespace(
-            estimated_start_ns=now - FRAME_NS, received_ns=now
-        )
+        return samples, SimpleNamespace(estimated_start_ns=now - FRAME_NS, received_ns=now)
 
 
 class EncodedCodec(Codec):
@@ -264,9 +260,7 @@ def test_component_runtime_delivers_both_and_revokes_video_independently():
 
         def delivered(records):
             runtime.bridge.exchange(epoch, tokens)
-            return all(
-                item["consumed"] >= 3 for item in runtime.output.report().values()
-            )
+            return all(item["consumed"] >= 3 for item in runtime.output.report().values())
 
         wait(runtime, devices, delivered)
         runtime.bridge.exchange(epoch, (None, tokens[1]))
