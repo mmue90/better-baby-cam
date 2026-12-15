@@ -198,6 +198,7 @@ internal class MediaLabReceiver(
             val tls = tlsContext.authenticate(raw,if(realMedia) REAL_MEDIA_LAB_ALPN else MEDIA_LAB_ALPN)
             tlsSocket = tls
             report.event("mTLS / ALPN bestätigt")
+            if(realMedia) runCatching { report.network.startWifi(cm,wifi) }
             tls.soTimeout = 10000
             val local = checkNotNull(tls.localAddress.hostAddress)
             val localIp = LocalAddress.parse(local)
@@ -431,6 +432,8 @@ internal class MediaLabReceiver(
                 if(beforeState!=PeerConnection.PeerConnectionState.CONNECTED)
                     throw MediaStatsException(MediaStatsIssue.PEER_NOT_CONNECTED)
                 val report = AtomicReference<RTCStatsReport?>()
+                val statsRequestedAt = SystemClock.elapsedRealtime()
+                if(realMedia) this@MediaLabReceiver.report.network.event("rtc_requested")
                 connection.getStats { report.set(it) }
                 val deadline = SystemClock.elapsedRealtime()+limitMs
                 while(report.get()==null) {
@@ -444,6 +447,11 @@ internal class MediaLabReceiver(
                 mediaDiagnostic = MediaProgress.diagnostic(values)
                 captured = false
                 if(realMedia) {
+                    runCatching {
+                        this@MediaLabReceiver.report.network.stats(values,decoded.get(),
+                            SystemClock.elapsedRealtime()-statsRequestedAt,
+                            (SystemClock.elapsedRealtime()-lastAlive).takeIf { lastAlive > 0 },recovering)
+                    }
                     performanceDiagnostic = MediaProgress.performanceDiagnostic(values)
                     this@MediaLabReceiver.report.runtime.pollAudio(audioManager)
                     // Vor der strikten Paarprüfung erfassen, auch wenn sie gleich fehlschlägt.
@@ -531,6 +539,7 @@ internal class MediaLabReceiver(
                 MediaLabSignaling.write(tls.outputStream,profile.ready)
                 lastAlive = SystemClock.elapsedRealtime()
                 readySent = true
+                report.network.event("ready_sent")
                 report.event("READY ${profile.seconds}s; direktes Host-ICE-Paar und DTLS geprüft")
             }
             fun alive() {
@@ -538,7 +547,9 @@ internal class MediaLabReceiver(
                 val now = SystemClock.elapsedRealtime()
                 if(now-lastAlive >= 1000L) {
                     checkRun()
+                    report.network.event("alive_write_started")
                     MediaLabSignaling.write(tls.outputStream,"alive")
+                    report.network.event("alive_write_completed")
                     lastAlive = now
                 }
             }
@@ -641,6 +652,7 @@ internal class MediaLabReceiver(
             // Kein Standbild nach der Messung oder während des Cleanup.
             preview?.closeGate()
             phase = "Sender-Cleanup"
+            if(realMedia) report.network.event("stop_write_started")
             MediaLabSignaling.write(tls.outputStream,"stop")
             MediaLabSignaling.read(tls.inputStream,"done",::checkRun)
             report.event("DONE; Sender-Cleanup bestätigt")
@@ -655,6 +667,7 @@ internal class MediaLabReceiver(
             val mediaIssue = guardMediaIssue.get() ?: (e as? MediaStatsException)?.issue
             val actual = guardFailure.get() ?: e
             report.event("Abbruchphase: $phase; " + (mediaIssue?.name ?: issue?.name ?: actual.javaClass.simpleName))
+            if(realMedia) report.network.event("terminal " + (mediaIssue?.name ?: issue?.name ?: "OTHER_FAILURE"))
             if(realMedia) report.ice.terminal(mediaIssue?.name ?: issue?.name ?: "OTHER_FAILURE",
                 (SystemClock.elapsedRealtime()-lastAlive).takeIf { lastAlive > 0 })
             return if(issue != null) {
@@ -694,6 +707,7 @@ internal class MediaLabReceiver(
         } finally {
             preview?.closeGate()
             finished.set(true); guard.interrupt()
+            if(realMedia) runCatching { report.network.finish() }
             runCatching { socket.getAndSet(null)?.close() }
             runCatching { tlsSocket?.close() }
             try {

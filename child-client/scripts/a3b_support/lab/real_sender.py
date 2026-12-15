@@ -10,6 +10,7 @@ from pathlib import Path
 from babycam.media.real_audio_diagnostics import BUFFER_CHOICES, DEFAULT_BUFFER_MS
 from babycam.media.real_ice_diagnostics import RealIceDiagnostics
 from babycam.media.real_lab_metrics import RealLabMetrics
+from babycam.media.real_network_diagnostics import NetworkDiagnostics
 from babycam.media.real_lab_profile import (RealLabProfile, PROFILES, HEARTBEAT_FIRST_TIMEOUT,
                                            HEARTBEAT_TIMEOUT)
 from babycam.media.real_media_profile import REAL_ALPN, sender_pipeline, validate_real_sdp
@@ -78,6 +79,7 @@ def serve(config, args):
                 probes = []
                 stopped = False
                 metrics = None
+                network_diag = NetworkDiagnostics(args.interface)
                 media_started = last_heartbeat = None
                 try:
                     install_rtp_gate(peer, network_open, probes)
@@ -128,6 +130,7 @@ def serve(config, args):
                                 network_open.clear()
                                 raise LabError("REAL_MEDIA_ABSOLUTE_TIMEOUT")
                             metrics.emit(sources, network_open)
+                            network_diag.poll(peer, conn, network_open, last_heartbeat)
 
                     # Android bestätigt das ausgewählte direkte DTLS/ICE-Paar vor Medienstart.
                     print("D10c Phase: READY", flush=True)
@@ -154,6 +157,11 @@ def serve(config, args):
                           flush=True)
                     print("D10c: authentifiziertes READY, reale Quellen freigegeben", flush=True)
                     sources.start()
+                    network_diag.record("ready", {})
+                    try:
+                        network_diag.start()
+                    except Exception:
+                        pass
                     first = True
                     while True:
                         limit = HEARTBEAT_FIRST_TIMEOUT if first else HEARTBEAT_TIMEOUT
@@ -167,20 +175,24 @@ def serve(config, args):
                                 raise LabError("REAL_HEARTBEAT_TIMEOUT") from None
                             raise
                         if command == "stop":
+                            network_diag.record("stop_received", {})
                             network_open.check()
                             stopped = True
                             break
                         sources.renew()
                         last_heartbeat = time.monotonic()
+                        network_diag.record("alive_received", {})
                         first = False
                 except Exception as exc:
                     print("D10c PRIMARY_FAILURE " + failure_reason(exc), flush=True)
+                    network_diag.record("primary_failure", {"code": failure_reason(exc)})
                     raise
                 finally:
                     if sources is not None:
                         sources.stop.set()
                     network_open.clear()
                     revoked_at = time.monotonic()
+                    network_diag.finish()
                     ice.observe(peer, phase="revoked_stop" if stopped else "revoked_failure", final=True)
                     source_cleanup_ok = sources is None
                     pipeline_cleanup_ok = False
@@ -205,6 +217,7 @@ def serve(config, args):
                             else:
                                 print("D10c PIPELINE_CLEANUP skipped_live_worker", flush=True)
                         finally:
+                            network_diag.emit()
                             if metrics is not None:
                                 try:
                                     print("D10c Ende: media_elapsed_s=%.3f last_alive_age_s=%.3f cleanup_elapsed_s=%.3f" %
