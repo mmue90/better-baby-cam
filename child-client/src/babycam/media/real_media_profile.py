@@ -5,7 +5,7 @@ import re
 from babycam.media.d10b_sources import START_CODE, validate_video_au
 from babycam.media.webrtc_lab import LabError
 
-REAL_ALPN = "babycam-real-media-lab/2"
+REAL_ALPN = "babycam-real-media-lab/3"
 
 
 def constrained_baseline(value):

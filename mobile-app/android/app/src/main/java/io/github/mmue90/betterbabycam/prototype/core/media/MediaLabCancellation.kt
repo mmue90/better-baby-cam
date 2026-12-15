@@ -17,6 +17,7 @@ internal class MediaLabCancellation {
     }
     @Synchronized fun early(): Boolean = phase == Phase.EARLY
     @Synchronized fun requested(): Boolean = phase == Phase.REQUESTED
+    @Synchronized fun stopping(): Boolean = phase in setOf(Phase.EARLY,Phase.REQUESTED,Phase.FINISHING)
 
     @Synchronized fun checkPreparation() {
         if(phase == Phase.EARLY) throw MediaEarlyAbort()
