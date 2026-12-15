@@ -13,7 +13,7 @@ from babycam.media.real_rtp_gate import RealRtpGate
 from babycam.media.runtime_webrtc import RtpAuthorization, RuntimeWebRtcOutput
 from babycam.media.runtime_webrtc_lab import answer_profile_summary, diagnostic_code, loopback_sdp
 from babycam.media.video_encoder import EncodedFrame
-from babycam.media.webrtc_lab import LabError
+from babycam.media.webrtc_lab import LabError, Peer
 
 
 def test_rtp_gate_rechecks_grant_after_appsrc():
@@ -225,3 +225,36 @@ def test_full_video_appsrc_does_not_block_audio(monkeypatch):
     assert pushed["video"] == [123 + 3 * FRAME_NS]
     assert adapter.report()["transport"]["video"]["last_capacity_failure"]["items"] == 4
     adapter.close()
+
+
+def test_native_rtp_sink_counts_are_monotonic_and_fail_closed():
+    values = {"video": {"rendered": 0, "dropped": 0}, "audio": {"rendered": 0, "dropped": 0}}
+
+    def branch(media):
+        stats = SimpleNamespace(
+            has_field=lambda name: name in values[media],
+            get_value=lambda name: values[media][name],
+        )
+        sink = SimpleNamespace(get_property=lambda name: stats)
+        return SimpleNamespace(get_by_name=lambda name: sink)
+
+    receiver = SimpleNamespace(
+        rtp_only=True,
+        branches={media: branch(media) for media in values},
+        counts=dict.fromkeys(values, 0),
+    )
+    assert Peer.rtp_counts(receiver) == {"video": 0, "audio": 0}
+    values["video"]["rendered"] = 20
+    values["audio"]["rendered"] = 5
+    assert Peer.rtp_counts(receiver) == {"video": 20, "audio": 5}
+    values["audio"]["dropped"] = 1
+    with pytest.raises(LabError, match="RUNTIME_RECEIVER_SINK_DROP"):
+        Peer.rtp_counts(receiver)
+    values["audio"]["dropped"] = 0
+    values["video"]["rendered"] = 19
+    with pytest.raises(LabError, match="RUNTIME_RECEIVER_STATS_REGRESSION"):
+        Peer.rtp_counts(receiver)
+    values["video"]["rendered"] = 20
+    del values["audio"]["rendered"]
+    with pytest.raises(LabError, match="RUNTIME_RECEIVER_STATS_UNAVAILABLE"):
+        Peer.rtp_counts(receiver)
