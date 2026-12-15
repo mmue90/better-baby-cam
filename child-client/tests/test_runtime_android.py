@@ -354,7 +354,11 @@ def test_optional_profile_is_installed_and_reported(session_setup, monkeypatch):
         events.append("profile_probes")
 
     monkeypatch.setattr(android, "install_rtp_gate", install)
-    monkeypatch.setattr(android, "install_stage_probes", install)
+    monkeypatch.setattr(
+        android, "install_stage_probes", lambda peer, gate, profile, probes: install(
+            peer, gate, probes, profile=profile
+        )
+    )
     session.run()
     assert events.count("profile_probes") == 2
     assert events.index("profile_probes") < events.index("peer_started")
