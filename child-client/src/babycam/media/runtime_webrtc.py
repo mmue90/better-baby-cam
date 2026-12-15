@@ -2,9 +2,9 @@
 
 from collections import OrderedDict
 from threading import Lock
-from time import monotonic_ns, sleep
+from time import monotonic_ns
 
-from babycam.media.real_backpressure import CapacityError, wait_capacity
+from babycam.media.real_backpressure import MAX_RETRY_AGE_NS, WAIT_NS
 from babycam.media.real_media_profile import sps_profile
 from babycam.media.real_media_sources import pipeline_running_time
 from babycam.media.runtime_encoded import LIMITS
@@ -73,11 +73,34 @@ class RuntimeWebRtcOutput:
         self.last = dict.fromkeys(LIMITS)
         self.counts = dict.fromkeys(LIMITS, 0)
         self.generations = dict.fromkeys(LIMITS, 0)
+        # Genau eine bereits entnommene AU pro Pfad während Kapazitätsretry.
+        self.pending = dict.fromkeys(LIMITS)
+        self.wait_started = dict.fromkeys(LIMITS)
+        self.sources = {}
+        self.metrics = {
+            kind: {
+                "appsrc_peak_items": 0,
+                "appsrc_peak_bytes": 0,
+                "capacity_waits": 0,
+                "capacity_wait_max_ns": 0,
+                "capture_to_push_max_ns": 0,
+                "push_max_ns": 0,
+                "last_capacity_failure": None,
+            }
+            for kind in LIMITS
+        }
+        self.last_pump_ns = None
+        self.pump_gap_max_ns = 0
 
     def activate(self):
         if self.session is not None or not self.peer.connected():
             raise LabError("RUNTIME_WEBRTC_NOT_READY")
         # Eine gemeinsame Zeitachse auch bei späteren Encoder-Neustarts.
+        for kind in LIMITS:
+            src = self.peer.pipeline.get_by_name(kind + "_encoded")
+            if src is None:
+                raise LabError("RUNTIME_APPSRC_MISSING")
+            self.sources[kind] = src
         self.origin_ns = monotonic_ns()
         self.floor_ns = pipeline_running_time(self.peer)
         self.session = self.output.begin()
@@ -121,29 +144,38 @@ class RuntimeWebRtcOutput:
         if not self.floor_ns <= pts < 2**63 or (previous and pts <= previous[1]):
             self._discard(kind, token, "runtime_appsrc_pts")
             return
-        src = self.peer.pipeline.get_by_name(kind + "_encoded")
+        src = self.sources[kind]
         earliest = unit.clock_low_ns if unit.clock_low_ns is not None else unit.capture_ns
-
-        def sample():
-            return (
-                src.get_property("current-level-buffers"),
-                src.get_property("current-level-bytes"),
-            )
-
-        try:
-            capacity = wait_capacity(
-                kind,
-                len(unit.data),
-                LIMITS[kind],
-                earliest,
-                sample,
-                lambda: self._active(kind, token, unit),
-                sleep,
-            )
-        except CapacityError:
-            self._discard(kind, token, "runtime_appsrc_full")
-            return
-        if capacity is None or not self._active(kind, token, unit):
+        items = src.get_property("current-level-buffers")
+        size = src.get_property("current-level-bytes")
+        now = monotonic_ns()
+        metrics = self.metrics[kind]
+        metrics["appsrc_peak_items"] = max(metrics["appsrc_peak_items"], items)
+        metrics["appsrc_peak_bytes"] = max(metrics["appsrc_peak_bytes"], size)
+        max_items, max_bytes = LIMITS[kind]
+        full = items >= max_items or size + len(unit.data) > max_bytes
+        started = self.wait_started[kind]
+        if full and started is None:
+            started = self.wait_started[kind] = now
+            metrics["capacity_waits"] += 1
+        if started is not None:
+            waited = now - started
+            metrics["capacity_wait_max_ns"] = max(metrics["capacity_wait_max_ns"], waited)
+            deadline = min(started + WAIT_NS[kind], earliest + MAX_RETRY_AGE_NS)
+            if len(unit.data) > max_bytes or now >= deadline:
+                metrics["last_capacity_failure"] = {
+                    "items": items,
+                    "bytes": size,
+                    "incoming_bytes": len(unit.data),
+                    "age_ns": now - earliest,
+                    "waited_ns": waited,
+                }
+                self._discard(kind, token, "runtime_appsrc_full")
+                return
+            if full:
+                # Kein sleep und kein Warten auf die andere Medienart.
+                return False
+        if not self._active(kind, token, unit):
             self._discard(kind, token, "runtime_appsrc_stale")
             return
         gst = self.peer.gst
@@ -159,8 +191,13 @@ class RuntimeWebRtcOutput:
             return
         # Registrierung vor push-buffer, da die RTP-Probe asynchron laufen kann.
         self.authorization.register(kind, pts, token, earliest)
+        before = monotonic_ns()
         if src.emit("push-buffer", buffer) != gst.FlowReturn.OK:
             raise LabError("RUNTIME_APPSRC_PUSH")
+        metrics["push_max_ns"] = max(metrics["push_max_ns"], monotonic_ns() - before)
+        metrics["capture_to_push_max_ns"] = max(
+            metrics["capture_to_push_max_ns"], before - earliest
+        )
         self.last[kind] = (token, pts)
         self.counts[kind] += 1
         if previous is None or previous[0] != token:
@@ -172,12 +209,30 @@ class RuntimeWebRtcOutput:
             self.gate.check()
             if not self.gate.is_set() or not self.peer.connected():
                 raise LabError("RUNTIME_WEBRTC_DISCONNECTED")
-            # Abwechselnd beide Pfade bedienen, begrenzte Arbeit pro Pump.
+            now = monotonic_ns()
+            if self.last_pump_ns is not None:
+                self.pump_gap_max_ns = max(self.pump_gap_max_ns, now - self.last_pump_ns)
+            self.last_pump_ns = now
+            # Pro Pump höchstens vier AUs pro Track; blockierte Tracks erst beim
+            # nächsten Pump prüfen. Die andere Medienart bleibt bedienbar.
+            blocked = set()
             for _ in range(4):
+                progress = False
                 for kind in LIMITS:
-                    item = self.output.take(self.session, kind)
-                    if item is not None:
-                        self._push(kind, *item)
+                    if kind in blocked:
+                        continue
+                    if self.pending[kind] is None:
+                        self.pending[kind] = self.output.take(self.session, kind)
+                    item = self.pending[kind]
+                    if item is None:
+                        continue
+                    if self._push(kind, *item) is False:
+                        blocked.add(kind)
+                        continue
+                    self.pending[kind] = self.wait_started[kind] = None
+                    progress = True
+                if not progress:
+                    break
         except BaseException:
             self.close()
             raise
@@ -185,6 +240,8 @@ class RuntimeWebRtcOutput:
     def close(self):
         # Erst das letzte RTP-Gate schließen, dann die lokale Ausgabe widerrufen.
         self.gate.clear()
+        self.pending = dict.fromkeys(LIMITS)
+        self.wait_started = dict.fromkeys(LIMITS)
         if self.session is not None:
             self.output.end(self.session)
 
@@ -192,6 +249,8 @@ class RuntimeWebRtcOutput:
         return {
             "submitted": self.counts.copy(),
             "generations": self.generations.copy(),
+            "transport": self.metrics,
+            "pump_gap_max_ns": self.pump_gap_max_ns,
             "rtp": self.gate.report(),
             "output": self.output.report(),
         }
