@@ -256,3 +256,8 @@ Neue Unit-/Worker-Integrationstests für D10b-Zeitintervall, PCM-Zeitmetadaten, 
 ### Ergänzung 15.12.2026 – D10c Runtime-WebRTC
 
 Vorheriger lokaler Encoder-Hardwarelauf: Encoderübergabe bestanden, Gesamttest teilweise bestanden (selektive Motion-Recovery während Vorbereitung, Ursache offen). Neue Softwaretests: PTS-Ledger, gemischte RTP-Listen, selektiver Widerruf nach appsrc, alte Sitzungen, abgelaufene Aufnahmezeit, kontinuierliche PTS bei neuem Encoderzyklus, Loopback-SDP-Negativtest. Neuer Pi-Test mit lokalem Peer/RTP-only-Empfänger, Vorlauf gesperrt, beide Medien nach CONNECTED, Medienpause und erneute Generation, Cleanup. Details CHILD_WEBRTC_D10.md; keine neue Test-ID, keine Produkt-/Android-/AV-Sync-Abnahme. Native Prüfung offen.
+
+
+### Ergänzung 15.12.2026 – D10c Android-Runtime-Vergleich
+
+Neue Softwaretests: begrenzte kontinuierliche Core-Freigabe mit OFF-Ack/Permission/Frische, READY vor Live, Alive-Lease, falsches READY, EOF, Epoch/Generationswechsel, DONE ausschließlich nach bestätigtem Cleanup, TLS-Pollframing und Bash-Syntax. Native 15-/60-s-Vergleiche mit vorhandener Alpha-28-App (P01/P02-Teilprüfung) statt weiterer Loopback-Hardwaretests; Pi-/Android-Logs, kontinuierliche Medienraten, Ressourcen, kein Vorlaufversand, Output-/PTS-/Gate-Fehler null, core_exit=0, done=true, Runner Exit 0. Dann P05/P06/P08 und negative Autorisierungstests. Keine neue Abnahme-ID; R08/R10/R20/R21, physische AV-Sync und Produktfreigabe offen.
