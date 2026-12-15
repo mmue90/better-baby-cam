@@ -258,3 +258,25 @@ def test_native_rtp_sink_counts_are_monotonic_and_fail_closed():
     del values["audio"]["rendered"]
     with pytest.raises(LabError, match="RUNTIME_RECEIVER_STATS_UNAVAILABLE"):
         Peer.rtp_counts(receiver)
+
+
+def test_first_rtp_latency_sample_per_pts():
+    clock, _, output = setup_output()
+    session = output.begin()
+    auth = RtpAuthorization(output, clock=lambda: clock.now)
+    auth.bind(session)
+    capture = clock.now
+    clock.now += 70_000_000
+    auth.register("video", 100, (1, PAIR), capture)
+    clock.now += 40_000_000
+    assert auth.allowed("video", (100, 100))
+    clock.now += 30_000_000
+    assert auth.allowed("video", (100,))
+    assert auth.latency_report()["video"] == {
+        "first_rtp_samples": 1,
+        "capture_to_rtp_max_ns": 110_000_000,
+        "submit_to_rtp_max_ns": 40_000_000,
+    }
+    clock.now = capture + MAX_AGE_NS + 1
+    assert not auth.allowed("video", (100,))
+    assert auth.latency_report()["video"]["first_rtp_samples"] == 1
