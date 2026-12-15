@@ -286,9 +286,7 @@ class ComponentRuntime:
                         self.preparation.close()
 
 
-def run_components(
-    config, stop, duration=None, *, ipc_socket, lab_fault=None, encoded_lab=False
-):
+def run_components(config, stop, duration=None, *, ipc_socket, lab_fault=None, encoded_lab=False):
     if encoded_lab and lab_fault is not None:
         raise ValueError("Kodierter Labortest ohne Fehlerinjektion erforderlich")
     fault = None
