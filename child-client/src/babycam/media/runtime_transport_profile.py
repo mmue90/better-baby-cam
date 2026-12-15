@@ -66,15 +66,19 @@ class TransportProfile:
     def __init__(self, *, clock=monotonic_ns):
         self.clock = clock
         self.lock = Lock()
-        self.records = {kind: OrderedDict() for kind in TRACKS}
-        self.timing = {kind: {} for kind in TRACKS}
-        self.stages = {
-            kind: {
-                stage: {"matched": 0, "unmatched": 0, "events": 0}
-                for stage in STAGES
+        self.reset()
+
+    def reset(self):
+        # Nur vor Start der Live-Worker aufrufen, nachdem Prime abgeschlossen ist.
+        with self.lock:
+            self.records = {kind: OrderedDict() for kind in TRACKS}
+            self.timing = {kind: {} for kind in TRACKS}
+            self.stages = {
+                kind: {
+                    stage: {"matched": 0, "unmatched": 0, "events": 0} for stage in STAGES
+                }
+                for kind in TRACKS
             }
-            for kind in TRACKS
-        }
 
     @contextmanager
     def callback(self, kind):
