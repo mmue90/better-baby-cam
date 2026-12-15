@@ -1,8 +1,8 @@
 """D10c-Runtime: vorhandene Encoder-AUs in die echte WebRTC-Pipeline einspeisen."""
 
 from collections import OrderedDict
-from threading import Lock
-from time import monotonic_ns
+from threading import Event, Lock, Thread
+from time import monotonic, monotonic_ns
 
 from babycam.media.real_backpressure import MAX_RETRY_AGE_NS, WAIT_NS
 from babycam.media.real_media_profile import sps_profile
@@ -12,6 +12,8 @@ from babycam.media.webrtc_lab import LabError
 
 # Nur Metadaten; selbst bei blockiertem RTP-Pfad keine unbegrenzte Historie.
 LEDGER_LIMIT = 128
+WORKER_POLL_SECONDS = 0.005
+WORKER_JOIN_SECONDS = 2.0
 
 
 class RtpAuthorization:
@@ -109,7 +111,11 @@ class RtpAuthorization:
 
 
 class RuntimeWebRtcOutput:
-    """Ein Besitzerthread, keine Hardware, kein Signaling und kein eigener READY-Nachweis.
+    """Sitzungsbesitzer und optional zwei unabhängige appsrc-Worker, keine Hardware.
+
+    Peer-/Bus-/Signaling-Operationen bleiben beim Sitzungsbesitzer. Jeder Worker
+    besitzt ausschließlich die Ausgabe seines Tracks. Der alte Pump bleibt nur
+    für das isolierte Loopback-Labor und deterministische Tests erhalten.
 
     activate() erst durch vertrauenswürdigen Sitzungsbesitzer nach erfolgreicher
     Authentifizierung/READY bzw. im expliziten isolierten Loopback-Labor.
@@ -145,9 +151,16 @@ class RuntimeWebRtcOutput:
         }
         self.last_pump_ns = None
         self.pump_gap_max_ns = 0
+        self.worker_stop = Event()
+        self.workers = {}
+        self.worker_lock = Lock()
+        self.worker_errors = dict.fromkeys(LIMITS)
+        self.worker_gaps = dict.fromkeys(LIMITS, 0)
+        self.worker_snapshots = {}
+        self.threaded = False
 
     def activate(self):
-        if self.session is not None or not self.peer.connected():
+        if self.worker_stop.is_set() or self.session is not None or not self.peer.connected():
             raise LabError("RUNTIME_WEBRTC_NOT_READY")
         # Eine gemeinsame Zeitachse auch bei späteren Encoder-Neustarts.
         for kind in LIMITS:
@@ -166,6 +179,7 @@ class RuntimeWebRtcOutput:
             raise
 
     def renew(self):
+        self.check_worker_errors()
         if (
             self.session is None
             or not self.gate.is_set()
@@ -176,7 +190,11 @@ class RuntimeWebRtcOutput:
             raise LabError("RUNTIME_WEBRTC_LEASE")
 
     def _active(self, kind, token, unit):
-        return self.gate.is_set() and self.output.current(self.session, kind, token, unit)
+        return (
+            not self.worker_stop.is_set()
+            and self.gate.is_set()
+            and self.output.current(self.session, kind, token, unit)
+        )
 
     def _discard(self, kind, token, reason):
         self.output.fail(self.session, kind, *token, reason)
@@ -257,7 +275,104 @@ class RuntimeWebRtcOutput:
         if previous is None or previous[0] != token:
             self.generations[kind] += 1
 
+    def _step_track(self, kind):
+        if self.pending[kind] is None:
+            self.pending[kind] = self.output.take(self.session, kind)
+        item = self.pending[kind]
+        if item is None:
+            return False
+        if self._push(kind, *item) is False:
+            return False
+        self.pending[kind] = self.wait_started[kind] = None
+        return True
+
+    def _snapshot_track(self, kind):
+        # Nur der jeweilige Worker schreibt seine Statistik. Kein Lock über
+        # Gst-Aufrufe; der Sitzungsbesitzer liest die letzte fertige Momentaufnahme.
+        with self.worker_lock:
+            self.worker_snapshots[kind] = (
+                self.counts[kind],
+                self.generations[kind],
+                self.metrics[kind].copy(),
+                self.worker_gaps[kind],
+            )
+
+    def _run_track(self, kind):
+        last = None
+        try:
+            while not self.worker_stop.is_set() and self.gate.is_set():
+                now = monotonic_ns()
+                if last is not None:
+                    self.worker_gaps[kind] = max(self.worker_gaps[kind], now - last)
+                last = now
+                progress = self._step_track(kind)
+                if progress or self.pending[kind] is not None:
+                    self._snapshot_track(kind)
+                if not progress:
+                    # Schritt 1: unabhängige begrenzte Abfrage je Track.
+                    # Gezieltes Wecken durch Producer folgt separat.
+                    self.worker_stop.wait(WORKER_POLL_SECONDS)
+        except BaseException:
+            # Keine fremden nativen Fehlertexte/Medien ins Log übernehmen.
+            with self.worker_lock:
+                self.worker_errors[kind] = "RUNTIME_TRANSPORT_WORKER_" + kind.upper()
+            self.worker_stop.set()
+            self.gate.clear()
+        finally:
+            self.pending[kind] = self.wait_started[kind] = None
+            self._snapshot_track(kind)
+
+    def start_workers(self):
+        """Nur einmal nach READY/activate, aus dem Sitzungsbesitzer aufrufen."""
+        if (
+            self.threaded
+            or self.last_pump_ns is not None
+            or self.session is None
+            or self.worker_stop.is_set()
+            or not self.gate.is_set()
+        ):
+            raise LabError("RUNTIME_TRANSPORT_START")
+        self.threaded = True
+        try:
+            for kind in LIMITS:
+                self._snapshot_track(kind)
+            for kind in LIMITS:
+                worker = Thread(
+                    target=self._run_track,
+                    args=(kind,),
+                    name=f"babycam-{kind}-transport",
+                    daemon=True,
+                )
+                self.workers[kind] = worker
+                worker.start()
+        except BaseException:
+            self.close()
+            raise
+
+    def check_worker_errors(self):
+        with self.worker_lock:
+            error = next((error for error in self.worker_errors.values() if error), None)
+        if error is not None:
+            raise LabError(error)
+
+    def check_workers(self):
+        """Peer-/Bus-Prüfung bleibt im Sitzungsbesitzer, kein Medienpump."""
+        self.check_worker_errors()
+        self.peer.tick()
+        self.gate.check()
+        if (
+            not self.threaded
+            or self.worker_stop.is_set()
+            or not self.gate.is_set()
+            or not self.peer.connected()
+            or any(not worker.is_alive() for worker in self.workers.values())
+        ):
+            self.check_worker_errors()
+            raise LabError("RUNTIME_TRANSPORT_DISCONNECTED")
+
     def pump(self):
+        if self.threaded:
+            raise LabError("RUNTIME_TRANSPORT_MIXED_MODE")
         try:
             self.peer.tick()
             self.gate.check()
@@ -292,18 +407,46 @@ class RuntimeWebRtcOutput:
             raise
 
     def close(self):
-        # Erst das letzte RTP-Gate schließen, dann die lokale Ausgabe widerrufen.
+        # Gate endgültig schließen, lokale Ausgabe widerrufen, Worker joinen.
+        # Der Besitzer darf die Pipeline erst nach erfolgreichem Join abbauen.
+        self.worker_stop.set()
         self.gate.clear()
-        self.pending = dict.fromkeys(LIMITS)
-        self.wait_started = dict.fromkeys(LIMITS)
         if self.session is not None:
             self.output.end(self.session)
+        deadline = monotonic() + WORKER_JOIN_SECONDS
+        for worker in self.workers.values():
+            if worker.ident is not None:
+                worker.join(timeout=max(0, deadline - monotonic()))
+        if any(worker.is_alive() for worker in self.workers.values()):
+            raise LabError("RUNTIME_TRANSPORT_JOIN_TIMEOUT")
+        self.pending = dict.fromkeys(LIMITS)
+        self.wait_started = dict.fromkeys(LIMITS)
 
     def report(self):
+        if self.threaded:
+            with self.worker_lock:
+                snapshots = self.worker_snapshots.copy()
+                errors = self.worker_errors.copy()
+            submitted = {kind: item[0] for kind, item in snapshots.items()}
+            generations = {kind: item[1] for kind, item in snapshots.items()}
+            metrics = {kind: item[2].copy() for kind, item in snapshots.items()}
+            gaps = {kind: item[3] for kind, item in snapshots.items()}
+        else:
+            submitted = self.counts.copy()
+            generations = self.generations.copy()
+            metrics = {kind: item.copy() for kind, item in self.metrics.items()}
+            gaps = dict.fromkeys(LIMITS, 0)
+            errors = dict.fromkeys(LIMITS)
         return {
-            "submitted": self.counts.copy(),
-            "generations": self.generations.copy(),
-            "transport": self.metrics,
+            "submitted": submitted,
+            "generations": generations,
+            "transport": metrics,
+            "transport_mode": "workers" if self.threaded else "pump",
+            "worker_errors": errors,
+            "worker_gap_max_ns": gaps,
+            "workers_joined": self.threaded and not any(
+                worker.is_alive() for worker in self.workers.values()
+            ),
             "pump_gap_max_ns": self.pump_gap_max_ns,
             "rtp_first_rejection": self.authorization.report(),
             "rtp_latency": self.authorization.latency_report(),
