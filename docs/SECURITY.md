@@ -101,3 +101,8 @@ Android Alpha 5: bei Update bestehende Laboridentität im V1-AES-GCM-Container/A
 ### D10c – Runtime-RTP-Freigabe (Implementierung im Aufgabenbranch)
 
 Zusätzliche PTS-Metadatentabelle (128 je Kanal), erneute IPC-Epoch-/Generations-/Sitzungs-/Frischeprüfung am letzten RTP-Pad vor webrtcbin. Vorlauf PTS=0 bleibt gesperrt. Widerruf vor NULL-Cleanup; bereits nach dem Pad angenommene Daten nicht rückholbar. Lokaler Test nutzt ausschließlich Loopback-Kandidaten, keinen Signaling-Listener oder Relay; fest eingebauter Testempfänger ohne Dekoder. Keine externe Peer-Authentifizierung oder Produktfreigabe. Native Loopback-Bindung und PTS-Verhalten müssen geprüft werden; keine Ausweichroute bei Fehler. D10c-Labor-mTLS und Android-Profil unverändert. Kein neuer Kryptoprimitiv oder Medienlogging.
+
+
+### D10c – authentifizierter Android-Runtime-Labortest (15.12.2026)
+
+Bestehende TLS-1.3/mTLS-/Client-Pin-/ALPN-/direkte WLAN-/SDP-/ICE-/DTLS-Prüfungen vor Live-Medien unverändert. Kein Hardwarestart vor erfolgreicher Authentifizierung im neuen Runner, kein externer IPC-Zugriff. Genau ein Accept, Listener danach geschlossen, keine Wiederaufnahme/Relay/Fallback. READY muss Profil entsprechen, lokale Prime-Daten nie senden, neue Live-Sitzung an beide konkrete IPC-Epoch/Generationen binden. Runtime-Lease 5 s nur durch authentifiziertes Alive erneuern, absolute Frist auch am RTP-Gate, aktuelles Token/Frische pro RTP-Gruppe. STOP/EOF/Verlust/Fehler widerrufen vor Cleanup; DONE erst nach bestätigtem Cleanup und Core Exit 0. Vorläufiger Einmal-Labortest mit zwei geforderten Medienpfaden, kein Produkt-R20-Verhalten; native Sicherheits-/Routen-/Zeit- und Negativtests offen. Kein Einsatz am Kind, keine Aufzeichnung, keine neue APK/PKI/Wire-Version.
