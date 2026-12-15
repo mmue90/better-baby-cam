@@ -420,7 +420,9 @@ class RuntimeWebRtcOutput:
                 worker.join(timeout=max(0, deadline - monotonic()))
         if any(worker.is_alive() for worker in self.workers.values()):
             raise LabError("RUNTIME_TRANSPORT_JOIN_TIMEOUT")
-        self.workers_joined = self.threaded and len(self.workers) == len(LIMITS)
+        self.workers_joined = len(self.workers) == len(LIMITS) and all(
+            worker.ident is not None for worker in self.workers.values()
+        )
         self.pending = dict.fromkeys(LIMITS)
         self.wait_started = dict.fromkeys(LIMITS)
 
