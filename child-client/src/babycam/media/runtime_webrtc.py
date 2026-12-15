@@ -22,6 +22,8 @@ class RtpAuthorization:
         self.session = None
         self.lock = Lock()
         self.entries = {kind: OrderedDict() for kind in LIMITS}
+        self.first_rejection = dict.fromkeys(LIMITS)
+        self.rejection_token = dict.fromkeys(LIMITS)
 
     def bind(self, session):
         with self.lock:
@@ -49,9 +51,23 @@ class RtpAuthorization:
             return True
         # Ein nicht mehr frischer Buffer darf keine abhängigen Frames hinterlassen.
         # Bei normalem Generationswiderruf ist producer_session bereits gesperrt.
+        # Diagnose je zuletzt abgewiesener Generation; keine Medien oder absoluten PTS.
+        now = monotonic_ns()
+        token, earliest = min(records, key=lambda record: record[1])
+        with self.lock:
+            if self.rejection_token[kind] != token:
+                self.rejection_token[kind] = token
+                self.first_rejection[kind] = {
+                    "age_ns": now - earliest,
+                    "group_size": len(pts_group),
+                }
         for token, _ in records:
             self.output.fail(session, kind, *token, "runtime_rtp_discard")
         return False
+
+    def report(self):
+        with self.lock:
+            return self.first_rejection.copy()
 
 
 class RuntimeWebRtcOutput:
@@ -251,6 +267,7 @@ class RuntimeWebRtcOutput:
             "generations": self.generations.copy(),
             "transport": self.metrics,
             "pump_gap_max_ns": self.pump_gap_max_ns,
+            "rtp_first_rejection": self.authorization.report(),
             "rtp": self.gate.report(),
             "output": self.output.report(),
         }
