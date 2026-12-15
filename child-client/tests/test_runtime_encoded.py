@@ -2,6 +2,7 @@
 
 import time
 from functools import partial
+from threading import Event, Thread
 from time import monotonic_ns, sleep
 from types import SimpleNamespace
 
@@ -289,3 +290,86 @@ def test_component_runtime_delivers_both_and_revokes_video_independently():
             runtime.close()
     assert sink.passed()
     assert devices.live == captures.live == codecs.live == 0
+
+
+def test_data_arriving_between_take_and_wait_is_not_lost():
+    clock, bridge, output = setup_output()
+    session = output.begin()
+    stop = Event()
+    assert output.take(session, "audio") is None
+    assert offer_audio(output, session, clock, 0)
+    assert output.wait_for_data(session, "audio", stop, timeout=0)
+    assert not output.wait_for_data(session, "video", stop, timeout=0)
+    # Weckhinweis ersetzt keine IPC-Autorisierung.
+    bridge.grants["audio"] = None
+    assert output.take(session, "audio") is None
+
+
+@pytest.mark.parametrize("reason", ["offer", "stop", "end", "close", "expiry"])
+def test_waiter_wakes_on_data_or_session_end(monkeypatch, reason):
+    clock, _, output = setup_output()
+    session = output.begin()
+    stop, parked = Event(), Event()
+    result = []
+    condition = output.available["audio"]
+    original = condition.wait
+
+    def wait(timeout):
+        parked.set()
+        return original(timeout)
+
+    monkeypatch.setattr(condition, "wait", wait)
+    worker = Thread(
+        target=lambda: result.append(output.wait_for_data(session, "audio", stop, timeout=10)),
+        daemon=True,
+    )
+    worker.start()
+    try:
+        assert parked.wait(2)
+        if reason == "offer":
+            assert offer_audio(output, session, clock, 0)
+        elif reason == "stop":
+            stop.set()
+            output.wake_waiters()
+        elif reason == "end":
+            output.end(session)
+            replacement = output.begin()
+            assert offer_audio(output, replacement, clock, 0)
+        elif reason == "close":
+            output.close()
+        else:
+            clock.now += LEASE_NS
+            assert not output.session_active(session)
+        worker.join(timeout=2)
+        assert not worker.is_alive()
+        assert result == [reason == "offer"]
+        if reason == "end":
+            assert output.take(session, "audio") is None
+            assert output.take(replacement, "audio") is not None
+    finally:
+        stop.set()
+        output.wake_waiters()
+        worker.join(timeout=2)
+
+
+def test_only_empty_to_nonempty_track_notifies(monkeypatch):
+    clock, _, output = setup_output()
+    session = output.begin()
+    notifications = []
+    for kind, condition in output.available.items():
+        original = condition.notify
+
+        def notify(n=1, *, track=kind, notify_original=original):
+            notifications.append(track)
+            notify_original(n)
+
+        monkeypatch.setattr(condition, "notify", notify)
+    assert offer_audio(output, session, clock, 0)
+    clock.now += FRAME_NS
+    assert offer_audio(output, session, clock, 1)
+    assert notifications == ["audio"]
+    assert output.take(session, "audio") is not None
+    assert output.take(session, "audio") is not None
+    clock.now += FRAME_NS
+    assert offer_audio(output, session, clock, 2)
+    assert notifications == ["audio", "audio"]
