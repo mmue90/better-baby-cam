@@ -555,3 +555,9 @@ Künftige Änderungen mit Versionsnummer, Datum, betroffenen IDs und Migrationsh
 - Vierter Runtime-WebRTC-Pi-Test: Audio ohne Ausgabefehler (6376/6376 RTP), Video weiterhin vier Ausgabe-Faults und vier PTS-Gaps. RTP-only-Loopback-Empfänger zählt über native Sink-Statistiken statt Python-Paketcallbacks; erste RTP-Latenz je neuer PTS diagnostiziert, Sicherheitsgrenzen unverändert. Native Wiederholung offen.
 
 - Fünfter Runtime-WebRTC-Pi-Test: lokale Encoder stabil (3939/7876), Video nur 18 AUs/187 RTP, Audio 7743/7743 RTP, ein Videoausgabefehler, keine Audioausgabefehler oder PTS-Gaps, Cleanup bestätigt. Nutzerentscheidung: weitere Loopback-Testreihe beenden und Android-Laborempfänger anbinden. Umsetzungsreihenfolge dokumentiert; keine Laufzeit-/APK-Änderung.
+
+
+## Kinderclient – D10c authentifizierter Android-Runtime-Vergleich (15.12.2026, Entwicklungsbranch)
+
+- Neuer einmaliger Runner `scripts/test_android_runtime.sh` (15/60 s) mit bestehender Labor-PKI, TLS 1.3, ALPN /3 und Alpha-28-Empfänger. Nach Authentifizierung ComponentRuntime und separaten IPC-v5-Core im begrenzten kontinuierlichen Labormodus starten. Kein zusätzlicher Hardwarebesitzer oder Loopback-Empfänger.
+- Prime aus vorhandenem Encoder, READY vor Live, Runtime-RTP an konkrete IPC-Epoch/Generation und 5-s-Alive-Lease gebunden. DONE nach bestätigtem Transport-/Core-/Hardware-/IPC-Cleanup. Neue Tests und redigierte Transport-/Prozessdiagnose. Keine neue APK/PKI/Wire-Version, kein Merge/Deployment/Release. Native Zielprüfung und Produkt-Sitzungssteuerung/Ereignismodus/R20/R21 offen.
