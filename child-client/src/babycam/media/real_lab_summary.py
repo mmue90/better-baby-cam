@@ -120,16 +120,54 @@ def summarize_android(lines):
     }
 
 
+def summarize_run(lines, *, android=False):
+    """Sitzungen getrennt auswerten, niemals kumulative Zähler zusammenfügen."""
+    lines = list(lines)
+    marker = re.compile(r"^D10c SESSION attempt=(\d+)\s*$")
+    sessions = []
+    current = None
+    for line in lines:
+        match = marker.match(line)
+        if match:
+            current = (int(match[1]), [])
+            sessions.append(current)
+        elif current is not None:
+            current[1].append(line)
+    analyze = summarize_android if android else summarize
+    if len(sessions) <= 1:
+        return analyze(lines)
+    result = []
+    for attempt, session in sessions:
+        if not any(
+            ANDROID_ROW.match(line) if android else line.startswith("D10c METRICS ")
+            for line in session
+        ):
+            result.append({"attempt": attempt, "metrics": None})
+            continue
+        result.append({"attempt": attempt, "metrics": analyze(session)})
+    profiles = {
+        row["metrics"]["profile_s"] for row in result if row["metrics"] is not None
+    }
+    if len(profiles) != 1:
+        raise ValueError("Keine eindeutigen D10c-Profile im Wiederverbindungsprotokoll")
+    return {
+        "profile_s": profiles.pop(),
+        "uninterrupted": False,
+        "sessions": result,
+        "physical_av_sync_or_latency_validated": False,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
     parser.add_argument("--android-log", type=Path)
     args = parser.parse_args()
     with args.log.open(encoding="utf-8") as source:
-        report = {"sender": summarize(source)}
+        report = {"sender": summarize_run(source)}
     if args.android_log:
         with args.android_log.open(encoding="utf-8") as source:
-            receiver = summarize_android(source)
+            receiver = summarize_run(source, android=True)
         if receiver["profile_s"] != report["sender"]["profile_s"]:
             raise ValueError("Sender- und Empfängerprofil unterscheiden sich")
         report["receiver"] = receiver

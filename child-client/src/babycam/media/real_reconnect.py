@@ -38,6 +38,11 @@ def transient_transport(exc):
     ) and not isinstance(exc, ssl.SSLCertVerificationError)
 
 
+def after_cleanup(retry, source_clean, pipeline_clean, gate_clean):
+    """Keine neue Sitzung bei ungeklärtem Ressourcen-/Gate-Zustand."""
+    return retry and source_clean and pipeline_clean and gate_clean
+
+
 class ReconnectBudget:
     def __init__(self, *, clock=monotonic):
         self.clock = clock

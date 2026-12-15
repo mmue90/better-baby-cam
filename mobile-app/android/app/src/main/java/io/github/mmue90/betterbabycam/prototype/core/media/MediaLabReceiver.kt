@@ -177,9 +177,10 @@ internal class MediaLabReceiver(
         if(realMedia) report.runtime.pollAudio(audioManager,true)
         // A3b zählt nur. A3c gibt Frames ausschließlich nach frischer Prüfung
         // an den nativen Renderer weiter; keine appseitige Kopie/Aufzeichnung.
+        val previewSink = preview?.frameReceiver()
         val sink = VideoSink { frame ->
             decoded.incrementAndGet()
-            preview?.onFrame(frame)
+            previewSink?.invoke(frame)
         }
         var phase = "mTLS"
         var cleanupFailed = false

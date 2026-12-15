@@ -18,7 +18,7 @@ from babycam.media.real_media_sources import (RealSources, pipeline_running_time
                                              probe_audio_prime, probe_video_prime)
 from babycam.media.real_rtp_gate import RealRtpGate, install_rtp_gate
 from babycam.media.real_reconnect import (ReconnectBudget, ReconnectRequired, TRANSIENT_CODES,
-                                         transient_transport)
+                                         transient_transport, after_cleanup)
 from babycam.media.webrtc_lab import LabError, Peer
 from .security import authorize, read_config, tls_context
 from .webrtc_sender import ChannelError, TlsChannel, diagnostic_reason, listening_socket, local_sdp
@@ -293,9 +293,10 @@ def serve_attempt(config, args, listener, budget):
                     # Ein während STOP erkannter Fehler darf niemals DONE erzeugen.
                     sources.raise_if_failed()
             if retry:
-                if not source_cleanup_ok or not pipeline_cleanup_ok:
-                    raise LabError("REAL_RECONNECT_CLEANUP_UNVERIFIED")
                 network_open.check()
+                if not after_cleanup(retry, source_cleanup_ok, pipeline_cleanup_ok,
+                                     network_open.report()["closed"]):
+                    raise LabError("REAL_RECONNECT_CLEANUP_UNVERIFIED")
                 raise ReconnectRequired(reason)
             if stopped:
                 network_open.check()

@@ -40,8 +40,9 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
 
     fun setIceRechecking(value: Boolean) {
         rechecking.set(value)
+        val owner = gate
         if(value) main.post {
-            if(!closed.get() && rechecking.get()) hide("Kein freigegebenes Livebild\nICE-Nachprüfung")
+            if(gate === owner && !closed.get() && rechecking.get()) hide("Kein freigegebenes Livebild\nICE-Nachprüfung")
         }
     }
 
@@ -265,10 +266,16 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
 
     fun checkFreshness() { gate.issue()?.let { throw MediaStatsException(it) } }
 
-    fun onFrame(videoFrame: VideoFrame) {
-        if(!closed.get() && gate.acceptFrame() && surfaceReady.get()) {
-            try { renderer?.onFrame(videoFrame) }
-            catch(_: Exception) { gate.invalidate(MediaStatsIssue.RENDERER_INIT) }
+    fun frameReceiver(): (VideoFrame) -> Unit {
+        val owner = gate
+        return { videoFrame ->
+            if(gate === owner && !closed.get() && owner.acceptFrame() && surfaceReady.get()) {
+                val target = renderer
+                if(gate === owner && !closed.get()) {
+                    try { target?.onFrame(videoFrame) }
+                    catch(_: Exception) { owner.invalidate(MediaStatsIssue.RENDERER_INIT) }
+                }
+            }
         }
     }
 

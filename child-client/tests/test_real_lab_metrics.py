@@ -8,7 +8,7 @@ import pytest
 from babycam.media import real_lab_metrics
 from babycam.media.real_lab_metrics import RealLabMetrics
 from babycam.media.real_lab_profile import RealLabProfile
-from babycam.media.real_lab_summary import summarize, summarize_android
+from babycam.media.real_lab_summary import summarize, summarize_android, summarize_run
 
 
 def test_sampling_cadence_and_cpu(monkeypatch):
@@ -85,3 +85,25 @@ def test_android_summary():
     assert report["audio_samples_per_s"] == 48000
     assert report["cpu_percent_one_core"] == 50
     assert report["pss_kib_range"] == [100, 110]
+
+
+def test_reconnect_summary_preserves_separate_counters():
+    header = "Babycam D10c · Profil 60s · Diagnose v1"
+    sample = (
+        "t=1.000s frames=10 sink=10 audio_samples=480 audio_packets=1 "
+        "cpu_ms=1000 pss_kib=100 java_heap_bytes=200"
+    )
+    report = summarize_run(
+        [
+            "D10c SESSION attempt=1",
+            header,
+            sample,
+            "D10c SESSION attempt=2",
+            header,
+            sample,
+        ],
+        android=True,
+    )
+    assert report["uninterrupted"] is False
+    assert len(report["sessions"]) == 2
+    assert report["profile_s"] == 60

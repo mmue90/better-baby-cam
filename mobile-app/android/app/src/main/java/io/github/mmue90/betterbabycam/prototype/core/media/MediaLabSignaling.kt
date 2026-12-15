@@ -11,6 +11,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 
 internal const val MEDIA_LAB_ALPN = "babycam-media-lab/1"
+// /3: Mehrere vollständig neu authentifizierte Sitzungen pro explizitem Labortest.
 internal const val REAL_MEDIA_LAB_ALPN = "babycam-real-media-lab/3"
 private const val LIMIT = 65536
 
