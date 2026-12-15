@@ -250,9 +250,7 @@ class RuntimeWebRtcLab:
                     cpu_now, wall_now = process_time(), monotonic()
                     elapsed = wall_now - wall_at
                     cpu_percent = (
-                        round(100 * (cpu_now - cpu_at) / elapsed, 1)
-                        if elapsed >= 1
-                        else None
+                        round(100 * (cpu_now - cpu_at) / elapsed, 1) if elapsed >= 1 else None
                     )
                     cpu_at, wall_at = cpu_now, wall_now
                     LOG.info(
