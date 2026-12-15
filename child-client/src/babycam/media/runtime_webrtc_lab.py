@@ -148,7 +148,8 @@ def collect_runtime_prime(output, stop, *, timeout=PRIME_TIMEOUT):
                 report = output.report()
                 if any(path["faults"] for path in report.values()):
                     raise LabError("RUNTIME_PRIME_OUTPUT_FAULT")
-                return profile, video.data, audio.data, {kind: item[0] for kind, item in prime.items()}
+                tokens = {kind: item[0] for kind, item in prime.items()}
+                return profile, video.data, audio.data, tokens
             stop.wait(0.01)
         raise LabError("RUNTIME_PRIME_TIMEOUT")
     finally:
