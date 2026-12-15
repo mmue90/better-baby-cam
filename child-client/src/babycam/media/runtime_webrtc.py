@@ -76,7 +76,7 @@ class RuntimeWebRtcOutput:
         self.floor_ns = None
         self.last = dict.fromkeys(LIMITS)
         self.counts = dict.fromkeys(LIMITS, 0)
-        self.generations = {kind: set() for kind in LIMITS}
+        self.generations = dict.fromkeys(LIMITS, 0)
 
     def activate(self):
         if self.session is not None or not self.peer.connected():
@@ -163,7 +163,8 @@ class RuntimeWebRtcOutput:
             raise LabError("RUNTIME_APPSRC_PUSH")
         self.last[kind] = (token, pts)
         self.counts[kind] += 1
-        self.generations[kind].add(token)
+        if previous is None or previous[0] != token:
+            self.generations[kind] += 1
 
     def pump(self):
         try:
@@ -190,7 +191,7 @@ class RuntimeWebRtcOutput:
     def report(self):
         return {
             "submitted": self.counts.copy(),
-            "generations": {kind: len(tokens) for kind, tokens in self.generations.items()},
+            "generations": self.generations.copy(),
             "rtp": self.gate.report(),
             "output": self.output.report(),
         }
