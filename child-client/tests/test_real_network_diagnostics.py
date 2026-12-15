@@ -5,7 +5,13 @@ import struct
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from babycam.media.real_network_diagnostics import NetworkDiagnostics, gst_stats, parse_wifi, tcp_info
+from babycam.media.real_network_diagnostics import (
+    NetworkDiagnostics,
+    gst_stats,
+    parse_wifi,
+    tcp_info,
+    wifi_event,
+)
 
 
 def test_wifi_uses_matching_station_and_no_identifiers_in_metrics():
@@ -26,6 +32,14 @@ def test_wifi_uses_matching_station_and_no_identifiers_in_metrics():
     }
     assert parse_wifi("Not connected.", "") == (None, {"status": "disconnected"})
     assert parse_wifi("", "") == (None, {"status": "unavailable"})
+
+
+def test_passive_wifi_event_redaction_and_interface_filter():
+    assert wifi_event("wlan0 (phy #0): disconnected (by AP) reason: 3", "wlan0") == "disconnected"
+    assert wifi_event("wlan0: connected to 00:11:22:33:44:55", "wlan0") == "connected"
+    assert wifi_event("wlan1: connected to 00:11:22:33:44:55", "wlan0") is None
+    assert wifi_event("wlan0: scan finished", "wlan0") is None
+    assert wifi_event("wlan0 (phy #0): channel switch", "wlan0") == "channel_switch"
 
 
 def test_tcp_info_short_prefix():

@@ -2,7 +2,9 @@
 
 import json
 import math
+import os
 import re
+import select
 import socket
 import struct
 import subprocess
@@ -78,6 +80,24 @@ def parse_wifi(link, station):
     return ap, values
 
 
+def wifi_event(line, interface):
+    prefix = re.match(r"^" + re.escape(interface) + r"(?: \(phy #\d+\))?:\s*", line)
+    if prefix is None:
+        return None
+    message = line[prefix.end() :].lower()
+    for pattern, code in (
+        (r"disconnected\b", "disconnected"),
+        (r"connected\b", "connected"),
+        (r"roam(?:ed|ing)?\b", "roam"),
+        (r"channel switch\b", "channel_switch"),
+        (r"deauth(?:enticated|entication)?\b", "deauth"),
+        (r"disassoc(?:iated|iation)?\b", "disassoc"),
+    ):
+        if re.match(pattern, message):
+            return code
+    return None
+
+
 def tcp_info(conn):
     """Linux tcp_info: nur stabile u32-Felder des ABI-Präfixes."""
     try:
@@ -151,9 +171,11 @@ def gst_stats(reply):
             if typ == "candidate-pair":
                 row["selected"] = record_id in selected if selected else None
                 state = get(item, "state")
-                row["state"] = state if state in (
-                    "frozen", "waiting", "in-progress", "failed", "succeeded"
-                ) else None
+                row["state"] = (
+                    state
+                    if state in ("frozen", "waiting", "in-progress", "failed", "succeeded")
+                    else None
+                )
             group.append(row)
     return result
 
@@ -178,6 +200,7 @@ class NetworkDiagnostics:
         self.pending_since = None
         self.stats_started = float("-inf")
         self.worker = None
+        self.event_worker = None
         self.final_report = None
 
     def _append_locked(self, now, kind, values):
@@ -193,10 +216,66 @@ class NetworkDiagnostics:
 
     def start(self):
         # Kein Shell-Aufruf und keine Netzabfrage im Sicherheits-/Heartbeat-Thread.
-        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,15}", self.interface):
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,15}", self.interface) or self.interface.startswith(
+            "-"
+        ):
             return
         self.worker = Thread(target=self._wifi_loop, name="babycam-wifi-diag", daemon=True)
         self.worker.start()
+        self.event_worker = Thread(
+            target=self._event_loop, name="babycam-wifi-events", daemon=True
+        )
+        self.event_worker.start()
+
+    def _event_loop(self):
+        # Passives nl80211-Monitoring via iw; kein Scan, keine Adressen im Export.
+        process = None
+        try:
+            process = subprocess.Popen(
+                ["stdbuf", "-oL", "iw", "event"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C"},
+            )
+            if process.stdout is None:
+                return
+            self.record("wifi_event_monitor", {"status": "started"})
+            fd = process.stdout.fileno()
+            pending = b""
+            while not self.stop.is_set():
+                ready, _, _ = select.select([fd], [], [], 0.2)
+                if not ready:
+                    continue
+                chunk = os.read(fd, 4096)
+                if not chunk:
+                    self.record("wifi_event_monitor", {"status": "ended"})
+                    break
+                pending += chunk
+                lines = pending.split(b"\n")
+                pending = lines.pop()
+                if len(pending) > 4096:
+                    pending = b""
+                for line in lines:
+                    code = wifi_event(line.decode("utf-8", errors="replace"), self.interface)
+                    if code is not None:
+                        self.record("wifi_event", {"event": code})
+        except (OSError, ValueError):
+            self.record("wifi_event_monitor", {"status": "unavailable"})
+        finally:
+            if process is not None:
+                try:
+                    if process.poll() is None:
+                        process.terminate()
+                        try:
+                            process.wait(timeout=0.3)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                            process.wait(timeout=0.3)
+                except (OSError, subprocess.SubprocessError):
+                    pass
+                finally:
+                    if process.stdout is not None:
+                        process.stdout.close()
 
     def _iw(self, *args):
         try:
@@ -215,8 +294,13 @@ class NetworkDiagnostics:
     def _wifi_loop(self):
         while not self.stop.is_set():
             try:
-                ap, row = parse_wifi(self._iw("link"), self._iw("station", "dump"))
+                link = self._iw("link")
+                if self.stop.is_set():
+                    break
+                ap, row = parse_wifi(link, self._iw("station", "dump"))
                 with self.lock:
+                    if self.frozen:
+                        break
                     if ap is not None:
                         if self.last_ap is not None and ap != self.last_ap:
                             self.ap_changes += 1
@@ -262,11 +346,7 @@ class NetworkDiagnostics:
                     with self.lock:
                         if self.frozen:
                             return
-                    stats = (
-                        gst_stats(promise.get_reply())
-                        if promise.wait() == replied
-                        else None
-                    )
+                    stats = gst_stats(promise.get_reply()) if promise.wait() == replied else None
                     self.record(
                         "webrtc",
                         {"stats": stats, "request_ms": round((self.clock() - now) * 1000)},
@@ -324,9 +404,17 @@ class NetworkDiagnostics:
 
     def emit(self):
         try:
+            # Erst nach dem nativen Medien-Cleanup auf optionale Hilfsprozesse warten.
+            for worker in (self.worker, self.event_worker):
+                if worker is not None:
+                    worker.join(timeout=1)
             if self.final_report is not None:
+                self.final_report["wifi_workers_stopped"] = not any(
+                    worker is not None and worker.is_alive()
+                    for worker in (self.worker, self.event_worker)
+                )
                 self.output(
-                    "D10c NETWORK_TAIL " + json.dumps(self.final_report, separators=(",", ":")),
+                    "D10c NETWORK_TAIL  + json.dumps(self.final_report, separators=(",", ":")),
                     flush=True,
                 )
         except Exception:
