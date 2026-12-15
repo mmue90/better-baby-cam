@@ -16,6 +16,8 @@ from babycam.media.encoded_handoff import (
 from babycam.media.gst_opus import FRAME_NS
 from babycam.media.real_media_profile import opus_packet_samples
 
+from babycam.media.runtime_transport_profile import timed_lock
+
 LIMITS = {"video": (4, 4 * 1024**2), "audio": (8, 32 * 1024)}
 LEASE_NS = 5_000_000_000
 
@@ -320,7 +322,7 @@ class RuntimeEncodedOutput:
     def current_group(self, session, kind, records):
         # Eine RTP-BufferList unter derselben Freigabe und Uhrprobe prüfen.
         # Keine AU-Referenzen oder Gst-Aufrufe unter dem Schloss.
-        with self.lock:
+        with timed_lock(self.lock, "encoded_current_group_lock"):
             now = self.clock()
             if session is None or session is not self.session or not records:
                 return False
