@@ -16,6 +16,8 @@ class PcmBlock:
     source_generation: int
     sample_index: int
     data: bytes
+    capture_ns: int | None = None
+    received_ns: int | None = None
 
     def __post_init__(self):
         if type(self.source_generation) is not int or self.source_generation < 1:
@@ -28,6 +30,13 @@ class PcmBlock:
             raise ValueError("Ungültige Sampleposition")
         if type(self.data) is not bytes or len(self.data) != BLOCK_BYTES:
             raise ValueError("Erwartet unveränderlichen S32LE-Monoblock")
+        if self.capture_ns is not None or self.received_ns is not None:
+            if (
+                type(self.capture_ns) is not int
+                or type(self.received_ns) is not int
+                or not 0 < self.capture_ns <= self.received_ns < 2**63
+            ):
+                raise ValueError("Ungültige PCM-Aufnahmezeit")
 
     @property
     def pts_ns(self):
