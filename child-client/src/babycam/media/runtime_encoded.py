@@ -297,11 +297,7 @@ class RuntimeEncodedOutput:
 
         with self.available[kind]:
             self.available[kind].wait_for(ready, timeout=timeout)
-            return (
-                not stop.is_set()
-                and session is self.session
-                and bool(self.paths[kind].queue)
-            )
+            return not stop.is_set() and session is self.session and bool(self.paths[kind].queue)
 
     def take(self, session, kind):
         with self.lock:
