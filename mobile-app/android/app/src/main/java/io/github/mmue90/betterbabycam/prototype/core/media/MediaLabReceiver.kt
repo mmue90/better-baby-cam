@@ -722,8 +722,9 @@ internal class MediaLabReceiver(
             try {
                 // Der alte Wächter darf keine neue Vorschau-Sitzung schließen.
                 guard.join(1000)
-                if(guard.isAlive) throw MediaCleanupException()
+                val guardStopped = !guard.isAlive
                 disposeAttempt()
+                if(!guardStopped) throw MediaCleanupException()
                 if(realMedia) report.runtime.event("peer_factory_cleanup=confirmed")
             } catch(e: Exception) {
                 if(realMedia) report.runtime.event("peer_factory_cleanup=unverified")

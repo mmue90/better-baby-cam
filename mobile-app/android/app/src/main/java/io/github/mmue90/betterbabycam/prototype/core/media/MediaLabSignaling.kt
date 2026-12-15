@@ -88,7 +88,7 @@ internal object MediaLabSignaling {
         while (buffer.size() < LIMIT) {
             check()
             val n = input.read()
-            require(n >= 0)
+            if(n < 0) throw java.io.EOFException()
             if (n == 10) return decode(buffer.toByteArray(),kind)
             buffer.write(n)
         }

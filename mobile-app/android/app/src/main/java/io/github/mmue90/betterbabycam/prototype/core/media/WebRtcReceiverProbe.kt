@@ -27,9 +27,22 @@ internal object WebRtcReceiverProbe {
     private var initialized = false
     @Volatile private var media: MediaLabReceiver? = null
     @Volatile private var iceProbe: LocalIceProbe? = null
+    private val mediaLock = Any()
+    private var reconnectRun: LabReconnectRun? = null
     val mediaRunning: Boolean get() = media != null || iceProbe != null
-    fun cancelMedia() { media?.cancel(); iceProbe?.cancel() }
-    fun requestUserMediaCancellation() { media?.requestUserCancellation() }
+    fun cancelMedia() {
+        synchronized(mediaLock) {
+            reconnectRun?.stop()
+            media?.cancel()
+            iceProbe?.cancel()
+        }
+    }
+    fun requestUserMediaCancellation() {
+        synchronized(mediaLock) {
+            reconnectRun?.stop()
+            media?.requestUserCancellation()
+        }
+    }
     fun startIceDiagnostics(context: Context): Boolean {
         if(!busy.compareAndSet(false,true)) return false
         val probe = LocalIceProbe(context.applicationContext)
@@ -69,64 +82,137 @@ internal object WebRtcReceiverProbe {
         require(realMedia || profile == MediaLabProfile.QUICK)
         if(!busy.compareAndSet(false,true)) return false
         val stage = if(realMedia) "D10c" else if(preview == null) "A3b" else "A3c"
-        val report = MediaLabReport(stage,profile)
-        if(realMedia) {
-            activeRuntimeDiagnostics = report.runtime
-            preview?.attachDiagnostics(report.runtime)
-            report.runtime.event("lab_session_started")
+        val plan = if(realMedia) LabReconnectRun(
+            { android.os.SystemClock.elapsedRealtime() },profile.durationMs,profile.overallMs
+        ) else null
+        var report = MediaLabReport(stage,profile)
+        var receiver = MediaLabReceiver(context.applicationContext,preview,realMedia,profile,report,plan)
+        fun attachReport() {
+            if(realMedia) {
+                activeRuntimeDiagnostics = report.runtime
+                preview?.attachDiagnostics(report.runtime)
+                report.runtime.event("lab_session_started")
+            }
         }
+        attachReport()
         lastMediaReport = null
-        val receiver = MediaLabReceiver(context.applicationContext,preview,realMedia,profile,report)
-        media = receiver
+        synchronized(mediaLock) {
+            reconnectRun = plan
+            media = receiver
+        }
         result = "$stage startet …"
         Thread({
             var reusable = false
-            var nativeCleanupConfirmed = true
+            val attempts = ArrayList<String>()
             try {
                 initialize(context.applicationContext)
-                val trace = NativeIceDiagnostics.begin()
-                try { result = receiver.run(serverId,address,trace) { result = it } }
-                finally { NativeIceDiagnostics.end(trace) }
-                reusable = true
-            } catch(e: MediaCleanupException) {
-                nativeCleanupConfirmed = false
+                while(true) {
+                    var nativeCleanupConfirmed = true
+                    var transientPreparation = false
+                    try {
+                        val trace = NativeIceDiagnostics.begin()
+                        try { result = receiver.run(serverId,address,trace) { result = it } }
+                        finally { NativeIceDiagnostics.end(trace) }
+                        reusable = true
+                    } catch(_: MediaCleanupException) {
+                        nativeCleanupConfirmed = false
+                        reusable = false
+                        result = "$stage: native Bereinigung nicht bestätigt. App neu starten."
+                    } catch(_: MediaEarlyAbort) {
+                        result = "$stage abgebrochen: Benutzerabbruch vor Medienmessung; Sender-Cleanup nicht bestätigt."
+                        reusable = initialized
+                    } catch(e: MediaPreparationException) {
+                        result = "$stage: Vorbereitung fehlgeschlagen " + e.issue.message()
+                        transientPreparation = reconnectPreparation(e.issue)
+                        reusable = initialized
+                    } catch(e: Exception) {
+                        result = "$stage: Vorbereitung fehlgeschlagen [UNKNOWN] (${e.javaClass.simpleName}). WLAN und Laboridentität prüfen."
+                        reusable = initialized
+                    } catch(_: LinkageError) {
+                        nativeCleanupConfirmed = false
+                        reusable = false
+                        result = "Native Bibliothek nicht verfügbar. App neu starten."
+                    } finally {
+                        try { preview?.release(nativeCleanupConfirmed) } catch(_: Exception) {
+                            if(realMedia) report.runtime.event("renderer_egl_cleanup=unverified")
+                            reusable = false
+                            result = "$stage: Renderer-Bereinigung nicht bestätigt. App neu starten."
+                        }
+                        receiver.finalAudioSummary()?.let { audio ->
+                            result = result.lines().filterNot { it.startsWith("Audioausgabe:") }.joinToString("\n") + "\n" + audio
+                        }
+                        report.finish(result)
+                        if(realMedia) report.runtime.event("lab_session_finished")
+                        attempts.add(report.text())
+                    }
+                    val delay = if(reusable && nativeCleanupConfirmed)
+                        plan?.schedule(receiver.retryableFailure || transientPreparation) else null
+                    if(delay == null) break
+                    val count = checkNotNull(plan).retryCount()
+                    val prior = result
+                    result = "D10c: Verbindung verloren – keine Überwachung. Wiederverbindung $count/3."
+                    checkNotNull(preview).reconnectWarning(count)
+                    val wake = android.os.SystemClock.elapsedRealtime()+delay
+                    while(!plan.stopped() && android.os.SystemClock.elapsedRealtime() < wake &&
+                        android.os.SystemClock.elapsedRealtime() < plan.deadline()) Thread.sleep(100)
+                    if(plan.stopped() || android.os.SystemClock.elapsedRealtime() >= plan.deadline()) {
+                        result = if(plan.stopped()) "D10c abgebrochen: Wiederverbindung beendet." else prior
+                        break
+                    }
+                    preview.prepareReconnect()
+                    // UI-Abbruch und Veröffentlichung des neuen Empfängers sind serialisiert.
+                    val next = synchronized(mediaLock) {
+                        if(plan.stopped()) false else {
+                            report = MediaLabReport(stage,profile)
+                            attachReport()
+                            report.event("Neue authentifizierte Sitzung; Wiederverbindung $count/3")
+                            receiver = MediaLabReceiver(context.applicationContext,preview,realMedia,profile,report,plan)
+                            media = receiver
+                            true
+                        }
+                    }
+                    if(!next) {
+                        preview.release()
+                        result = "D10c abgebrochen: Wiederverbindung beendet."
+                        break
+                    }
+                }
+            } catch(_: MediaCleanupException) {
+                reusable = false
                 result = "$stage: native Bereinigung nicht bestätigt. App neu starten."
-            } catch(_: MediaEarlyAbort) {
-                result = "$stage abgebrochen: Benutzerabbruch vor Medienmessung; Sender-Cleanup nicht bestätigt."
-                reusable = initialized
-            } catch(e: MediaPreparationException) {
-                result = "$stage: Vorbereitung fehlgeschlagen " + e.issue.message()
-                reusable = initialized
-            } catch(e: Exception) {
-                result = "$stage: Vorbereitung fehlgeschlagen [UNKNOWN] (${e.javaClass.simpleName}). WLAN-Verbindung und Laboridentität prüfen."
-                reusable = initialized
-            } catch(e: LinkageError) {
-                nativeCleanupConfirmed = false
+            } catch(_: Exception) {
+                // Kein neuer Versuch bei ungeklärtem Zustand der Vorschau.
+                reusable = false
+                preview?.closeGate()
+                result = "$stage: Wiederverbindungssteuerung fehlgeschlagen. App neu starten."
+            } catch(_: LinkageError) {
+                reusable = false
+                preview?.closeGate()
                 result = "Native Bibliothek nicht verfügbar. App neu starten."
             } finally {
-                // Renderer und gemeinsamer EGL-Kontext erst nach dem nativen
-                // Peer-/Factory-Cleanup freigeben; bei Fehler kein neuer Test.
-                try { preview?.release(nativeCleanupConfirmed) } catch(_: Exception) {
-                    if(realMedia) report.runtime.event("renderer_egl_cleanup=unverified")
-                    reusable = false
-                    result = "$stage: Renderer-Bereinigung nicht bestätigt. App neu starten."
+                val count = plan?.retryCount() ?: 0
+                if(count > 0 && result.startsWith("D10c: ${profile.seconds}-s-Labortest erfolgreich"))
+                    result = "D10c: Test mit Unterbrechung beendet; Wiederverbindung erfolgreich. Kein unterbrechungsfreier Dauertest.\n$result"
+                lastMediaReport = if(attempts.size <= 1 && count == 0) attempts.firstOrNull() ?: result else buildString {
+                    appendLine("D10c Wiederverbindung · Versuche=${attempts.size} · Wiederholungen=$count · uninterrupted=false")
+                    appendLine(result)
+                    attempts.forEachIndexed { index,text ->
+                        appendLine("\nD10c SESSION attempt=${index+1}")
+                        appendLine(text)
+                    }
                 }
-                receiver.finalAudioSummary()?.let { audio ->
-                    result = result.lines().filterNot { it.startsWith("Audioausgabe:") }.joinToString("\n") + "\n" + audio
-                }
-                report.finish(result)
-                if(realMedia) {
-                    report.runtime.event("lab_session_finished")
-                    activeRuntimeDiagnostics = null
-                }
-                lastMediaReport = report.text()
+                activeRuntimeDiagnostics = null
                 preview?.finishResult(result)
-                media = null
-                if(reusable) busy.set(false)
+                synchronized(mediaLock) {
+                    media = null
+                    reconnectRun = null
+                    if(reusable) busy.set(false)
+                }
             }
         },"babycam-media-receiver").apply { isDaemon = true; start() }
         return true
     }
+
     private fun initialize(context: Context) {
         if(!initialized) {
             PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context)

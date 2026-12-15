@@ -27,8 +27,14 @@ class ReconnectRequired(Exception):
 def transient_transport(exc):
     # Zertifikats-/TLS-Protokollfehler nicht als allgemeinen OSError behandeln.
     return isinstance(
-        exc, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, TimeoutError,
-              ssl.SSLEOFError)
+        exc,
+        (
+            ConnectionResetError,
+            ConnectionAbortedError,
+            BrokenPipeError,
+            TimeoutError,
+            ssl.SSLEOFError,
+        ),
     ) and not isinstance(exc, ssl.SSLCertVerificationError)
 
 

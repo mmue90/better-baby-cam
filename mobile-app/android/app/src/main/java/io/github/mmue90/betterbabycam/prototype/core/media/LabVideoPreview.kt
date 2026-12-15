@@ -36,6 +36,7 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
     private val callbackPending = AtomicBoolean(false)
     private val rechecking = AtomicBoolean(false)
     private var wasDelayed = false
+    private var reconnectPending = false
 
     fun setIceRechecking(value: Boolean) {
         rechecking.set(value)
@@ -130,13 +131,15 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
                 status.text = cover.text
                 status.setTextColor(0xFF94A3B8.toInt())
             } else if(gate.isLive() && surfaceReady.get()) {
+                if(reconnectPending) noteRuntime("reconnect_live_confirmed")
+                reconnectPending = false
                 cover.visibility = View.GONE
                 status.text = if(realMedia) "LIVE · reale Labormedien · Medienfortschritt bestätigt" else "LIVE · synthetisch · Medienfortschritt bestätigt"
                 status.setTextColor(0xFF3B82F6.toInt())
             } else {
                 cover.visibility = View.VISIBLE
-                status.text = "Kein freigegebenes Livebild."
-                status.setTextColor(0xFF94A3B8.toInt())
+                status.text = if(reconnectPending) "Verbindung verloren – prüfe neue Sitzung." else "Kein freigegebenes Livebild."
+                status.setTextColor(if(reconnectPending) 0xFFFF7070.toInt() else 0xFF94A3B8.toInt())
             }
             main.postDelayed(this,100)
         }
@@ -304,6 +307,7 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
         callbackPending.set(false)
         rechecking.set(false)
         wasDelayed = false
+        reconnectPending = true
         released = false
         releaseConfirmed = false
         closed.set(false)

@@ -49,7 +49,6 @@ def failure_reason(exc):
 
 
 def serve(config, args):
-    lab = RealLabProfile(args.seconds)
     bind, client = config["bind_address"], args.client_address
     networks = [ipaddress.ip_network(n) for n in
                 ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16")]
@@ -101,7 +100,14 @@ def serve_attempt(config, args, listener, budget):
             identity = authorize(conn.getpeercert(binary_form=True), config["allowed_clients"])
             if not budget.bind_peer(identity):
                 raise LabError("REAL_RECONNECT_IDENTITY_CHANGED")
-            check_route(bind, client, args.interface)
+            try:
+                check_route(bind, client, args.interface)
+            except LabError as exc:
+                if budget.count and str(exc) in TRANSIENT_CODES:
+                    raise ReconnectRequired(str(exc)) from None
+                raise
+            if budget.remaining() == 0:
+                raise LabError("REAL_RECONNECT_DEADLINE")
             print("D10c: mTLS, ALPN, Client-Pin bestätigt; lokaler SPS-Test", flush=True)
             profile, video_prime = probe_video_prime()
             audio_prime = probe_audio_prime()
@@ -148,9 +154,11 @@ def serve_attempt(config, args, listener, budget):
                     nonlocal last_route_check
                     try:
                         peer.tick()
-                    except LabError:
+                    except LabError as exc:
                         network_open.clear()
-                        raise LabError("REAL_PEER_TICK_FAILED") from None
+                        code = ("REAL_PEER_LOST" if str(exc) == "WebRTC-Verbindung fehlgeschlagen"
+                                else "REAL_PEER_TICK_FAILED")
+                        raise LabError(code) from None
                     network_open.check()
                     ice.observe(peer)
                     if not peer.connected():
@@ -183,6 +191,8 @@ def serve_attempt(config, args, listener, budget):
                         raise LabError("REAL_READY_PROFILE_MISMATCH_OR_INVALID") from None
                     raise
                 check_route(bind, client, args.interface)
+                if budget.remaining() == 0:
+                    raise LabError("REAL_RECONNECT_DEADLINE")
                 # Neue Encoder/PCM-Aufnahme erst nach authentifiziertem READY.
                 # Pipeline-Running-Time trennt sie dauerhaft vom Vorlauf PTS=0.
                 pts_offset = pipeline_running_time(peer)

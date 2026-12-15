@@ -7,6 +7,7 @@ import java.net.NoRouteToHostException
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.io.EOFException
+import java.security.cert.X509Certificate
 
 // Nur Labor: fester Gesamttest, maximal drei neue Sitzungen, keine Wiederbelebung
 // einer abgelaufenen Freigabe. Kein Fallback auf andere Adressen oder Identitäten.
@@ -21,14 +22,14 @@ internal class LabReconnectRun(
     private var measurementEnd: Long? = null
     private var outageEnd: Long? = null
     private var retries = 0
-    private var identity: Pair<LabIdentity,LabPeer>? = null
+    private data class Binding(val leaf: X509Certificate,val ca: X509Certificate,val clientId: String,val peer: LabPeer)
+    private var identity: Binding? = null
 
     @Synchronized fun bindIdentity(value: LabIdentity,peer: LabPeer) {
+        val current = Binding(value.leaf,value.ca,value.manifest.clientId,peer)
         val old = identity
-        if(old == null) identity = value to peer
-        else if(old.first.leaf != value.leaf || old.first.ca != value.ca ||
-            old.first.manifest.clientId != value.manifest.clientId || old.second != peer)
-            throw MediaPreparationException(MediaPrepIssue.IDENTITY)
+        if(old == null) identity = current
+        else if(old != current) throw MediaPreparationException(MediaPrepIssue.IDENTITY)
     }
 
     @Synchronized fun mediaStarted(): Long {
