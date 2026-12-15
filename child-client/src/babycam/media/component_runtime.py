@@ -2,15 +2,21 @@
 
 import json
 import logging
+from functools import partial
 from time import monotonic
 
 from babycam.media.audio_components import AudioComponents
+from babycam.media.d10b_alsa_clock import AlsaClockCapture
 from babycam.media.gst_opus import GstOpusPipeline, GstPreparation, prepare_gstreamer
 from babycam.media.ipc_server import IpcServer
 from babycam.media.ipc_v5_bridge import ComponentBridge
 from babycam.media.opus_components import OpusSlot
+from babycam.media.real_audio_diagnostics import DEFAULT_BUFFER_MS
+from babycam.media.real_media_sources import LAB_KEYFRAME_INTERVAL
+from babycam.media.runtime_encoded import RuntimeEncodedOutput
 from babycam.media.v5_encoder import V5EncoderSlot
 from babycam.media.video_components import VideoComponents
+from babycam.media.video_encoder import VideoEncoder
 
 LOG = logging.getLogger(__name__)
 
@@ -125,17 +131,44 @@ class ComponentRuntime:
         audio_factory=AudioComponents,
         opus_factory=GstOpusPipeline,
         opus_prepare=None,
+        encoded_output=False,
+        encoder_factory=None,
+        capture_factory=None,
     ):
         self.config = config
         self.bridge = ComponentBridge() if bridge is None else bridge
+        self.output = RuntimeEncodedOutput(self.bridge) if encoded_output else None
+        video_options = {}
+        audio_options = {}
+        if self.output is not None:
+            # Gleiche native Quellen wie D10c, aber je nur ein Besitzer für Analyse und Medien.
+            video_options["encoder_factory"] = encoder_factory or partial(
+                VideoEncoder,
+                trace_sensor_timestamps=True,
+                profile="constrained baseline",
+                keyframe_interval=LAB_KEYFRAME_INTERVAL,
+            )
+            audio_options = {
+                "source_factory": capture_factory or partial(
+                    AlsaClockCapture, buffer_ms=DEFAULT_BUFFER_MS
+                ),
+                "timed_capture": True,
+            }
+        elif encoder_factory is not None or capture_factory is not None:
+            raise ValueError("Kodierte Ausgabe für diese Quellen erforderlich")
         self.video = video_factory(
             config,
             slot_factory=lambda source, factory, clock: V5EncoderSlot(
-                source, factory, clock, self.bridge
+                source, factory, clock, self.bridge, output=self.output
             ),
+            **video_options,
         )
-        self.audio = audio_factory(config.sound, startup_timeout=config.startup_timeout)
-        self.opus = None if opus_factory is None else OpusSlot(self.bridge, opus_factory)
+        self.audio = audio_factory(
+            config.sound, startup_timeout=config.startup_timeout, **audio_options
+        )
+        self.opus = (
+            None if opus_factory is None else OpusSlot(self.bridge, opus_factory, output=self.output)
+        )
         if opus_prepare is None and opus_factory is GstOpusPipeline:
             opus_prepare = prepare_gstreamer
         self.preparation = (
@@ -231,6 +264,8 @@ class ComponentRuntime:
 
     def close(self):
         # Widerruf vor allen möglicherweise blockierenden nativen Operationen.
+        if self.output is not None:
+            self.output.close()
         self.bridge.disconnect()
         try:
             try:
