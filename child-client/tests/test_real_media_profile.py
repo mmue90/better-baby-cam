@@ -7,6 +7,7 @@ import pytest
 from babycam.media.real_media_profile import (
     REAL_ALPN,
     opus_packet_samples,
+    receiver_codec_preferences,
     sender_pipeline,
     sps_profile,
     validate_real_sdp,
@@ -112,3 +113,29 @@ def test_named_rtp_filters_are_directly_before_webrtc():
     assert 'capsfilter name=video_rtp caps="' in pipeline
     assert 'capsfilter name=audio_rtp caps="' in pipeline
     assert pipeline.count(" ! peer.") == 2
+
+
+def test_receiver_preferences_use_validated_offer_profile_and_order():
+    video, audio = receiver_codec_preferences(SDP, PROFILE)
+    assert "profile-level-id=(string)42e028" in video
+    assert "packetization-mode=(string)1" in video
+    assert "payload=(int)96" in video
+    assert "encoding-name=(string)OPUS" in audio
+    assert "payload=(int)97" in audio
+    header, video_section, audio_section = SDP.split("m=")
+    reversed_sdp = header + "m=" + audio_section + "m=" + video_section
+    assert receiver_codec_preferences(reversed_sdp, PROFILE) == (audio, video)
+
+
+@pytest.mark.parametrize(
+    "offer",
+    [
+        SDP.replace(";profile-level-id=42e028", ""),
+        SDP.replace("42e028", "42e01f"),
+        SDP.replace("42e028", "640028"),
+        SDP.replace("packetization-mode=1", "packetization-mode=0"),
+    ],
+)
+def test_receiver_preferences_never_accept_invalid_profile(offer):
+    with pytest.raises(LabError):
+        receiver_codec_preferences(offer, PROFILE)
