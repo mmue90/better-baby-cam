@@ -304,14 +304,20 @@ class Peer:
             chains = (
                 dict.fromkeys(
                     RECEIVER_CHAINS,
-                    "fakesink name=sink sync=false async=false signal-handoffs=true",
+                    "fakesink name=sink sync=false async=false signal-handoffs=false "
+                    "enable-last-sample=false",
                 )
                 if rtp_only
                 else RECEIVER_CHAINS
             )
             for media, chain in chains.items():
                 branch = self.gst.parse_bin_from_description(chain, True)
-                branch.get_by_name("sink").connect("handoff", self.handoff, media)
+                sink = branch.get_by_name("sink")
+                if rtp_only:
+                    if sink.find_property("stats") is None:
+                        raise LabError("RUNTIME_RECEIVER_STATS_UNAVAILABLE")
+                else:
+                    sink.connect("handoff", self.handoff, media)
                 self.pipeline.add(branch)
                 self.branches[media] = branch
             self.peer.connect("pad-added", self.pad_added)
@@ -349,6 +355,25 @@ class Peer:
         if ice.get_property("ice-tcp") or not ice.emit("add-local-ip-address", address):
             raise LabError("ICE-Adressbindung nicht bestätigt")
         return normalized
+
+    def rtp_counts(self):
+        # Nur RTP-only-Labor, im Besitzerthread vor Pipeline-NULL lesen.
+        # Keine Python-Callback-Ausführung pro empfangenem Paket erforderlich.
+        if not self.rtp_only or len(self.branches) != 2:
+            raise LabError("RUNTIME_RECEIVER_STATS_MODE")
+        counts = {}
+        for media, branch in self.branches.items():
+            stats = branch.get_by_name("sink").get_property("stats")
+            if stats is None or not stats.has_field("rendered") or not stats.has_field("dropped"):
+                raise LabError("RUNTIME_RECEIVER_STATS_UNAVAILABLE")
+            rendered, dropped = stats.get_value("rendered"), stats.get_value("dropped")
+            if type(rendered) is not int or rendered < self.counts[media]:
+                raise LabError("RUNTIME_RECEIVER_STATS_REGRESSION")
+            if type(dropped) is not int or dropped != 0:
+                raise LabError("RUNTIME_RECEIVER_SINK_DROP")
+            counts[media] = rendered
+        self.counts.update(counts)
+        return counts
 
     def handoff(self, sink, buffer, pad, media):
         with self.lock:
