@@ -1,5 +1,6 @@
 """Runtime-WebRTC-Vertrag ohne native Bibliotheken oder Medienhardware."""
 
+from threading import Event, current_thread
 from types import SimpleNamespace
 
 import pytest
@@ -280,3 +281,130 @@ def test_first_rtp_latency_sample_per_pts():
     clock.now = capture + MAX_AGE_NS + 1
     assert not auth.allowed("video", (100,))
     assert auth.latency_report()["video"]["first_rtp_samples"] == 1
+
+
+@pytest.fixture
+def threaded_adapter(monkeypatch):
+    clock, bridge, output = setup_output()
+    auth = RtpAuthorization(output, clock=lambda: clock.now)
+    gate = RealRtpGate(live_check=auth.allowed)
+    prime(gate)
+    video = Src(lambda buffer: None)
+    audio = Src(lambda buffer: None)
+    sources = {"video_encoded": video, "audio_encoded": audio}
+    peer = SimpleNamespace(
+        connected=lambda: True,
+        tick=lambda: None,
+        pipeline=SimpleNamespace(get_by_name=sources.get),
+        gst=SimpleNamespace(Buffer=Buffer, FlowReturn=SimpleNamespace(OK="ok")),
+    )
+    monkeypatch.setattr("babycam.media.runtime_webrtc.monotonic_ns", lambda: clock.now)
+    monkeypatch.setattr("babycam.media.runtime_webrtc.pipeline_running_time", lambda peer: 123)
+    monkeypatch.setattr(
+        "babycam.media.runtime_encoded.sample_clocks",
+        lambda: ClockBracket(clock.now, clock.now, clock.now),
+    )
+    adapter = RuntimeWebRtcOutput(output, peer, gate, auth, "42c028")
+    yield adapter, clock, bridge, video, audio
+    adapter.close()
+
+
+def offer_both(adapter, clock):
+    output = adapter.output
+    assert output.publish_video(1, PAIR, EncodedFrame(IDR, 0, True, clock.now), 0)
+    assert output.publish_audio(adapter.session, 1, PAIR, audio_packet(0), 0, clock.now, clock.now)
+
+
+def test_transport_workers_independent_of_blocked_native_video_and_owner(threaded_adapter):
+    adapter, clock, _, video, audio = threaded_adapter
+    entered, release, audio_sent = Event(), Event(), Event()
+    names = {}
+
+    def push_video(buffer):
+        names["video"] = current_thread().name
+        entered.set()
+        assert release.wait(5)
+
+    def push_audio(buffer):
+        names["audio"] = current_thread().name
+        assert adapter.gate.admit("audio", [packet("audio", buffer.pts)])
+        audio_sent.set()
+
+    video.push = push_video
+    audio.push = push_audio
+    adapter.activate()
+    offer_both(adapter, clock)
+    assert not entered.is_set() and not audio_sent.is_set()
+    adapter.start_workers()
+    try:
+        assert entered.wait(2)
+        # Kein Pump und kein Owner-Tick nötig, selbst wenn Video in push-buffer hängt.
+        assert audio_sent.wait(2)
+        adapter.check_workers()
+        assert names == {
+            "video": "babycam-video-transport",
+            "audio": "babycam-audio-transport",
+        }
+        with pytest.raises(LabError, match="RUNTIME_TRANSPORT_MIXED_MODE"):
+            adapter.pump()
+        with pytest.raises(LabError, match="RUNTIME_TRANSPORT_START"):
+            adapter.start_workers()
+    finally:
+        release.set()
+        adapter.close()
+    report = adapter.report()
+    assert report["submitted"] == {"video": 1, "audio": 1}
+    assert report["worker_errors"] == {"video": None, "audio": None}
+    assert report["workers_joined"]
+    assert report["transport_mode"] == "workers"
+    assert not adapter.gate.is_set()
+
+
+def test_worker_error_revokes_gate_and_is_visible_to_owner(threaded_adapter):
+    adapter, clock, _, video, _ = threaded_adapter
+
+    def fail(buffer):
+        raise RuntimeError("Nicht protokollierter nativer Fehlertext")
+
+    video.push = fail
+    adapter.activate()
+    offer_both(adapter, clock)
+    adapter.start_workers()
+    adapter.workers["video"].join(timeout=2)
+    assert not adapter.workers["video"].is_alive()
+    with pytest.raises(LabError, match="RUNTIME_TRANSPORT_WORKER_VIDEO"):
+        adapter.check_workers()
+    assert not adapter.gate.is_set()
+    adapter.close()
+    report = adapter.report()
+    assert report["worker_errors"]["video"] == "RUNTIME_TRANSPORT_WORKER_VIDEO"
+    assert report["workers_joined"]
+
+
+def test_worker_join_timeout_is_fail_closed(threaded_adapter, monkeypatch):
+    adapter, clock, _, video, _ = threaded_adapter
+    entered, release = Event(), Event()
+
+    def push(buffer):
+        entered.set()
+        assert release.wait(5)
+        # Ein schon begonnener nativer Push darf nach Widerruf nicht mehr durch das Gate.
+        assert not adapter.gate.admit("video", [packet(pts=buffer.pts)])
+
+    video.push = push
+    adapter.activate()
+    offer_both(adapter, clock)
+    adapter.start_workers()
+    try:
+        assert entered.wait(2)
+        monkeypatch.setattr("babycam.media.runtime_webrtc.WORKER_JOIN_SECONDS", 0.02)
+        with pytest.raises(LabError, match="RUNTIME_TRANSPORT_JOIN_TIMEOUT"):
+            adapter.close()
+        assert not adapter.gate.is_set()
+        assert not adapter.output.session_active(adapter.session)
+        assert not adapter.report()["workers_joined"]
+    finally:
+        release.set()
+        monkeypatch.setattr("babycam.media.runtime_webrtc.WORKER_JOIN_SECONDS", 2.0)
+        adapter.close()
+    assert adapter.report()["workers_joined"]
