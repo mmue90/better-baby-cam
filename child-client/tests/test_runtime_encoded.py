@@ -1,0 +1,297 @@
+"""D10c-Integration: lokale Gates und tatsächliche Worker mit Hardware-Doubles."""
+
+import time
+from functools import partial
+from time import monotonic_ns, sleep
+from types import SimpleNamespace
+
+import pytest
+from test_audio_components import Capture, Captures
+from test_audio_components import Detectors as VoxDetectors
+from test_component_runtime import connect, poll, wait
+from test_opus_components import Codec, Codecs, both_active, ready_both
+from test_video_components import Detectors as MotionDetectors
+from test_video_components import Devices, EncoderDouble
+
+from babycam.common.config import MediaConfig, SoundConfig
+from babycam.media.audio_components import AudioComponents
+from babycam.media.component_runtime import ComponentRuntime
+from babycam.media.d10b_clock import ClockBracket
+from babycam.media.gst_opus import FRAME_NS, EncodedOpusPacket, PacketInfo
+from babycam.media.pcm_handoff import BLOCK_BYTES, PcmBlock
+from babycam.media.runtime_encoded import (
+    LEASE_NS,
+    RuntimeEncodedOutput,
+    audio_unit,
+    video_unit,
+)
+from babycam.media.runtime_encoded_lab import LocalRuntimeSink
+from babycam.media.video_components import VideoComponents
+from babycam.media.video_encoder import EncodedFrame
+
+IDR = b"\x00\x00\x01\x67\x42\xc0\x28\x00\x00\x01\x68\x01\x00\x00\x01\x65\x01"
+DELTA = b"\x00\x00\x01\x41\x01"
+OPUS = b"\x98" + bytes(79)
+PAIR = (1, 1)
+
+
+class Bridge:
+    def __init__(self):
+        self.epoch = 1
+        self.grants = dict.fromkeys(("video", "audio"), PAIR)
+
+    def authorization(self, kind):
+        return self.epoch, self.grants[kind], None
+
+
+def setup_output():
+    clock = SimpleNamespace(now=1_000_000_000)
+    bridge = Bridge()
+    output = RuntimeEncodedOutput(bridge, clock=lambda: clock.now)
+    return clock, bridge, output
+
+
+def audio_packet(sequence, *, origin=7 * FRAME_NS):
+    return EncodedOpusPacket(
+        PacketInfo(sequence * FRAME_NS, FRAME_NS, len(OPUS)), origin, OPUS
+    )
+
+
+def offer_audio(output, session, clock, sequence, *, origin=1_000_000_000, epoch=1, gen=PAIR):
+    return output.publish_audio(
+        session, epoch, gen, audio_packet(sequence), sequence, origin, clock.now
+    )
+
+
+def test_d10b_video_bracket_and_d10c_audio_estimate(monkeypatch):
+    bracket = ClockBracket(1_000_000_000, 1_000_001_000, 1_000_000_010)
+    monkeypatch.setattr("babycam.media.runtime_encoded.sample_clocks", lambda: bracket)
+    frame = EncodedFrame(IDR, 123_000, True, 980_001_000)
+    video = video_unit(frame, 3)
+    assert video.clock_low_ns == 980_000_000
+    assert video.clock_high_ns == 980_000_010
+    assert video.capture_ns == 980_000_005
+    assert video.codec_pts_ns == 123_000_000
+    audio = audio_unit(audio_packet(2), 2, 970_000_000, 1_020_000_000)
+    assert audio.capture_ns == 1_010_000_000
+    assert audio.codec_pts_ns == 40_000_000
+    assert audio.clock_low_ns is None
+
+
+def test_pcm_capture_time_optional_but_not_partially_defined():
+    assert PcmBlock(1, 960, bytes(BLOCK_BYTES)).capture_ns is None
+    block = PcmBlock(1, 960, bytes(BLOCK_BYTES), 100, 200)
+    assert block.pts_ns == FRAME_NS
+    assert (block.capture_ns, block.received_ns) == (100, 200)
+    with pytest.raises(ValueError):
+        PcmBlock(1, 960, bytes(BLOCK_BYTES), 100)
+    with pytest.raises(ValueError):
+        PcmBlock(1, 960, bytes(BLOCK_BYTES), 200, 100)
+
+
+def test_no_session_no_output_and_no_pre_session_pcm():
+    clock, _, output = setup_output()
+    assert not offer_audio(output, None, clock, 0)
+    session = output.begin()
+    assert not offer_audio(output, session, clock, 0, origin=clock.now - 1)
+    assert offer_audio(output, session, clock, 0)
+    token, unit = output.take(session, "audio")
+    assert output.current(session, "audio", token, unit)
+    output.end(session)
+    assert not output.current(session, "audio", token, unit)
+    new_session = output.begin()
+    assert not offer_audio(output, session, clock, 0)
+    assert offer_audio(output, new_session, clock, 0)
+    output.close()
+    with pytest.raises(RuntimeError):
+        output.begin()
+
+
+def test_video_waits_for_idr_and_old_generation_retired(monkeypatch):
+    clock, bridge, output = setup_output()
+    session = output.begin()
+    clock.now += FRAME_NS
+    monkeypatch.setattr(
+        "babycam.media.runtime_encoded.sample_clocks",
+        lambda: ClockBracket(clock.now, clock.now, clock.now),
+    )
+    delta = EncodedFrame(DELTA, 0, False, clock.now)
+    assert not output.publish_video(1, PAIR, delta, 0)
+    clock.now += 40_000_000
+    keyframe = EncodedFrame(IDR, 40_000, True, clock.now)
+    assert output.publish_video(1, PAIR, keyframe, 1)
+    token, unit = output.take(session, "video")
+    assert output.current(session, "video", token, unit)
+    output.retire("video", 1, PAIR)
+    assert not output.current(session, "video", token, unit)
+    assert not output.publish_video(1, PAIR, keyframe, 1)
+    output.end(session)
+    session = output.begin()
+    assert not output.publish_video(1, PAIR, keyframe, 1)
+    bridge.grants["video"] = (1, 2)
+    clock.now += 40_000_000
+    keyframe = EncodedFrame(IDR, 0, True, clock.now)
+    assert output.publish_video(1, (1, 2), keyframe, 0)
+    output.retire("video", 1, PAIR)
+    assert output.take(session, "video") is not None
+
+
+def test_ipc_revoke_discards_pending_and_claimed_data():
+    clock, bridge, output = setup_output()
+    session = output.begin()
+    assert offer_audio(output, session, clock, 0)
+    clock.now += FRAME_NS
+    assert offer_audio(output, session, clock, 1)
+    token, unit = output.take(session, "audio")
+    bridge.grants["audio"] = None
+    assert output.take(session, "audio") is None
+    assert not output.current(session, "audio", token, unit)
+    bridge.epoch = 2
+    bridge.grants["audio"] = (1, 2)
+    assert not offer_audio(output, session, clock, 1)
+    assert offer_audio(output, session, clock, 1, epoch=2, gen=(1, 2))
+
+
+def test_expired_session_cannot_renew_or_deliver():
+    clock, _, output = setup_output()
+    session = output.begin()
+    assert offer_audio(output, session, clock, 0)
+    clock.now += LEASE_NS
+    assert not output.renew(session)
+    assert output.take(session, "audio") is None
+    assert output.report()["audio"]["queued"] == 0
+    assert output.begin() is not session
+
+
+def test_overflow_isolated_and_fault_count_survives_revocation(monkeypatch):
+    clock, bridge, output = setup_output()
+    session = output.begin()
+    for sequence in range(8):
+        clock.now = 1_000_000_000 + sequence * FRAME_NS
+        assert offer_audio(output, session, clock, sequence)
+    clock.now += FRAME_NS
+    assert not offer_audio(output, session, clock, 8)
+    assert output.take(session, "audio") is None
+    assert output.report()["audio"]["fault"] == "runtime_queue_overflow"
+    monkeypatch.setattr(
+        "babycam.media.runtime_encoded.sample_clocks",
+        lambda: ClockBracket(clock.now, clock.now, clock.now),
+    )
+    assert output.publish_video(1, PAIR, EncodedFrame(IDR, 0, True, clock.now), 0)
+    assert output.take(session, "video") is not None
+    bridge.grants["audio"] = None
+    report = output.report()["audio"]
+    assert report["fault"] is None
+    assert report["faults"] == 1
+    assert report["last_fault"] == "runtime_queue_overflow"
+
+
+def test_invalid_video_clock_does_not_invalidate_audio():
+    clock, _, output = setup_output()
+    session = output.begin()
+    assert not output.publish_video(1, PAIR, EncodedFrame(IDR, 0, True), 0)
+    assert output.report()["video"]["fault"] == "runtime_video_timing"
+    assert offer_audio(output, session, clock, 0)
+
+
+class TimedEncoder(EncoderDouble):
+    def read(self, timeout=0.05):
+        super().read(timeout)
+        sleep(0.03)
+        first = self.count == 1
+        return EncodedFrame(
+            IDR if first else DELTA,
+            (self.count - 1) * 40_000,
+            first,
+            time.clock_gettime_ns(time.CLOCK_BOOTTIME),
+        )
+
+
+class TimedCapture(Capture):
+    def read(self):
+        samples = super().read()
+        sleep(0.01)
+        now = monotonic_ns()
+        return samples, SimpleNamespace(
+            estimated_start_ns=now - FRAME_NS, received_ns=now
+        )
+
+
+class EncodedCodec(Codec):
+    def pull(self):
+        raise AssertionError("Im kodierten Pfad darf pull() nicht verwendet werden")
+
+    def pull_encoded(self):
+        info = super().pull()
+        if info is None:
+            return None
+        return EncodedOpusPacket(info, self.origin, OPUS)
+
+
+def test_component_runtime_delivers_both_and_revokes_video_independently():
+    devices, captures, codecs = Devices(), Captures(), Codecs()
+    motion, vox = MotionDetectors(), VoxDetectors()
+
+    def encoder_factory(camera):
+        instance = TimedEncoder(devices, camera)
+        devices.encoders.append(instance)
+        return instance
+
+    def capture_factory(device, channel):
+        instance = TimedCapture(captures)
+        captures.instances.append(instance)
+        return instance
+
+    runtime = ComponentRuntime(
+        MediaConfig(sound=SoundConfig(absolute_dbfs=-55)),
+        encoded_output=True,
+        encoder_factory=encoder_factory,
+        capture_factory=capture_factory,
+        video_factory=partial(
+            VideoComponents, camera_factory=devices.camera, detector_factory=motion
+        ),
+        audio_factory=partial(AudioComponents, detector_factory=vox),
+        opus_factory=lambda: EncodedCodec(codecs),
+    )
+    sink = LocalRuntimeSink(runtime.output)
+    try:
+        runtime.start()
+        sink.start()
+        poll(runtime, devices)
+        epoch = connect(runtime)
+        tokens = ready_both(runtime, devices, epoch)
+        both_active(runtime, devices, epoch, tokens)
+
+        def delivered(records):
+            runtime.bridge.exchange(epoch, tokens)
+            return all(
+                item["consumed"] >= 3 for item in runtime.output.report().values()
+            )
+
+        wait(runtime, devices, delivered)
+        runtime.bridge.exchange(epoch, (None, tokens[1]))
+        video_count = runtime.output.report()["video"]["accepted"]
+        audio_count = runtime.output.report()["audio"]["accepted"]
+
+        def video_off_audio_continues(records):
+            runtime.bridge.exchange(epoch, (None, tokens[1]))
+            return (
+                records["h264"]["state"] == "OFF"
+                and records["opus"]["state"] == "ACTIVE"
+                and runtime.output.report()["audio"]["accepted"] > audio_count
+            )
+
+        wait(runtime, devices, video_off_audio_continues)
+        report = runtime.output.report()
+        assert report["video"]["accepted"] == video_count
+        assert report["video"]["queued"] == 0
+        assert not any(item["faults"] for item in report.values())
+        assert devices.opened == captures.opened == 1
+        assert devices.encoder_started == codecs.started == 1
+    finally:
+        try:
+            sink.close()
+        finally:
+            runtime.close()
+    assert sink.passed()
+    assert devices.live == captures.live == codecs.live == 0
