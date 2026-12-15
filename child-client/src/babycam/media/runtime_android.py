@@ -147,6 +147,7 @@ class RuntimeAndroidSession:
             self.adapter = RuntimeWebRtcOutput(self.output, peer, self.gate, auth, profile)
             self.deadline = monotonic() + self.lab.media_limit
             self.adapter.activate()
+            self.adapter.start_workers()
             self.stage = "live"
             LOG.info("v5_android_ready profile=%d sps=%s", self.lab.seconds, profile)
             self._stream(peer, tokens, ice)
@@ -154,9 +155,10 @@ class RuntimeAndroidSession:
             # Niemals DONE aus diesem Thread; Hardware ist noch nicht freigegeben.
             if self.gate is not None:
                 self.gate.clear()
-            if self.adapter is not None:
-                self.adapter.close()
             try:
+                if self.adapter is not None:
+                    self.adapter.close()
+                # Bei Join-Timeout kein NULL parallel zu einem nativen Push.
                 if peer is not None:
                     ice.observe(peer, phase="revoked", final=True)
                     peer.close()
@@ -171,6 +173,8 @@ class RuntimeAndroidSession:
         self._check_output()
         if self.gate is not None:
             self.gate.check()
+        if self.adapter is not None:
+            self.adapter.check_worker_errors()
 
     def _stream(self, peer, tokens, ice):
         first = True
@@ -194,7 +198,7 @@ class RuntimeAndroidSession:
             if now >= next_route:
                 self.route_check()
                 next_route = now + 0.5
-            self.adapter.pump()
+            self.adapter.check_workers()
             ice.observe(peer)
             if now >= next_report:
                 cpu_now, wall_now = process_time(), monotonic()
