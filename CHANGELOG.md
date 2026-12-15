@@ -569,3 +569,5 @@ Künftige Änderungen mit Versionsnummer, Datum, betroffenen IDs und Migrationsh
 - Android-Runtime-Hardwaretest Schritt 1: unabhängige Worker und Join/Cleanup bestätigt, max Schleifenabstand 36,5/20,3 ms; Video-Retry-Altersfrist weiterhin überschritten (17 AUs/184 RTP, 77 Audio-RTP, Runner Exit 1). Schritt 1 funktional bestanden, kontinuierlicher Videodurchsatz offen. Befund dokumentiert; keine Laufzeitänderung.
 
 - D10c Android-Runtime: Schritt 2 ereignisgesteuerte Producer-Weckung getrennter Transportworker bei leer->nicht leer (Condition unter Queue-Lock); 100-ms-Leerlauf-Fallback, unveränderter 5-ms-Kapazitätsretry, Stop/Sessionende weckt beide. Neue Warte-/Retrydiagnose und Thread-Regressionen, keine Änderung der Sicherheits-/Queue-/Zeitstempelgrenzen. Native Android-Prüfung offen.
+
+- Android-Runtime-Hardwaretest Schritt 2: Producer-Weckung und sicherer Join bestätigt (idle_data_ready 5/15); Video weiterhin runtime_appsrc_full nach ca. 0,49 s (6 AUs/60 RTP/2 dekodierte Frames), Audio 20 RTP ohne Output-Fault. Runner Exit 1, Core Exit 0. Stufendiagnose und RTP-/IPC-Autorisierungsprofilierung als nächster Schritt vorgeschlagen, keine Laufzeitänderung.
