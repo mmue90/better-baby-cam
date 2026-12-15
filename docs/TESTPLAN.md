@@ -246,3 +246,8 @@ R08/R20, T08/T17 und entsprechende App-Prüfungen: mit monotone FakeClock und sp
 D9e: gezielte 30-min-Regression mit vorhandenem D9c-Runner und manueller Ereigniszeit-/Positionsnotiz; Details CHILD_CAMERA_D9.md. Bekannte Stoppabweichung separat dokumentieren, keine Lockerung von Test-/Laufzeitgrenzen. D9d zurückgestellt, T18 entfällt.
 
 09.12.2026: D9e 30-min-Regression vollständig gelaufen, 16 vollständige AV-Zyklen plus Abschlusszyklus, keine Prozess-/Komponenten-Recovery oder Pufferfehler, fünf bekannte kurze DEGRADED/STOPPING-Abweichungen (Runner Exit 1). Strikt teilweise bestanden, gemäß D9d-Rückstellung ausreichend zur Prototypfortsetzung; lokale Entwicklung vorläufig abgeschlossen, WebRTC-Laboranbindung als nächster Schritt. Bildqualität/Empfindlichkeit, isolierte VOX-Regressionsabdeckung, Stopp-Ereignisrandfall, Alarmregel, Netz-/Sicherheits-/Langzeitabnahme offen. Siehe CHILD_CAMERA_D9.md. Keine Produktfreigabe.
+
+
+## Ergänzung 15.12.2026 – D10c Encoder-Runtime (Teilprüfungen T07/T08/T17/T19)
+
+Neue Unit-/Worker-Integrationstests für D10b-Zeitintervall, PCM-Zeitmetadaten, D10c-Opus-Anker, fehlende Zeitstempel, Session-/IPC-/Generationswiderruf, Ablauf der Lease, unabhängigen Queueüberlauf und lokale Erkennung bei Medienwiderruf. Keine neuen Abnahme-IDs. Pi: begrenzter lokaler IPC-v5-Opt-in-Test, Bewegung/Geräusch, Ruhe/Nachlauf, erneuter Zyklus und Cleanup; beide kodierten Pfade müssen tatsächlich Daten geliefert haben, keine Ausgabefehler. Siehe CHILD_WEBRTC_D10.md. Netzwerk, physische AV-Synchronität und produktive R20/R21-Abnahme bleiben offen. Keine Hardwareprüfung ausgeführt.
