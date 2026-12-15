@@ -265,3 +265,7 @@ Neue Softwaretests: begrenzte kontinuierliche Core-Freigabe mit OFF-Ack/Permissi
 ### Ergänzung 15.12.2026 – D10c getrennte Transportworker
 
 Neue Regressionen mit echten Workerthreads und GStreamer-Doubles: blockierter Video-push-buffer bei weiterhin möglicher Audioübergabe und separater Owner-Prüfung; erneuter Start/Mischbetrieb abgelehnt; Worker-Ausnahme widerruft Gate; Join-Timeout verweigert RTP und verhindert paralleles Pipeline-NULL. Wiederholung des 15-s-Android-Vergleichs nach CI, gleicher Runner/Alpha 28, zusätzliche Abnahmefelder transport_mode=workers, worker_errors null/null, workers_joined=true, keine Video-/Audio-Faults, kontinuierliche Wiedergabe und regulärer STOP/DONE. Keine weiteren Loopback-Hardwaretests. Native Prüfung offen.
+
+### Ergänzung 15.12.2026 – D10c Producer-Weckung
+
+Regressionen: Angebot vor und während Wait, nur betroffenen Track beim Übergang leer->nicht leer benachrichtigen, Sessionende/Close/Stop/Leaseablauf wecken, alte Sitzung nicht mit neuer Queue verwechseln, IPC-Widerruf trotz Weckung, echte getrennte Worker mit Doubles ohne Fallback-Timeout, Kapazitätsretry ohne neues Angebot. Nach CI Android-15-s-Vergleich wie bisher, worker_wait_mode=event, idle_data_ready bei Leerlauf, keine Output-Faults/Workerfehler, Join/Cleanup und DONE, Pi-/Android-Logs. Keine neue Loopback-Hardwareprüfung. Native Durchsatzwirkung offen.
