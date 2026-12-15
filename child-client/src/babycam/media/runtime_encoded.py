@@ -289,18 +289,16 @@ class RuntimeEncodedOutput:
         Queue-Prädikat und Benachrichtigung unter demselben Schloss verhindern
         verlorene Weckrufe zwischen leerem take und Beginn des Wartens.
         """
-        with self.available[kind]:
-            def ready():
-                return (
-                    stop.is_set()
-                    or session is not self.session
-                    or bool(self.paths[kind].queue)
-                )
+        if session is None:
+            return False
 
+        def ready():
+            return stop.is_set() or session is not self.session or bool(self.paths[kind].queue)
+
+        with self.available[kind]:
             self.available[kind].wait_for(ready, timeout=timeout)
             return (
                 not stop.is_set()
-                and session is not None
                 and session is self.session
                 and bool(self.paths[kind].queue)
             )
