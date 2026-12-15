@@ -337,7 +337,8 @@ class Peer:
 
     def handoff(self, sink, buffer, pad, media):
         with self.lock:
-            self.counts[media] += 1 if self.rtp_only or media == "video" else buffer.get_size() // 2
+            count = 1 if self.rtp_only or media == "video" else buffer.get_size() // 2
+            self.counts[media] += count
 
     def pad_added(self, element, pad):
         stage = "direction"
