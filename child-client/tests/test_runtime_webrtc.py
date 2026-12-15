@@ -446,3 +446,28 @@ def test_idle_workers_wake_on_producer_without_polling(threaded_adapter, monkeyp
     for track in report["transport"].values():
         assert track["idle_data_ready"] == 1
         assert track["capacity_retry_sleeps"] == 0
+
+
+def test_pending_capacity_retry_does_not_need_another_producer_wake(threaded_adapter, monkeypatch):
+    adapter, clock, _, video, _ = threaded_adapter
+    sent = Event()
+    levels = iter((4, 0))
+
+    def level(name):
+        return next(levels, 0) if name == "current-level-buffers" else 0
+
+    monkeypatch.setattr("babycam.media.runtime_webrtc.WORKER_IDLE_SECONDS", 10)
+    video.get_property = level
+    video.push = lambda buffer: sent.set()
+    adapter.activate()
+    assert adapter.output.publish_video(1, PAIR, EncodedFrame(IDR, 0, True, clock.now), 0)
+    adapter.start_workers()
+    try:
+        # Kein zweites Angebot: die ausstehende AU benötigt nur native Kapazität.
+        assert sent.wait(2)
+    finally:
+        adapter.close()
+    report = adapter.report()
+    assert report["submitted"]["video"] == 1
+    assert report["transport"]["video"]["capacity_retry_sleeps"] == 1
+    assert report["output"]["video"]["faults"] == 0
