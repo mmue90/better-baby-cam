@@ -46,9 +46,13 @@ def after_cleanup(retry, source_clean, pipeline_clean, gate_clean):
 class ReconnectBudget:
     def __init__(self, *, clock=monotonic):
         self.clock = clock
+        self.origin = clock()
         self.peer = None
         self.count = 0
         self.until = None
+
+    def elapsed(self):
+        return self.clock() - self.origin
 
     def bind_peer(self, identity):
         # ID UND SPKI-Pin, nicht nur IP oder irgendein anderer Allowlist-Eintrag.

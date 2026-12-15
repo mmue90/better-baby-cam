@@ -62,6 +62,7 @@ def serve(config, args):
             remaining = budget.remaining()
             listener.settimeout(60 if remaining is None else max(0.001, remaining))
             print(f"D10c SESSION attempt={budget.count + 1}", flush=True)
+            print(f"D10c RUN attempt_start_s={budget.elapsed():.3f}", flush=True)
             try:
                 serve_attempt(config, args, listener, budget)
                 return budget.count

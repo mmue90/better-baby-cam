@@ -14,6 +14,7 @@ internal const val MEDIA_LAB_ALPN = "babycam-media-lab/1"
 // /3: Mehrere vollständig neu authentifizierte Sitzungen pro explizitem Labortest.
 internal const val REAL_MEDIA_LAB_ALPN = "babycam-real-media-lab/3"
 private const val LIMIT = 65536
+internal class MediaSignalingEof : IllegalArgumentException("SIGNALING_EOF")
 
 // Feste Diagnosecodes statt roher SDP-Zeilen oder nativer Fehlermeldungen.
 internal enum class SdpIssue {
@@ -89,7 +90,7 @@ internal object MediaLabSignaling {
         while (buffer.size() < LIMIT) {
             check()
             val n = input.read()
-            if(n < 0) throw java.io.EOFException()
+            if(n < 0) throw MediaSignalingEof()
             if (n == 10) return decode(buffer.toByteArray(),kind)
             buffer.write(n)
         }

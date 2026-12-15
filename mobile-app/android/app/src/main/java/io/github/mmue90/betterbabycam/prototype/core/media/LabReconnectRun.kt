@@ -20,7 +20,9 @@ internal class LabReconnectRun(
     overallMs: Long,
 ) {
     private val duration = durationMs
-    private val absoluteEnd = clock()+overallMs
+    private val origin = clock()
+    private val absoluteEnd = origin+overallMs
+    fun elapsedMs(): Long = clock()-origin
     @Volatile private var stopped = false
     private var measurementEnd: Long? = null
     private var outageEnd: Long? = null
@@ -79,7 +81,7 @@ internal fun reconnectMedia(issue: MediaStatsIssue?): Boolean = issue in setOf(
 
 internal fun reconnectIo(error: Throwable,authenticated: Boolean): Boolean =
     error is ConnectException || error is NoRouteToHostException || error is SocketTimeoutException ||
-        (authenticated && (error is EOFException || error is SocketException))
+        (authenticated && (error is EOFException || error is MediaSignalingEof || error is SocketException))
 
 // Sicherheits-/Protokollfehler haben Vorrang vor einem gleichzeitig ausgelösten Wächter.
 internal fun reconnectForbidden(error: Throwable): Boolean = when(error) {

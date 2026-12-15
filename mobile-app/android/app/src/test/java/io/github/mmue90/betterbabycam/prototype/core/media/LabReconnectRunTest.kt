@@ -43,6 +43,8 @@ class LabReconnectRunTest {
     @Test fun authProtocolAndUnsafeMediaFailuresDoNotRetry() {
         assertTrue(reconnectIo(ConnectException(),false))
         assertTrue(reconnectIo(EOFException(),true))
+        assertTrue(reconnectIo(MediaSignalingEof(),true))
+        assertFalse(reconnectIo(MediaSignalingEof(),false))
         assertFalse(reconnectIo(SSLHandshakeException("bad certificate"),true))
         assertTrue(reconnectForbidden(SSLHandshakeException("bad certificate")))
         assertTrue(reconnectForbidden(MediaSdpException(SdpIssue.FINGERPRINT)))

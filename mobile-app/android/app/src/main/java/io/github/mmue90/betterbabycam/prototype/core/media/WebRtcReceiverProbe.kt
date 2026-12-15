@@ -107,6 +107,7 @@ internal object WebRtcReceiverProbe {
             try {
                 initialize(context.applicationContext)
                 while(true) {
+                    val attemptStart = plan?.elapsedMs()
                     var nativeCleanupConfirmed = true
                     var transientPreparation = false
                     try {
@@ -126,8 +127,9 @@ internal object WebRtcReceiverProbe {
                         transientPreparation = reconnectPreparation(e.issue)
                         reusable = initialized
                     } catch(e: Exception) {
-                        result = "$stage: Vorbereitung fehlgeschlagen [UNKNOWN] (${e.javaClass.simpleName}). WLAN und Laboridentität prüfen."
-                        reusable = initialized
+                        nativeCleanupConfirmed = false
+                        reusable = false
+                        result = "$stage: Vorbereitung fehlgeschlagen [UNKNOWN] (${e.javaClass.simpleName}). App neu starten."
                     } catch(_: LinkageError) {
                         nativeCleanupConfirmed = false
                         reusable = false
@@ -143,7 +145,10 @@ internal object WebRtcReceiverProbe {
                         }
                         report.finish(result)
                         if(realMedia) report.runtime.event("lab_session_finished")
-                        attempts.add(report.text())
+                        val timing = attemptStart?.let {
+                            "D10c RUN attempt_start_ms=$it attempt_end_ms=${plan.elapsedMs()}\n"
+                        }.orEmpty()
+                        attempts.add(timing + report.text())
                     }
                     val delay = if(reusable && nativeCleanupConfirmed)
                         plan?.schedule(receiver.retryableFailure || transientPreparation) else null
