@@ -168,3 +168,8 @@ Android-Identitätsupdate (10.12.2026): unveränderter V1-Speichervertrag, Altbe
 ### D10c – Encoderanbindung im bestehenden Medienprozess (15.12.2026)
 
 Opt-in `ComponentRuntime(encoded_output=True)`: Kamera → H.264-Hardwareencoder → EncoderSession und ALSA → gemeinsamer Capture-Worker → VOX/OpusWorker. Beide kodierten Ausgaben → `RuntimeEncodedOutput` innerhalb von babycam-media; je Pfad IPC-Epoch/Generation plus lokale Sitzungslease, begrenzte RAM-Queues, gemeinsame MONOTONIC-Zeitbasis (Video SensorTimestamp, Audio ALSA-Schätzung), kein zweiter Hardwarebesitzer. Die lokale Prüfsenke zählt und verwirft, kein Netzwerk. Standard-IPC-v5 bleibt unverändert. Sitzungsauthentifizierung/Signaling, appsrc/RTP-Gate, Status für getrennte Ausgabeprobleme, unabhängige Elternclient-Alarme und Mehrfachsitzungen folgen; keine Produktfreigabe. Details: [CHILD_WEBRTC_D10.md](CHILD_WEBRTC_D10.md).
+
+
+### D10c – Runtime-WebRTC-Adapter (15.12.2026)
+
+Implementiert im Aufgabenbranch: bestehende Encoder → RuntimeEncodedOutput → RuntimeWebRtcOutput → D10c-appsrc/Payloader → RealRtpGate (zusätzlich PTS-gebundene Generation/Freigabe) → Peer/webrtcbin. Vorlauf aus demselben Encoderpfad, gemeinsame monotone Live-PTS über Ereigniszyklen, kein weiterer Hardwarebesitzer. Lokaler RTP-only-Empfänger per 127.0.0.1 und direkter In-Process-SDP-Übergabe; keine externe Sitzung. Keine Änderungen am IPC-v5-Wire-Vertrag oder Android-ALPN. Native Prüfung, authentifizierte externe Sitzungssteuerung, Alarm-/Status- und Mehrfachsitzungsintegration offen. Siehe CHILD_WEBRTC_D10.md.
