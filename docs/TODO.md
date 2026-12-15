@@ -244,3 +244,5 @@ T36/T39/T44 (10.12.2026): Alpha 5 veröffentlicht, vollständige Emulator-Update
 
 
 15.12.2026 – D10c: authentifizierter Android-Runtime-Einmalvergleich implementiert (PR #86): vorhandene PKI/ALPN/Alpha-28, Core als Subprozess, lokaler Prime, RuntimeWebRtcOutput, konkrete IPC-Generationen und Alive-Lease. CI und native 15-/60-s-Prüfung offen, anschließend STOP-/Verlust-/READY-/Autorisierungsfälle. Kontinuierlicher Vergleich noch kein ereignisgesteuerter Empfang und keine R20/R21-/Alarmabnahme. Produkt-Sitzungsbesitzer in Core/Status ohne RTP folgen. Keine weiteren Loopback-Hardwaretests.
+
+15.12.2026 – D10c Rückstauregression: Schritt 1 separate Video-/Audio-appsrc-Worker im Android-Vergleich implementiert, bestehende 5-ms-Abfrage und Autorisierung unverändert. Native 15-s-Wiederholung offen; Schritt 2 Producer-Weckung und gegebenenfalls Gate-/IPC-Optimierung separat. Keine Produktabnahme.
