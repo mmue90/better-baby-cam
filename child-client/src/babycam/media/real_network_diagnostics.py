@@ -312,7 +312,11 @@ class NetworkDiagnostics:
                     self._append_locked(
                         self.clock(),
                         "wifi",
-                        {**row, "ap_changes": self.ap_changes, "transitions": self.wifi_transitions},
+                        {
+                            **row,
+                            "ap_changes": self.ap_changes,
+                            "transitions": self.wifi_transitions,
+                        },
                     )
             except Exception:
                 self.record("wifi", {"status": "unavailable"})
@@ -414,7 +418,8 @@ class NetworkDiagnostics:
                     for worker in (self.worker, self.event_worker)
                 )
                 self.output(
-                    "D10c NETWORK_TAIL  + json.dumps(self.final_report, separators=(",", ":")),
+                    "D10c NETWORK_TAIL "
+                    + json.dumps(self.final_report, separators=(",", ":")),
                     flush=True,
                 )
         except Exception:
