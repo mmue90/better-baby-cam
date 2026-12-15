@@ -312,7 +312,7 @@ class RuntimeWebRtcOutput:
                     self.worker_gaps[kind] = max(self.worker_gaps[kind], now - last)
                 last = now
                 progress = self._step_track(kind)
-                if progress or self.pending[kind] is not None:
+                if progress:
                     self._snapshot_track(kind)
                 if not progress:
                     metrics = self.metrics[kind]
