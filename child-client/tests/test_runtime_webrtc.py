@@ -1,0 +1,161 @@
+"""Runtime-WebRTC-Vertrag ohne native Bibliotheken oder Medienhardware."""
+
+from types import SimpleNamespace
+
+import pytest
+from test_real_rtp_gate import packet, prime
+from test_runtime_encoded import PAIR, audio_packet, setup_output
+
+from babycam.media.encoded_handoff import MAX_AGE_NS
+from babycam.media.gst_opus import FRAME_NS
+from babycam.media.real_rtp_gate import RealRtpGate
+from babycam.media.runtime_webrtc import RtpAuthorization, RuntimeWebRtcOutput
+from babycam.media.runtime_webrtc_lab import loopback_sdp
+from babycam.media.webrtc_lab import LabError
+
+
+def test_rtp_gate_rechecks_grant_after_appsrc():
+    clock, bridge, output = setup_output()
+    session = output.begin()
+    auth = RtpAuthorization(output)
+    auth.bind(session)
+    gate = RealRtpGate(live_check=auth.allowed)
+    prime(gate)
+    gate.open(100)
+    auth.register("video", 100, (1, PAIR), clock.now)
+    auth.register("audio", 101, (1, PAIR), clock.now)
+    assert gate.admit("video", [packet(pts=100, marker=False), packet(pts=100)])
+    bridge.grants["video"] = None
+    assert not gate.admit("video", [packet(pts=100)])
+    assert gate.admit("audio", [packet("audio", 101)])
+    bridge.grants["video"] = (1, 2)
+    auth.register("video", 200, (1, (1, 2)), clock.now)
+    assert gate.admit("video", [packet(pts=200)])
+    assert not gate.admit("video", [packet(pts=100), packet(pts=200)])
+    assert gate.report()["live_packets_discarded"]["video"] == 3
+    assert output.report()["video"]["fault"] == "runtime_rtp_discard"
+
+
+def test_rtp_stale_packet_latches_only_affected_path():
+    clock, _, output = setup_output()
+    session = output.begin()
+    auth = RtpAuthorization(output)
+    auth.bind(session)
+    auth.register("audio", 100, (1, PAIR), clock.now)
+    clock.now += MAX_AGE_NS + 1
+    assert not auth.allowed("audio", (100,))
+    assert output.report()["audio"]["fault"] == "runtime_rtp_discard"
+    assert output.report()["video"]["fault"] is None
+
+
+def test_rtp_old_session_and_unknown_pts_never_authorized():
+    clock, _, output = setup_output()
+    session = output.begin()
+    auth = RtpAuthorization(output)
+    auth.bind(session)
+    auth.register("video", 100, (1, PAIR), clock.now)
+    output.end(session)
+    output.begin()
+    assert not auth.allowed("video", (100,))
+    with pytest.raises(LabError, match="RUNTIME_RTP_UNKNOWN_PTS"):
+        auth.allowed("video", (999,))
+
+
+class Buffer:
+    def __init__(self):
+        self.pts = self.dts = self.duration = None
+
+    @staticmethod
+    def new_allocate(*args):
+        return Buffer()
+
+    def fill(self, offset, data):
+        return len(data)
+
+    def set_flags(self, flags):
+        pass
+
+
+class Src:
+    def __init__(self, push):
+        self.push = push
+
+    def get_property(self, name):
+        return 0
+
+    def emit(self, name, buffer):
+        assert name == "push-buffer"
+        self.push(buffer)
+        return "ok"
+
+
+def test_adapter_common_pts_and_resume(monkeypatch):
+    clock, bridge, output = setup_output()
+    auth = RtpAuthorization(output)
+    gate = RealRtpGate(live_check=auth.allowed)
+    prime(gate)
+    pushed = []
+
+    def push(buffer):
+        pushed.append(buffer.pts)
+        assert gate.admit("audio", [packet("audio", buffer.pts)])
+
+    src = Src(push)
+    peer = SimpleNamespace(
+        connected=lambda: True,
+        tick=lambda: None,
+        pipeline=SimpleNamespace(get_by_name=lambda name: src),
+        gst=SimpleNamespace(Buffer=Buffer, FlowReturn=SimpleNamespace(OK="ok")),
+    )
+    monkeypatch.setattr("babycam.media.runtime_webrtc.monotonic_ns", lambda: clock.now)
+    monkeypatch.setattr("babycam.media.runtime_webrtc.pipeline_running_time", lambda peer: 123)
+    monkeypatch.setattr("babycam.media.real_backpressure.monotonic_ns", lambda: clock.now)
+    # Der Default-Parameter von wait_capacity bindet die echte Uhr. Für den
+    # FakeClock-Test explizit die gemeinsame Uhr übergeben.
+    from babycam.media.real_backpressure import wait_capacity
+
+    monkeypatch.setattr(
+        "babycam.media.runtime_webrtc.wait_capacity",
+        lambda *args: wait_capacity(*args, clock=lambda: clock.now),
+    )
+    adapter = RuntimeWebRtcOutput(output, peer, gate, auth, "42c028")
+    adapter.activate()
+    session = adapter.session
+    origin = clock.now
+    assert output.publish_audio(session, 1, PAIR, audio_packet(0), 0, origin, clock.now)
+    adapter.pump()
+    assert pushed == [123]
+    bridge.grants["audio"] = None
+    adapter.pump()
+    clock.now += 3 * FRAME_NS
+    bridge.grants["audio"] = (1, 2)
+    assert output.publish_audio(
+        session, 1, (1, 2), audio_packet(0), 0, clock.now, clock.now
+    )
+    adapter.pump()
+    assert pushed == [123, 123 + 3 * FRAME_NS]
+    assert adapter.report()["generations"]["audio"] == 2
+    assert not gate.admit("audio", [packet("audio", 123)])
+    adapter.close()
+    assert not gate.admit("audio", [packet("audio", pushed[-1])])
+
+
+def sdp(address):
+    fingerprint = ":".join(["AB"] * 32)
+    return (
+        "v=0\r\n"
+        "m=video 5000 UDP/TLS/RTP/SAVPF 96\r\n"
+        f"a=fingerprint:sha-256 {fingerprint}\r\n"
+        f"a=candidate:1 1 UDP 123 {address} 5000 typ host\r\n"
+        "a=sendonly\r\n"
+        "m=audio 5000 UDP/TLS/RTP/SAVPF 97\r\n"
+        "a=sendonly\r\n"
+    )
+
+
+def test_loopback_rejects_nonlocal_candidates_and_wrong_direction():
+    assert loopback_sdp(sdp("127.0.0.1"), "sendonly")
+    with pytest.raises(LabError, match="RUNTIME_LOOPBACK_CANDIDATE"):
+        loopback_sdp(sdp("192.168.1.1"), "sendonly")
+    with pytest.raises(LabError, match="RUNTIME_LOOPBACK_DIRECTION"):
+        loopback_sdp(sdp("127.0.0.1"), "recvonly")
