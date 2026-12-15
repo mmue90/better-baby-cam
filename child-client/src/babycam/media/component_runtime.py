@@ -14,6 +14,7 @@ from babycam.media.opus_components import OpusSlot
 from babycam.media.real_audio_diagnostics import DEFAULT_BUFFER_MS
 from babycam.media.real_media_sources import LAB_KEYFRAME_INTERVAL
 from babycam.media.runtime_encoded import RuntimeEncodedOutput
+from babycam.media.runtime_encoded_lab import LocalRuntimeSink
 from babycam.media.v5_encoder import V5EncoderSlot
 from babycam.media.video_components import VideoComponents
 from babycam.media.video_encoder import VideoEncoder
@@ -149,9 +150,8 @@ class ComponentRuntime:
                 keyframe_interval=LAB_KEYFRAME_INTERVAL,
             )
             audio_options = {
-                "source_factory": capture_factory or partial(
-                    AlsaClockCapture, buffer_ms=DEFAULT_BUFFER_MS
-                ),
+                "source_factory": capture_factory
+                or partial(AlsaClockCapture, buffer_ms=DEFAULT_BUFFER_MS),
                 "timed_capture": True,
             }
         elif encoder_factory is not None or capture_factory is not None:
@@ -284,15 +284,22 @@ class ComponentRuntime:
                         self.preparation.close()
 
 
-def run_components(config, stop, duration=None, *, ipc_socket, lab_fault=None):
+def run_components(
+    config, stop, duration=None, *, ipc_socket, lab_fault=None, encoded_lab=False
+):
+    if encoded_lab and lab_fault is not None:
+        raise ValueError("Kodierter Labortest ohne Fehlerinjektion erforderlich")
     fault = None
     if lab_fault is not None:
         from babycam.media.lab_fault import LabFault
 
         fault = LabFault(lab_fault)
     runtime = ComponentRuntime(
-        config, opus_prepare=fault.prepare if lab_fault == "preparation" else None
+        config,
+        opus_prepare=fault.prepare if lab_fault == "preparation" else None,
+        encoded_output=encoded_lab,
     )
+    sink = LocalRuntimeSink(runtime.output) if encoded_lab else None
     server = IpcServer(ipc_socket, runtime.bridge)
     deadline = None if duration is None else monotonic() + duration
     previous = None
@@ -304,6 +311,8 @@ def run_components(config, stop, duration=None, *, ipc_socket, lab_fault=None):
         if stop.is_set() or (deadline is not None and monotonic() >= deadline):
             return 1
         runtime.poll()
+        if sink is not None:
+            sink.start()
         server.start()
         while not stop.is_set() and (deadline is None or monotonic() < deadline):
             if server.failed.is_set():
@@ -333,11 +342,19 @@ def run_components(config, stop, duration=None, *, ipc_socket, lab_fault=None):
     finally:
         server.revoke()
         try:
-            runtime.close()
-            LOG.info("v5_cleanup worker_finished=true cleanup_safe=true")
+            if sink is not None:
+                sink.close()
         finally:
-            server.close()
+            try:
+                runtime.close()
+                LOG.info("v5_cleanup worker_finished=true cleanup_safe=true")
+            finally:
+                server.close()
     if fault is not None and not fault.injected:
         LOG.error("lab_v5_fault_not_injected target=%s", fault.target)
         return 2
+    if sink is not None:
+        LOG.info("v5_encoded_result %s", json.dumps(sink.report(), separators=(",", ":")))
+        if not sink.passed():
+            return 1
     return int(runtime.failure_seen or (fault is not None and fault.injected))
