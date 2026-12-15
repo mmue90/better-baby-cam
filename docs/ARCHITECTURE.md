@@ -163,3 +163,8 @@ Android 09.12.2026: Navigation/Präsentation und vom MonitoringService geführte
 A3b (10.12.2026): expliziter Einmal-Sender im Simulator-Labor verwendet ausschließlich D10a-Synthesepipeline. Direkte TLS-1.3-Verbindung mit Labor-PKI/ALPN und SDP-Offer/Answer, separates natives UDP-Host-ICE/DTLS-SRTP; Android MediaLabReceiver zählt Frames und Opus-Fortschritt. Kein IPC-/Produkt-Wire-Wechsel. Routenbegrenzung und Grenzen siehe [ANDROID_A3B_MEDIA_LAB.md](ANDROID_A3B_MEDIA_LAB.md).
 
 Android-Identitätsupdate (10.12.2026): unveränderter V1-Speichervertrag, Altbestandsprüfung vor Ersteinrichtung, redigierte Fehlerkategorien und nicht geheime Diagnosemarkierung; kein automatischer Schlüssel-/Dateiersatz. Echte Android-Emulator-Update-Regression mit altem Alpha-4-Code und neuem Build. [ANDROID_LAB_IDENTITY.md](ANDROID_LAB_IDENTITY.md).
+
+
+### D10c – Encoderanbindung im bestehenden Medienprozess (15.12.2026)
+
+Opt-in `ComponentRuntime(encoded_output=True)`: Kamera → H.264-Hardwareencoder → EncoderSession und ALSA → gemeinsamer Capture-Worker → VOX/OpusWorker. Beide kodierten Ausgaben → `RuntimeEncodedOutput` innerhalb von babycam-media; je Pfad IPC-Epoch/Generation plus lokale Sitzungslease, begrenzte RAM-Queues, gemeinsame MONOTONIC-Zeitbasis (Video SensorTimestamp, Audio ALSA-Schätzung), kein zweiter Hardwarebesitzer. Die lokale Prüfsenke zählt und verwirft, kein Netzwerk. Standard-IPC-v5 bleibt unverändert. Sitzungsauthentifizierung/Signaling, appsrc/RTP-Gate, Status für getrennte Ausgabeprobleme, unabhängige Elternclient-Alarme und Mehrfachsitzungen folgen; keine Produktfreigabe. Details: [CHILD_WEBRTC_D10.md](CHILD_WEBRTC_D10.md).
