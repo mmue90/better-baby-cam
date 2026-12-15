@@ -1,0 +1,293 @@
+"""D10c-Runtime-Android: Freigabe und Cleanup ohne Hardware-/GStreamer-Doubles mit Netz."""
+
+from threading import Event
+from types import SimpleNamespace
+
+import pytest
+from test_real_rtp_gate import prime
+from test_runtime_encoded import PAIR, setup_output
+
+from babycam.media import runtime_android as android
+from babycam.media import runtime_android_host as host
+from babycam.media.real_lab_profile import RealLabProfile
+from babycam.media.runtime_webrtc import RtpAuthorization
+from babycam.media.webrtc_lab import LabError
+
+TOKENS = dict.fromkeys(("video", "audio"), (1, PAIR))
+
+
+@pytest.fixture
+def session_setup(monkeypatch):
+    events = []
+    state = SimpleNamespace(
+        grants=(1, PAIR, PAIR, "CONNECTED"), lease=True, ready_error=False, command_error=None
+    )
+    output = SimpleNamespace(
+        bridge=SimpleNamespace(desired=lambda: state.grants),
+        report=lambda: {kind: {"faults": 0} for kind in TOKENS},
+        session_active=lambda session: state.lease,
+    )
+    commands = iter(("alive", "stop"))
+
+    class Channel:
+        def send(self, kind, value):
+            assert kind == "offer"
+            events.append("offer_sent")
+
+        def receive(self, kind, timeout, tick, *, poll_interval=0.1):
+            tick()
+            if kind == "answer":
+                return "answer-sdp"
+            if kind == "ready15":
+                assert not session.gate.is_set()
+                if state.ready_error:
+                    raise LabError("wrong_ready")
+                events.append("ready_received")
+                return None
+            assert kind == ("alive", "stop")
+            assert poll_interval == 0.005
+            assert timeout > 0
+            if state.command_error:
+                raise state.command_error
+            return next(commands)
+
+    class Peer:
+        def __init__(self, sender, *, sender_pipeline):
+            assert sender
+            events.append("peer_created")
+
+        def bind_local_ice(self, address):
+            assert address == "192.168.10.1"
+
+        def start(self):
+            events.append("peer_started")
+
+        def local(self, kind):
+            return "offer-sdp"
+
+        def remote(self, kind, value):
+            events.append("answer_applied")
+
+        def wait(self, predicate, timeout, reason):
+            assert predicate()
+
+        def tick(self):
+            pass
+
+        def connected(self):
+            return True
+
+        def close(self):
+            assert not session.gate.is_set()
+            events.append("peer_closed")
+
+    class Adapter:
+        def __init__(self, output, peer, gate, authorization, profile):
+            self.gate = gate
+            self.session = object()
+
+        def activate(self):
+            assert "ready_received" in events
+            self.gate.open(100)
+            events.append("activate")
+
+        def renew(self):
+            events.append("renew")
+
+        def pump(self):
+            assert self.gate.is_set()
+            events.append("pump")
+
+        def close(self):
+            assert not self.gate.is_set()
+            events.append("adapter_closed")
+
+        def report(self):
+            return {"rtp": self.gate.report()}
+
+    def collect(output, stop, *, timeout):
+        assert timeout == android.PRIME_LIMIT
+        events.append("prime_collected")
+        return "42c028", b"video", b"audio", TOKENS
+
+    monkeypatch.setattr(android, "collect_runtime_prime", collect)
+    monkeypatch.setattr(android, "Peer", Peer)
+    monkeypatch.setattr(android, "RuntimeWebRtcOutput", Adapter)
+    monkeypatch.setattr(android, "sender_pipeline", lambda profile: "pipeline")
+    monkeypatch.setattr(android, "validate_real_sdp", lambda sdp, profile: None)
+    monkeypatch.setattr(android, "install_rtp_gate", lambda peer, gate, probes: None)
+    monkeypatch.setattr(android, "prime_rtp", lambda peer, gate, *data: prime(gate))
+    monkeypatch.setattr(
+        android, "RealIceDiagnostics", lambda: SimpleNamespace(observe=lambda *a, **k: None)
+    )
+    session = android.RuntimeAndroidSession(
+        output,
+        Channel(),
+        RealLabProfile(15),
+        Event(),
+        bind="192.168.10.1",
+        client="192.168.10.2",
+        route_check=lambda: events.append("route_checked"),
+        sdp_check=lambda sdp, address, direction: sdp,
+    )
+    return session, state, events
+
+
+def test_runtime_android_ready_alive_stop_and_cleanup(session_setup):
+    session, _, events = session_setup
+    session.run()
+    assert session.stopped and session.cleanup_safe
+    assert events.index("prime_collected") < events.index("offer_sent")
+    assert events.index("answer_applied") < events.index("ready_received")
+    assert events.index("ready_received") < events.index("activate")
+    assert events.count("renew") == 1
+    assert events[-2:] == ["adapter_closed", "peer_closed"]
+    assert session.report()["rtp"]["closed"] is True
+
+
+def test_wrong_ready_never_activates(session_setup):
+    session, state, events = session_setup
+    state.ready_error = True
+    with pytest.raises(LabError, match="wrong_ready"):
+        session.run()
+    assert "activate" not in events
+    assert session.cleanup_safe
+    assert not session.stopped
+    assert session.report()["rtp"]["admitted_buffer_events"] == {"video": 0, "audio": 0}
+
+
+def test_expired_local_lease_cannot_be_renewed_by_alive(session_setup):
+    session, state, events = session_setup
+    state.lease = False
+    with pytest.raises(LabError, match="RUNTIME_ANDROID_LEASE"):
+        session.run()
+    assert "renew" not in events
+    assert session.cleanup_safe and not session.stopped
+    assert not session.gate.is_set()
+
+
+def test_signaling_eof_closes_gate_without_stop(session_setup):
+    session, state, _ = session_setup
+    state.command_error = EOFError()
+    with pytest.raises(EOFError):
+        session.run()
+    assert session.cleanup_safe and not session.stopped
+    assert not session.gate.is_set()
+
+
+@pytest.mark.parametrize(
+    "grants",
+    [
+        (2, PAIR, PAIR, "CONNECTED"),
+        (1, None, PAIR, "CONNECTED"),
+        (1, PAIR, (1, 2), "CONNECTED"),
+        (1, PAIR, PAIR, "EXPIRED"),
+    ],
+)
+def test_grant_change_is_rejected(grants):
+    with pytest.raises(LabError, match="RUNTIME_ANDROID_IPC_GRANT_CHANGED"):
+        android.require_grants(SimpleNamespace(desired=lambda: grants), TOKENS)
+
+
+def test_native_rtp_cannot_use_replacement_generation():
+    clock, bridge, output = setup_output()
+    session = output.begin()
+    auth = RtpAuthorization(output, expected_tokens=TOKENS)
+    auth.bind(session)
+    auth.register("video", 100, (1, PAIR), clock.now)
+    assert auth.allowed("video", (100,))
+    bridge.epoch = 2
+    auth.register("video", 101, (2, PAIR), clock.now)
+    with pytest.raises(LabError, match="RUNTIME_RTP_GRANT_CHANGED"):
+        auth.allowed("video", (101,))
+
+
+@pytest.mark.parametrize("failure", [None, "transport", "hardware", "core", "ipc"])
+def test_done_only_after_all_cleanup(monkeypatch, failure):
+    events = []
+
+    class Runtime:
+        def __init__(self, config, *, encoded_output):
+            assert encoded_output
+            self.output = object()
+            self.bridge = object()
+            self.failure_seen = False
+
+        def start(self):
+            events.append("runtime_start")
+
+        def poll(self):
+            pass
+
+        def close(self):
+            events.append("runtime_close")
+            if failure == "hardware":
+                raise LabError("RUNTIME_ANDROID_TEST_HARDWARE")
+
+    class Server:
+        def __init__(self, path, bridge):
+            self.failed = Event()
+            assert path.parent.stat().st_mode & 0o077 == 0
+
+        def start(self):
+            events.append("ipc_start")
+
+        def revoke(self):
+            events.append("ipc_revoke")
+
+        def close(self):
+            events.append("ipc_close")
+            if failure == "ipc":
+                self.failed.set()
+
+    class Session:
+        def __init__(self, output, channel, lab, stop, **kwargs):
+            self.stop = stop
+            self.stopped = False
+            self.cleanup_safe = False
+            self.stage = "live"
+
+        def run(self):
+            if failure == "transport":
+                raise EOFError()
+            self.stopped = self.cleanup_safe = True
+            events.append("peer_close")
+
+        def cancel(self):
+            self.stop.set()
+            events.append("gate_cancel")
+
+        def report(self):
+            return {}
+
+    def stop_core(core):
+        events.append("core_close")
+        return 1 if failure == "core" else 0
+
+    monkeypatch.setattr(host, "ComponentRuntime", Runtime)
+    monkeypatch.setattr(host, "IpcServer", Server)
+    monkeypatch.setattr(host, "RuntimeAndroidSession", Session)
+    monkeypatch.setattr(host, "start_core", lambda *a: SimpleNamespace(poll=lambda: None))
+    monkeypatch.setattr(host, "stop_core", stop_core)
+    channel = SimpleNamespace(send=lambda kind: events.append(kind))
+    result = host.run_authenticated_runtime(
+        None,
+        "config.yaml",
+        channel,
+        RealLabProfile(15),
+        Event(),
+        bind="192.168.10.1",
+        client="192.168.10.2",
+        route_check=lambda: None,
+        sdp_check=lambda *a: None,
+        error_code=lambda exc: type(exc).__name__,
+    )
+    assert events.index("gate_cancel") < events.index("core_close")
+    assert events.index("core_close") < events.index("ipc_revoke")
+    assert events.index("runtime_close") < events.index("ipc_close")
+    if failure is None:
+        assert result == 0
+        assert events[-1] == "done"
+    else:
+        assert result == 1
+        assert "done" not in events
