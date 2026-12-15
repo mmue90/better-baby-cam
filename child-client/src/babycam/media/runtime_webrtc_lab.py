@@ -115,6 +115,46 @@ def loopback_sdp(sdp, direction):
     return sdp
 
 
+def collect_runtime_prime(output, stop, *, timeout=PRIME_TIMEOUT):
+    # Ausschließlich aus dem vorhandenen Encoderzyklus lesen. RTP-Gate noch zu.
+    session = output.begin()
+    prime = {}
+    deadline = monotonic() + timeout
+    renew_at = monotonic()
+    try:
+        while monotonic() < deadline:
+            if stop.is_set():
+                raise LabError("RUNTIME_LAB_STOPPED")
+            if monotonic() >= renew_at:
+                if not output.renew(session):
+                    raise LabError("RUNTIME_PRIME_LEASE")
+                renew_at = monotonic() + 1
+            for kind, (limit, _) in LIMITS.items():
+                for _ in range(limit):
+                    item = output.take(session, kind)
+                    if item is None:
+                        break
+                    token, unit = item
+                    if output.current(session, kind, token, unit):
+                        if kind == "audio" or unit.keyframe:
+                            prime[kind] = (token, unit)
+            # Beide Referenzen müssen beim Abschluss frisch und autorisiert sein.
+            if len(prime) == 2 and all(
+                output.current(session, kind, token, unit)
+                for kind, (token, unit) in prime.items()
+            ):
+                video, audio = prime["video"][1], prime["audio"][1]
+                profile = sps_profile(video)
+                report = output.report()
+                if any(path["faults"] for path in report.values()):
+                    raise LabError("RUNTIME_PRIME_OUTPUT_FAULT")
+                return profile, video.data, audio.data, {kind: item[0] for kind, item in prime.items()}
+            stop.wait(0.01)
+        raise LabError("RUNTIME_PRIME_TIMEOUT")
+    finally:
+        output.end(session)
+
+
 class RuntimeWebRtcLab:
     """Lokaler Empfänger zählt RTP nach DTLS-SRTP; keine Decoder, keine Aufzeichnung."""
 
@@ -140,42 +180,7 @@ class RuntimeWebRtcLab:
             raise LabError("RUNTIME_LAB_STOPPED")
 
     def _collect_prime(self):
-        # Ausschließlich aus dem vorhandenen Encoderzyklus lesen. RTP-Gate noch zu.
-        session = self.output.begin()
-        prime = {}
-        deadline = monotonic() + PRIME_TIMEOUT
-        renew_at = monotonic()
-        try:
-            while monotonic() < deadline:
-                self._check_stop()
-                if monotonic() >= renew_at:
-                    if not self.output.renew(session):
-                        raise LabError("RUNTIME_PRIME_LEASE")
-                    renew_at = monotonic() + 1
-                for kind, (limit, _) in LIMITS.items():
-                    for _ in range(limit):
-                        item = self.output.take(session, kind)
-                        if item is None:
-                            break
-                        token, unit = item
-                        if self.output.current(session, kind, token, unit):
-                            if kind == "audio" or unit.keyframe:
-                                prime[kind] = (token, unit)
-                # Beide Referenzen müssen beim Abschluss frisch und autorisiert sein.
-                if len(prime) == 2 and all(
-                    self.output.current(session, kind, token, unit)
-                    for kind, (token, unit) in prime.items()
-                ):
-                    video, audio = prime["video"][1], prime["audio"][1]
-                    profile = sps_profile(video)
-                    report = self.output.report()
-                    if any(path["faults"] for path in report.values()):
-                        raise LabError("RUNTIME_PRIME_OUTPUT_FAULT")
-                    return profile, video.data, audio.data
-                self.stop.wait(0.01)
-            raise LabError("RUNTIME_PRIME_TIMEOUT")
-        finally:
-            self.output.end(session)
+        return collect_runtime_prime(self.output, self.stop)[:3]
 
     def _run(self):
         sender = receiver = adapter = None
