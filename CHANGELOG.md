@@ -550,3 +550,6 @@ Künftige Änderungen mit Versionsnummer, Datum, betroffenen IDs und Migrationsh
 
 
 - Dritter Runtime-WebRTC-Pi-Test: H.264-Aushandlung 42c028 und erster Live-RTP-Empfang über drei Generationen bestätigt (1199/139 RTP-Pakete), jedoch je drei Video-/Audio-Ausgabefehler. Kapazitätsretry im Runtime-Pump nichtblockierend je Track, unveränderte Queue-/Frischegrenzen; erweiterte Transport-/CPU-Diagnose und Regressionstest. Native Wiederholung offen.
+
+
+- Vierter Runtime-WebRTC-Pi-Test: Audio ohne Ausgabefehler (6376/6376 RTP), Video weiterhin vier Ausgabe-Faults und vier PTS-Gaps. RTP-only-Loopback-Empfänger zählt über native Sink-Statistiken statt Python-Paketcallbacks; erste RTP-Latenz je neuer PTS diagnostiziert, Sicherheitsgrenzen unverändert. Native Wiederholung offen.
