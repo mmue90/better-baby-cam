@@ -2,7 +2,7 @@
 
 from collections import deque
 from dataclasses import dataclass, field
-from threading import Lock
+from threading import Condition, Lock
 from time import monotonic_ns
 
 from babycam.media.d10b_clock import sample_clocks
@@ -80,6 +80,7 @@ class RuntimeEncodedOutput:
         self.bridge = bridge
         self.clock = clock
         self.lock = Lock()
+        self.available = {kind: Condition(self.lock) for kind in LIMITS}
         self.session = None
         self.closed = False
         self.retired = dict.fromkeys(LIMITS)
@@ -122,6 +123,16 @@ class RuntimeEncodedOutput:
             path.queue.clear()
             path.size = 0
             path.last = None
+        self._wake_locked()
+
+    def _wake_locked(self):
+        for condition in self.available.values():
+            condition.notify_all()
+
+    def wake_waiters(self):
+        # Stop-Event muss der Aufrufer vor diesem Weckruf setzen.
+        with self.lock:
+            self._wake_locked()
 
     def end(self, session):
         with self.lock:
@@ -262,12 +273,37 @@ class RuntimeEncodedOutput:
             if len(path.queue) >= max_items or path.size + len(unit.data) > max_bytes:
                 self._fail(path, "runtime_queue_overflow")
                 return False
+            was_empty = not path.queue
             path.queue.append(unit)
             path.size += len(unit.data)
             # Nur die Sequenzmetadaten werden benötigt; die AU bleibt begrenzt.
             path.last = (unit.sequence, unit.codec_pts_ns, unit.capture_ns)
             path.accepted += 1
+            if was_empty:
+                self.available[kind].notify()
             return True
+
+    def wait_for_data(self, session, kind, stop, *, timeout):
+        """Nur Weckhinweis; take/current prüfen weiterhin sämtliche Freigaben.
+
+        Queue-Prädikat und Benachrichtigung unter demselben Schloss verhindern
+        verlorene Weckrufe zwischen leerem take und Beginn des Wartens.
+        """
+        with self.available[kind]:
+            def ready():
+                return (
+                    stop.is_set()
+                    or session is not self.session
+                    or bool(self.paths[kind].queue)
+                )
+
+            self.available[kind].wait_for(ready, timeout=timeout)
+            return (
+                not stop.is_set()
+                and session is not None
+                and session is self.session
+                and bool(self.paths[kind].queue)
+            )
 
     def take(self, session, kind):
         with self.lock:
