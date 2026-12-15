@@ -66,6 +66,7 @@ def validate_real_sdp(sdp, profile):
         raise LabError("REAL_SDP_LEVEL_TOO_LOW_OR_INVALID")
     if fields.get("packetization-mode") != "1":
         raise LabError("REAL_SDP_PACKETIZATION")
+    return selected.lower()
 
 
 def opus_packet_samples(data):
@@ -105,6 +106,18 @@ def real_caps(profile):
             "clock-rate=(int)48000,payload=(int)97"
         ),
     }
+
+
+def receiver_codec_preferences(offer, profile):
+    """Nur für den RTP-only-Laborempfänger; keine Dekoderfähigkeit behaupten."""
+    selected = validate_real_sdp(offer, profile)
+    caps = real_caps(profile)
+    caps["video"] += f",packetization-mode=(string)1,profile-level-id=(string){selected}"
+    # Transceiver-Reihenfolge entspricht den validierten Medienabschnitten des Offers.
+    order = [part.split()[0] for part in offer.split("m=")[1:]]
+    if len(order) != 2 or set(order) != set(caps):
+        raise LabError("RUNTIME_RECEIVER_MEDIA_ORDER")
+    return tuple(caps[kind] for kind in order)
 
 
 def sender_pipeline(profile):
