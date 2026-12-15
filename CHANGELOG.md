@@ -547,3 +547,6 @@ Künftige Änderungen mit Versionsnummer, Datum, betroffenen IDs und Migrationsh
 - Neuer `--lab-runtime-webrtc`-Modus: UDP-Loopback-DTLS-SRTP und RTP-only-Zähler, keine externen Empfänger, kein Produkt-READY. Unit-Tests, Pi-Testanleitung, native Prüfung offen. IPC-Schema, PKI/ALPN und bisherige Labormodi unverändert. Keine Freigabe.
 
 - Zweiter Runtime-WebRTC-Pi-Test: SDP-Answer scheitert an REAL_SDP_PROFILE, Prime-Gate vollständig und Cleanup sicher; lokale Encoder/Erkennung stabil. RTP-only-Empfänger explizit mit RECVONLY-Codec-Preferences aus validiertem Offer konfigurieren, keine Profil-/Sicherheitsprüfung gelockert. Ergänzte Profildiagnose und Regressionstests; native Wiederholung offen (PR #86).
+
+
+- Dritter Runtime-WebRTC-Pi-Test: H.264-Aushandlung 42c028 und erster Live-RTP-Empfang über drei Generationen bestätigt (1199/139 RTP-Pakete), jedoch je drei Video-/Audio-Ausgabefehler. Kapazitätsretry im Runtime-Pump nichtblockierend je Track, unveränderte Queue-/Frischegrenzen; erweiterte Transport-/CPU-Diagnose und Regressionstest. Native Wiederholung offen.
