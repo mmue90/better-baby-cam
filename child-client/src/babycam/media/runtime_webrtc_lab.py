@@ -4,7 +4,7 @@ import json
 import logging
 import re
 from threading import Event, Thread
-from time import monotonic
+from time import monotonic, process_time
 
 from babycam.media.real_media_profile import (
     receiver_codec_preferences,
@@ -235,6 +235,7 @@ class RuntimeWebRtcLab:
             self.stage = "live"
             LOG.info("v5_webrtc_ready local_only=true pre_ready_received=0")
             renew_at = next_report = monotonic()
+            cpu_at, wall_at = process_time(), monotonic()
             while not self.stop.is_set():
                 receiver.tick()
                 if not receiver.connected():
@@ -246,9 +247,23 @@ class RuntimeWebRtcLab:
                 if monotonic() >= next_report:
                     with receiver.lock:
                         received = receiver.counts.copy()
+                    cpu_now, wall_now = process_time(), monotonic()
+                    elapsed = wall_now - wall_at
+                    cpu_percent = (
+                        round(100 * (cpu_now - cpu_at) / elapsed, 1)
+                        if elapsed >= 1
+                        else None
+                    )
+                    cpu_at, wall_at = cpu_now, wall_now
                     LOG.info(
                         "v5_webrtc_progress %s",
-                        json.dumps({**adapter.report(), "received_rtp": received}),
+                        json.dumps(
+                            {
+                                **adapter.report(),
+                                "received_rtp": received,
+                                "media_process_cpu_percent": cpu_percent,
+                            }
+                        ),
                     )
                     next_report = monotonic() + 5
                 self.stop.wait(0.005)
