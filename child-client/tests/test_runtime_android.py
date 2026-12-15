@@ -23,7 +23,11 @@ TOKENS = dict.fromkeys(("video", "audio"), (1, PAIR))
 def session_setup(monkeypatch):
     events = []
     state = SimpleNamespace(
-        grants=(1, PAIR, PAIR, "CONNECTED"), lease=True, ready_error=False, command_error=None
+        grants=(1, PAIR, PAIR, "CONNECTED"),
+        lease=True,
+        ready_error=False,
+        command_error=None,
+        join_error=False,
     )
     output = SimpleNamespace(
         bridge=SimpleNamespace(desired=lambda: state.grants),
@@ -112,6 +116,8 @@ def session_setup(monkeypatch):
         def close(self):
             assert not self.gate.is_set()
             events.append("adapter_closed")
+            if state.join_error:
+                raise LabError("RUNTIME_TRANSPORT_JOIN_TIMEOUT")
 
         def report(self):
             return {"rtp": self.gate.report()}
@@ -312,3 +318,15 @@ def test_runtime_runner_shell_syntax():
         pytest.skip("Bash nicht verfügbar")
     runner = Path(__file__).resolve().parents[1] / "scripts" / "test_android_runtime.sh"
     subprocess.run([bash, "-n", str(runner)], check=True)
+
+
+def test_join_timeout_prevents_native_pipeline_cleanup(session_setup):
+    session, state, events = session_setup
+    state.join_error = True
+    with pytest.raises(LabError, match="RUNTIME_TRANSPORT_JOIN_TIMEOUT"):
+        session.run()
+    assert "adapter_closed" in events
+    assert "peer_closed" not in events
+    assert not session.cleanup_safe
+    assert not session.gate.is_set()
+    assert session.report()["rtp"]["closed"] is True
