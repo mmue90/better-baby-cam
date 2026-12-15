@@ -408,3 +408,41 @@ def test_worker_join_timeout_is_fail_closed(threaded_adapter, monkeypatch):
         monkeypatch.setattr("babycam.media.runtime_webrtc.WORKER_JOIN_SECONDS", 2.0)
         adapter.close()
     assert adapter.report()["workers_joined"]
+
+
+def test_idle_workers_wake_on_producer_without_polling(threaded_adapter, monkeypatch):
+    adapter, clock, _, video, audio = threaded_adapter
+    parked = {kind: Event() for kind in ("video", "audio")}
+    sent = {kind: Event() for kind in parked}
+    # Der Fallback darf in diesem Test nicht zum Medienfortschritt beitragen.
+    monkeypatch.setattr("babycam.media.runtime_webrtc.WORKER_IDLE_SECONDS", 10)
+    for kind, condition in adapter.output.available.items():
+        original = condition.wait
+
+        def wait(timeout, *, track=kind, wait_original=original):
+            parked[track].set()
+            return wait_original(timeout)
+
+        monkeypatch.setattr(condition, "wait", wait)
+    video.push = lambda buffer: sent["video"].set()
+    audio.push = lambda buffer: sent["audio"].set()
+    adapter.activate()
+    adapter.start_workers()
+    try:
+        assert all(event.wait(2) for event in parked.values())
+        assert adapter.output.publish_video(1, PAIR, EncodedFrame(IDR, 0, True, clock.now), 0)
+        assert sent["video"].wait(2)
+        assert not sent["audio"].is_set()
+        assert adapter.output.publish_audio(
+            adapter.session, 1, PAIR, audio_packet(0), 0, clock.now, clock.now
+        )
+        assert sent["audio"].wait(2)
+    finally:
+        adapter.close()
+    report = adapter.report()
+    assert report["worker_wait_mode"] == "event"
+    assert report["workers_joined"]
+    assert report["submitted"] == {"video": 1, "audio": 1}
+    for track in report["transport"].values():
+        assert track["idle_data_ready"] == 1
+        assert track["capacity_retry_sleeps"] == 0
