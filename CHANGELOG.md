@@ -531,3 +531,10 @@ Künftige Änderungen mit Versionsnummer, Datum, betroffenen IDs und Migrationsh
 ## Android Alpha 5 – Update-Befund (10.12.2026)
 
 - PR #45 gemergt, Alpha 5 veröffentlicht. Emulator-Update-Test vollständig bestanden (Lauf 48531913325, seed/verify/verify/faults erfolgreich); Nutzer bestätigt Erhalt der gespeicherten Laboridentität beim Update. T36-Teilprüfung bestanden; übrige Geräteprüfungen und ursprüngliche Verlustursache offen. Nur Dokumentation, keine neue App-Version oder Release.
+
+
+## Kinderclient – D10c Runtime-Encoderanbindung (15.12.2026, Entwicklungsbranch)
+
+- `RuntimeEncodedOutput` an V5EncoderSlot, EncoderSession und OpusWorker angebunden; opt-in in ComponentRuntime. Alte IPC-v5- und D10c-Labormodi bleiben unverändert. IPC-Schema v5 und Android-ALPN unverändert.
+- D10b-SensorTimestamp/ClockBracket und D10c-ALSA-Ringzeit/Opus-Paketzeit weiterverwendet; ein gemeinsamer Capture-Worker mit 160-ms-Puffer, keine zweite Kamera-/Mikrofoninstanz. Ausgabe-Lease, Generationswiderruf, IDR-Grenze, begrenzte Warteschlangen und getrennte Fehlerdiagnose.
+- Neue lokale Prüfsenke `--lab-ipc-v5 --lab-encoded-output` (private IPC, begrenzte Dauer, keine Aufzeichnung und kein Netzwerk), Unit-/Worker-Integrationstests. Testanleitung in docs/CHILD_WEBRTC_D10.md. Software-CI und Zielhardware separat zu bestätigen; kein Merge/Deployment/Release, kein Produkt-READY.
