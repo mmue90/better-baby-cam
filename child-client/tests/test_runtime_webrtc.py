@@ -129,9 +129,7 @@ def test_adapter_common_pts_and_resume(monkeypatch):
     adapter.pump()
     clock.now += 3 * FRAME_NS
     bridge.grants["audio"] = (1, 2)
-    assert output.publish_audio(
-        session, 1, (1, 2), audio_packet(0), 0, clock.now, clock.now
-    )
+    assert output.publish_audio(session, 1, (1, 2), audio_packet(0), 0, clock.now, clock.now)
     adapter.pump()
     assert pushed == [123, 123 + 3 * FRAME_NS]
     assert adapter.report()["generations"]["audio"] == 2
