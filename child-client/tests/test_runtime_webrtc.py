@@ -4,13 +4,15 @@ from types import SimpleNamespace
 
 import pytest
 from test_real_rtp_gate import packet, prime
-from test_runtime_encoded import PAIR, audio_packet, setup_output
+from test_runtime_encoded import IDR, PAIR, audio_packet, setup_output
 
+from babycam.media.d10b_clock import ClockBracket
 from babycam.media.encoded_handoff import MAX_AGE_NS
 from babycam.media.gst_opus import FRAME_NS
 from babycam.media.real_rtp_gate import RealRtpGate
 from babycam.media.runtime_webrtc import RtpAuthorization, RuntimeWebRtcOutput
 from babycam.media.runtime_webrtc_lab import answer_profile_summary, diagnostic_code, loopback_sdp
+from babycam.media.video_encoder import EncodedFrame
 from babycam.media.webrtc_lab import LabError
 
 
@@ -109,15 +111,6 @@ def test_adapter_common_pts_and_resume(monkeypatch):
     )
     monkeypatch.setattr("babycam.media.runtime_webrtc.monotonic_ns", lambda: clock.now)
     monkeypatch.setattr("babycam.media.runtime_webrtc.pipeline_running_time", lambda peer: 123)
-    monkeypatch.setattr("babycam.media.real_backpressure.monotonic_ns", lambda: clock.now)
-    # Der Default-Parameter von wait_capacity bindet die echte Uhr. Für den
-    # FakeClock-Test explizit die gemeinsame Uhr übergeben.
-    from babycam.media.real_backpressure import wait_capacity
-
-    monkeypatch.setattr(
-        "babycam.media.runtime_webrtc.wait_capacity",
-        lambda *args: wait_capacity(*args, clock=lambda: clock.now),
-    )
     adapter = RuntimeWebRtcOutput(output, peer, gate, auth, "42c028")
     adapter.activate()
     session = adapter.session
@@ -185,3 +178,50 @@ def test_diagnostic_code_is_specific_without_raw_sdp(message, code):
 def test_answer_profile_summary_is_redacted(fmtp, summary):
     answer = f"m=video 9 UDP/TLS/RTP/SAVPF 96\r\na=fmtp:96 {fmtp}\r\n"
     assert answer_profile_summary(answer) == summary
+
+
+def test_full_video_appsrc_does_not_block_audio(monkeypatch):
+    clock, bridge, output = setup_output()
+    auth = RtpAuthorization(output)
+    gate = RealRtpGate(live_check=auth.allowed)
+    prime(gate)
+    pushed = {"video": [], "audio": []}
+    video = Src(lambda buffer: pushed["video"].append(buffer.pts))
+    audio = Src(lambda buffer: pushed["audio"].append(buffer.pts))
+    video.get_property = lambda name: 4 if name == "current-level-buffers" else 0
+    sources = {"video_encoded": video, "audio_encoded": audio}
+    peer = SimpleNamespace(
+        connected=lambda: True,
+        tick=lambda: None,
+        pipeline=SimpleNamespace(get_by_name=sources.get),
+        gst=SimpleNamespace(Buffer=Buffer, FlowReturn=SimpleNamespace(OK="ok")),
+    )
+    monkeypatch.setattr("babycam.media.runtime_webrtc.monotonic_ns", lambda: clock.now)
+    monkeypatch.setattr("babycam.media.runtime_webrtc.pipeline_running_time", lambda peer: 123)
+    monkeypatch.setattr(
+        "babycam.media.runtime_encoded.sample_clocks",
+        lambda: ClockBracket(clock.now, clock.now, clock.now),
+    )
+    adapter = RuntimeWebRtcOutput(output, peer, gate, auth, "42c028")
+    adapter.activate()
+    session = adapter.session
+    origin = clock.now
+    assert output.publish_video(1, PAIR, EncodedFrame(IDR, 0, True, origin), 0)
+    for seq in range(3):
+        clock.now = origin + seq * FRAME_NS
+        assert output.publish_audio(session, 1, PAIR, audio_packet(seq), seq, origin, clock.now)
+        adapter.pump()
+    assert pushed["audio"] == [123, 123 + FRAME_NS, 123 + 2 * FRAME_NS]
+    assert pushed["video"] == []
+    assert output.report()["video"]["fault"] == "runtime_appsrc_full"
+    assert output.report()["audio"]["fault"] is None
+    assert adapter.pending["video"] is None
+    assert adapter.report()["transport"]["video"]["capacity_waits"] == 1
+    bridge.grants["video"] = (1, 2)
+    video.get_property = lambda name: 0
+    clock.now += FRAME_NS
+    assert output.publish_video(1, (1, 2), EncodedFrame(IDR, 0, True, clock.now), 0)
+    adapter.pump()
+    assert pushed["video"] == [123 + 3 * FRAME_NS]
+    assert adapter.report()["transport"]["video"]["last_capacity_failure"]["items"] == 4
+    adapter.close()
