@@ -145,9 +145,8 @@ internal object WebRtcReceiverProbe {
                         }
                         report.finish(result)
                         if(realMedia) report.runtime.event("lab_session_finished")
-                        val timing = attemptStart?.let {
-                            "D10c RUN attempt_start_ms=$it attempt_end_ms=${plan.elapsedMs()}\n"
-                        }.orEmpty()
+                        val timing = if(attemptStart != null && plan != null)
+                            "D10c RUN attempt_start_ms=$attemptStart attempt_end_ms=${plan.elapsedMs()}\n" else ""
                         attempts.add(timing + report.text())
                     }
                     val delay = if(reusable && nativeCleanupConfirmed)
