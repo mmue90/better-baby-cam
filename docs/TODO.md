@@ -241,3 +241,6 @@ T36/T39/T44 (10.12.2026): Alpha 5 veröffentlicht, vollständige Emulator-Update
 
 
 15.12.2026 – D10c Runtime: lokale Encoderübergabe auf Pi bestanden (1973 H.264-AUs, 3875 Opus-Pakete an Senke, keine Gate-/PCM-Fehler; Gesamtlauf teilweise bestanden wegen einmaliger Motion-Recovery). Ursache der Startauffälligkeit offen. Runtime-WebRTC-Adapter und Loopback-Prüfsenke implementiert im PR #86. Native Loopback-Prüfung mit exakter RTP-PTS-Zuordnung, Wiederanlauf und Ressourcenverbrauch offen, anschließend authentifizierte IPC-Sitzungssteuerung, Android-Frische/Alarm, R20-Status und R21. Kein Merge/Release/Deployment.
+
+
+15.12.2026 – D10c: authentifizierter Android-Runtime-Einmalvergleich implementiert (PR #86): vorhandene PKI/ALPN/Alpha-28, Core als Subprozess, lokaler Prime, RuntimeWebRtcOutput, konkrete IPC-Generationen und Alive-Lease. CI und native 15-/60-s-Prüfung offen, anschließend STOP-/Verlust-/READY-/Autorisierungsfälle. Kontinuierlicher Vergleich noch kein ereignisgesteuerter Empfang und keine R20/R21-/Alarmabnahme. Produkt-Sitzungsbesitzer in Core/Status ohne RTP folgen. Keine weiteren Loopback-Hardwaretests.
