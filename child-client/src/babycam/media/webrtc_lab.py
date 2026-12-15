@@ -325,6 +325,20 @@ class Peer:
                     "direction", self.rtc.WebRTCRTPTransceiverDirection.SENDONLY
                 )
 
+    def configure_rtp_receiver(self, preferences):
+        # Vor dem Remote-Offer; ohne implizite Transceiver oder ANY-Codec-Caps.
+        if not self.rtp_only or len(preferences) != 2:
+            raise LabError("RUNTIME_RECEIVER_CAPS_MODE")
+        direction = self.rtc.WebRTCRTPTransceiverDirection.RECVONLY
+        for preference in preferences:
+            caps = self.gst.Caps.from_string(preference)
+            if caps is None or not caps.is_fixed():
+                raise LabError("RUNTIME_RECEIVER_CAPS_INVALID")
+            transceiver = self.peer.emit("add-transceiver", direction, caps)
+            if transceiver is None:
+                raise LabError("RUNTIME_RECEIVER_TRANSCEIVER")
+            transceiver.set_property("codec-preferences", caps)
+
     def bind_local_ice(self, address):
         normalized = normalize_default_ice_reference(self.gst, self.peer)
         # Erst nach der Korrektur darf PyGObject den Agenten umhüllen.
