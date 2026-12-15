@@ -48,14 +48,18 @@ def failure_reason(exc):
             else type(exc).__name__)
 
 
-def serve(config, args):
-    bind, client = config["bind_address"], args.client_address
+def check_direct_route(bind, client, interface):
     networks = [ipaddress.ip_network(n) for n in
                 ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16")]
     if bind == client or not all(any(ipaddress.IPv4Address(x) in n for n in networks)
                                  for x in (bind, client)):
         raise LabError("REAL_PRIVATE_ADDRESSES")
-    check_route(bind, client, args.interface)
+    check_route(bind, client, interface)
+
+
+def serve(config, args):
+    bind, client = config["bind_address"], args.client_address
+    check_direct_route(bind, client, args.interface)
     budget = ReconnectBudget()
     with listening_socket(bind, config["port"]) as listener:
         while True:
