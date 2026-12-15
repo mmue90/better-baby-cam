@@ -16,7 +16,6 @@ from babycam.common.protocol_v5 import (
     token,
     validate_status,
 )
-
 from babycam.media.runtime_transport_profile import span, timed_lock
 
 
