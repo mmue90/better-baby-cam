@@ -39,7 +39,16 @@ class RuntimeAndroidSession:
     """Nur nach mTLS/ALPN/Pin-Prüfung aufrufen, keine Produkt-Sitzungsverwaltung."""
 
     def __init__(
-        self, output, channel, lab, stop, *, bind, client, route_check, sdp_check,
+        self,
+        output,
+        channel,
+        lab,
+        stop,
+        *,
+        bind,
+        client,
+        route_check,
+        sdp_check,
         profile_transport=False,
     ):
         if lab.seconds not in (15, 60):
@@ -158,6 +167,8 @@ class RuntimeAndroidSession:
             # Erst das authentifizierte, profilgenaue READY öffnet die Live-Sitzung.
             self.adapter = RuntimeWebRtcOutput(self.output, peer, self.gate, auth, profile)
             self.deadline = monotonic() + self.lab.media_limit
+            if self.profile is not None:
+                self.profile.reset()
             self.live_started = (monotonic(), process_time())
             self.adapter.activate()
             self.adapter.start_workers()
@@ -176,8 +187,9 @@ class RuntimeAndroidSession:
                     self.live_resources = {
                         "elapsed_s": round(elapsed, 6),
                         "cpu_s": round(cpu_seconds, 6),
-                        "media_process_cpu_percent": round(100 * cpu_seconds / elapsed, 1)
-                        if elapsed > 0 else None,
+                        "media_process_cpu_percent": (
+                            round(100 * cpu_seconds / elapsed, 1) if elapsed > 0 else None
+                        ),
                         "rss_kib": read_rss_kib(),
                         "temperature_zone0_c": read_temperature_c(),
                     }
