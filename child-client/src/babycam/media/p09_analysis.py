@@ -163,7 +163,8 @@ def analyze(source, *, ref_m, phone_m, distance_error_m, video_extra_ms, audio_e
         if early is not None and late is not None:
             first = early["median_interval"]
             last = late["median_interval"]
-            delta = Interval(last["lo_ms"], last["hi_ms"]) - Interval(first["lo_ms"], first["hi_ms"])
+            first_interval = Interval(first["lo_ms"], first["hi_ms"])
+            delta = Interval(last["lo_ms"], last["hi_ms"]) - first_interval
             drift[kind] = {
                 "median_mid_change_ms": late["median_mid_ms"] - early["median_mid_ms"],
                 "conservative_interval": delta.report(),
