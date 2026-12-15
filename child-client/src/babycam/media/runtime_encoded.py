@@ -104,6 +104,10 @@ class RuntimeEncodedOutput:
             return False
         return True
 
+    def session_active(self, session):
+        with self.lock:
+            return session is not None and session is self.session and self._live(self.clock())
+
     def renew(self, session):
         with self.lock:
             now = self.clock()
