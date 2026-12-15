@@ -158,6 +158,7 @@ class RuntimeWebRtcOutput:
         self.worker_gaps = dict.fromkeys(LIMITS, 0)
         self.worker_snapshots = {}
         self.threaded = False
+        self.workers_joined = False
 
     def activate(self):
         if self.worker_stop.is_set() or self.session is not None or not self.peer.connected():
@@ -419,6 +420,7 @@ class RuntimeWebRtcOutput:
                 worker.join(timeout=max(0, deadline - monotonic()))
         if any(worker.is_alive() for worker in self.workers.values()):
             raise LabError("RUNTIME_TRANSPORT_JOIN_TIMEOUT")
+        self.workers_joined = self.threaded and len(self.workers) == len(LIMITS)
         self.pending = dict.fromkeys(LIMITS)
         self.wait_started = dict.fromkeys(LIMITS)
 
@@ -444,9 +446,7 @@ class RuntimeWebRtcOutput:
             "transport_mode": "workers" if self.threaded else "pump",
             "worker_errors": errors,
             "worker_gap_max_ns": gaps,
-            "workers_joined": self.threaded and not any(
-                worker.is_alive() for worker in self.workers.values()
-            ),
+            "workers_joined": self.workers_joined,
             "pump_gap_max_ns": self.pump_gap_max_ns,
             "rtp_first_rejection": self.authorization.report(),
             "rtp_latency": self.authorization.latency_report(),
