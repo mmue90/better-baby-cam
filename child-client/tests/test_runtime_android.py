@@ -97,9 +97,17 @@ def session_setup(monkeypatch):
         def renew(self):
             events.append("renew")
 
-        def pump(self):
+        def start_workers(self):
+            assert "activate" in events
+            events.append("workers_start")
+
+        def check_workers(self):
             assert self.gate.is_set()
-            events.append("pump")
+            assert "workers_start" in events
+            events.append("workers_check")
+
+        def check_worker_errors(self):
+            pass
 
         def close(self):
             assert not self.gate.is_set()
@@ -143,6 +151,7 @@ def test_runtime_android_ready_alive_stop_and_cleanup(session_setup):
     assert events.index("prime_collected") < events.index("offer_sent")
     assert events.index("answer_applied") < events.index("ready_received")
     assert events.index("ready_received") < events.index("activate")
+    assert events.index("activate") < events.index("workers_start")
     assert events.count("renew") == 1
     assert events[-2:] == ["adapter_closed", "peer_closed"]
     assert session.report()["rtp"]["closed"] is True
@@ -154,6 +163,7 @@ def test_wrong_ready_never_activates(session_setup):
     with pytest.raises(LabError, match="wrong_ready"):
         session.run()
     assert "activate" not in events
+    assert "workers_start" not in events
     assert session.cleanup_safe
     assert not session.stopped
     assert session.report()["rtp"]["admitted_buffer_events"] == {"video": 0, "audio": 0}
