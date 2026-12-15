@@ -51,7 +51,7 @@ class RtpAuthorization:
         with self.lock:
             session = self.session
             entries = self.entries[kind]
-            points = sorted(set(pts_group))
+            points = set(pts_group)
             records = [entries.get(pts) for pts in points]
             last_sample = self.sampled_pts[kind]
         if session is None or any(record is None for record in records):
@@ -59,15 +59,16 @@ class RtpAuthorization:
         if self.output.current_group(session, kind, [(token, age) for token, age, _ in records]):
             # Genau die erste zugelassene RTP-Gruppe je neuer PTS messen; weitere
             # Fragmente derselben AU benötigen keinen zusätzlichen Diagnose-Lock.
-            fresh = [
-                record
-                for pts, record in zip(points, records, strict=True)
-                if last_sample is None or pts > last_sample
-            ]
-            if fresh:
+            newest = max(points)
+            if last_sample is None or newest > last_sample:
+                fresh = [
+                    record
+                    for pts, record in zip(points, records, strict=True)
+                    if last_sample is None or pts > last_sample
+                ]
                 now = self.clock()
                 with self.lock:
-                    self.sampled_pts[kind] = points[-1]
+                    self.sampled_pts[kind] = newest
                     metrics = self.latency[kind]
                     metrics["first_rtp_samples"] += len(fresh)
                     metrics["capture_to_rtp_max_ns"] = max(
