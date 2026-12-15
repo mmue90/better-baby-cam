@@ -110,3 +110,7 @@ Bestehende TLS-1.3/mTLS-/Client-Pin-/ALPN-/direkte WLAN-/SDP-/ICE-/DTLS-Prüfung
 ### D10c – Transportthreads (15.12.2026)
 
 Getrennte appsrc-Worker ändern keine Autorisierungs-/Frische-/Lease-/IPC-/RTP-Grenzen. Start nur nach bestehendem READY/activate, je Track ein Schreiber, Mischbetrieb mit Pump gesperrt. Worker-Ausnahme schließt Gate, kontrollierter Sitzungsabbruch; beim Cleanup endgültiger Gate-Widerruf und lokale Sitzung beenden vor Worker-Join. Bei ausstehendem nativen Push nach gemeinsam 2 s kein paralleles Peer-NULL, keine bestätigte Freigabe und kein DONE. Bereits hinter Gate angenommene Daten nicht rückholbar. Tests mit Doubles, native Wirkung/Timing offen. Keine Produktfreigabe.
+
+### D10c – Producer-Weckung (15.12.2026)
+
+Condition-Weckung ist keine Autorisierung. take/current/current_group und RealRtpGate/RtpAuthorization prüfen unverändert Sitzung, IPC-Generation, Lease und Medienalter. Queue-Prädikat/Notify atomar unter gemeinsamem Queue-Lock, keine native Operation unter diesem Schloss. Stop/Ende/erkanntes Leaseende wecken beide Waiter, alte Sitzung kann keine neue Queue beanspruchen. 100-ms-Leerlauf-Fallback ändert keine Sicherheitsfrist; bestehender Owner-Wächter und RTP-Prüfung bleiben aktiv. Pending-Retry, Gate-Widerruf, Join und DONE unverändert. Native Hardwarewirkung offen.
