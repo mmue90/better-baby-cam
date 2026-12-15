@@ -13,6 +13,7 @@ from babycam.media.webrtc_lab import LabError
 # Nur Metadaten; selbst bei blockiertem RTP-Pfad keine unbegrenzte Historie.
 LEDGER_LIMIT = 128
 WORKER_POLL_SECONDS = 0.005
+WORKER_IDLE_SECONDS = 0.1
 WORKER_JOIN_SECONDS = 2.0
 
 
@@ -146,6 +147,10 @@ class RuntimeWebRtcOutput:
                 "capture_to_push_max_ns": 0,
                 "push_max_ns": 0,
                 "last_capacity_failure": None,
+                "idle_wait_calls": 0,
+                "idle_data_ready": 0,
+                "idle_wait_max_ns": 0,
+                "capacity_retry_sleeps": 0,
             }
             for kind in LIMITS
         }
@@ -310,15 +315,36 @@ class RuntimeWebRtcOutput:
                 if progress or self.pending[kind] is not None:
                     self._snapshot_track(kind)
                 if not progress:
-                    # Schritt 1: unabhängige begrenzte Abfrage je Track.
-                    # Gezieltes Wecken durch Producer folgt separat.
-                    self.worker_stop.wait(WORKER_POLL_SECONDS)
+                    metrics = self.metrics[kind]
+                    if self.pending[kind] is not None:
+                        # Eine AU wartet auf native Kapazität, nicht auf den Producer.
+                        metrics["capacity_retry_sleeps"] += 1
+                        self.worker_stop.wait(WORKER_POLL_SECONDS)
+                    else:
+                        # Queue leer: gezielt durch den Producer wecken. Das
+                        # begrenzte Timeout dient nur als zusätzliche Rückfallebene.
+                        metrics["idle_wait_calls"] += 1
+                        before = monotonic_ns()
+                        ready = self.output.wait_for_data(
+                            self.session, kind, self.worker_stop, timeout=WORKER_IDLE_SECONDS
+                        )
+                        metrics["idle_wait_max_ns"] = max(
+                            metrics["idle_wait_max_ns"], monotonic_ns() - before
+                        )
+                        if ready:
+                            metrics["idle_data_ready"] += 1
+                        elif not self.worker_stop.is_set() and not self.output.session_active(
+                            self.session
+                        ):
+                            raise LabError("RUNTIME_TRANSPORT_LEASE")
+                    self._snapshot_track(kind)
         except BaseException:
             # Keine fremden nativen Fehlertexte/Medien ins Log übernehmen.
             with self.worker_lock:
                 self.worker_errors[kind] = "RUNTIME_TRANSPORT_WORKER_" + kind.upper()
             self.worker_stop.set()
             self.gate.clear()
+            self.output.wake_waiters()
         finally:
             self.pending[kind] = self.wait_started[kind] = None
             self._snapshot_track(kind)
@@ -414,6 +440,7 @@ class RuntimeWebRtcOutput:
         self.gate.clear()
         if self.session is not None:
             self.output.end(self.session)
+        self.output.wake_waiters()
         deadline = monotonic() + WORKER_JOIN_SECONDS
         for worker in self.workers.values():
             if worker.ident is not None:
@@ -446,6 +473,7 @@ class RuntimeWebRtcOutput:
             "generations": generations,
             "transport": metrics,
             "transport_mode": "workers" if self.threaded else "pump",
+            "worker_wait_mode": "event" if self.threaded else None,
             "worker_errors": errors,
             "worker_gap_max_ns": gaps,
             "workers_joined": self.workers_joined,
