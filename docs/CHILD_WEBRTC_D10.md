@@ -551,3 +551,5 @@ bash scripts/test_android_runtime.sh --confirm-real-media \
 Vollständige Sender-/Android-Logs sichern. Prime und erste Live-IDR byte-/NAL-/PTS-Struktur vergleichen; erste bis Marker-Dauer je Stufe, Markerverlust am Gate gegenüber Sink, zeitliche Zuordnung zum Output-Fault. Keine voreilige Optimierung der Autorisierung oder Fristen. Bei nicht auflösbarem Befund native Downstream-Push-Dauer, PTS-Zeitbasis und VOX separat prüfen. Keine Produktabnahme.
 
 Softwareprüfung Fragmentdiagnose: Code-Commit `8f69ebd7ebdb18f5b10e65bdcf6036cdf3c8c03f`, [Python CI 49810720455](https://github.com/mmue90/better-baby-cam/actions/runs/49810720455). Frühere Ruff-Formatierungsbeanstandungen korrigiert, beide abschließenden Ruff-Prüfungen bestanden. Pytest-Ergebnis vor nativer Prüfung kontrollieren. Kein Merge/Release/Deployment.
+
+CI-Abschluss: Python 3.11 und 3.13 jeweils 635 Tests bestanden (42,05 bzw. 43,01 s); Ruff-Prüfung und Formatprüfung erfolgreich. Hardwarevergleich mit Fragmentdiagnose weiterhin offen.
