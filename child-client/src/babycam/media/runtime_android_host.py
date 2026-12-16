@@ -116,7 +116,10 @@ def run_authenticated_runtime(
             runtime.poll()
             server.start()
             core = start_core(
-                path, config_path, lab.outer_limit, lab_no_motion=lab_no_motion,
+                path,
+                config_path,
+                lab.outer_limit,
+                lab_no_motion=lab_no_motion,
                 lab_no_vox=lab_no_vox,
             )
             worker = Thread(target=transport, name="babycam-runtime-android", daemon=True)
