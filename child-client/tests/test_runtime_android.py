@@ -221,15 +221,17 @@ def test_native_rtp_cannot_use_replacement_generation():
         auth.allowed("video", (101,))
 
 
+@pytest.mark.parametrize("lab_no_vox", [False, True])
 @pytest.mark.parametrize("lab_no_motion", [False, True])
 @pytest.mark.parametrize("failure", [None, "transport", "hardware", "core", "ipc"])
-def test_done_only_after_all_cleanup(monkeypatch, failure, lab_no_motion):
+def test_done_only_after_all_cleanup(monkeypatch, failure, lab_no_motion, lab_no_vox):
     events = []
 
     class Runtime:
-        def __init__(self, config, *, encoded_output, lab_no_motion):
+        def __init__(self, config, *, encoded_output, lab_no_motion, lab_no_vox):
             assert encoded_output
             events.append(("motion_mode", lab_no_motion))
+            events.append(("vox_mode", lab_no_vox))
             self.output = object()
             self.bridge = object()
             self.failure_seen = False
@@ -289,8 +291,9 @@ def test_done_only_after_all_cleanup(monkeypatch, failure, lab_no_motion):
     monkeypatch.setattr(host, "IpcServer", Server)
     monkeypatch.setattr(host, "RuntimeAndroidSession", Session)
 
-    def start_core(*args, lab_no_motion):
+    def start_core(*args, lab_no_motion, lab_no_vox):
         events.append(("core_motion_mode", lab_no_motion))
+        events.append(("core_vox_mode", lab_no_vox))
         return SimpleNamespace(poll=lambda: None)
 
     monkeypatch.setattr(host, "start_core", start_core)
@@ -308,7 +311,10 @@ def test_done_only_after_all_cleanup(monkeypatch, failure, lab_no_motion):
         sdp_check=lambda *a: None,
         error_code=lambda exc: type(exc).__name__,
         lab_no_motion=lab_no_motion,
+        lab_no_vox=lab_no_vox,
     )
+    assert ("vox_mode", lab_no_vox) in events
+    assert ("core_vox_mode", lab_no_vox) in events
     assert ("motion_mode", lab_no_motion) in events
     assert ("core_motion_mode", lab_no_motion) in events
     assert events.index("gate_cancel") < events.index("core_close")
