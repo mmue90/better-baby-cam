@@ -370,7 +370,14 @@ class RealSources:
 
         def on_wait(queued, queued_bytes, start, now):
             self.fragments.capacity(
-                kind, unit, pts, items=queued, size=queued_bytes, started=start, now=now
+                kind,
+                unit,
+                pts,
+                items=queued,
+                size=queued_bytes,
+                started=start,
+                attempt_index=self.counts[kind] + 1,
+                now=now,
             )
 
         try:
@@ -392,8 +399,15 @@ class RealSources:
             if self.fragments is not None:
                 self.fragments.fail(kind, "REAL_APPSRC_FULL")
                 self.fragments.capacity(
-                    kind, unit, pts, items=queued, size=queued_bytes,
-                    started=rejected_at - exc.waited_ns, failed=True, now=rejected_at,
+                    kind,
+                    unit,
+                    pts,
+                    items=queued,
+                    size=queued_bytes,
+                    started=rejected_at - exc.waited_ns,
+                    attempt_index=self.counts[kind] + 1,
+                    failed=True,
+                    now=rejected_at,
                 )
             # Zwei abgetastete native Properties, kein atomarer Queue-Snapshot.
             with self.lock:
