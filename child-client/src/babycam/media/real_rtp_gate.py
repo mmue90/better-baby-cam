@@ -2,6 +2,7 @@
 
 from threading import Lock
 
+from babycam.media.rtp_fragment_trace import install_fragment_sink
 from babycam.media.runtime_transport_profile import span, timed_lock
 from babycam.media.webrtc_lab import LabError
 
@@ -14,6 +15,7 @@ class RealRtpGate:
     """Einmaliger Gate vor webrtcbin; keine Freigabe durch den CAPS-Vorlauf."""
 
     def __init__(self, *, live_check=None):
+        self.fragments = None
         self._live_check = live_check
         self._live_discarded = dict.fromkeys(PAYLOAD, 0)
         self._lock = Lock()
@@ -62,6 +64,8 @@ class RealRtpGate:
         # Widerruf ist endgültig; bereits zugelassene native Daten nicht rückholbar.
         with self._lock:
             self._closed = True
+        if self.fragments is not None:
+            self.fragments.revoke()
 
     def admit(self, kind, packets):
         # Ein Buffer-List-Ereignis vollständig prüfen, bevor es freigegeben wird.
@@ -144,8 +148,13 @@ def install_rtp_gate(peer, gate, probes, *, profile=None):
                     packets = [(int(buffer.pts), buffer.extract_dup(0, 12))]
                 if profile is not None:
                     profile.mark(media, "rtp_entry", [pts for pts, _ in packets])
+                trace = gate.fragments if media == "video" else None
+                if trace is not None:
+                    trace.observe("gate_entry", packets)
                 with span("gate_admit"):
                     admitted = gate.admit(media, packets)
+                if trace is not None:
+                    trace.observe("gate_admit" if admitted else "gate_drop", packets)
                 if admitted:
                     if profile is not None:
                         profile.mark(media, "rtp_admit", [pts for pts, _ in packets])
@@ -167,6 +176,8 @@ def install_rtp_gate(peer, gate, probes, *, profile=None):
         if not probe_id:
             raise LabError("REAL_RTP_GATE")
         probes.append((pad, probe_id))
+        if kind == "video" and gate.fragments is not None:
+            install_fragment_sink(peer, gate, sink, probes, gate.fragments)
 
 
 def prime_diagnostics(peer, gate):
