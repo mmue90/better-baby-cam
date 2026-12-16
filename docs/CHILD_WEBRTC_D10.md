@@ -501,3 +501,5 @@ bash scripts/test_android_runtime.sh --confirm-real-media \
   --seconds 15 --profile-transport --lab-no-motion
 ```
 Erwartet v5_lab motion=disabled vox=enabled, v5_core lab_no_motion=true und am regulären Ende lab_no_motion_pass=True, v5_android_result lab_no_motion=true, beide Medienpfade ohne Output-Fault, DONE/Exit 0. Bei Fehler trotzdem vollständiges Pi-Log/Android-Export; Vergleich der CPU, capture->submit, appsrc-Füllung, Stufen und Lock-Zeiten. Erst 3x15 s, bei Erfolg 60 s; bei abweichenden Befunden kontrollierter Gegenlauf ohne Flag, gleiche Profilierung. Keine dauerhafte Konfigurationsänderung und kein zusätzliches Abschalten von VOX; weitere Ursachen offen.
+
+Softwareprüfung Motion-Isolation: Code-Commit `dbdc3228a718ce0d3df7ac25619ae813a67c3618`, [Python CI 49806283269](https://github.com/mmue90/better-baby-cam/actions/runs/49806283269). Zwei frühere Läufe scheiterten an Ruff-Zeilenlänge/Formatierung; korrigiert, keine Prüfregeln gelockert. Abschließenden CI-Befund vor Hardwaretest prüfen. Kein Merge/Release/Deployment.
