@@ -342,7 +342,9 @@ class RuntimeWebRtcOutput:
             self.authorization.profile.submit(kind, pts)
         if self.gate.fragments is not None:
             if kind == "video":
-                self.gate.fragments.submit(pts, unit.data, keyframe=unit.keyframe, capture_ns=earliest)
+                self.gate.fragments.submit(
+                    pts, unit.data, keyframe=unit.keyframe, capture_ns=earliest
+                )
             else:
                 self.gate.fragments.mark("first_audio_submit")
         before = monotonic_ns()
