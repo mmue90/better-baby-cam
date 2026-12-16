@@ -12,6 +12,7 @@ from time import monotonic
 from babycam.media.component_runtime import ComponentRuntime
 from babycam.media.ipc_server import IpcServer
 from babycam.media.real_media_sources import probe_audio_prime, probe_video_prime
+from babycam.media.rtp_fragment_trace import FragmentTrace
 from babycam.media.runtime_android import RuntimeAndroidSession
 from babycam.media.webrtc_lab import LabError
 
@@ -85,6 +86,9 @@ def run_authenticated_runtime(
         reference_ready = first_video_push = reference_prime = None
         runtime_options = {}
         core_options = {}
+        fragment_trace = FragmentTrace() if trace_fragments else None
+        if fragment_trace is not None:
+            runtime_options["fragment_trace"] = fragment_trace
         if lab_reference_start:
             # Gleiche begrenzte Vorlaufproben wie im Referenzsender. Kamera
             # sicher schließen, bevor irgendeine Runtime-Hardware gestartet wird.
@@ -116,6 +120,7 @@ def run_authenticated_runtime(
             sdp_check=sdp_check,
             profile_transport=profile_transport,
             trace_fragments=trace_fragments,
+            fragment_trace=fragment_trace,
             reference_prime=reference_prime,
             reference_ready=reference_ready,
             first_video_push=first_video_push,
