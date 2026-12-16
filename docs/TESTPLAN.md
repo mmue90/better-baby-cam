@@ -285,3 +285,7 @@ Softwaretests für begrenzte AU-Historie, Marker/Sequenz-Umlauf/Buffer-List-Zäh
 ### Ergänzung 16.12.2026 – VOX-Isolation
 
 Vier Analysemodi mit Worker-Doubles, keine VOX-Instanz/PCM-Verbraucher, beide Medienpfade und selektiver Widerruf, exakte Core-Laborabschlussprüfung einschließlich falscher Flags/Fehler/Stale, zeitliche Begrenzung sowie Host-Flag-Weitergabe und DONE/Cleanup. Nativer 15-s-Vergleich --lab-no-motion --lab-no-vox --trace-fragments ohne --profile-transport. Prime- und Live-IDR-Fragmentzeiten, Marker, CPU, Medienfortschritt und Cleanup vergleichen. Früherer Opus-Vorbereitungsstart als Störfaktor. Hardwareprüfung offen.
+
+### Ergänzung 16.12.2026 – Referenzstart im Runtime-Labor
+
+Softwaretests für READY-Barriere, kein Capture vor bestätigtem Video-Push, vier Analysemodi, korrekte Video-/Audio-Grants, Generation/Lease/Frische, Fehler bei frühem STOP und Cleanup. Native 15 s mit --lab-reference-start --lab-no-motion --lab-no-vox --trace-fragments, keine große Profilierung. Prime-Fragmentzeiten, erste Live-IDR, Startup-Reihenfolge und Zeitpunkt erster Pushes/Marker prüfen. Unveränderte Lease/Heartbeat/Android-Startfristen können bei verzögertem Start früher greifen als 7 s. Keine Produktabnahme.
