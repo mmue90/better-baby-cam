@@ -67,6 +67,7 @@ def serve(config, media_config, args, stop):
                 profile_transport=args.profile_transport,
                 trace_fragments=args.trace_fragments,
                 lab_no_motion=args.lab_no_motion,
+                lab_no_vox=args.lab_no_vox,
             )
 
 
@@ -81,6 +82,7 @@ def main():
     parser.add_argument("--profile-transport", action="store_true")
     parser.add_argument("--trace-fragments", action="store_true")
     parser.add_argument("--lab-no-motion", action="store_true")
+    parser.add_argument("--lab-no-vox", action="store_true")
     args = parser.parse_args()
     if os.geteuid() == 0:
         parser.error("Ausführung nur als normaler Laborbenutzer")
