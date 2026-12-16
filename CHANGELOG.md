@@ -593,3 +593,5 @@ Künftige Änderungen mit Versionsnummer, Datum, betroffenen IDs und Migrationsh
 - D10c VOX-Isolation Hardwarebefund: Analyse korrekt deaktiviert, beide Medienquellen/Encoder aktiv, Runtime weiterhin runtime_appsrc_full. Erste IDR 46 RTP, 37 freigegeben, 9 einschließlich Marker verworfen; Prime-Fragmentabstand praktisch unverändert. Keine wesentliche Durchsatzverbesserung nachgewiesen; nächste Callback-/Thread-Zeitdiagnose vorgeschlagen. Nur Dokumentation.
 
 - D10c Android-Runtime: optionaler --lab-reference-start mit kurzlebigen Referenzproben, Runtime-Kamera/Core erst nach READY und Mikrofon erst nach erstem bestätigten Video-appsrc-Push. Gestufte einmalige Grant-Bindung, keine Frist-/Queue-/Wire-/Medienparameteränderung. Native Startup-/Fragmentprüfung offen.
+
+- D10c Referenzstart Hardwarebefund: Vorlaufdauer bei gleicher Paketanzahl -74,9 %, neue Startfolge/gestufte Grants bestätigt, erste acht Live-AUs vollständig am Sink markiert und Android dekodiert wieder Frames. Runtime dennoch nach 17 Video-AUs mit appsrc-Retry-Altersfehler abgebrochen. Späterer Engpass offen; nur Dokumentation.
