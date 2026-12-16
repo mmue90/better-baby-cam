@@ -312,8 +312,13 @@ def test_runtime_delivers_both_and_revokes_video_independently(
         assert status["camera"]["state"] == status["capture"]["state"] == "HEALTHY"
         timeline = trace.report()["timeline"]
         names = (
-            "capture_start_request", "capture_open", "capture_healthy", "audio_grant",
-            "opus_start", "opus_ready", "opus_active",
+            "capture_start_request",
+            "capture_open",
+            "capture_healthy",
+            "audio_grant",
+            "opus_start",
+            "opus_ready",
+            "opus_active",
         )
         times = [timeline[name]["after_trace_start_ns"] for name in names]
         assert times == sorted(times)
