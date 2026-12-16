@@ -107,6 +107,9 @@ def prime_rtp(peer, gate, video, audio):
             raise LabError("REAL_PRIME_COPY")
         buffer.pts = buffer.dts = PRIME_PTS_NS
         buffer.duration = duration
+        trace = getattr(gate, "fragments", None)
+        if kind == "video" and trace is not None:
+            trace.submit(PRIME_PTS_NS, data)
         if src.emit("push-buffer", buffer) != peer.gst.FlowReturn.OK:
             raise LabError("REAL_PRIME_PUSH")
 
@@ -156,6 +159,7 @@ class RealSources:
         self.channel = channel
         self.buffer_ms = buffer_ms
         self.network_open = network_open
+        self.fragments = getattr(network_open, "fragments", None)
         self.pts_offset_ns = pts_offset_ns
         self.stop = Event()
         self.video_ready = Event()
@@ -208,6 +212,8 @@ class RealSources:
         # Widerruf vor Diagnose und nativer Bereinigung; erster Quellfehler bleibt erhalten.
         self.network_open.clear()
         self.stop.set()
+        if self.fragments is not None:
+            self.fragments.fail(kind, source_error_code(exc))
         with self.lock:
             if kind not in self.errors:
                 self.errors[kind] = source_error_code(exc)
@@ -367,6 +373,8 @@ class RealSources:
             rejected_at = monotonic_ns()
             self.network_open.clear()
             self.stop.set()
+            if self.fragments is not None:
+                self.fragments.fail(kind, "REAL_APPSRC_FULL")
             # Zwei abgetastete native Properties, kein atomarer Queue-Snapshot.
             with self.lock:
                 self.rejected[kind] = {
@@ -431,6 +439,10 @@ class RealSources:
             with self.audio_diagnostics.measure("audio_appsrc"):
                 flow = src.emit("push-buffer", buffer)
         else:
+            if self.fragments is not None:
+                self.fragments.submit(
+                    buffer.pts, unit.data, keyframe=unit.keyframe, capture_ns=earliest
+                )
             flow = src.emit("push-buffer", buffer)
         if flow != gst.FlowReturn.OK:
             raise LabError("REAL_PUSH")
