@@ -203,3 +203,76 @@ def test_reference_prime_and_live_registration_before_native_push():
     assert sources.counts["video"] == 1
     assert all(au["push_ok_after_submit_ns"] is not None for au in trace.report()["aus"])
     gate.clear()
+
+
+def test_timeline_and_cpu_phases_are_relative_and_first_observation_only():
+    clock = SimpleNamespace(wall=1000, cpu=2000)
+    trace = FragmentTrace(clock=lambda: clock.wall, cpu_clock=lambda: clock.cpu)
+
+    def advance(wall, cpu):
+        clock.wall += wall
+        clock.cpu += cpu
+
+    trace.mark("ready")
+    advance(100, 50)
+    trace.submit(123456789, IDR)
+    trace.pushed(123456789)
+    trace.mark("first_video_rtp")
+    advance(10, 5)
+    trace.mark("capture_start_request")
+    advance(20, 10)
+    trace.mark("capture_open")
+    trace.mark("capture_healthy")
+    advance(20, 10)
+    trace.mark("audio_grant")
+    trace.mark("opus_start")
+    advance(30, 45)
+    trace.mark("opus_ready")
+    trace.mark("first_audio_submit")
+    trace.mark("first_audio_push")
+    trace.mark("first_audio_rtp")
+    advance(100, 150)
+    trace.mark("first_audio_rtp")
+    trace.fail("video", "runtime_appsrc_full")
+    trace.revoke()
+    report = trace.report()
+    assert report["timeline"]["ready"]["after_first_live_submit_ns"] == -100
+    assert report["timeline"]["first_audio_rtp"]["after_first_live_submit_ns"] == 80
+    assert report["cpu_windows"]["ready_to_video"]["media_process_cpu_percent"] == 50
+    assert report["cpu_windows"]["opus_start"]["media_process_cpu_percent"] == 150
+    assert report["cpu_windows"]["both_rtp_to_end"]["media_process_cpu_percent"] == 150
+    assert sum(phase["wall_ns"] for phase in report["cpu_phases"]) == 280
+    assert "123456789" not in json.dumps(report)
+    with pytest.raises(ValueError):
+        trace.mark("unexpected")
+
+
+def test_capacity_failure_preserves_unsubmitted_au_and_first_wait():
+    clock = SimpleNamespace(now=1000)
+    trace = FragmentTrace(clock=lambda: clock.now, cpu_clock=lambda: clock.now)
+    trace.submit(123456789, IDR)
+    unit = EncodedUnit(17, 0, 40_000_000, 900, 950, VIDEO_CLOCK, IDR, True)
+    pts = 123456789 + 17 * 40_000_000
+    clock.now += 20
+    trace.capacity("video", unit, pts, items=4, size=100, started=1020, attempt_index=18)
+    clock.now += 40
+    trace.capacity(
+        "video", unit, pts, items=3, size=90, started=1020, attempt_index=18, failed=True
+    )
+    trace.fail("video", "runtime_appsrc_full")
+    trace.capacity("video", unit, pts, items=0, size=0, started=1020, attempt_index=99)
+    report = trace.report()
+    assert report["first_capacity_wait"]["video"]["items"] == 4
+    failed = report["capacity_failures"]["video"]
+    assert failed["items"] == 3
+    assert failed["attempt_index"] == 18
+    assert failed["sequence"] == 17
+    assert failed["keyframe"]
+    assert failed["pts_offset_ns"] == 17 * 40_000_000
+    assert failed["trace_au_index"] is None
+    assert failed["capture_age_ns"] == 160
+    assert failed["waited_ns"] == 40
+    assert failed["after_first_live_submit_ns"] == 60
+    assert failed["retry_started_after_first_live_submit_ns"] == 20
+    assert len(trace.records) == 1
+    assert "123456789" not in json.dumps(report)
