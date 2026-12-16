@@ -134,3 +134,7 @@ Optionale vergleichende Diagnose ändert keine Freigabe. Gate-/IPC-/TLS-/Frische
 ### D10c – Referenzstart (16.12.2026)
 
 Optionales begrenztes Labor: Vorlaufproben nach mTLS/Pin, keine Live-Quellen vor READY, alle Vorlauf-RTP verworfen. Gestufte Grants ausschließlich bei realer Quellen-/Encoder-Gesundheit und OFF-Ack; einmalige Bindung der ersten IPC-Epoch und je Track des ersten Grants. Verlust/Wechsel gebundener Grants, Stale, unbekannte PTS, Lease-/Heartbeat-/Route-Fehler bleiben fail-closed. Keine fingierte Gesundheit, kein vorzeitiges DONE, keine Lockerung von Sicherheitsgrenzen. Native Prüfung offen, keine Produktfreigabe.
+
+### D10c – Erweitertes Diagnosefenster (16.12.2026)
+
+--trace-fragments nun max. 33 AU-Metadatensätze (statt neun), zusätzlich feste einmalige Zeit-/CPU-Marken und je Track höchstens zwei Kapazitätsdatensätze. Keine Medien-/Header-/absolute RTP-Sequenz-/PTS-Aufzeichnung oder neuen Protokolldaten. Keine Änderung der Autorisierung, Medienfrische, Retry-Grenzen, Puffer, TLS, Lease oder Cleanup. Diagnoseaufwand auf Hardware prüfen; kein Einsatz am Kind.
