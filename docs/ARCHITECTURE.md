@@ -190,3 +190,7 @@ Schritt 2: RuntimeEncodedOutput verwendet trackbezogene Condition unter bestehen
 ### D10c – optionale Runtime-Transportdiagnose (15.12.2026)
 
 Schritt 5a: --profile-transport nur im Android-Runtime-Labor. Begrenzte PTS-Korrelation (128 je Track) von submit über appsrc/Parser/RTP-Guard bis webrtcbin-Eingang; optionale native Pad-Probes, keine Änderung der Topologie. Threadlokale RTP-Callback-Wand-/CPU-Zeit und verschachtelte Gate-/Runtime-/IPC-Lock-Warte-/Haltedauer. Keine Nutzdaten/absoluten Zeitstempel im Bericht. Finaler Ressourcen-Snapshot auch bei kurzem Livebetrieb. Native Durchsatzmessung und gezielte Optimierung offen; zusätzliche Profil-Overheads beachten.
+
+### D10c – Motion-Isolationslabor (16.12.2026)
+
+Expliziter --lab-no-motion im authentifizierten Android-Runtime-Vergleich: kein MotionWorker/RecoveryPath/Detektor und keine Luma-Kopie, weiterhin echter Kamerafortschritt und unveränderte Kamera-/Encoder-/Audiopfade. Motion UNAVAILABLE/lab_motion_disabled, Core DEGRADED/FALLBACK, unveränderte Grants. Audio-Startup nutzt vorhandenen Timeout-Fallback. Core-Sonderabschluss nur bei explizitem begrenztem kontinuierlichem Labor und frischen übrigen Komponenten/aktiven Encodern. Default, Wire-Vertrag und produktive Anforderungen unverändert; Hardwarebefund offen.
