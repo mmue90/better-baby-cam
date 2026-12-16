@@ -583,3 +583,5 @@ Künftige Änderungen mit Versionsnummer, Datum, betroffenen IDs und Migrationsh
 - D10c Motion-Isolation: Python CI 49806283269 erfolgreich (3.11/3.13, 628 Tests in 3.11). Hardware 0/3 der profilierten 15-s-Läufe erfolgreich, Video-appsrc-Rückstau trotz geringerer Prozess-CPU unverändert; erste Live-AU erreicht webrtcbin nur teilweise nachweisbar, Android keine vollständigen Frames. Ergebnisse dokumentiert, 60-s-Lauf entfällt, Kontrolllauf ohne Profilierung empfohlen. Keine Laufzeitänderung.
 
 - D10c Motion-Isolation ohne Profilierung: 0/3 Kurztests bestanden, je fünf Video-AUs und 56/61/60 empfangene RTP-Pakete ohne vollständige Frames; Rückstau unverändert. Separate begrenzte Fragment-/Marker-Diagnose als nächster Schritt vorgeschlagen, nur Dokumentation.
+
+- D10c: optionale gemeinsame RTP-Fragmentdiagnose --trace-fragments in beiden Android-Laborsendern. Vorlauf plus erste acht Live-Video-AUs, Größe/NAL/relative Zeitbasis, Paket-/Gruppen-/Marker-/Sequenzsprungstatistik am Gate und webrtcbin-Eingang, Push-Bestätigung und Fehlerzeitpunkt. Keine Nutzdatenaufzeichnung oder Sicherheits-/Medienparameteränderung. Native Prüfung offen.
