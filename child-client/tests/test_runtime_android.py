@@ -458,7 +458,10 @@ def test_reference_session_requires_ready_and_both_first_pushes(
 def test_staged_authorization_pins_first_grants_and_rejects_replacement():
     clock, bridge, output = setup_output()
     bridge.desired = lambda: (
-        bridge.epoch, bridge.grants["video"], bridge.grants["audio"], "CONNECTED"
+        bridge.epoch,
+        bridge.grants["video"],
+        bridge.grants["audio"],
+        "CONNECTED",
     )
     bridge.grants["audio"] = None
     auth = RtpAuthorization(output, staged=True)
