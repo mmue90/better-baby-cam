@@ -127,7 +127,9 @@ class RuntimeAndroidSession:
             self._check_stop()
             self.route_check()
             auth = RtpAuthorization(
-                self.output, expected_tokens=tokens, profile=self.profile,
+                self.output,
+                expected_tokens=tokens,
+                profile=self.profile,
                 staged=self.reference_start,
             )
             self.gate = RealRtpGate(
@@ -256,7 +258,9 @@ class RuntimeAndroidSession:
                 require_grants(self.output.bridge, tokens)
                 return
             if not self.startup_complete:
-                self.startup_complete = all(event.is_set() for event in self.adapter.first_push.values())
+                self.startup_complete = all(
+                    event.is_set() for event in self.adapter.first_push.values()
+                )
                 if self.startup_complete:
                     LOG.info("v5_android_reference_start both_tracks_pushed=true")
                 elif monotonic() >= self.startup_deadline or complete:
