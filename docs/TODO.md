@@ -252,3 +252,5 @@ T36/T39/T44 (10.12.2026): Alpha 5 veröffentlicht, vollständige Emulator-Update
 15.12.2026 – D10c: Schritt 5a optionale Stufen-/RTP-/IPC-Profilierung und finaler CPU/RSS/Temperatur-Snapshot implementiert. Native 15-s-Prüfung mit --profile-transport offen. Nach Messung gezielte Optimierung 5b, keine Sicherheitsgrenzen lockern. Referenzvergleich und Dauerläufe offen; Runtime-Profile derzeit 15/60 s.
 
 16.12.2026 – D10c: Referenzserie 3x15 s und 1x60 s bestanden. Motion-Isolationslabor --lab-no-motion implementiert; native A/B-Prüfung mit Profilierung offen. VOX und Freigabeprüfungen unverändert, Startup-Timeout als Störfaktor. Weitere Optimierung erst nach Messung.
+
+16.12.2026 – Motion-Isolation 3x15 s mit Profilierung: 0/3 bestanden, CPU 153,5–158,7 %, fünf Video-AUs, 0 vollständige Bilder; gleicher runtime_appsrc_full. 60-s-Variante entfällt. CI 628 Tests in 3.11, beide Python-Jobs bestanden. Nächster vorgeschlagener Kontrolllauf ohne Profilierung bei deaktivierter Motion, danach gezielte Fragment-/Marker- und native downstream-Diagnose; VOX-Isolation als weiterer Lastvergleich offen.
