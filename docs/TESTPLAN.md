@@ -273,3 +273,7 @@ Regressionen: Angebot vor und während Wait, nur betroffenen Track beim Übergan
 ### Ergänzung 15.12.2026 – D10c Schritt 5a Profilierung
 
 Tests der PTS-Korrelation, Historienbegrenzung, Reset, Lock-Warte-/Haltedauer inklusive Exception, profilierten tatsächlichen IPC-Widerrufsprüfung und Pad-Doubles, optionaler Aktivierung sowie kurzer Live-Ressourcenmessung. Nativer 15-s-Android-Vergleich mit --profile-transport, bei Bedarf Kontrolllauf ohne Schalter. Stufenmatched/unmatched, count/total_ns/max_ns, Callback-Wand-/Thread-CPU-Zeit und Lock-Warte-/Haltedauer, live_resources, bisherige Output-/RTP-/Cleanup-Kriterien und Android-Export auswerten. Kein Beweis der exakten nativen downstream-Push-Dauer durch Pad-Probes. Zielhardware offen.
+
+### Ergänzung 16.12.2026 – D10c Motion-Isolation
+
+Referenzserie 3x15 s/1x60 s erfolgreich, ein erholter Freeze. Runtime --lab-no-motion --profile-transport, 15 s, gleiche Aufnahmebedingungen, Standard-Audiostart-Timeout als Störfaktor beachten. Softwaretests: beide Medienpfade und Widerruf ohne MotionWorker/Luma-Kopie, korrekte UNAVAILABLE-Metadaten, Core-Sonderabschluss nur bei erwarteter Abschaltung und frischen aktiven übrigen Pfaden, DONE/Fehler und Flag-Weitergabe. Hardware: 3x15 s, bei Erfolg 60 s; Marker, CPU/Stufen/Locks, Output-Faults, Bild-/Tonfortschritt und Cleanup. Keine Produktabnahme.
