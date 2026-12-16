@@ -374,3 +374,19 @@ def test_optional_profile_is_installed_and_reported(session_setup, monkeypatch):
     assert events.index("profile_probes") < events.index("peer_started")
     assert session.report()["transport_profile"] is not None
     assert session.cleanup_safe
+
+
+def test_fragment_opt_in_attaches_trace_and_reports(session_setup, monkeypatch):
+    session, _, events = session_setup
+    session.fragments = android.FragmentTrace()
+
+    def install(peer, gate, probes):
+        assert gate.fragments is session.fragments
+        events.append("fragment_probe")
+
+    monkeypatch.setattr(android, "install_rtp_gate", install)
+    session.run()
+    assert events.index("fragment_probe") < events.index("peer_started")
+    assert session.report()["rtp_fragments"]["live_limit"] == 8
+    assert session.report()["transport_profile"] is None
+    assert session.cleanup_safe
