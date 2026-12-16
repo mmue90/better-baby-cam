@@ -136,7 +136,11 @@ class ComponentRuntime:
         encoded_output=False,
         encoder_factory=None,
         capture_factory=None,
+        lab_no_motion=False,
     ):
+        if lab_no_motion and not encoded_output:
+            raise ValueError("Motion-Isolation nur im kodierten Labor")
+        self.lab_no_motion = lab_no_motion
         self.config = config
         self.bridge = ComponentBridge() if bridge is None else bridge
         self.output = RuntimeEncodedOutput(self.bridge) if encoded_output else None
@@ -157,6 +161,8 @@ class ComponentRuntime:
             }
         elif encoder_factory is not None or capture_factory is not None:
             raise ValueError("Kodierte Ausgabe für diese Quellen erforderlich")
+        if lab_no_motion:
+            video_options["motion_enabled"] = False
         self.video = video_factory(
             config,
             slot_factory=lambda source, factory, clock: V5EncoderSlot(
@@ -186,11 +192,15 @@ class ComponentRuntime:
 
     def start(self):
         self.started_at = monotonic()
+        if self.lab_no_motion:
+            LOG.warning("v5_lab motion=disabled vox=enabled; keine Babyfon-Überwachung")
         self.video.start()
 
     def poll(self):
         video = self.video.poll()
         records = self.publisher.video(video, self.video._source.worker)
+        if self.lab_no_motion:
+            records["motion"] = self.publisher.missing("motion", "lab_motion_disabled")
         now = monotonic()
         if not self.audio_started:
             motion = records["motion"]
