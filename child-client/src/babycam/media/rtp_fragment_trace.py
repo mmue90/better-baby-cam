@@ -112,6 +112,8 @@ class FragmentTrace:
 
     def pushed(self, pts):
         # Registrierung ist vor dem nativen Aufruf nötig; OK separat bestätigen.
+        if pts not in self.records:
+            return
         with self.lock:
             record = self.records.get(pts)
             if record is not None:
@@ -184,7 +186,8 @@ class FragmentTrace:
                         "submit_offset_ns": relative(record["submitted"]) if pts else None,
                         "capture_age_ns": record["capture_age_ns"],
                         "push_ok_after_submit_ns": (
-                            None if record["push_ok_ns"] is None
+                            None
+                            if record["push_ok_ns"] is None
                             else record["push_ok_ns"] - record["submitted"]
                         ),
                         "stages": {
