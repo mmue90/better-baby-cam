@@ -76,8 +76,10 @@ class RuntimeAndroidSession:
         self.cleanup_safe = False
         self.report_data = {}
         self.profile = TransportProfile() if profile_transport else None
-        self.fragments = fragment_trace if fragment_trace is not None else (
-            FragmentTrace() if trace_fragments else None
+        self.fragments = (
+            fragment_trace
+            if fragment_trace is not None
+            else (FragmentTrace() if trace_fragments else None)
         )
         self.live_started = None
         self.live_resources = None
