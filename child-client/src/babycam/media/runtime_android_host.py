@@ -11,13 +11,16 @@ from time import monotonic
 
 from babycam.media.component_runtime import ComponentRuntime
 from babycam.media.ipc_server import IpcServer
+from babycam.media.real_media_sources import probe_audio_prime, probe_video_prime
 from babycam.media.runtime_android import RuntimeAndroidSession
 from babycam.media.webrtc_lab import LabError
 
 LOG = logging.getLogger(__name__)
 
 
-def start_core(path, config_path, duration, *, lab_no_motion=False, lab_no_vox=False):
+def start_core(
+    path, config_path, duration, *, lab_no_motion=False, lab_no_vox=False, lab_reference_start=False
+):
     # Kein Shell-Aufruf; identische lokale Konfiguration, eigener Prozess und IPC.
     return subprocess.Popen(
         [
@@ -34,6 +37,7 @@ def start_core(path, config_path, duration, *, lab_no_motion=False, lab_no_vox=F
             str(duration),
             *(["--lab-no-motion"] if lab_no_motion else []),
             *(["--lab-no-vox"] if lab_no_vox else []),
+            *(["--lab-reference-start"] if lab_reference_start else []),
         ]
     )
 
@@ -66,6 +70,7 @@ def run_authenticated_runtime(
     trace_fragments=False,
     lab_no_motion=False,
     lab_no_vox=False,
+    lab_reference_start=False,
 ):
     """Aufruf ausschließlich nach verifizierter D10c-Laboridentität.
 
@@ -76,8 +81,28 @@ def run_authenticated_runtime(
         raise LabError("RUNTIME_ANDROID_PROFILE_OR_STOP")
     with TemporaryDirectory(prefix="babycam-runtime-") as directory:
         path = Path(directory) / "media.sock"
+        deadline = monotonic() + lab.outer_limit
+        reference_ready = first_video_push = reference_prime = None
+        runtime_options = {}
+        core_options = {}
+        if lab_reference_start:
+            # Gleiche begrenzte Vorlaufproben wie im Referenzsender. Kamera
+            # sicher schließen, bevor irgendeine Runtime-Hardware gestartet wird.
+            profile, video = probe_video_prime()
+            if stop.is_set() or monotonic() >= deadline:
+                raise LabError("RUNTIME_ANDROID_HOST_STOP")
+            reference_prime = (profile, video, probe_audio_prime())
+            del video
+            reference_ready, first_video_push = Event(), Event()
+            runtime_options["audio_start_event"] = first_video_push
+            core_options["lab_reference_start"] = True
+            LOG.info("v5_android_reference_start prime_sources_closed=true")
         runtime = ComponentRuntime(
-            config, encoded_output=True, lab_no_motion=lab_no_motion, lab_no_vox=lab_no_vox
+            config,
+            encoded_output=True,
+            lab_no_motion=lab_no_motion,
+            lab_no_vox=lab_no_vox,
+            **runtime_options,
         )
         server = IpcServer(path, runtime.bridge)
         session = RuntimeAndroidSession(
@@ -91,7 +116,11 @@ def run_authenticated_runtime(
             sdp_check=sdp_check,
             profile_transport=profile_transport,
             trace_fragments=trace_fragments,
+            reference_prime=reference_prime,
+            reference_ready=reference_ready,
+            first_video_push=first_video_push,
         )
+        del reference_prime
         finished = Event()
         errors = []
         core = worker = None
@@ -112,6 +141,15 @@ def run_authenticated_runtime(
                 finished.set()
 
         try:
+            worker = Thread(target=transport, name="babycam-runtime-android", daemon=True)
+            if lab_reference_start:
+                worker.start()
+                while not reference_ready.wait(0.05):
+                    if finished.is_set() or stop.is_set() or monotonic() >= deadline:
+                        raise LabError("RUNTIME_ANDROID_REFERENCE_READY")
+                if finished.is_set() or stop.is_set() or monotonic() >= deadline:
+                    raise LabError("RUNTIME_ANDROID_REFERENCE_READY")
+                LOG.info("v5_android_reference_start runtime_start_after_ready=true")
             runtime.start()
             runtime.poll()
             server.start()
@@ -121,10 +159,10 @@ def run_authenticated_runtime(
                 lab.outer_limit,
                 lab_no_motion=lab_no_motion,
                 lab_no_vox=lab_no_vox,
+                **core_options,
             )
-            worker = Thread(target=transport, name="babycam-runtime-android", daemon=True)
-            worker.start()
-            deadline = monotonic() + lab.outer_limit
+            if not lab_reference_start:
+                worker.start()
             while not finished.is_set():
                 if stop.is_set() or monotonic() >= deadline:
                     raise LabError("RUNTIME_ANDROID_HOST_STOP")
@@ -170,7 +208,7 @@ def run_authenticated_runtime(
                     failed("ipc_cleanup", exc)
 
         # Keine parallelen Zugriffe auf Kanal oder Diagnosedaten eines laufenden Threads.
-        joined = worker is not None and not worker.is_alive()
+        joined = worker is not None and worker.ident is not None and not worker.is_alive()
         report = session.report() if joined else {}
         done = False
         if (
@@ -194,6 +232,7 @@ def run_authenticated_runtime(
                     **report,
                     "lab_no_motion": lab_no_motion,
                     "lab_no_vox": lab_no_vox,
+                    "lab_reference_start": lab_reference_start,
                     "core_exit": core_exit,
                     "hardware_cleanup_safe": hardware_cleanup,
                     "ipc_cleanup_safe": ipc_cleanup,
