@@ -415,7 +415,10 @@ class CameraGeneration:
         encoder_factory,
         clock,
         slot_factory=EncoderSlot,
+        *,
+        motion_enabled=True,
     ):
+        self.motion_enabled = motion_enabled
         self.token = ComponentGeneration(generation, 1)
         self.health = ComponentHealth(
             self.token, startup_timeout=config.startup_timeout, max_gap=config.camera_timeout
@@ -512,7 +515,7 @@ class CameraGeneration:
             self.request_stop()
 
     def poll_children(self, permitted):
-        if self.motion is None:
+        if self.motion_enabled and self.motion is None:
 
             def factory(generation):
                 worker = MotionWorker(self, generation, self._config, self._detector_factory)
@@ -520,7 +523,7 @@ class CameraGeneration:
 
             self.motion = RecoveryPath("motion", factory, clock=self._clock)
             self.motion.start()
-        motion = self.motion.poll()
+        motion = self.motion.poll() if self.motion is not None else None
         self.encoder.poll(permitted and self.health.snapshot().state == "HEALTHY")
         return motion
 
@@ -590,6 +593,7 @@ class VideoComponents:
         encoder_factory=VideoEncoder,
         recovery_clock=monotonic,
         slot_factory=EncoderSlot,
+        motion_enabled=True,
     ):
         self._owner = get_ident()
         self._clock = recovery_clock
@@ -607,6 +611,7 @@ class VideoComponents:
                 encoder_factory,
                 self._clock,
                 slot_factory,
+                motion_enabled=motion_enabled,
             )
             return worker, _RecoveryHealth(worker)
 
@@ -664,7 +669,7 @@ class VideoComponents:
                 # Native Start-/Stoppoperationen können den ersten Snapshot altern lassen.
                 # Erneut echte Worker-Zähler lesen, niemals Fortschritt vortäuschen.
                 source = replace(source, snapshot=self._source.health.snapshot())
-                if motion.snapshot.state == "MONITORING":
+                if motion is not None and motion.snapshot.state == "MONITORING":
                     active, last_event = worker.motion.worker.event()
         else:
             self._grant = None
