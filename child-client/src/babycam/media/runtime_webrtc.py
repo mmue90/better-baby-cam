@@ -31,8 +31,8 @@ class RtpAuthorization:
             raise ValueError("Gestufter Start ohne Vorab-Grants erforderlich")
         self.staged = staged
         self.startup_epoch = None
-        self.expected_tokens = {} if staged else (
-            None if expected_tokens is None else dict(expected_tokens)
+        self.expected_tokens = (
+            {} if staged else (None if expected_tokens is None else dict(expected_tokens))
         )
         self.session = None
         self.lock = Lock()
