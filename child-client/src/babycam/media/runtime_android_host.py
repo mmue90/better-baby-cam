@@ -62,6 +62,7 @@ def run_authenticated_runtime(
     sdp_check,
     error_code,
     profile_transport=False,
+    trace_fragments=False,
     lab_no_motion=False,
 ):
     """Aufruf ausschließlich nach verifizierter D10c-Laboridentität.
@@ -85,6 +86,7 @@ def run_authenticated_runtime(
             route_check=route_check,
             sdp_check=sdp_check,
             profile_transport=profile_transport,
+            trace_fragments=trace_fragments,
         )
         finished = Event()
         errors = []
