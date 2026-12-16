@@ -118,3 +118,7 @@ Condition-Weckung ist keine Autorisierung. take/current/current_group und RealRt
 ### D10c – optionale Performance-Diagnose (15.12.2026)
 
 Keine Autorisierung durch Diagnose. Bestehende Gate-/IPC-/Frische-/Lease-Prüfungen und Lock-Reihenfolge bleiben erhalten; Zeitmessung innerhalb des RTP-Callbacks, Profilzusammenfassung nach Gate-Rückkehr. PTS-Metadaten begrenzt und nur im RAM, aggregierte relative Zeiten/Zähler im Log, keine Bild-/Toninhalte, Schlüssel, Adressen oder absolute PTS. Pad-Probe-Fehler fail-closed; kein Vorlaufversand und kein neues Protokoll. Native Diagnosewirkung offen.
+
+### D10c – Motion-Isolation (16.12.2026)
+
+--lab-no-motion nur explizites zeitbegrenztes Labor; keine fingierte Gesundheit, Motion UNAVAILABLE/lab_motion_disabled und Core DEGRADED. Keine Veränderung der Medienautorisierung, Frische, TLS, IPC-Tokens oder Cleanup-Bedingungen. Sonderabschluss nur bei absichtlich deaktivierter Motion, frischem VOX und beiden aktiven verfügbaren Medienpfaden, kein Ausnahmepfad für echte Fehler. Keine Produktfreigabe, kein Einsatz am Kind.
