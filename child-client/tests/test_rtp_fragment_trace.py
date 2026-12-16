@@ -108,9 +108,7 @@ def make_peer():
             PadProbeType=SimpleNamespace(BUFFER=1, BUFFER_LIST=2),
             PadProbeReturn=SimpleNamespace(OK="ok", DROP="drop"),
         ),
-        pipeline=SimpleNamespace(
-            get_by_name=lambda name: element(name.removesuffix("_rtp"))
-        ),
+        pipeline=SimpleNamespace(get_by_name=lambda name: element(name.removesuffix("_rtp"))),
         peer=SimpleNamespace(
             get_static_pad={"sink_0": sinks["video"], "sink_1": sinks["audio"]}.get
         ),
@@ -151,23 +149,18 @@ def test_probe_contract_prime_group_and_revocation(enabled):
     assert len(probes) == (3 if enabled else 2)
     if trace is not None:
         trace.submit(0, IDR)
-    assert deliver(
-        srcs["video"], sinks["video"], [packet(0, 1, marker=True)]
-    ) == "drop"
-    assert deliver(
-        srcs["audio"], sinks["audio"], [packet(0, 2, audio=True)]
-    ) == "drop"
+    assert deliver(srcs["video"], sinks["video"], [packet(0, 1, marker=True)]) == "drop"
+    assert deliver(srcs["audio"], sinks["audio"], [packet(0, 2, audio=True)]) == "drop"
     assert gate.primed()
     gate.open(100)
     if trace is not None:
         trace.submit(100, IDR)
-    assert deliver(
-        srcs["video"], sinks["video"], [packet(100, 3), packet(100, 4)], grouped=True
-    ) == "ok"
+    assert (
+        deliver(srcs["video"], sinks["video"], [packet(100, 3), packet(100, 4)], grouped=True)
+        == "ok"
+    )
     allowed.value = False
-    assert deliver(
-        srcs["video"], sinks["video"], [packet(100, 5, marker=True)]
-    ) == "drop"
+    assert deliver(srcs["video"], sinks["video"], [packet(100, 5, marker=True)]) == "drop"
     gate.clear()
     assert gate.report()["admitted_buffer_events"]["video"] == 1
     assert gate.report()["live_packets_discarded"]["video"] == 1
