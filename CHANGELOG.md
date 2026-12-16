@@ -591,3 +591,5 @@ Künftige Änderungen mit Versionsnummer, Datum, betroffenen IDs und Migrationsh
 - D10c Android-Runtime: --lab-no-vox für explizite VOX-Isolation ohne VOX-Worker/Detektor/PCM-Verbraucher. ALSA/AudioHealth/Opus und Medienfreigaben unverändert, ehrlicher UNAVAILABLE-Status, Core-Laborabschluss für exakt erwartete Analysezustände. Fragmentvergleich auf Hardware offen.
 
 - D10c VOX-Isolation Hardwarebefund: Analyse korrekt deaktiviert, beide Medienquellen/Encoder aktiv, Runtime weiterhin runtime_appsrc_full. Erste IDR 46 RTP, 37 freigegeben, 9 einschließlich Marker verworfen; Prime-Fragmentabstand praktisch unverändert. Keine wesentliche Durchsatzverbesserung nachgewiesen; nächste Callback-/Thread-Zeitdiagnose vorgeschlagen. Nur Dokumentation.
+
+- D10c Android-Runtime: optionaler --lab-reference-start mit kurzlebigen Referenzproben, Runtime-Kamera/Core erst nach READY und Mikrofon erst nach erstem bestätigten Video-appsrc-Push. Gestufte einmalige Grant-Bindung, keine Frist-/Queue-/Wire-/Medienparameteränderung. Native Startup-/Fragmentprüfung offen.
