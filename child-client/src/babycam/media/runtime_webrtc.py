@@ -282,6 +282,10 @@ class RuntimeWebRtcOutput:
         if full and started is None:
             started = self.wait_started[kind] = now
             metrics["capacity_waits"] += 1
+            if self.gate.fragments is not None:
+                self.gate.fragments.capacity(
+                    kind, unit, pts, items=items, size=size, started=started, now=now
+                )
         if started is not None:
             waited = now - started
             metrics["capacity_wait_max_ns"] = max(metrics["capacity_wait_max_ns"], waited)
@@ -295,6 +299,11 @@ class RuntimeWebRtcOutput:
                     "waited_ns": waited,
                 }
                 self._discard(kind, token, "runtime_appsrc_full")
+                if self.gate.fragments is not None:
+                    self.gate.fragments.capacity(
+                        kind, unit, pts, items=items, size=size, started=started,
+                        failed=True, now=now,
+                    )
                 return
             if full:
                 # Kein sleep und kein Warten auf die andere Medienart.
@@ -317,14 +326,20 @@ class RuntimeWebRtcOutput:
         self.authorization.register(kind, pts, token, earliest)
         if self.authorization.profile is not None:
             self.authorization.profile.submit(kind, pts)
-        if kind == "video" and self.gate.fragments is not None:
-            self.gate.fragments.submit(pts, unit.data, keyframe=unit.keyframe, capture_ns=earliest)
+        if self.gate.fragments is not None:
+            if kind == "video":
+                self.gate.fragments.submit(pts, unit.data, keyframe=unit.keyframe, capture_ns=earliest)
+            else:
+                self.gate.fragments.mark("first_audio_submit")
         before = monotonic_ns()
         if src.emit("push-buffer", buffer) != gst.FlowReturn.OK:
             raise LabError("RUNTIME_APPSRC_PUSH")
         metrics["push_max_ns"] = max(metrics["push_max_ns"], monotonic_ns() - before)
-        if kind == "video" and self.gate.fragments is not None:
-            self.gate.fragments.pushed(pts)
+        if self.gate.fragments is not None:
+            if kind == "video":
+                self.gate.fragments.pushed(pts)
+            else:
+                self.gate.fragments.mark("first_audio_push")
         metrics["capture_to_push_max_ns"] = max(
             metrics["capture_to_push_max_ns"], before - earliest
         )
