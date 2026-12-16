@@ -21,11 +21,19 @@ WORKER_JOIN_SECONDS = 2.0
 class RtpAuthorization:
     """Bindet jede native RTP-PTS an Sitzung, IPC-Generation und Aufnahmezeit."""
 
-    def __init__(self, output, *, clock=monotonic_ns, expected_tokens=None, profile=None):
+    def __init__(
+        self, output, *, clock=monotonic_ns, expected_tokens=None, profile=None, staged=False
+    ):
         self.output = output
         self.clock = clock
         self.profile = profile
-        self.expected_tokens = None if expected_tokens is None else dict(expected_tokens)
+        if staged and expected_tokens is not None:
+            raise ValueError("Gestufter Start ohne Vorab-Grants erforderlich")
+        self.staged = staged
+        self.startup_epoch = None
+        self.expected_tokens = {} if staged else (
+            None if expected_tokens is None else dict(expected_tokens)
+        )
         self.session = None
         self.lock = Lock()
         self.entries = {kind: OrderedDict() for kind in LIMITS}
@@ -43,11 +51,40 @@ class RtpAuthorization:
                 raise LabError("RUNTIME_RTP_BIND")
             self.session = session
 
+    def _pin(self, kind, token):
+        # Unter Ledger-Lock: genau eine Generation je Track und gemeinsamer Epoch.
+        if self.startup_epoch is None:
+            self.startup_epoch = token[0]
+        if self.startup_epoch != token[0] or self.expected_tokens.setdefault(kind, token) != token:
+            raise LabError("RUNTIME_RTP_GRANT_CHANGED")
+
+    def observe_startup_grants(self, *, complete=False):
+        if not self.staged:
+            raise LabError("RUNTIME_RTP_STARTUP_MODE")
+        with self.lock:
+            epoch, video, audio, link = self.output.bridge.desired()
+            if link != "CONNECTED":
+                if self.startup_epoch is not None or complete or link == "EXPIRED":
+                    raise LabError("RUNTIME_ANDROID_IPC_GRANT_CHANGED")
+                return
+            if self.startup_epoch is None:
+                self.startup_epoch = epoch
+            if self.startup_epoch != epoch:
+                raise LabError("RUNTIME_ANDROID_IPC_GRANT_CHANGED")
+            for kind, grant in (("video", video), ("audio", audio)):
+                if grant is None:
+                    if complete or kind in self.expected_tokens:
+                        raise LabError("RUNTIME_ANDROID_IPC_GRANT_CHANGED")
+                else:
+                    self._pin(kind, (epoch, grant))
+
     def register(self, kind, pts, token, earliest):
         with self.lock:
             entries = self.entries[kind]
             if self.session is None or (entries and pts <= next(reversed(entries))):
                 raise LabError("RUNTIME_RTP_PTS")
+            if self.staged:
+                self._pin(kind, token)
             entries[pts] = (token, earliest, self.clock())
             if len(entries) > LEDGER_LIMIT:
                 entries.popitem(last=False)
@@ -162,6 +199,7 @@ class RuntimeWebRtcOutput:
         }
         self.last_pump_ns = None
         self.pump_gap_max_ns = 0
+        self.first_push = {kind: Event() for kind in LIMITS}
         self.worker_stop = Event()
         self.workers = {}
         self.worker_lock = Lock()
@@ -292,6 +330,8 @@ class RuntimeWebRtcOutput:
         )
         self.last[kind] = (token, pts)
         self.counts[kind] += 1
+        if not self.first_push[kind].is_set():
+            self.first_push[kind].set()
         if previous is None or previous[0] != token:
             self.generations[kind] += 1
 
