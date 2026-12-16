@@ -281,3 +281,7 @@ Referenzserie 3x15 s/1x60 s erfolgreich, ein erholter Freeze. Runtime --lab-no-m
 ### Ergänzung 16.12.2026 – D10c RTP-Fragmentvergleich
 
 Softwaretests für begrenzte AU-Historie, Marker/Sequenz-Umlauf/Buffer-List-Zählung, relative Zeiten und Reduktion der Rohmetadaten, Gate-Vertrag mit und ohne Diagnose, Vorregistrierung/Push-Bestätigung beider Sender, Runtime-Option. Hardwarevergleich: aus aktuellem Aufgabenbranch test_android_real.sh --trace-fragments (15 s, ALSA 160 ms) und test_android_runtime.sh --lab-no-motion --trace-fragments (15 s), ohne --profile-transport; gleiche Szene/WLAN/App, vollständige Pi-/Android-Logs. AU-Größe/NAL-Struktur, relative PTS, Marker und Fragmentfortschritt entry/admit/drop/sink sowie Fehlerzeitpunkt auswerten. Native Push-Rückkehr nicht durch Sink-Probe nachgewiesen. Native Prüfung offen.
+
+### Ergänzung 16.12.2026 – VOX-Isolation
+
+Vier Analysemodi mit Worker-Doubles, keine VOX-Instanz/PCM-Verbraucher, beide Medienpfade und selektiver Widerruf, exakte Core-Laborabschlussprüfung einschließlich falscher Flags/Fehler/Stale, zeitliche Begrenzung sowie Host-Flag-Weitergabe und DONE/Cleanup. Nativer 15-s-Vergleich --lab-no-motion --lab-no-vox --trace-fragments ohne --profile-transport. Prime- und Live-IDR-Fragmentzeiten, Marker, CPU, Medienfortschritt und Cleanup vergleichen. Früherer Opus-Vorbereitungsstart als Störfaktor. Hardwareprüfung offen.
