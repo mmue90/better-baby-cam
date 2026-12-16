@@ -208,20 +208,28 @@ class ComponentState:
             event.hold_remaining,
         )
 
-    def motionless_lab_pass(self, now):
+    def isolation_lab_pass(self, now, *, no_motion=False, no_vox=False):
         # Nur Abschlusskriterium, keine Änderung von Grants oder DEGRADED-Status.
-        if not current(self.status, now):
+        if not (no_motion or no_vox) or not current(self.status, now):
             return False
         records = self.status["components"]
-        motion = records["motion"]
-        return (
-            motion["state"] == "UNAVAILABLE"
-            and motion["reason"] == "lab_motion_disabled"
-            and 0 <= now - motion["observed_at"] <= STATUS_MAX_AGE
-            and fresh(records["vox"], "vox", now)
-            and all(available(self.status, channel, now) for channel in CHANNELS)
-            and all(records[name]["state"] == "ACTIVE" for name in ENCODERS)
+        for name, disabled in (("motion", no_motion), ("vox", no_vox)):
+            record = records[name]
+            if disabled:
+                if not (
+                    record["state"] == "UNAVAILABLE"
+                    and record["reason"] == f"lab_{name}_disabled"
+                    and 0 <= now - record["observed_at"] <= STATUS_MAX_AGE
+                ):
+                    return False
+            elif not fresh(record, name, now):
+                return False
+        return all(available(self.status, channel, now) for channel in CHANNELS) and all(
+            records[name]["state"] == "ACTIVE" for name in ENCODERS
         )
+
+    def motionless_lab_pass(self, now):
+        return self.isolation_lab_pass(now, no_motion=True)
 
     def requests(self, now, *, permitted, continuous=False):
         decision = self.decision(now, permitted=permitted, continuous=continuous)
@@ -266,14 +274,18 @@ class ComponentState:
         return video, audio
 
 
-async def run_core_v5(config, path, stop, duration=None, *, continuous=False, lab_no_motion=False):
+async def run_core_v5(
+    config, path, stop, duration=None, *, continuous=False, lab_no_motion=False, lab_no_vox=False
+):
     if continuous and (duration is None or not 0 < duration <= 205):
         raise ValueError("Kontinuierliches IPC-Labor benötigt eine begrenzte Laufzeit")
-    if lab_no_motion and not continuous:
-        raise ValueError("Motion-Isolation nur im kontinuierlichen IPC-Labor")
+    if (lab_no_motion or lab_no_vox) and not continuous:
+        raise ValueError("Analyse-Isolation nur im kontinuierlichen IPC-Labor")
     log = logging.getLogger("babycam.core")
     if lab_no_motion:
         log.warning("v5_core lab_no_motion=true; DEGRADED bleibt sichtbar")
+    if lab_no_vox:
+        log.warning("v5_core lab_no_vox=true; DEGRADED bleibt sichtbar")
     state = ComponentState(config.hold_seconds)
     client = ComponentClient(path)
     deadline = None if duration is None else monotonic() + duration
@@ -330,10 +342,15 @@ async def run_core_v5(config, path, stop, duration=None, *, continuous=False, la
                     await asyncio.sleep(0.05)
                 retry = min(2.0, retry * 2)
         # DEGRADED bleibt ein sichtbarer Teilausfall. Nur der explizite
-        # Vergleich darf bei exakt erwarteter Motion-Abschaltung erfolgreich enden.
-        if lab_no_motion:
-            passed = state.motionless_lab_pass(monotonic())
-            log.info("v5_core lab_no_motion_pass=%s", passed)
+        # Vergleich darf bei exakt erwarteter Analyse-Abschaltung erfolgreich enden.
+        if lab_no_motion or lab_no_vox:
+            passed = state.isolation_lab_pass(
+                monotonic(), no_motion=lab_no_motion, no_vox=lab_no_vox
+            )
+            if lab_no_motion:
+                log.info("v5_core lab_no_motion_pass=%s", passed)
+            if lab_no_vox:
+                log.info("v5_core lab_no_vox_pass=%s", passed)
             return int(not passed)
         return int(
             state.decision(monotonic(), permitted=False, continuous=continuous).state
