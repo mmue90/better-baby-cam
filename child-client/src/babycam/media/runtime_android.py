@@ -14,6 +14,7 @@ from babycam.media.real_lab_profile import HEARTBEAT_FIRST_TIMEOUT, HEARTBEAT_TI
 from babycam.media.real_media_profile import sender_pipeline, validate_real_sdp
 from babycam.media.real_media_sources import prime_rtp
 from babycam.media.real_rtp_gate import RealRtpGate, install_rtp_gate
+from babycam.media.rtp_fragment_trace import FragmentTrace
 from babycam.media.runtime_transport_profile import TransportProfile, install_stage_probes, span
 from babycam.media.runtime_webrtc import RtpAuthorization, RuntimeWebRtcOutput
 from babycam.media.runtime_webrtc_lab import collect_runtime_prime
@@ -50,6 +51,7 @@ class RuntimeAndroidSession:
         route_check,
         sdp_check,
         profile_transport=False,
+        trace_fragments=False,
     ):
         if lab.seconds not in (15, 60):
             raise ValueError("Nur kurze Runtime-Vergleichsprofile")
@@ -69,6 +71,7 @@ class RuntimeAndroidSession:
         self.cleanup_safe = False
         self.report_data = {}
         self.profile = TransportProfile() if profile_transport else None
+        self.fragments = FragmentTrace() if trace_fragments else None
         self.live_started = None
         self.live_resources = None
 
@@ -110,6 +113,7 @@ class RuntimeAndroidSession:
             self.gate = RealRtpGate(
                 live_check=lambda kind, pts: self._live_allowed(auth, kind, pts)
             )
+            self.gate.fragments = self.fragments
             self.stage = "peer_create"
             peer = Peer(True, sender_pipeline=sender_pipeline(profile))
             if self.profile is None:
@@ -290,4 +294,5 @@ class RuntimeAndroidSession:
             "pipeline_cleanup_safe": self.cleanup_safe,
             "live_resources": self.live_resources,
             "transport_profile": None if self.profile is None else self.profile.report(),
+            "rtp_fragments": None if self.fragments is None else self.fragments.report(),
         }
