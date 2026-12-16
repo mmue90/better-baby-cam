@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 umask 077
 if [[ $# -lt 3 || "$1" != --confirm-real-media || $EUID -eq 0 ]]; then
-    echo "Aufruf als Laborbenutzer: bash test_android_runtime.sh --confirm-real-media CONFIG PHONE_IPV4 [--seconds 15|60] [--interface wlan0] [--media-config YAML] [--profile-transport] [--lab-no-motion]" >&2
+    echo "Aufruf als Laborbenutzer: bash test_android_runtime.sh --confirm-real-media CONFIG PHONE_IPV4 [--seconds 15|60] [--interface wlan0] [--media-config YAML] [--profile-transport] [--lab-no-motion] [--trace-fragments]" >&2
     exit 2
 fi
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,7 +16,7 @@ media_config=/etc/babycam/config.yaml
 declare -A seen=()
 profile_args=()
 while [[ $# -gt 0 ]]; do
-    if [[ "$1" == --profile-transport || "$1" == --lab-no-motion ]]; then
+    if [[ "$1" == --profile-transport || "$1" == --lab-no-motion || "$1" == --trace-fragments ]]; then
         if [[ -v 'seen[$1]' ]]; then echo "Doppelte Testoption." >&2; exit 2; fi
         seen["$1"]=1
         profile_args+=("$1")
