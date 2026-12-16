@@ -55,6 +55,8 @@ class RealRtpGate:
             ):
                 raise LabError("REAL_RTP_GATE_OPEN")
             self._floor = floor_ns
+        if self.fragments is not None:
+            self.fragments.mark("gate_open")
 
     def is_set(self):
         with self._lock:
@@ -156,6 +158,8 @@ def install_rtp_gate(peer, gate, probes, *, profile=None):
                 if trace is not None:
                     trace.observe("gate_admit" if admitted else "gate_drop", packets)
                 if admitted:
+                    if media == "audio" and gate.fragments is not None:
+                        gate.fragments.mark("first_audio_rtp")
                     if profile is not None:
                         profile.mark(media, "rtp_admit", [pts for pts, _ in packets])
                     return gst.PadProbeReturn.OK
