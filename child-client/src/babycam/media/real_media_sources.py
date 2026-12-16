@@ -112,6 +112,8 @@ def prime_rtp(peer, gate, video, audio):
             trace.submit(PRIME_PTS_NS, data)
         if src.emit("push-buffer", buffer) != peer.gst.FlowReturn.OK:
             raise LabError("REAL_PRIME_PUSH")
+        if kind == "video" and trace is not None:
+            trace.pushed(PRIME_PTS_NS)
 
     def drained():
         return gate.primed() and all(
@@ -446,6 +448,8 @@ class RealSources:
             flow = src.emit("push-buffer", buffer)
         if flow != gst.FlowReturn.OK:
             raise LabError("REAL_PUSH")
+        if kind == "video" and self.fragments is not None:
+            self.fragments.pushed(buffer.pts)
         with self.lock:
             now = monotonic_ns()
             self.counts[kind] += 1
