@@ -208,6 +208,21 @@ class ComponentState:
             event.hold_remaining,
         )
 
+    def motionless_lab_pass(self, now):
+        # Nur Abschlusskriterium, keine Änderung von Grants oder DEGRADED-Status.
+        if not current(self.status, now):
+            return False
+        records = self.status["components"]
+        motion = records["motion"]
+        return (
+            motion["state"] == "UNAVAILABLE"
+            and motion["reason"] == "lab_motion_disabled"
+            and 0 <= now - motion["observed_at"] <= STATUS_MAX_AGE
+            and fresh(records["vox"], "vox", now)
+            and all(available(self.status, channel, now) for channel in CHANNELS)
+            and all(records[name]["state"] == "ACTIVE" for name in ENCODERS)
+        )
+
     def requests(self, now, *, permitted, continuous=False):
         decision = self.decision(now, permitted=permitted, continuous=continuous)
         wanted = (decision.video_requested, decision.audio_requested)
@@ -251,10 +266,14 @@ class ComponentState:
         return video, audio
 
 
-async def run_core_v5(config, path, stop, duration=None, *, continuous=False):
+async def run_core_v5(config, path, stop, duration=None, *, continuous=False, lab_no_motion=False):
     if continuous and (duration is None or not 0 < duration <= 205):
         raise ValueError("Kontinuierliches IPC-Labor benötigt eine begrenzte Laufzeit")
+    if lab_no_motion and not continuous:
+        raise ValueError("Motion-Isolation nur im kontinuierlichen IPC-Labor")
     log = logging.getLogger("babycam.core")
+    if lab_no_motion:
+        log.warning("v5_core lab_no_motion=true; DEGRADED bleibt sichtbar")
     state = ComponentState(config.hold_seconds)
     client = ComponentClient(path)
     deadline = None if duration is None else monotonic() + duration
@@ -310,7 +329,12 @@ async def run_core_v5(config, path, stop, duration=None, *, continuous=False):
                         break
                     await asyncio.sleep(0.05)
                 retry = min(2.0, retry * 2)
-        # DEGRADED bleibt ein sichtbarer Teilausfall.
+        # DEGRADED bleibt ein sichtbarer Teilausfall. Nur der explizite
+        # Vergleich darf bei exakt erwarteter Motion-Abschaltung erfolgreich enden.
+        if lab_no_motion:
+            passed = state.motionless_lab_pass(monotonic())
+            log.info("v5_core lab_no_motion_pass=%s", passed)
+            return int(not passed)
         return int(
             state.decision(monotonic(), permitted=False, continuous=continuous).state
             != "MONITORING"
