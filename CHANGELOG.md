@@ -585,3 +585,5 @@ Künftige Änderungen mit Versionsnummer, Datum, betroffenen IDs und Migrationsh
 - D10c Motion-Isolation ohne Profilierung: 0/3 Kurztests bestanden, je fünf Video-AUs und 56/61/60 empfangene RTP-Pakete ohne vollständige Frames; Rückstau unverändert. Separate begrenzte Fragment-/Marker-Diagnose als nächster Schritt vorgeschlagen, nur Dokumentation.
 
 - D10c: optionale gemeinsame RTP-Fragmentdiagnose --trace-fragments in beiden Android-Laborsendern. Vorlauf plus erste acht Live-Video-AUs, Größe/NAL/relative Zeitbasis, Paket-/Gruppen-/Marker-/Sequenzsprungstatistik am Gate und webrtcbin-Eingang, Push-Bestätigung und Fehlerzeitpunkt. Keine Nutzdatenaufzeichnung oder Sicherheits-/Medienparameteränderung. Native Prüfung offen.
+
+- D10c: nativer RTP-Fragmentvergleich Referenz erfolgreich, Runtime fehlgeschlagen; erste Live-IDR im Runtime-Gate 34/46 RTP freigegeben, 12 einschließlich Endmarker nach appsrc-Fehler verworfen. Auch Vorlauf bei identischer Paketanzahl 3,73x langsamer. Diagnose validiert, Ursache der langsamen Verarbeitung offen. Nur Dokumentation.
