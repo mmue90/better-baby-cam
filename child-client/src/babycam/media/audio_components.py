@@ -295,7 +295,9 @@ class AudioComponents:
         timed_capture=False,
         detector_factory=SoundDetector,
         recovery_clock=monotonic,
+        vox_enabled=True,
     ):
+        self._vox_enabled = vox_enabled
         self._config = config
         self._startup_timeout = startup_timeout
         self._source_factory = source_factory
@@ -365,6 +367,9 @@ class AudioComponents:
         if not self._started or self._closed:
             raise RuntimeError("Audio-Komponenten nicht aktiv")
         source = self._source.poll()
+        if not self._vox_enabled:
+            # Kein Detektor, RecoveryPath oder zusätzlicher PCM-Verbraucher.
+            return AudioComponentsReport(source, None, "DISABLED", None, None)
         source_healthy = source.snapshot.state == "MONITORING"
         if not source_healthy or self._vox_source != source.generation:
             self._retire_vox()
