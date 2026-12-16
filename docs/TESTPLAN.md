@@ -277,3 +277,7 @@ Tests der PTS-Korrelation, Historienbegrenzung, Reset, Lock-Warte-/Haltedauer in
 ### Ergänzung 16.12.2026 – D10c Motion-Isolation
 
 Referenzserie 3x15 s/1x60 s erfolgreich, ein erholter Freeze. Runtime --lab-no-motion --profile-transport, 15 s, gleiche Aufnahmebedingungen, Standard-Audiostart-Timeout als Störfaktor beachten. Softwaretests: beide Medienpfade und Widerruf ohne MotionWorker/Luma-Kopie, korrekte UNAVAILABLE-Metadaten, Core-Sonderabschluss nur bei erwarteter Abschaltung und frischen aktiven übrigen Pfaden, DONE/Fehler und Flag-Weitergabe. Hardware: 3x15 s, bei Erfolg 60 s; Marker, CPU/Stufen/Locks, Output-Faults, Bild-/Tonfortschritt und Cleanup. Keine Produktabnahme.
+
+### Ergänzung 16.12.2026 – D10c RTP-Fragmentvergleich
+
+Softwaretests für begrenzte AU-Historie, Marker/Sequenz-Umlauf/Buffer-List-Zählung, relative Zeiten und Reduktion der Rohmetadaten, Gate-Vertrag mit und ohne Diagnose, Vorregistrierung/Push-Bestätigung beider Sender, Runtime-Option. Hardwarevergleich: aus aktuellem Aufgabenbranch test_android_real.sh --trace-fragments (15 s, ALSA 160 ms) und test_android_runtime.sh --lab-no-motion --trace-fragments (15 s), ohne --profile-transport; gleiche Szene/WLAN/App, vollständige Pi-/Android-Logs. AU-Größe/NAL-Struktur, relative PTS, Marker und Fragmentfortschritt entry/admit/drop/sink sowie Fehlerzeitpunkt auswerten. Native Push-Rückkehr nicht durch Sink-Probe nachgewiesen. Native Prüfung offen.
