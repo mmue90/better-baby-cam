@@ -210,6 +210,8 @@ class RuntimeWebRtcOutput:
 
     def _discard(self, kind, token, reason):
         self.output.fail(self.session, kind, *token, reason)
+        if self.gate.fragments is not None:
+            self.gate.fragments.fail(kind, reason)
 
     def _push(self, kind, token, unit):
         if not self._active(kind, token, unit):
@@ -277,6 +279,8 @@ class RuntimeWebRtcOutput:
         self.authorization.register(kind, pts, token, earliest)
         if self.authorization.profile is not None:
             self.authorization.profile.submit(kind, pts)
+        if kind == "video" and self.gate.fragments is not None:
+            self.gate.fragments.submit(pts, unit.data, keyframe=unit.keyframe, capture_ns=earliest)
         before = monotonic_ns()
         if src.emit("push-buffer", buffer) != gst.FlowReturn.OK:
             raise LabError("RUNTIME_APPSRC_PUSH")
