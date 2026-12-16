@@ -80,8 +80,10 @@ class AudioSourceWorker(_Worker):
         *,
         source_factory=AlsaCapture,
         timed_capture=False,
+        fragment_trace=None,
     ):
         super().__init__(ComponentGeneration(generation, 1), startup_timeout)
+        self._fragment_trace = fragment_trace
         self._config = config
         self._factory = source_factory
         self._timed_capture = timed_capture
@@ -132,6 +134,8 @@ class AudioSourceWorker(_Worker):
         try:
             with self._factory(self._config.device, self._config.channel) as source:
                 entered = True
+                if self._fragment_trace is not None:
+                    self._fragment_trace.mark("capture_open")
                 capture = AudioHealth()
                 sample_index = 0
                 try:
@@ -296,7 +300,9 @@ class AudioComponents:
         detector_factory=SoundDetector,
         recovery_clock=monotonic,
         vox_enabled=True,
+        fragment_trace=None,
     ):
+        self._fragment_trace = fragment_trace
         self._vox_enabled = vox_enabled
         self._config = config
         self._startup_timeout = startup_timeout
@@ -320,6 +326,7 @@ class AudioComponents:
             self._startup_timeout,
             source_factory=self._source_factory,
             timed_capture=self._timed_capture,
+            fragment_trace=self._fragment_trace,
         )
         return worker, _RecoveryHealth(worker)
 
