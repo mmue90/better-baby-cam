@@ -17,7 +17,7 @@ from babycam.media.webrtc_lab import LabError
 LOG = logging.getLogger(__name__)
 
 
-def start_core(path, config_path, duration):
+def start_core(path, config_path, duration, *, lab_no_motion=False):
     # Kein Shell-Aufruf; identische lokale Konfiguration, eigener Prozess und IPC.
     return subprocess.Popen(
         [
@@ -32,6 +32,7 @@ def start_core(path, config_path, duration):
             str(config_path),
             "--duration",
             str(duration),
+            *(["--lab-no-motion"] if lab_no_motion else []),
         ]
     )
 
@@ -61,6 +62,7 @@ def run_authenticated_runtime(
     sdp_check,
     error_code,
     profile_transport=False,
+    lab_no_motion=False,
 ):
     """Aufruf ausschließlich nach verifizierter D10c-Laboridentität.
 
@@ -71,7 +73,7 @@ def run_authenticated_runtime(
         raise LabError("RUNTIME_ANDROID_PROFILE_OR_STOP")
     with TemporaryDirectory(prefix="babycam-runtime-") as directory:
         path = Path(directory) / "media.sock"
-        runtime = ComponentRuntime(config, encoded_output=True)
+        runtime = ComponentRuntime(config, encoded_output=True, lab_no_motion=lab_no_motion)
         server = IpcServer(path, runtime.bridge)
         session = RuntimeAndroidSession(
             runtime.output,
@@ -107,7 +109,7 @@ def run_authenticated_runtime(
             runtime.start()
             runtime.poll()
             server.start()
-            core = start_core(path, config_path, lab.outer_limit)
+            core = start_core(path, config_path, lab.outer_limit, lab_no_motion=lab_no_motion)
             worker = Thread(target=transport, name="babycam-runtime-android", daemon=True)
             worker.start()
             deadline = monotonic() + lab.outer_limit
@@ -178,6 +180,7 @@ def run_authenticated_runtime(
             json.dumps(
                 {
                     **report,
+                    "lab_no_motion": lab_no_motion,
                     "core_exit": core_exit,
                     "hardware_cleanup_safe": hardware_cleanup,
                     "ipc_cleanup_safe": ipc_cleanup,
