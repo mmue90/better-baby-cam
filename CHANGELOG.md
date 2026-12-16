@@ -581,3 +581,5 @@ Künftige Änderungen mit Versionsnummer, Datum, betroffenen IDs und Migrationsh
 - D10c: weitere 2x15-s- und 1x60-s-Referenzläufe erfolgreich. Explizites Android-Runtime-Motion-Isolationslabor --lab-no-motion: kein MotionWorker/Detektor/Luma-Kopie, echter UNAVAILABLE-Status, Core bleibt DEGRADED; begrenzter Sonderabschluss bei sonst gesunden aktiven Pfaden. Default, VOX, Autorisierung, Medienparameter und Wire unverändert. Native A/B-Prüfung offen.
 
 - D10c Motion-Isolation: Python CI 49806283269 erfolgreich (3.11/3.13, 628 Tests in 3.11). Hardware 0/3 der profilierten 15-s-Läufe erfolgreich, Video-appsrc-Rückstau trotz geringerer Prozess-CPU unverändert; erste Live-AU erreicht webrtcbin nur teilweise nachweisbar, Android keine vollständigen Frames. Ergebnisse dokumentiert, 60-s-Lauf entfällt, Kontrolllauf ohne Profilierung empfohlen. Keine Laufzeitänderung.
+
+- D10c Motion-Isolation ohne Profilierung: 0/3 Kurztests bestanden, je fünf Video-AUs und 56/61/60 empfangene RTP-Pakete ohne vollständige Frames; Rückstau unverändert. Separate begrenzte Fragment-/Marker-Diagnose als nächster Schritt vorgeschlagen, nur Dokumentation.
