@@ -225,8 +225,11 @@ class EncodedCodec(Codec):
         return EncodedOpusPacket(info, self.origin, OPUS)
 
 
+@pytest.mark.parametrize("lab_no_vox", [False, True])
 @pytest.mark.parametrize("lab_no_motion", [False, True])
-def test_runtime_delivers_both_and_revokes_video_independently(lab_no_motion, monkeypatch):
+def test_runtime_delivers_both_and_revokes_video_independently(
+    lab_no_motion, lab_no_vox, monkeypatch
+):
     devices, captures, codecs = Devices(), Captures(), Codecs()
     motion, vox = MotionDetectors(), VoxDetectors()
 
@@ -246,6 +249,7 @@ def test_runtime_delivers_both_and_revokes_video_independently(lab_no_motion, mo
         ),
         encoded_output=True,
         lab_no_motion=lab_no_motion,
+        lab_no_vox=lab_no_vox,
         encoder_factory=encoder_factory,
         capture_factory=capture_factory,
         video_factory=partial(
@@ -269,7 +273,22 @@ def test_runtime_delivers_both_and_revokes_video_independently(lab_no_motion, mo
         tokens = ready_both(runtime, devices, epoch)
         both_active(runtime, devices, epoch, tokens)
         status = poll(runtime, devices)["components"]
-        assert status["camera"]["state"] == status["vox"]["state"] == "HEALTHY"
+        assert status["camera"]["state"] == status["capture"]["state"] == "HEALTHY"
+        if lab_no_vox:
+            assert vox.created == 0
+            assert runtime.audio._vox is None
+            with runtime.audio._source.worker._consumer_lock:
+                assert set(runtime.audio._source.worker._consumers) == {"opus"}
+            assert status["vox"]["state"] == "UNAVAILABLE"
+            assert status["vox"]["reason"] == "lab_vox_disabled"
+            assert status["vox"]["generation"] is None
+            assert status["vox"]["count"] == 0
+            assert status["vox"]["active"] is None
+            assert status["vox"]["last_event_at"] is None
+            assert status["vox"]["progress_at"] is None
+        else:
+            assert vox.created == 1
+            assert status["vox"]["state"] == "HEALTHY"
         if lab_no_motion:
             assert motion.created == 0
             assert runtime.video._source.worker.motion is None
