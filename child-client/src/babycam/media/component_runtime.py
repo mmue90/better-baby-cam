@@ -137,10 +137,12 @@ class ComponentRuntime:
         encoder_factory=None,
         capture_factory=None,
         lab_no_motion=False,
+        lab_no_vox=False,
     ):
-        if lab_no_motion and not encoded_output:
-            raise ValueError("Motion-Isolation nur im kodierten Labor")
+        if (lab_no_motion or lab_no_vox) and not encoded_output:
+            raise ValueError("Analyse-Isolation nur im kodierten Labor")
         self.lab_no_motion = lab_no_motion
+        self.lab_no_vox = lab_no_vox
         self.config = config
         self.bridge = ComponentBridge() if bridge is None else bridge
         self.output = RuntimeEncodedOutput(self.bridge) if encoded_output else None
@@ -170,6 +172,8 @@ class ComponentRuntime:
             ),
             **video_options,
         )
+        if lab_no_vox:
+            audio_options["vox_enabled"] = False
         self.audio = audio_factory(
             config.sound, startup_timeout=config.startup_timeout, **audio_options
         )
@@ -192,8 +196,12 @@ class ComponentRuntime:
 
     def start(self):
         self.started_at = monotonic()
-        if self.lab_no_motion:
-            LOG.warning("v5_lab motion=disabled vox=enabled; keine Babyfon-Überwachung")
+        if self.lab_no_motion or self.lab_no_vox:
+            LOG.warning(
+                "v5_lab motion=%s vox=%s; keine Babyfon-Überwachung",
+                "disabled" if self.lab_no_motion else "enabled",
+                "disabled" if self.lab_no_vox else "enabled",
+            )
         self.video.start()
 
     def poll(self):
@@ -225,10 +233,13 @@ class ComponentRuntime:
                 self.audio_started = True
         audio = self.audio.poll() if self.audio_started else None
         records.update(self.publisher.audio(audio, self.audio))
+        if self.lab_no_vox:
+            records["vox"] = self.publisher.missing("vox", "lab_vox_disabled")
         # Aufnahme und Analyse zuerst; Vorbereitung ist keine Encoderfreigabe.
         if audio is not None and (
             audio.source.recovery_phase not in ("INITIAL", "HEALTHY")
             or audio.vox_phase in ("HEALTHY", "BACKOFF", "BLOCKED", "EXHAUSTED", "RESTARTING")
+            or (self.lab_no_vox and records["capture"]["state"] == "HEALTHY")
         ):
             self.startup_finished = True
         source = self.audio._source.worker if records["capture"]["state"] == "HEALTHY" else None
