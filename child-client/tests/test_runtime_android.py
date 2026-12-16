@@ -221,13 +221,15 @@ def test_native_rtp_cannot_use_replacement_generation():
         auth.allowed("video", (101,))
 
 
+@pytest.mark.parametrize("lab_no_motion", [False, True])
 @pytest.mark.parametrize("failure", [None, "transport", "hardware", "core", "ipc"])
-def test_done_only_after_all_cleanup(monkeypatch, failure):
+def test_done_only_after_all_cleanup(monkeypatch, failure, lab_no_motion):
     events = []
 
     class Runtime:
-        def __init__(self, config, *, encoded_output):
+        def __init__(self, config, *, encoded_output, lab_no_motion):
             assert encoded_output
+            events.append(("motion_mode", lab_no_motion))
             self.output = object()
             self.bridge = object()
             self.failure_seen = False
@@ -286,7 +288,11 @@ def test_done_only_after_all_cleanup(monkeypatch, failure):
     monkeypatch.setattr(host, "ComponentRuntime", Runtime)
     monkeypatch.setattr(host, "IpcServer", Server)
     monkeypatch.setattr(host, "RuntimeAndroidSession", Session)
-    monkeypatch.setattr(host, "start_core", lambda *a: SimpleNamespace(poll=lambda: None))
+    def start_core(*args, lab_no_motion):
+        events.append(("core_motion_mode", lab_no_motion))
+        return SimpleNamespace(poll=lambda: None)
+
+    monkeypatch.setattr(host, "start_core", start_core)
     monkeypatch.setattr(host, "stop_core", stop_core)
     channel = SimpleNamespace(send=lambda kind: events.append(kind))
     result = host.run_authenticated_runtime(
@@ -300,7 +306,10 @@ def test_done_only_after_all_cleanup(monkeypatch, failure):
         route_check=lambda: None,
         sdp_check=lambda *a: None,
         error_code=lambda exc: type(exc).__name__,
+        lab_no_motion=lab_no_motion,
     )
+    assert ("motion_mode", lab_no_motion) in events
+    assert ("core_motion_mode", lab_no_motion) in events
     assert events.index("gate_cancel") < events.index("core_close")
     assert events.index("core_close") < events.index("ipc_revoke")
     assert events.index("runtime_close") < events.index("ipc_close")
