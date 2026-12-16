@@ -273,14 +273,15 @@ class FragmentTrace:
             ordered = sorted(self.milestones, key=lambda name: self.milestones[name][0])
             phases = [
                 phase
-                for start, end in zip(ordered, ordered[1:])
+                for start, end in zip(ordered[:-1], ordered[1:], strict=True)
                 if (phase := interval(start, end)) is not None
             ]
             endpoint = "failure" if self.failure is not None else "revoked"
             both_rtp = None
             if all(name in self.milestones for name in ("first_video_rtp", "first_audio_rtp")):
                 both_rtp = max(
-                    ("first_video_rtp", "first_audio_rtp"), key=lambda name: self.milestones[name][0]
+                    ("first_video_rtp", "first_audio_rtp"),
+                    key=lambda name: self.milestones[name][0],
                 )
             windows = {
                 "prime": interval("prime_submit", "prime_complete"),
