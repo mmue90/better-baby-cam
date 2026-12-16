@@ -652,3 +652,61 @@ def test_motionless_lab_pass_requires_exact_disabled_status_and_fresh_media():
         other = ComponentState(30)
         other.update(gate_status(altered, ready=False), 10.0)
         assert not other.motionless_lab_pass(10.0)
+
+
+@pytest.mark.parametrize("no_motion,no_vox", [(True, False), (False, True), (True, True)])
+def test_isolation_lab_requires_exact_modes_and_preserves_grants(no_motion, no_vox):
+    status = publication()
+    for name, disabled in (("motion", no_motion), ("vox", no_vox)):
+        if disabled:
+            status["components"][name] = record(
+                name, 10.0, "UNAVAILABLE", gen=None, reason=f"lab_{name}_disabled"
+            )
+    bridge, _, epoch = setup_gate(status)
+    grant_both(bridge, epoch)
+    active = deepcopy(status)
+    for name in ENCODERS:
+        active["components"][name] = record(name, 10.0, "ACTIVE")
+    bridge.publish(active)
+    core = ComponentState(30)
+    core.update(bridge.exchange(epoch, (PAIR, PAIR)), 10.0)
+    modes = {"no_motion": no_motion, "no_vox": no_vox}
+    assert core.isolation_lab_pass(10.0, **modes)
+    assert not core.isolation_lab_pass(10.0)
+    assert not core.isolation_lab_pass(10.0, no_motion=not no_motion, no_vox=no_vox)
+    assert not core.isolation_lab_pass(10.0, no_motion=no_motion, no_vox=not no_vox)
+    assert not core.isolation_lab_pass(12.0, **modes)
+    assert core.decision(10.0, permitted=True, continuous=True).state == "DEGRADED"
+    assert core.requests(10.0, permitted=True, continuous=True) == (PAIR, PAIR)
+    assert core.requests(10.0, permitted=False, continuous=True) == (None, None)
+    for name in NAMES:
+        altered = deepcopy(active)
+        altered["components"][name] = record(
+            name, 10.0, "UNAVAILABLE", gen=None, reason="unexpected_failure"
+        )
+        # Bei Quellausfall sind auch die abhängigen Generationen ungültig.
+        if name in ("camera", "capture"):
+            for child in ("motion", "h264") if name == "camera" else ("vox", "opus"):
+                altered["components"][child] = record(
+                    child, 10.0, "UNAVAILABLE", gen=None, reason="unexpected_failure"
+                )
+        other = ComponentState(30)
+        other.update(gate_status(altered, ready=False), 10.0)
+        assert not other.isolation_lab_pass(10.0, **modes)
+    # Ein echter Capture-Fehler widerruft auch im Labor nur den Audiopfad.
+    failed = deepcopy(active)
+    failed["components"]["capture"] = record("capture", 10.0, "FAILED", reason="fault")
+    bridge.publish(failed)
+    assert bridge.authorization("audio")[1] is None
+    assert bridge.authorization("video")[1] == PAIR
+
+
+def test_vox_isolation_requires_bounded_continuous_lab():
+    from babycam.core.ipc_v5 import run_core_v5
+
+    with pytest.raises(ValueError):
+        asyncio.run(run_core_v5(None, None, None, lab_no_vox=True))
+    with pytest.raises(ValueError):
+        asyncio.run(run_core_v5(None, None, None, continuous=True, lab_no_vox=True))
+    with pytest.raises(ValueError):
+        asyncio.run(run_core_v5(None, None, None, 206, continuous=True, lab_no_vox=True))
