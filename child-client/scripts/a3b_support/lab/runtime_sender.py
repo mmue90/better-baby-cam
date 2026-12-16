@@ -68,6 +68,7 @@ def serve(config, media_config, args, stop):
                 trace_fragments=args.trace_fragments,
                 lab_no_motion=args.lab_no_motion,
                 lab_no_vox=args.lab_no_vox,
+                lab_reference_start=args.lab_reference_start,
             )
 
 
@@ -83,6 +84,7 @@ def main():
     parser.add_argument("--trace-fragments", action="store_true")
     parser.add_argument("--lab-no-motion", action="store_true")
     parser.add_argument("--lab-no-vox", action="store_true")
+    parser.add_argument("--lab-reference-start", action="store_true")
     args = parser.parse_args()
     if os.geteuid() == 0:
         parser.error("Ausführung nur als normaler Laborbenutzer")
