@@ -471,3 +471,22 @@ def test_pending_capacity_retry_does_not_need_another_producer_wake(threaded_ada
     assert report["submitted"]["video"] == 1
     assert report["transport"]["video"]["capacity_retry_sleeps"] == 1
     assert report["output"]["video"]["faults"] == 0
+
+
+def test_runtime_fragment_registration_precedes_push(threaded_adapter):
+    from babycam.media.rtp_fragment_trace import FragmentTrace
+
+    adapter, clock, _, video, _ = threaded_adapter
+    trace = adapter.gate.fragments = FragmentTrace(clock=lambda: clock.now)
+
+    def push(buffer):
+        assert buffer.pts in trace.records
+        assert adapter.gate.admit("video", [packet(pts=buffer.pts)])
+
+    video.push = push
+    adapter.activate()
+    assert adapter.output.publish_video(1, PAIR, EncodedFrame(IDR, 0, True, clock.now), 0)
+    adapter.pump()
+    assert trace.report()["aus"][0]["push_ok_after_submit_ns"] == 0
+    assert trace.report()["aus"][0]["nal_types"] == (7, 8, 5)
+    assert adapter.report()["submitted"]["video"] == 1
