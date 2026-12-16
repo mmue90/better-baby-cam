@@ -225,13 +225,15 @@ class EncodedCodec(Codec):
         return EncodedOpusPacket(info, self.origin, OPUS)
 
 
+@pytest.mark.parametrize("reference_start", [False, True])
 @pytest.mark.parametrize("lab_no_vox", [False, True])
 @pytest.mark.parametrize("lab_no_motion", [False, True])
 def test_runtime_delivers_both_and_revokes_video_independently(
-    lab_no_motion, lab_no_vox, monkeypatch
+    lab_no_motion, lab_no_vox, reference_start, monkeypatch
 ):
     devices, captures, codecs = Devices(), Captures(), Codecs()
     motion, vox = MotionDetectors(), VoxDetectors()
+    first_video_push = Event() if reference_start else None
 
     def encoder_factory(camera):
         instance = TimedEncoder(devices, camera)
@@ -245,11 +247,13 @@ def test_runtime_delivers_both_and_revokes_video_independently(
 
     runtime = ComponentRuntime(
         MediaConfig(
-            sound=SoundConfig(absolute_dbfs=-55), audio_start_timeout=0.1 if lab_no_motion else 4.0
+            sound=SoundConfig(absolute_dbfs=-55),
+            audio_start_timeout=0.1 if lab_no_motion or reference_start else 4.0,
         ),
         encoded_output=True,
         lab_no_motion=lab_no_motion,
         lab_no_vox=lab_no_vox,
+        audio_start_event=first_video_push,
         encoder_factory=encoder_factory,
         capture_factory=capture_factory,
         video_factory=partial(
@@ -270,7 +274,35 @@ def test_runtime_delivers_both_and_revokes_video_independently(
         sink.start()
         poll(runtime, devices)
         epoch = connect(runtime)
-        tokens = ready_both(runtime, devices, epoch)
+        if reference_start:
+
+            def video_ready(records):
+                response = runtime.bridge.exchange(epoch, (None, None))
+                return response["off_ready"]["video"] is not None
+
+            records = wait(runtime, devices, video_ready)
+            video = tuple(records["h264"]["generation"])
+            runtime.bridge.exchange(epoch, (video, None))
+
+            def video_delivered(records):
+                runtime.bridge.exchange(epoch, (video, None))
+                return runtime.output.report()["video"]["consumed"] >= 1
+
+            wait(runtime, devices, video_delivered)
+            assert not runtime.audio_started and captures.opened == 0
+            assert codecs.started == 0
+            # Das Signal repräsentiert die bestätigte native appsrc-Übergabe.
+            first_video_push.set()
+
+            def audio_ready(records):
+                response = runtime.bridge.exchange(epoch, (video, None))
+                return response["off_ready"]["audio"] is not None
+
+            records = wait(runtime, devices, audio_ready)
+            tokens = (video, tuple(records["opus"]["generation"]))
+            assert runtime.audio_start_reason == "first_video_push"
+        else:
+            tokens = ready_both(runtime, devices, epoch)
         both_active(runtime, devices, epoch, tokens)
         status = poll(runtime, devices)["components"]
         assert status["camera"]["state"] == status["capture"]["state"] == "HEALTHY"
