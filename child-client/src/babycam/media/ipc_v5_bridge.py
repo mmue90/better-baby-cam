@@ -24,6 +24,7 @@ class ComponentBridge:
 
     def __init__(self, clock=monotonic):
         self._clock = clock
+        self.fragment_trace = None
         self._lock = Lock()
         self._epoch = 0
         self._connected = False
@@ -165,6 +166,8 @@ class ComponentBridge:
                 ):
                     self._granted[channel] = self._spent[channel] = value
                     self._acked[channel] = None
+                    if self.fragment_trace is not None:
+                        self.fragment_trace.mark(channel + "_grant")
                 else:
                     self._revoke(channel)
             self._expires = now + TIMEOUT
