@@ -138,11 +138,13 @@ class ComponentRuntime:
         capture_factory=None,
         lab_no_motion=False,
         lab_no_vox=False,
+        audio_start_event=None,
     ):
-        if (lab_no_motion or lab_no_vox) and not encoded_output:
+        if (lab_no_motion or lab_no_vox or audio_start_event is not None) and not encoded_output:
             raise ValueError("Analyse-Isolation nur im kodierten Labor")
         self.lab_no_motion = lab_no_motion
         self.lab_no_vox = lab_no_vox
+        self.audio_start_event = audio_start_event
         self.config = config
         self.bridge = ComponentBridge() if bridge is None else bridge
         self.output = RuntimeEncodedOutput(self.bridge) if encoded_output else None
@@ -212,7 +214,10 @@ class ComponentRuntime:
         now = monotonic()
         if not self.audio_started:
             motion = records["motion"]
-            if records["camera"]["state"] in ("FAILED", "BACKOFF", "BLOCKED", "EXHAUSTED"):
+            if self.audio_start_event is not None:
+                # Referenzreihenfolge: kein Timeout-Fallback vor erfolgreichem Video-Push.
+                reason = "first_video_push" if self.audio_start_event.is_set() else None
+            elif records["camera"]["state"] in ("FAILED", "BACKOFF", "BLOCKED", "EXHAUSTED"):
                 reason = "video_failed"
             elif motion["state"] in ("FAILED", "BACKOFF", "BLOCKED", "EXHAUSTED"):
                 reason = "motion_failed"
@@ -272,7 +277,9 @@ class ComponentRuntime:
         status = {"published_at": monotonic(), "components": records}
         self.bridge.publish(status)
         # Video zuerst quittieren, damit der Core den ersten Bildpfad bevorzugt.
-        if self.startup_finished and records["h264"]["state"] == "OFF":
+        if (
+            self.startup_finished or self.audio_start_event is not None
+        ) and records["h264"]["state"] == "OFF":
             self.video._source.worker.encoder.ack_off()
         if self.startup_finished and self.opus is not None and records["opus"]["state"] == "OFF":
             self.opus.ack_off()
