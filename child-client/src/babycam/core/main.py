@@ -105,6 +105,7 @@ def main(argv: list[str] | None = None) -> int:
         "--lab-continuous", action="store_true", help="Nur begrenzter lokaler IPC-v5-Vergleichstest"
     )
     parser.add_argument("--lab-no-motion", action="store_true")
+    parser.add_argument("--lab-no-vox", action="store_true")
     parser.add_argument("--ipc-socket", default=DEFAULT_SOCKET)
     parser.add_argument("--config", default="/etc/babycam/config.yaml")
     parser.add_argument("--duration", type=float)
@@ -118,8 +119,8 @@ def main(argv: list[str] | None = None) -> int:
         not args.lab_ipc_v5 or args.duration is None or args.duration > 205
     ):
         parser.error("--lab-continuous nur mit IPC-v5 und begrenzter Dauer bis 205 s")
-    if args.lab_no_motion and not args.lab_continuous:
-        parser.error("--lab-no-motion nur mit --lab-continuous")
+    if (args.lab_no_motion or args.lab_no_vox) and not args.lab_continuous:
+        parser.error("Analyse-Isolation nur mit --lab-continuous")
     from babycam.common.config import ConfigError, load_config
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -149,6 +150,7 @@ def main(argv: list[str] | None = None) -> int:
                     args.duration,
                     continuous=args.lab_continuous,
                     lab_no_motion=args.lab_no_motion,
+                    lab_no_vox=args.lab_no_vox,
                 )
             )
         if args.lab_recovery:
