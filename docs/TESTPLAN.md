@@ -289,3 +289,7 @@ Vier Analysemodi mit Worker-Doubles, keine VOX-Instanz/PCM-Verbraucher, beide Me
 ### Ergänzung 16.12.2026 – Referenzstart im Runtime-Labor
 
 Softwaretests für READY-Barriere, kein Capture vor bestätigtem Video-Push, vier Analysemodi, korrekte Video-/Audio-Grants, Generation/Lease/Frische, Fehler bei frühem STOP und Cleanup. Native 15 s mit --lab-reference-start --lab-no-motion --lab-no-vox --trace-fragments, keine große Profilierung. Prime-Fragmentzeiten, erste Live-IDR, Startup-Reihenfolge und Zeitpunkt erster Pushes/Marker prüfen. Unveränderte Lease/Heartbeat/Android-Startfristen können bei verzögertem Start früher greifen als 7 s. Keine Produktabnahme.
+
+### Ergänzung 16.12.2026 – erweiterte RTP-Startup-Diagnose
+
+32 Live-AUs plus Prime, relative Zeit-/CPU-Marken, erste Aufnahmeöffnung und Opus-Start, echte IPC-Grant-Markierung, erste Push-/RTP-Freigabe, Rückstau vor nicht übergebener AU. Regressionstests: Limit/Marker, monotone relative Zeitmarken und CPU-Fenster mit Testuhr, erster Kapazitätsfehler samt AU-Ordinal, Audio-/Grant-/Opus-Reihenfolge in allen Analyse-/Startup-Modi, unveränderte Freigabe und unabhängiger Audiopfad. Hardware: 15 s --lab-reference-start --lab-no-motion --lab-no-vox --trace-fragments ohne umfangreiche Profilierung; spätere IDR und Audio-Startup mit Rückstau korrelieren. Native Prüfung offen.
