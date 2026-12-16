@@ -139,12 +139,14 @@ class ComponentRuntime:
         lab_no_motion=False,
         lab_no_vox=False,
         audio_start_event=None,
+        fragment_trace=None,
     ):
         if (lab_no_motion or lab_no_vox or audio_start_event is not None) and not encoded_output:
             raise ValueError("Analyse-Isolation nur im kodierten Labor")
         self.lab_no_motion = lab_no_motion
         self.lab_no_vox = lab_no_vox
         self.audio_start_event = audio_start_event
+        self.fragment_trace = fragment_trace
         self.config = config
         self.bridge = ComponentBridge() if bridge is None else bridge
         self.output = RuntimeEncodedOutput(self.bridge) if encoded_output else None
@@ -165,6 +167,12 @@ class ComponentRuntime:
             }
         elif encoder_factory is not None or capture_factory is not None:
             raise ValueError("Kodierte Ausgabe für diese Quellen erforderlich")
+        if fragment_trace is not None:
+            if self.output is None:
+                raise ValueError("Fragmentdiagnose nur im kodierten Labor")
+            self.output.fragment_trace = fragment_trace
+            self.bridge.fragment_trace = fragment_trace
+            audio_options["fragment_trace"] = fragment_trace
         if lab_no_motion:
             video_options["motion_enabled"] = False
         self.video = video_factory(
@@ -198,6 +206,8 @@ class ComponentRuntime:
 
     def start(self):
         self.started_at = monotonic()
+        if self.fragment_trace is not None:
+            self.fragment_trace.mark("runtime_start")
         if self.lab_no_motion or self.lab_no_vox:
             LOG.warning(
                 "v5_lab motion=%s vox=%s; keine Babyfon-Überwachung",
@@ -234,6 +244,8 @@ class ComponentRuntime:
                     reason,
                     (now - self.started_at) * 1000,
                 )
+                if self.fragment_trace is not None:
+                    self.fragment_trace.mark("capture_start_request")
                 self.audio.start()
                 self.audio_started = True
         audio = self.audio.poll() if self.audio_started else None
@@ -274,6 +286,11 @@ class ComponentRuntime:
                     snapshot=self.opus.snapshot,
                 )
             self.failure_seen |= self.opus.failure_seen
+        if self.fragment_trace is not None:
+            if records["capture"]["state"] == "HEALTHY":
+                self.fragment_trace.mark("capture_healthy")
+            if records["opus"]["state"] == "ACTIVE":
+                self.fragment_trace.mark("opus_active")
         status = {"published_at": monotonic(), "components": records}
         self.bridge.publish(status)
         # Video zuerst quittieren, damit der Core den ersten Bildpfad bevorzugt.
