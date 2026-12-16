@@ -122,3 +122,7 @@ Keine Autorisierung durch Diagnose. Bestehende Gate-/IPC-/Frische-/Lease-Prüfun
 ### D10c – Motion-Isolation (16.12.2026)
 
 --lab-no-motion nur explizites zeitbegrenztes Labor; keine fingierte Gesundheit, Motion UNAVAILABLE/lab_motion_disabled und Core DEGRADED. Keine Veränderung der Medienautorisierung, Frische, TLS, IPC-Tokens oder Cleanup-Bedingungen. Sonderabschluss nur bei absichtlich deaktivierter Motion, frischem VOX und beiden aktiven verfügbaren Medienpfaden, kein Ausnahmepfad für echte Fehler. Keine Produktfreigabe, kein Einsatz am Kind.
+
+### D10c – Fragmentdiagnose (16.12.2026)
+
+Optionale vergleichende Diagnose ändert keine Freigabe. Gate-/IPC-/TLS-/Frische-/Lease-/Puffergrenzen und sichere Cleanup-Reihenfolge bleiben erhalten. Vorlauf weiterhin verworfen; nur neun begrenzte AU-Metadatensätze, keine Bild-/Toninhalte, absoluten PTS, RTP-Header/Sequenznummern oder Adressen im Bericht. Probeausnahme fail-closed. Sink-Marker ist kein Nachweis erfolgreicher Übertragung. Keine Produktfreigabe.
