@@ -288,6 +288,7 @@ def test_done_only_after_all_cleanup(monkeypatch, failure, lab_no_motion):
     monkeypatch.setattr(host, "ComponentRuntime", Runtime)
     monkeypatch.setattr(host, "IpcServer", Server)
     monkeypatch.setattr(host, "RuntimeAndroidSession", Session)
+
     def start_core(*args, lab_no_motion):
         events.append(("core_motion_mode", lab_no_motion))
         return SimpleNamespace(poll=lambda: None)
