@@ -194,3 +194,7 @@ Schritt 5a: --profile-transport nur im Android-Runtime-Labor. Begrenzte PTS-Korr
 ### D10c – Motion-Isolationslabor (16.12.2026)
 
 Expliziter --lab-no-motion im authentifizierten Android-Runtime-Vergleich: kein MotionWorker/RecoveryPath/Detektor und keine Luma-Kopie, weiterhin echter Kamerafortschritt und unveränderte Kamera-/Encoder-/Audiopfade. Motion UNAVAILABLE/lab_motion_disabled, Core DEGRADED/FALLBACK, unveränderte Grants. Audio-Startup nutzt vorhandenen Timeout-Fallback. Core-Sonderabschluss nur bei explizitem begrenztem kontinuierlichem Labor und frischen übrigen Komponenten/aktiven Encodern. Default, Wire-Vertrag und produktive Anforderungen unverändert; Hardwarebefund offen.
+
+### D10c – gemeinsame RTP-Fragmentdiagnose (16.12.2026)
+
+--trace-fragments in beiden D10c-Android-Sendern: gemeinsamer FragmentTrace, ein Vorlauf und acht Live-AUs, AU-Metadaten vor appsrc und native Push-Bestätigung, vorhandenes RTP-Gate entry/admit/drop plus optionale Video-Sink-Probe. Begrenzte skalare Paket-/Marker-/Zeit-/Sequenzsprungstatistik, kein neuer Medienpfad, Thread oder Wire-Vertrag. Diagnose unabhängig von --profile-transport und --lab-no-motion, standardmäßig deaktiviert. Zielhardware offen.
