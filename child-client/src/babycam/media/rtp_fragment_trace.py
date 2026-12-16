@@ -2,12 +2,37 @@
 
 from dataclasses import dataclass
 from threading import Lock
-from time import monotonic_ns
+from time import monotonic_ns, process_time_ns
 
 from babycam.media.d10b_sources import SourceProbeError, h264_nal_types
 
-LIVE_AUS = 8
+LIVE_AUS = 32
 STAGES = ("gate_entry", "gate_admit", "gate_drop", "webrtc_sink")
+MILESTONES = frozenset(
+    (
+        "trace_start",
+        "prime_submit",
+        "prime_complete",
+        "ready",
+        "gate_open",
+        "runtime_start",
+        "video_grant",
+        "first_video_submit",
+        "first_video_push",
+        "capture_start_request",
+        "capture_open",
+        "capture_healthy",
+        "audio_grant",
+        "opus_start",
+        "opus_ready",
+        "opus_active",
+        "first_audio_submit",
+        "first_audio_push",
+        "first_audio_rtp",
+        "failure",
+        "revoked",
+    )
+)
 
 
 @dataclass
@@ -67,10 +92,11 @@ class FragmentStats:
 
 
 class FragmentTrace:
-    """Ein Vorlauf und acht Live-AUs, nur skalare Metadaten pro Stufe."""
+    """Ein Vorlauf und 32 Live-AUs, begrenzte Zeitmarken und skalare Metadaten."""
 
-    def __init__(self, *, clock=monotonic_ns):
+    def __init__(self, *, clock=monotonic_ns, cpu_clock=process_time_ns):
         self.clock = clock
+        self.cpu_clock = cpu_clock
         self.lock = Lock()
         self.records = {}
         self.first_live_pts = self.first_live_ns = None
@@ -78,23 +104,71 @@ class FragmentTrace:
         self.finished = False
         self.failure = None
         self.revoked_ns = None
+        self.milestones = {}
+        self.first_capacity_wait = {}
+        self.capacity_failures = {}
+        self._mark_locked("trace_start")
+
+    def _mark_locked(self, name, now=None):
+        if name not in self.milestones:
+            self.milestones[name] = (
+                self.clock() if now is None else now,
+                self.cpu_clock(),
+            )
+
+    def mark(self, name):
+        # Nur die erste Beobachtung; keine neue Historie bei Wiederanlauf.
+        if name not in MILESTONES:
+            raise ValueError("Unbekannte Fragment-Zeitmarke")
+        if name in self.milestones:
+            return
+        with self.lock:
+            self._mark_locked(name)
+
+    def capacity(self, kind, unit, pts, *, items, size, started, failed=False, now=None):
+        """AU, die noch nicht an appsrc übergeben werden konnte (kein Payload)."""
+        if kind not in ("video", "audio"):
+            raise ValueError("Unbekannter Diagnosepfad")
+        target = self.capacity_failures if failed else self.first_capacity_wait
+        if kind in target:
+            return
+        with self.lock:
+            if kind in target:
+                return
+            observed = self.clock() if now is None else now
+            earliest = unit.clock_low_ns if unit.clock_low_ns is not None else unit.capture_ns
+            target[kind] = {
+                "observed": observed,
+                "retry_started": started,
+                "pts": pts,
+                "sequence": unit.sequence,
+                "keyframe": unit.keyframe,
+                "incoming_bytes": len(unit.data),
+                "items": items,
+                "bytes": size,
+                "capture_age_ns": observed - earliest,
+                "waited_ns": max(0, observed - started),
+            }
 
     def submit(self, pts, data, *, keyframe=None, capture_ns=None):
-        # Nur ein Schreiber für Video; nach acht AUs kein erneutes NAL-Parsing.
+        # Nur ein Schreiber für Video; nach 32 AUs kein erneutes NAL-Parsing.
         if self.finished or (pts != 0 and self.live_count >= LIVE_AUS):
             return
         try:
             types = h264_nal_types(data)
         except SourceProbeError:
             types = None
-        now = self.clock()
         with self.lock:
+            now = self.clock()
             if pts in self.records or (pts != 0 and self.live_count >= LIVE_AUS):
                 return
             if pts != 0:
                 if self.first_live_ns is None:
                     self.first_live_ns, self.first_live_pts = now, pts
+                    self._mark_locked("first_video_submit", now)
                 self.live_count += 1
+            else:
+                self._mark_locked("prime_submit", now)
             self.records[pts] = {
                 "index": self.live_count if pts else 0,
                 "bytes": len(data),
@@ -114,6 +188,8 @@ class FragmentTrace:
             record = self.records.get(pts)
             if record is not None:
                 record["push_ok_ns"] = self.clock()
+                if pts != 0:
+                    self._mark_locked("first_video_push", record["push_ok_ns"])
 
     def observe(self, stage, packets):
         if self.finished:
@@ -142,11 +218,13 @@ class FragmentTrace:
         with self.lock:
             if self.failure is None:
                 self.failure = (kind, reason, self.clock())
+                self._mark_locked("failure", self.failure[2])
 
     def revoke(self):
         with self.lock:
             if self.revoked_ns is None:
                 self.revoked_ns = self.clock()
+                self._mark_locked("revoked", self.revoked_ns)
 
     def report(self):
         with self.lock:
@@ -155,8 +233,81 @@ class FragmentTrace:
             def relative(value):
                 return None if origin is None or value is None else value - origin
 
+            baseline, baseline_cpu = self.milestones["trace_start"]
+            timeline = {
+                name: {
+                    "after_trace_start_ns": wall - baseline,
+                    "after_first_live_submit_ns": relative(wall),
+                    "cpu_since_trace_start_ns": cpu - baseline_cpu,
+                }
+                for name, (wall, cpu) in self.milestones.items()
+            }
+
+            def interval(start, end):
+                if start not in self.milestones or end not in self.milestones:
+                    return None
+                wall_a, cpu_a = self.milestones[start]
+                wall_b, cpu_b = self.milestones[end]
+                wall, cpu = wall_b - wall_a, cpu_b - cpu_a
+                if wall <= 0 or cpu < 0:
+                    return None
+                return {
+                    "start": start,
+                    "end": end,
+                    "wall_ns": wall,
+                    "cpu_ns": cpu,
+                    "media_process_cpu_percent": round(100 * cpu / wall, 1),
+                }
+
+            # Überlappungsfreie aufeinanderfolgende Beobachtungsphasen und
+            # ausgewählte längere Vergleichsfenster. CPU umfasst alle Prozessthreads.
+            ordered = sorted(self.milestones, key=lambda name: self.milestones[name][0])
+            phases = [
+                phase
+                for start, end in zip(ordered, ordered[1:])
+                if (phase := interval(start, end)) is not None
+            ]
+            endpoint = "failure" if self.failure is not None else "revoked"
+            windows = {
+                "ready_to_video": interval("ready", "first_video_push"),
+                "video_to_capture_request": interval("first_video_push", "capture_start_request"),
+                "capture_start": interval("capture_start_request", "capture_open"),
+                "opus_start": interval("opus_start", "opus_ready"),
+                "audio_start_to_rtp": interval("capture_start_request", "first_audio_rtp"),
+                "both_live_to_end": interval("first_audio_rtp", endpoint),
+            }
+
+            def capacities(values):
+                return {
+                    kind: {
+                        **{
+                            key: value
+                            for key, value in data.items()
+                            if key not in ("observed", "retry_started", "pts")
+                        },
+                        "after_first_live_submit_ns": relative(data["observed"]),
+                        "retry_started_after_first_live_submit_ns": relative(data["retry_started"]),
+                        "pts_offset_ns": (
+                            None
+                            if self.first_live_pts is None
+                            else data["pts"] - self.first_live_pts
+                        ),
+                        "trace_au_index": (
+                            self.records[data["pts"]]["index"]
+                            if kind == "video" and data["pts"] in self.records
+                            else None
+                        ),
+                    }
+                    for kind, data in values.items()
+                }
+
             return {
                 "live_limit": LIVE_AUS,
+                "timeline": timeline,
+                "cpu_phases": phases,
+                "cpu_windows": windows,
+                "first_capacity_wait": capacities(self.first_capacity_wait),
+                "capacity_failures": capacities(self.capacity_failures),
                 "window_complete": self.finished,
                 "failure": (
                     None
