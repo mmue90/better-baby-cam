@@ -115,6 +115,7 @@ def serve_attempt(config, args, listener, budget):
             if budget.remaining() == 0:
                 raise LabError("REAL_RECONNECT_DEADLINE")
             print("D10c: mTLS, ALPN, Client-Pin bestätigt; lokaler SPS-Test", flush=True)
+            fragments = FragmentTrace() if getattr(args, "trace_fragments", False) else None
             profile, video_prime = probe_video_prime()
             audio_prime = probe_audio_prime()
             print("D10c: SPS profile-level-id=" + profile, flush=True)
@@ -122,8 +123,7 @@ def serve_attempt(config, args, listener, budget):
             peer = Peer(True, sender_pipeline=sender_pipeline(profile))
             ice = RealIceDiagnostics()
             network_open = RealRtpGate()
-            if getattr(args, "trace_fragments", False):
-                network_open.fragments = FragmentTrace()
+            network_open.fragments = fragments
             sources = None
             probes = []
             stopped = False
@@ -209,6 +209,8 @@ def serve_attempt(config, args, listener, budget):
                 metrics = RealLabMetrics(lab)
                 media_started = last_heartbeat = time.monotonic()
                 metrics.emit(sources, network_open, force=True, reason="start")
+                if fragments is not None:
+                    fragments.mark("ready")
                 network_open.open(pts_offset)
                 budget.media_ready()
                 print(f"D10c AUDIO_CONFIG buffer_ms={args.buffer_ms}; ALSA nach erster Video-Übergabe",
