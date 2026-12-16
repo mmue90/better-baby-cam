@@ -87,8 +87,13 @@ class OpusWorker:
             pipeline = self.factory()
             stage = "start"
             started = monotonic()
+            trace = getattr(self.output, "fragment_trace", None)
+            if trace is not None:
+                trace.mark("opus_start")
             try:
                 pipeline.start()
+                if trace is not None:
+                    trace.mark("opus_ready")
             finally:
                 LOG.info(
                     "opus_native_start generation=%s elapsed_ms=%.3f",
