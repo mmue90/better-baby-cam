@@ -277,9 +277,8 @@ class ComponentRuntime:
         status = {"published_at": monotonic(), "components": records}
         self.bridge.publish(status)
         # Video zuerst quittieren, damit der Core den ersten Bildpfad bevorzugt.
-        if (
-            self.startup_finished or self.audio_start_event is not None
-        ) and records["h264"]["state"] == "OFF":
+        video_start_allowed = self.startup_finished or self.audio_start_event is not None
+        if video_start_allowed and records["h264"]["state"] == "OFF":
             self.video._source.worker.encoder.ack_off()
         if self.startup_finished and self.opus is not None and records["opus"]["state"] == "OFF":
             self.opus.ack_off()
