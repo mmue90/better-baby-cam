@@ -130,3 +130,7 @@ Optionale vergleichende Diagnose ändert keine Freigabe. Gate-/IPC-/TLS-/Frische
 ### D10c – VOX-Isolation (16.12.2026)
 
 --lab-no-vox nur expliziter begrenzter Laborvergleich; VOX UNAVAILABLE/lab_vox_disabled, kein fingierter Fortschritt. Keine Änderung von Medienfreigaben, echten Capture-/Encoder-Prüfungen, IPC/RTP-Generation, TLS, Lease-/Frischegrenzen oder Cleanup. Core-Sonderabschluss nur bei exakt erwarteten frischen Analysezuständen und beiden frischen aktiven Medienpfaden, kein Ausnahmepfad für echte Fehler. Keine Produktfreigabe.
+
+### D10c – Referenzstart (16.12.2026)
+
+Optionales begrenztes Labor: Vorlaufproben nach mTLS/Pin, keine Live-Quellen vor READY, alle Vorlauf-RTP verworfen. Gestufte Grants ausschließlich bei realer Quellen-/Encoder-Gesundheit und OFF-Ack; einmalige Bindung der ersten IPC-Epoch und je Track des ersten Grants. Verlust/Wechsel gebundener Grants, Stale, unbekannte PTS, Lease-/Heartbeat-/Route-Fehler bleiben fail-closed. Keine fingierte Gesundheit, kein vorzeitiges DONE, keine Lockerung von Sicherheitsgrenzen. Native Prüfung offen, keine Produktfreigabe.
