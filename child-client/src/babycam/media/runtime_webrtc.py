@@ -284,7 +284,14 @@ class RuntimeWebRtcOutput:
             metrics["capacity_waits"] += 1
             if self.gate.fragments is not None:
                 self.gate.fragments.capacity(
-                    kind, unit, pts, items=items, size=size, started=started, now=now
+                    kind,
+                    unit,
+                    pts,
+                    items=items,
+                    size=size,
+                    started=started,
+                    attempt_index=self.counts[kind] + 1,
+                    now=now,
                 )
         if started is not None:
             waited = now - started
@@ -301,8 +308,15 @@ class RuntimeWebRtcOutput:
                 self._discard(kind, token, "runtime_appsrc_full")
                 if self.gate.fragments is not None:
                     self.gate.fragments.capacity(
-                        kind, unit, pts, items=items, size=size, started=started,
-                        failed=True, now=now,
+                        kind,
+                        unit,
+                        pts,
+                        items=items,
+                        size=size,
+                        started=started,
+                        attempt_index=self.counts[kind] + 1,
+                        failed=True,
+                        now=now,
                     )
                 return
             if full:
