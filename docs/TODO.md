@@ -264,3 +264,5 @@ T36/T39/T44 (10.12.2026): Alpha 5 veröffentlicht, vollständige Emulator-Update
 16.12.2026 – VOX-Isolationslabor --lab-no-vox implementiert, unabhängig von Motion-Isolation. Native 15-s-Fragmentmessung mit beiden Analysen deaktiviert offen. Keine Freigabe-/Sicherheitsänderung; frühere Opus-Vorbereitung beim Vergleich berücksichtigen.
 
 16.12.2026 – VOX-Isolation nativ funktional bestätigt, 15-s-Medientest I8RrTgxJ fehlgeschlagen: Prime mittlerer Fragmentabstand 1,693 ms statt 1,700 ms, erste IDR 305,535 ms statt 317,454 ms bei jeweils 46 RTP, 37 zugelassen/9 inkl. Marker verworfen, kein vollständiges Bild. Motion/VOX nicht notwendige Fehlerbedingungen. Nächster Vorschlag: gemeinsame begrenzte Callback-/Thread-/native Zeitdiagnose beider Sender, besonders Prime, danach ggf. A/V-Startkoordination. Keine weiteren unveränderten Tests.
+
+16.12.2026 – Nutzerauftrag Referenz-Startreihenfolge umgesetzt als --lab-reference-start (Vorlauf ohne laufende Runtime, Kamera nach READY, Capture nach erstem Video-Push). Gestufte Grants und Sicherheitsgrenzen unverändert geprüft, native Prüfung offen. Zunächst beide Analysen aus und Fragmenttrace, danach ggf. mit Analysen.
