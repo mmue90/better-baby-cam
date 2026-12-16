@@ -225,7 +225,8 @@ class EncodedCodec(Codec):
         return EncodedOpusPacket(info, self.origin, OPUS)
 
 
-def test_component_runtime_delivers_both_and_revokes_video_independently():
+@pytest.mark.parametrize("lab_no_motion", [False, True])
+def test_component_runtime_delivers_both_and_revokes_video_independently(lab_no_motion, monkeypatch):
     devices, captures, codecs = Devices(), Captures(), Codecs()
     motion, vox = MotionDetectors(), VoxDetectors()
 
@@ -240,8 +241,9 @@ def test_component_runtime_delivers_both_and_revokes_video_independently():
         return instance
 
     runtime = ComponentRuntime(
-        MediaConfig(sound=SoundConfig(absolute_dbfs=-55)),
+        MediaConfig(sound=SoundConfig(absolute_dbfs=-55), audio_start_timeout=0.1 if lab_no_motion else 4.0),
         encoded_output=True,
+        lab_no_motion=lab_no_motion,
         encoder_factory=encoder_factory,
         capture_factory=capture_factory,
         video_factory=partial(
@@ -250,6 +252,11 @@ def test_component_runtime_delivers_both_and_revokes_video_independently():
         audio_factory=partial(AudioComponents, detector_factory=vox),
         opus_factory=lambda: EncodedCodec(codecs),
     )
+    if lab_no_motion:
+        def unexpected_copy(request):
+            raise AssertionError("Keine Luma-Kopie im Motion-Isolationslabor")
+
+        monkeypatch.setattr("babycam.media.video_components.copy_luma", unexpected_copy)
     sink = LocalRuntimeSink(runtime.output)
     try:
         runtime.start()
@@ -258,6 +265,19 @@ def test_component_runtime_delivers_both_and_revokes_video_independently():
         epoch = connect(runtime)
         tokens = ready_both(runtime, devices, epoch)
         both_active(runtime, devices, epoch, tokens)
+        status = poll(runtime, devices)["components"]
+        assert status["camera"]["state"] == status["vox"]["state"] == "HEALTHY"
+        if lab_no_motion:
+            assert motion.created == 0
+            assert runtime.video._source.worker.motion is None
+            assert status["motion"]["state"] == "UNAVAILABLE"
+            assert status["motion"]["reason"] == "lab_motion_disabled"
+            assert status["motion"]["count"] == 0
+            assert status["motion"]["active"] is None
+            assert status["motion"]["progress_at"] is None
+        else:
+            assert motion.created == 1
+            assert status["motion"]["state"] == "HEALTHY"
 
         def delivered(records):
             runtime.bridge.exchange(epoch, tokens)
