@@ -150,3 +150,40 @@ Android höchstens drei Wiederholungen pro explizitem Test (4/5/10 s Backoff), n
 Neuer ALPN babycam-real-media-lab/3, ausschließlich für beide aktualisierten Clients; kein /2-Fallback, keine neue Provisionierung erforderlich. Synthetischer A3b/A3c-Modus unverändert. Sitzungsmarker D10c SESSION attempt=N im Pi-Log, Android exportiert getrennte vollständige Sitzungsberichte bei Retry. Offline-Summary wertet jede Sitzung separat aus. Erfolgreicher STOP/DONE nach Wiederverbindung: Pi Exit 3 und RECONNECT_COMPLETE, Android "Test mit Unterbrechung beendet"; P04 bleibt nicht unterbrechungsfrei bestanden. Exit 0 weiterhin normaler Abschluss ohne Retry. Keine automatische Verlängerung der ursprünglichen Messdauer. Das Labor bleibt beaufsichtigt und ohne Kind.
 
 Tests (implementiert, CI/Gerät offen): Identitätsbindung, Retrylimit, Frist ohne Verlängerung, STOP-Sperre, Zertifikats-/Protokoll-/Cleanup-Fehler nicht wiederholbar, getrennte Auswertung. P01 normaler 15-s-Test, dann P07a 60-s- oder 600-s-Test: AP-seitig nur Smartphone für einige Sekunden vom WLAN trennen (App geöffnet lassen), Verlustanzeige, alter Gate-Cleanup, neuer mTLS/ALPN/Pin/ICE/DTLS/READY, frische Bild-/Tonwiedergabe und STOP/DONE prüfen; Unterbrechungsdauer extern messen. P07b längere Unterbrechung bis Retry-/Fristlimit, kein Livebild, kein Quellbetrieb nach Widerruf. P07c STOP oder App-Wechsel während Wartephase, keine weitere Verbindungsaufnahme. P07d falsche Client-/Serveridentität im isolierten Labor ablehnen, keine neue Medienfreigabe. Danach P04, unterbrechungsfrei und mit Recovery getrennt bewerten. Produkt-Reconnect (D10d/e, Hintergrundüberwachung, Discovery/DHCP-Wechsel und Alarmierung) bleibt offen.
+
+
+## Runtime: CPU-Zeit pro Thread und beobachtete Kernzuordnung (16.12.2026)
+
+Option `--trace-cpu-threads` für `child-client/scripts/test_android_runtime.sh`.
+Nur nach authentifizierter Laborsitzung, standardmäßig aus. Separater Samplerprozess
+liest alle 40 ms `/proc/<pid>/task/<tid>/stat`, optional `schedstat` und
+systemweite Einzelkernzähler aus `/proc/stat`. Keine Änderung von CPU-Affinität,
+Priorität, Medienprofil, Gate, Frischegrenzen oder Wiederverbindungsverhalten.
+Kein Root, keine zusätzlichen Pakete. Keine Medieninhalte.
+
+Im selben Runner-Log: `v5_thread_cpu_start` (Spaltenschema), `v5_thread_cpu_samples`
+(jeweils bis zu zehn Stichproben), `v5_thread_cpu_names` (Python-Namen/TIDs bei
+Änderungen), `v5_thread_cpu_end` (Vollständigkeit und Sampler-CPU-Zeit).
+Thread-Identität: TID + Startticks; CPU-Zeit kumulativ und Differenz zur vorherigen
+Stichprobe, bevorzugt schedstat in ns, sonst stat mit Tickauflösung.
+Scheduler-Wartezeit nur bei nachweislich aktivem sched_schedstats, sonst null.
+Neue oder beendete Threads, Quellenwechsel, Zählerrückgänge und unvollständige
+Stichproben werden nicht als null CPU-Last interpretiert. `last_cpu` ist der
+zuletzt vom Kernel gemeldete Kern zum Abtastzeitpunkt, keine lückenlose
+Migrationsaufzeichnung oder Zuordnung der gesamten CPU-Zeit zu diesem Kern.
+Einzelkernlast aus systemweiten Tickdifferenzen (busy inklusive steal,
+iowait getrennt), bei kurzen Intervallen nur grob aufgelöst.
+Thread-CPU-Prozent = 100 * cpu_delta_ns / interval_ns, mit Abtastunschärfe.
+Sampler-CPU-Zeit, collection_ns, fehlende/ausgelassene Tasks und Stichprobenabstand
+erlauben die Bewertung des Diagnoseaufwands. Maximal 6000 Stichproben und
+256 Tasks pro Stichprobe; Diagnosefehler getrennt vom Medienresultat.
+Bei zusätzlichem `--trace-fragments`: Zeitbasis
+`rtp_fragments.trace_start_monotonic_ns + timeline[*].after_trace_start_ns`
+zur Zuordnung von CPU-Stichproben zu Mikrofon-, Opus-, RTP- und Fehlerphasen.
+
+Hardwarevergleich: bisherigen fehlerhaften 15-s-Aufruf unverändert wiederholen,
+nur `--trace-cpu-threads` ergänzen. Danach bei Bedarf gleicher Aufruf ohne
+`--trace-fragments`, um deren Messaufwand abzuschätzen. Einzelkern-Auslastung,
+CPU-Zeit je TID, beobachtete Kernwechsel und Scheduler-Wartezeit vor dem
+ersten Kapazitätsfehler vergleichen. Keine Worker-Affinität implementiert;
+Entscheidung erst nach Auswertung. Unit-Tests ergänzt, Pi-Hardwaretest offen.

@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## Kinderclient – Runtime-CPU-Diagnose (Entwicklungsstand, 16.12.2026)
+
+- Optionaler externer Thread-/Einzelkern-Sampler im D10c-Runtime-Labor, Korrelation mit Fragmentzeitlinie; CPU-Zeit, beobachteter letzter CPU-Kern und verfügbare Scheduler-Wartezeit. Keine Affinitäts- oder Produktänderung. Unit-Tests ergänzt; CI und Hardwaremessung noch offen.
+
 ## Android 0.1.0-alpha.5 (Entwicklungsstand, 10.12.2026)
 
 - Identitätsbestand bei Updates: vorhandene gültige Identität vor Einrichtungsdialog erkennen, V1-Datei/Keystore/Signatur unverändert, sichere Fehlerkategorien und Bestandsmarkierung, keine automatische Löschung. Zwei JVM-Tests und echter Android-Emulator-Update-Regressionstest von Alpha 4 mit temporärer Test-PKI. Nutzer meldet Verlust; tatsächliche Ursache noch offen, keine Wiederherstellung bereits gelöschter Daten. VersionCode 5 vorbereitet, kein Release.

@@ -14,6 +14,7 @@ from babycam.media.ipc_server import IpcServer
 from babycam.media.real_media_sources import probe_audio_prime, probe_video_prime
 from babycam.media.rtp_fragment_trace import FragmentTrace
 from babycam.media.runtime_android import RuntimeAndroidSession
+from babycam.media.thread_cpu_trace import PythonThreadNames
 from babycam.media.webrtc_lab import LabError
 
 LOG = logging.getLogger(__name__)
@@ -69,6 +70,7 @@ def run_authenticated_runtime(
     error_code,
     profile_transport=False,
     trace_fragments=False,
+    trace_cpu_threads=False,
     lab_no_motion=False,
     lab_no_vox=False,
     lab_reference_start=False,
@@ -86,6 +88,8 @@ def run_authenticated_runtime(
         reference_ready = first_video_push = reference_prime = None
         runtime_options = {}
         core_options = {}
+        thread_names = PythonThreadNames(trace_cpu_threads)
+        thread_names.observe()
         fragment_trace = FragmentTrace() if trace_fragments else None
         if fragment_trace is not None:
             runtime_options["fragment_trace"] = fragment_trace
@@ -150,6 +154,7 @@ def run_authenticated_runtime(
             if lab_reference_start:
                 worker.start()
                 while not reference_ready.wait(0.05):
+                    thread_names.observe()
                     if finished.is_set() or stop.is_set() or monotonic() >= deadline:
                         raise LabError("RUNTIME_ANDROID_REFERENCE_READY")
                 if finished.is_set() or stop.is_set() or monotonic() >= deadline:
@@ -157,6 +162,7 @@ def run_authenticated_runtime(
                 LOG.info("v5_android_reference_start runtime_start_after_ready=true")
             runtime.start()
             runtime.poll()
+            thread_names.observe()
             server.start()
             core = start_core(
                 path,
@@ -169,6 +175,7 @@ def run_authenticated_runtime(
             if not lab_reference_start:
                 worker.start()
             while not finished.is_set():
+                thread_names.observe()
                 if stop.is_set() or monotonic() >= deadline:
                     raise LabError("RUNTIME_ANDROID_HOST_STOP")
                 if server.failed.is_set() or core.poll() is not None:
@@ -185,6 +192,7 @@ def run_authenticated_runtime(
         finally:
             # Sofortiger Widerruf, auch wenn native Operationen noch laufen.
             session.cancel()
+            thread_names.observe()
             if worker is not None and worker.ident is not None:
                 worker.join(timeout=50)
                 if worker.is_alive():

@@ -12,6 +12,7 @@ from babycam.media.real_lab_profile import RealLabProfile
 from babycam.media.real_media_profile import REAL_ALPN
 from babycam.media.runtime_android_host import run_authenticated_runtime
 from babycam.media.runtime_webrtc_lab import diagnostic_code
+from babycam.media.thread_cpu_trace import thread_cpu_monitor
 from babycam.media.webrtc_lab import LabError
 
 from .real_sender import check_direct_route, failure_reason
@@ -59,17 +60,19 @@ def serve(config, media_config, args, stop):
             if stop.is_set():
                 raise LabError("RUNTIME_ANDROID_CANCELLED")
             print("D10c Runtime: mTLS, ALPN, Client-Pin bestätigt; IPC-v5-Start", flush=True)
-            return run_authenticated_runtime(
-                media_config, args.media_config, TlsChannel(conn),
-                RealLabProfile(args.seconds), stop,
-                bind=bind, client=client, route_check=route_check,
-                sdp_check=local_sdp, error_code=error_code,
-                profile_transport=args.profile_transport,
-                trace_fragments=args.trace_fragments,
-                lab_no_motion=args.lab_no_motion,
-                lab_no_vox=args.lab_no_vox,
-                lab_reference_start=args.lab_reference_start,
-            )
+            with thread_cpu_monitor(args.trace_cpu_threads):
+                return run_authenticated_runtime(
+                    media_config, args.media_config, TlsChannel(conn),
+                    RealLabProfile(args.seconds), stop,
+                    bind=bind, client=client, route_check=route_check,
+                    sdp_check=local_sdp, error_code=error_code,
+                    profile_transport=args.profile_transport,
+                    trace_fragments=args.trace_fragments,
+                    trace_cpu_threads=args.trace_cpu_threads,
+                    lab_no_motion=args.lab_no_motion,
+                    lab_no_vox=args.lab_no_vox,
+                    lab_reference_start=args.lab_reference_start,
+                )
 
 
 def main():
@@ -82,6 +85,7 @@ def main():
     parser.add_argument("--confirm-real-media", required=True, action="store_true")
     parser.add_argument("--profile-transport", action="store_true")
     parser.add_argument("--trace-fragments", action="store_true")
+    parser.add_argument("--trace-cpu-threads", action="store_true")
     parser.add_argument("--lab-no-motion", action="store_true")
     parser.add_argument("--lab-no-vox", action="store_true")
     parser.add_argument("--lab-reference-start", action="store_true")

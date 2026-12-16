@@ -321,6 +321,7 @@ class FragmentTrace:
 
             return {
                 "live_limit": LIVE_AUS,
+                "trace_start_monotonic_ns": baseline,
                 "timeline": timeline,
                 "cpu_phases": phases,
                 "cpu_windows": windows,
