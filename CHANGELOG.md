@@ -595,3 +595,5 @@ Künftige Änderungen mit Versionsnummer, Datum, betroffenen IDs und Migrationsh
 - D10c Android-Runtime: optionaler --lab-reference-start mit kurzlebigen Referenzproben, Runtime-Kamera/Core erst nach READY und Mikrofon erst nach erstem bestätigten Video-appsrc-Push. Gestufte einmalige Grant-Bindung, keine Frist-/Queue-/Wire-/Medienparameteränderung. Native Startup-/Fragmentprüfung offen.
 
 - D10c Referenzstart Hardwarebefund: Vorlaufdauer bei gleicher Paketanzahl -74,9 %, neue Startfolge/gestufte Grants bestätigt, erste acht Live-AUs vollständig am Sink markiert und Android dekodiert wieder Frames. Runtime dennoch nach 17 Video-AUs mit appsrc-Retry-Altersfehler abgebrochen. Späterer Engpass offen; nur Dokumentation.
+
+- D10c: --trace-fragments in beiden Sendern erweitert auf 32 Live-Video-AUs plus Prime, gemeinsame monotone Audio-/IPC-/RTP-Zeitmarken, Prozess-CPU-Phasen und AU-bezogene Kapazitätsblockade/-fehler. Keine Änderung der Medien-/Sicherheitsparameter oder Startfolge. Native Prüfung offen.
