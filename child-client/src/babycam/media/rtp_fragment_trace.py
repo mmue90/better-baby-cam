@@ -59,8 +59,9 @@ class FragmentStats:
             "marker_after_submit_ns": (
                 None if self.first_marker_ns is None else self.first_marker_ns - submitted
             ),
-            "first_to_last_ns": (
-                None if self.first_ns is None else self.last_ns - self.first_ns
+            "first_to_last_ns": None if self.first_ns is None else self.last_ns - self.first_ns,
+            "first_to_marker_ns": (
+                None if self.first_marker_ns is None else self.first_marker_ns - self.first_ns
             ),
             "max_observed_gap_ns": self.max_gap_ns,
             "sequence_gaps": self.sequence_gaps,
@@ -104,9 +105,17 @@ class FragmentTrace:
                 "nal_types": types,
                 "keyframe": keyframe if keyframe is not None else types is not None and 5 in types,
                 "submitted": now,
+                "push_ok_ns": None,
                 "capture_age_ns": None if capture_ns is None else now - capture_ns,
                 "stages": {stage: FragmentStats() for stage in STAGES},
             }
+
+    def pushed(self, pts):
+        # Registrierung ist vor dem nativen Aufruf nötig; OK separat bestätigen.
+        with self.lock:
+            record = self.records.get(pts)
+            if record is not None:
+                record["push_ok_ns"] = self.clock()
 
     def observe(self, stage, packets):
         if self.finished:
@@ -167,10 +176,17 @@ class FragmentTrace:
                         "prime": pts == 0,
                         "bytes": record["bytes"],
                         "nal_types": record["nal_types"],
+                        "nal_count": (
+                            None if record["nal_types"] is None else len(record["nal_types"])
+                        ),
                         "keyframe": record["keyframe"],
                         "pts_offset_ns": None if pts == 0 else pts - self.first_live_pts,
                         "submit_offset_ns": relative(record["submitted"]) if pts else None,
                         "capture_age_ns": record["capture_age_ns"],
+                        "push_ok_after_submit_ns": (
+                            None if record["push_ok_ns"] is None
+                            else record["push_ok_ns"] - record["submitted"]
+                        ),
                         "stages": {
                             stage: stats.report(record["submitted"])
                             for stage, stats in record["stages"].items()
