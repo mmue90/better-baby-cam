@@ -56,6 +56,11 @@ def session_setup(monkeypatch):
             assert timeout > 0
             if state.command_error:
                 raise state.command_error
+            if getattr(state, "finish_startup", False):
+                assert session.reference_ready.is_set()
+                state.grants = (1, PAIR, PAIR, "CONNECTED")
+                for event in session.adapter.first_push.values():
+                    event.set()
             return next(commands)
 
     class Peer:
@@ -92,6 +97,7 @@ def session_setup(monkeypatch):
         def __init__(self, output, peer, gate, authorization, profile):
             self.gate = gate
             self.session = object()
+            self.first_push = {"video": Event(), "audio": Event()}
 
         def activate(self):
             assert "ready_received" in events
@@ -221,14 +227,19 @@ def test_native_rtp_cannot_use_replacement_generation():
         auth.allowed("video", (101,))
 
 
+@pytest.mark.parametrize("reference_start", [False, True])
 @pytest.mark.parametrize("lab_no_vox", [False, True])
 @pytest.mark.parametrize("lab_no_motion", [False, True])
 @pytest.mark.parametrize("failure", [None, "transport", "hardware", "core", "ipc"])
-def test_done_only_after_all_cleanup(monkeypatch, failure, lab_no_motion, lab_no_vox):
+def test_done_only_after_all_cleanup(
+    monkeypatch, failure, lab_no_motion, lab_no_vox, reference_start
+):
     events = []
+    core_started = Event()
 
     class Runtime:
-        def __init__(self, config, *, encoded_output, lab_no_motion, lab_no_vox):
+        def __init__(self, config, *, encoded_output, lab_no_motion, lab_no_vox, **kwargs):
+            assert (kwargs.get("audio_start_event") is not None) == reference_start
             assert encoded_output
             events.append(("motion_mode", lab_no_motion))
             events.append(("vox_mode", lab_no_vox))
@@ -237,6 +248,8 @@ def test_done_only_after_all_cleanup(monkeypatch, failure, lab_no_motion, lab_no
             self.failure_seen = False
 
         def start(self):
+            if reference_start:
+                assert "reference_ready" in events
             events.append("runtime_start")
 
         def poll(self):
@@ -269,10 +282,17 @@ def test_done_only_after_all_cleanup(monkeypatch, failure, lab_no_motion, lab_no
             self.stopped = False
             self.cleanup_safe = False
             self.stage = "live"
+            self.reference_ready = kwargs["reference_ready"]
+            assert (kwargs["reference_prime"] is not None) == reference_start
 
         def run(self):
             if failure == "transport":
                 raise EOFError()
+            if reference_start:
+                assert "runtime_start" not in events
+                events.append("reference_ready")
+                self.reference_ready.set()
+                assert core_started.wait(2)
             self.stopped = self.cleanup_safe = True
             events.append("peer_close")
 
@@ -291,13 +311,17 @@ def test_done_only_after_all_cleanup(monkeypatch, failure, lab_no_motion, lab_no
     monkeypatch.setattr(host, "IpcServer", Server)
     monkeypatch.setattr(host, "RuntimeAndroidSession", Session)
 
-    def start_core(*args, lab_no_motion, lab_no_vox):
+    def start_core(*args, lab_no_motion, lab_no_vox, lab_reference_start=False):
+        assert lab_reference_start == reference_start
         events.append(("core_motion_mode", lab_no_motion))
         events.append(("core_vox_mode", lab_no_vox))
+        core_started.set()
         return SimpleNamespace(poll=lambda: None)
 
     monkeypatch.setattr(host, "start_core", start_core)
     monkeypatch.setattr(host, "stop_core", stop_core)
+    monkeypatch.setattr(host, "probe_video_prime", lambda: ("42c028", b"video"))
+    monkeypatch.setattr(host, "probe_audio_prime", lambda: b"audio")
     channel = SimpleNamespace(send=lambda kind: events.append(kind))
     result = host.run_authenticated_runtime(
         None,
@@ -312,7 +336,13 @@ def test_done_only_after_all_cleanup(monkeypatch, failure, lab_no_motion, lab_no
         error_code=lambda exc: type(exc).__name__,
         lab_no_motion=lab_no_motion,
         lab_no_vox=lab_no_vox,
+        lab_reference_start=reference_start,
     )
+    if reference_start and failure == "transport":
+        assert result == 1
+        assert "runtime_start" not in events and "done" not in events
+        assert "runtime_close" in events
+        return
     assert ("vox_mode", lab_no_vox) in events
     assert ("core_vox_mode", lab_no_vox) in events
     assert ("motion_mode", lab_no_motion) in events
@@ -396,3 +426,53 @@ def test_fragment_opt_in_attaches_trace_and_reports(session_setup, monkeypatch):
     assert session.report()["rtp_fragments"]["live_limit"] == 8
     assert session.report()["transport_profile"] is None
     assert session.cleanup_safe
+
+
+@pytest.mark.parametrize("ready_error,finish_startup", [(False, True), (True, False), (False, False)])
+def test_reference_session_requires_ready_and_both_first_pushes(
+    session_setup, ready_error, finish_startup
+):
+    session, state, events = session_setup
+    session.reference_start = True
+    session.reference_prime = ("42c028", b"video", b"audio")
+    session.reference_ready = Event()
+    session.first_video_push = Event()
+    state.grants = (0, None, None, "DISCONNECTED")
+    state.ready_error = ready_error
+    state.finish_startup = finish_startup
+    if ready_error or not finish_startup:
+        with pytest.raises(LabError):
+            session.run()
+        assert not session.stopped
+    else:
+        session.run()
+        assert session.stopped and session.startup_complete
+    assert session.cleanup_safe
+    assert "prime_collected" not in events
+    assert session.reference_ready.is_set() == (not ready_error)
+    assert session.report()["reference_start_complete"] == finish_startup
+
+
+def test_staged_authorization_pins_first_grants_and_rejects_replacement():
+    clock, bridge, output = setup_output()
+    bridge.desired = lambda: (
+        bridge.epoch, bridge.grants["video"], bridge.grants["audio"], "CONNECTED"
+    )
+    bridge.grants["audio"] = None
+    auth = RtpAuthorization(output, staged=True)
+    auth.bind(output.begin())
+    auth.observe_startup_grants()
+    auth.register("video", 100, (1, PAIR), clock.now)
+    assert auth.allowed("video", (100,))
+    with pytest.raises(LabError):
+        auth.observe_startup_grants(complete=True)
+    bridge.grants["audio"] = PAIR
+    auth.observe_startup_grants(complete=True)
+    auth.register("audio", 100, (1, PAIR), clock.now)
+    assert auth.allowed("audio", (100,))
+    bridge.grants["video"] = (1, 2)
+    with pytest.raises(LabError):
+        auth.observe_startup_grants()
+    with pytest.raises(LabError):
+        auth.register("video", 101, (1, (1, 2)), clock.now)
+    assert not auth.allowed("video", (100,))
