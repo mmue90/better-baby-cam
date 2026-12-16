@@ -226,7 +226,7 @@ class EncodedCodec(Codec):
 
 
 @pytest.mark.parametrize("lab_no_motion", [False, True])
-def test_component_runtime_delivers_both_and_revokes_video_independently(lab_no_motion, monkeypatch):
+def test_runtime_delivers_both_and_revokes_video_independently(lab_no_motion, monkeypatch):
     devices, captures, codecs = Devices(), Captures(), Codecs()
     motion, vox = MotionDetectors(), VoxDetectors()
 
