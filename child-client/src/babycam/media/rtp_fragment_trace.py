@@ -19,6 +19,7 @@ MILESTONES = frozenset(
         "video_grant",
         "first_video_submit",
         "first_video_push",
+        "first_video_rtp",
         "capture_start_request",
         "capture_open",
         "capture_healthy",
@@ -29,6 +30,10 @@ MILESTONES = frozenset(
         "first_audio_submit",
         "first_audio_push",
         "first_audio_rtp",
+        "video_capacity_wait",
+        "audio_capacity_wait",
+        "video_capacity_failure",
+        "audio_capacity_failure",
         "failure",
         "revoked",
     )
@@ -125,7 +130,9 @@ class FragmentTrace:
         with self.lock:
             self._mark_locked(name)
 
-    def capacity(self, kind, unit, pts, *, items, size, started, failed=False, now=None):
+    def capacity(
+        self, kind, unit, pts, *, items, size, started, attempt_index, failed=False, now=None
+    ):
         """AU, die noch nicht an appsrc übergeben werden konnte (kein Payload)."""
         if kind not in ("video", "audio"):
             raise ValueError("Unbekannter Diagnosepfad")
@@ -137,8 +144,10 @@ class FragmentTrace:
                 return
             observed = self.clock() if now is None else now
             earliest = unit.clock_low_ns if unit.clock_low_ns is not None else unit.capture_ns
+            self._mark_locked(kind + ("_capacity_failure" if failed else "_capacity_wait"))
             target[kind] = {
                 "observed": observed,
+                "attempt_index": attempt_index,
                 "retry_started": started,
                 "pts": pts,
                 "sequence": unit.sequence,
@@ -268,13 +277,20 @@ class FragmentTrace:
                 if (phase := interval(start, end)) is not None
             ]
             endpoint = "failure" if self.failure is not None else "revoked"
+            both_rtp = None
+            if all(name in self.milestones for name in ("first_video_rtp", "first_audio_rtp")):
+                both_rtp = max(
+                    ("first_video_rtp", "first_audio_rtp"), key=lambda name: self.milestones[name][0]
+                )
             windows = {
+                "prime": interval("prime_submit", "prime_complete"),
                 "ready_to_video": interval("ready", "first_video_push"),
                 "video_to_capture_request": interval("first_video_push", "capture_start_request"),
                 "capture_start": interval("capture_start_request", "capture_open"),
                 "opus_start": interval("opus_start", "opus_ready"),
                 "audio_start_to_rtp": interval("capture_start_request", "first_audio_rtp"),
-                "both_live_to_end": interval("first_audio_rtp", endpoint),
+                "video_to_audio_rtp": interval("first_video_rtp", "first_audio_rtp"),
+                "both_rtp_to_end": None if both_rtp is None else interval(both_rtp, endpoint),
             }
 
             def capacities(values):
@@ -285,6 +301,7 @@ class FragmentTrace:
                             for key, value in data.items()
                             if key not in ("observed", "retry_started", "pts")
                         },
+                        "after_trace_start_ns": data["observed"] - baseline,
                         "after_first_live_submit_ns": relative(data["observed"]),
                         "retry_started_after_first_live_submit_ns": relative(data["retry_started"]),
                         "pts_offset_ns": (
