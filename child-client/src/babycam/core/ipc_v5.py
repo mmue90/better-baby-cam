@@ -44,7 +44,8 @@ class ComponentClient(IpcClient):
 
 
 class ComponentState:
-    def __init__(self, hold_seconds):
+    def __init__(self, hold_seconds, *, video_first=False):
+        self.video_first = video_first
         self._events = EventManager(hold_seconds)
         self.reset()
 
@@ -82,6 +83,9 @@ class ComponentState:
 
     def _starting(self, now):
         if not self._initial:
+            return False
+        if self.video_first and available(self.status, "video", now):
+            # Geplanter später Audiostart darf den gesunden Videopfad nicht sperren.
             return False
         records = self.status["components"]
 
@@ -275,18 +279,26 @@ class ComponentState:
 
 
 async def run_core_v5(
-    config, path, stop, duration=None, *, continuous=False, lab_no_motion=False, lab_no_vox=False
+    config,
+    path,
+    stop,
+    duration=None,
+    *,
+    continuous=False,
+    lab_no_motion=False,
+    lab_no_vox=False,
+    lab_reference_start=False,
 ):
     if continuous and (duration is None or not 0 < duration <= 205):
         raise ValueError("Kontinuierliches IPC-Labor benötigt eine begrenzte Laufzeit")
-    if (lab_no_motion or lab_no_vox) and not continuous:
+    if (lab_no_motion or lab_no_vox or lab_reference_start) and not continuous:
         raise ValueError("Analyse-Isolation nur im kontinuierlichen IPC-Labor")
     log = logging.getLogger("babycam.core")
     if lab_no_motion:
         log.warning("v5_core lab_no_motion=true; DEGRADED bleibt sichtbar")
     if lab_no_vox:
         log.warning("v5_core lab_no_vox=true; DEGRADED bleibt sichtbar")
-    state = ComponentState(config.hold_seconds)
+    state = ComponentState(config.hold_seconds, video_first=lab_reference_start)
     client = ComponentClient(path)
     deadline = None if duration is None else monotonic() + duration
     previous = None
