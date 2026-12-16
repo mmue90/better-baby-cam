@@ -241,7 +241,9 @@ def test_component_runtime_delivers_both_and_revokes_video_independently(lab_no_
         return instance
 
     runtime = ComponentRuntime(
-        MediaConfig(sound=SoundConfig(absolute_dbfs=-55), audio_start_timeout=0.1 if lab_no_motion else 4.0),
+        MediaConfig(
+            sound=SoundConfig(absolute_dbfs=-55), audio_start_timeout=0.1 if lab_no_motion else 4.0
+        ),
         encoded_output=True,
         lab_no_motion=lab_no_motion,
         encoder_factory=encoder_factory,
@@ -253,6 +255,7 @@ def test_component_runtime_delivers_both_and_revokes_video_independently(lab_no_
         opus_factory=lambda: EncodedCodec(codecs),
     )
     if lab_no_motion:
+
         def unexpected_copy(request):
             raise AssertionError("Keine Luma-Kopie im Motion-Isolationslabor")
 
