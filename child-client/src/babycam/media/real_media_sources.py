@@ -366,13 +366,12 @@ class RealSources:
             )
 
         earliest = unit.clock_low_ns if unit.clock_low_ns is not None else unit.capture_ns
-        pts = self.pts_offset_ns + receipt.session_pts_ns
 
         def on_wait(queued, queued_bytes, start, now):
             self.fragments.capacity(
                 kind,
                 unit,
-                pts,
+                self.pts_offset_ns + receipt.session_pts_ns,
                 items=queued,
                 size=queued_bytes,
                 started=start,
@@ -401,7 +400,7 @@ class RealSources:
                 self.fragments.capacity(
                     kind,
                     unit,
-                    pts,
+                    self.pts_offset_ns + receipt.session_pts_ns,
                     items=queued,
                     size=queued_bytes,
                     started=rejected_at - exc.waited_ns,
@@ -455,7 +454,7 @@ class RealSources:
             raise LabError("REAL_BUFFER_COPY")
         # Neuer Sitzungsursprung auf der schon laufenden Pipeline-Zeitachse.
         # Vorlauf PTS=0 bleibt dauerhaft unterhalb der Freigabegrenze.
-        buffer.pts = buffer.dts = pts
+        buffer.pts = buffer.dts = self.pts_offset_ns + receipt.session_pts_ns
         buffer.duration = unit.duration_ns
         if kind == "video" and not unit.keyframe:
             buffer.set_flags(gst.BufferFlags.DELTA_UNIT)
