@@ -423,7 +423,8 @@ def test_fragment_opt_in_attaches_trace_and_reports(session_setup, monkeypatch):
     monkeypatch.setattr(android, "install_rtp_gate", install)
     session.run()
     assert events.index("fragment_probe") < events.index("peer_started")
-    assert session.report()["rtp_fragments"]["live_limit"] == 8
+    assert session.report()["rtp_fragments"]["live_limit"] == 32
+    assert "ready" in session.report()["rtp_fragments"]["timeline"]
     assert session.report()["transport_profile"] is None
     assert session.cleanup_safe
 
