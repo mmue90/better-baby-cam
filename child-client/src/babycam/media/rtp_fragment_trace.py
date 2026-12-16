@@ -50,12 +50,8 @@ class FragmentStats:
             "packets": self.packets,
             "events": self.events,
             "markers": self.markers,
-            "first_after_submit_ns": (
-                None if self.first_ns is None else self.first_ns - submitted
-            ),
-            "last_after_submit_ns": (
-                None if self.last_ns is None else self.last_ns - submitted
-            ),
+            "first_after_submit_ns": (None if self.first_ns is None else self.first_ns - submitted),
+            "last_after_submit_ns": (None if self.last_ns is None else self.last_ns - submitted),
             "marker_after_submit_ns": (
                 None if self.first_marker_ns is None else self.first_marker_ns - submitted
             ),
