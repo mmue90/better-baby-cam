@@ -181,11 +181,16 @@ def test_answer_profile_summary_is_redacted(fmtp, summary):
     assert answer_profile_summary(answer) == summary
 
 
-def test_full_video_appsrc_does_not_block_audio(monkeypatch):
+@pytest.mark.parametrize("trace_enabled", [False, True])
+def test_full_video_appsrc_does_not_block_audio(monkeypatch, trace_enabled):
     clock, bridge, output = setup_output()
     auth = RtpAuthorization(output)
     gate = RealRtpGate(live_check=auth.allowed)
     prime(gate)
+    if trace_enabled:
+        from babycam.media.rtp_fragment_trace import FragmentTrace
+
+        gate.fragments = FragmentTrace(clock=lambda: clock.now)
     pushed = {"video": [], "audio": []}
     video = Src(lambda buffer: pushed["video"].append(buffer.pts))
     audio = Src(lambda buffer: pushed["audio"].append(buffer.pts))
@@ -218,6 +223,15 @@ def test_full_video_appsrc_does_not_block_audio(monkeypatch):
     assert output.report()["audio"]["fault"] is None
     assert adapter.pending["video"] is None
     assert adapter.report()["transport"]["video"]["capacity_waits"] == 1
+    if trace_enabled:
+        report = gate.fragments.report()
+        assert report["first_capacity_wait"]["video"]["items"] == 4
+        assert report["capacity_failures"]["video"]["attempt_index"] == 1
+        assert report["capacity_failures"]["video"]["sequence"] == 0
+        assert report["capacity_failures"]["video"]["trace_au_index"] is None
+        assert report["capacity_failures"]["video"]["waited_ns"] == 2 * FRAME_NS
+        assert report["failure"]["reason"] == "runtime_appsrc_full"
+        assert "first_audio_push" in report["timeline"]
     bridge.grants["video"] = (1, 2)
     video.get_property = lambda name: 0
     clock.now += FRAME_NS
