@@ -123,6 +123,8 @@ def prime_rtp(peer, gate, video, audio):
 
     try:
         peer.wait(drained, 5, "REAL_PRIME_RTP_TIMEOUT")
+        if trace is not None:
+            trace.mark("prime_complete")
     except LabError:
         print("D10c RTP-Vorlaufdiagnose: " + json.dumps(prime_diagnostics(peer, gate)), flush=True)
         raise
@@ -241,9 +243,13 @@ class RealSources:
         started = False
         try:
             stage = name + "_start"
+            if self.fragments is not None and name in ("alsa", "opus"):
+                self.fragments.mark("capture_start_request" if name == "alsa" else "opus_start")
             with self.audio_diagnostics.measure(stage):
                 start()
             started = True
+            if self.fragments is not None and name in ("alsa", "opus"):
+                self.fragments.mark("capture_open" if name == "alsa" else "opus_ready")
             yield
         except SourceCleanupError:
             raise
@@ -360,6 +366,13 @@ class RealSources:
             )
 
         earliest = unit.clock_low_ns if unit.clock_low_ns is not None else unit.capture_ns
+        pts = self.pts_offset_ns + receipt.session_pts_ns
+
+        def on_wait(queued, queued_bytes, start, now):
+            self.fragments.capacity(
+                kind, unit, pts, items=queued, size=queued_bytes, started=start, now=now
+            )
+
         try:
             capacity = wait_capacity(
                 kind,
@@ -369,6 +382,7 @@ class RealSources:
                 sample,
                 lambda: not self.stop.is_set() and self.network_open.is_set(),
                 self.stop.wait,
+                on_wait=on_wait if self.fragments is not None else None,
             )
         except CapacityError as exc:
             queued, queued_bytes = exc.items, exc.size
@@ -377,6 +391,10 @@ class RealSources:
             self.stop.set()
             if self.fragments is not None:
                 self.fragments.fail(kind, "REAL_APPSRC_FULL")
+                self.fragments.capacity(
+                    kind, unit, pts, items=queued, size=queued_bytes,
+                    started=rejected_at - exc.waited_ns, failed=True, now=rejected_at,
+                )
             # Zwei abgetastete native Properties, kein atomarer Queue-Snapshot.
             with self.lock:
                 self.rejected[kind] = {
@@ -423,7 +441,7 @@ class RealSources:
             raise LabError("REAL_BUFFER_COPY")
         # Neuer Sitzungsursprung auf der schon laufenden Pipeline-Zeitachse.
         # Vorlauf PTS=0 bleibt dauerhaft unterhalb der Freigabegrenze.
-        buffer.pts = buffer.dts = self.pts_offset_ns + receipt.session_pts_ns
+        buffer.pts = buffer.dts = pts
         buffer.duration = unit.duration_ns
         if kind == "video" and not unit.keyframe:
             buffer.set_flags(gst.BufferFlags.DELTA_UNIT)
@@ -438,6 +456,8 @@ class RealSources:
             self.network_open.clear()
             raise LabError("REAL_RETRY_GRANT_EXPIRED")
         if kind == "audio":
+            if self.fragments is not None:
+                self.fragments.mark("first_audio_submit")
             with self.audio_diagnostics.measure("audio_appsrc"):
                 flow = src.emit("push-buffer", buffer)
         else:
@@ -448,8 +468,11 @@ class RealSources:
             flow = src.emit("push-buffer", buffer)
         if flow != gst.FlowReturn.OK:
             raise LabError("REAL_PUSH")
-        if kind == "video" and self.fragments is not None:
-            self.fragments.pushed(buffer.pts)
+        if self.fragments is not None:
+            if kind == "video":
+                self.fragments.pushed(buffer.pts)
+            else:
+                self.fragments.mark("first_audio_push")
         with self.lock:
             now = monotonic_ns()
             self.counts[kind] += 1
@@ -591,6 +614,8 @@ class RealSources:
                         health.observe(samples)
                         health.check()
                     if first_capture is None:
+                        if self.fragments is not None:
+                            self.fragments.mark("capture_healthy")
                         first_capture = timing.estimated_start_ns
                     with self.audio_diagnostics.measure("opus_push"):
                         block = PcmBlock(1, sample_index, samples.tobytes())
