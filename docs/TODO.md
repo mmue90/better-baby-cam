@@ -260,3 +260,5 @@ T36/T39/T44 (10.12.2026): Alpha 5 veröffentlicht, vollständige Emulator-Update
 16.12.2026 – D10c: gemeinsame begrenzte RTP-Fragmentdiagnose --trace-fragments in Referenz- und Runtime-Runner implementiert. Native Vergleichstests 15 s offen, ohne große Profilierung, Runtime zunächst --lab-no-motion. Auswertung vor weiterer Optimierung; keine Änderung der Sicherheitsgrenzen.
 
 16.12.2026 – Fragmentvergleich native Diagnose funktioniert: Referenz 15 s bestanden, Runtime 0/1; erste IDR 46 RTP, 34 zugelassen, 12 einschließlich Marker verworfen nach runtime_appsrc_full (+282 ms). Bereits Prime bei 29/29 RTP 47,608 vs 12,758 ms. Relative Video-PTS unauffällig. Nächster Vorschlag: kontrollierte VOX-Isolation bei weiter aktiver ALSA-/Opus-/Audioübertragung, ehrlichem Status und unveränderter Medienautorisierung; danach gezielte native/Thread-CPU-/A-V-Startdiagnose nach Befund. Keine Laufzeitänderung.
+
+16.12.2026 – VOX-Isolationslabor --lab-no-vox implementiert, unabhängig von Motion-Isolation. Native 15-s-Fragmentmessung mit beiden Analysen deaktiviert offen. Keine Freigabe-/Sicherheitsänderung; frühere Opus-Vorbereitung beim Vergleich berücksichtigen.
