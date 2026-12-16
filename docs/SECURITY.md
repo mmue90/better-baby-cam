@@ -126,3 +126,7 @@ Keine Autorisierung durch Diagnose. Bestehende Gate-/IPC-/Frische-/Lease-Prüfun
 ### D10c – Fragmentdiagnose (16.12.2026)
 
 Optionale vergleichende Diagnose ändert keine Freigabe. Gate-/IPC-/TLS-/Frische-/Lease-/Puffergrenzen und sichere Cleanup-Reihenfolge bleiben erhalten. Vorlauf weiterhin verworfen; nur neun begrenzte AU-Metadatensätze, keine Bild-/Toninhalte, absoluten PTS, RTP-Header/Sequenznummern oder Adressen im Bericht. Probeausnahme fail-closed. Sink-Marker ist kein Nachweis erfolgreicher Übertragung. Keine Produktfreigabe.
+
+### D10c – VOX-Isolation (16.12.2026)
+
+--lab-no-vox nur expliziter begrenzter Laborvergleich; VOX UNAVAILABLE/lab_vox_disabled, kein fingierter Fortschritt. Keine Änderung von Medienfreigaben, echten Capture-/Encoder-Prüfungen, IPC/RTP-Generation, TLS, Lease-/Frischegrenzen oder Cleanup. Core-Sonderabschluss nur bei exakt erwarteten frischen Analysezuständen und beiden frischen aktiven Medienpfaden, kein Ausnahmepfad für echte Fehler. Keine Produktfreigabe.
