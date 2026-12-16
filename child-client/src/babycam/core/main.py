@@ -120,8 +120,10 @@ def main(argv: list[str] | None = None) -> int:
         not args.lab_ipc_v5 or args.duration is None or args.duration > 205
     ):
         parser.error("--lab-continuous nur mit IPC-v5 und begrenzter Dauer bis 205 s")
-    if (args.lab_no_motion or args.lab_no_vox or args.lab_reference_start) and not args.lab_continuous:
-        parser.error("Analyse-Isolation nur mit --lab-continuous")
+    if (
+        args.lab_no_motion or args.lab_no_vox or args.lab_reference_start
+    ) and not args.lab_continuous:
+        parser.error("Laboroptionen nur mit --lab-continuous")
     from babycam.common.config import ConfigError, load_config
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
