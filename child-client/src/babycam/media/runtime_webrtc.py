@@ -284,6 +284,8 @@ class RuntimeWebRtcOutput:
         before = monotonic_ns()
         if src.emit("push-buffer", buffer) != gst.FlowReturn.OK:
             raise LabError("RUNTIME_APPSRC_PUSH")
+        if kind == "video" and self.gate.fragments is not None:
+            self.gate.fragments.pushed(pts)
         metrics["push_max_ns"] = max(metrics["push_max_ns"], monotonic_ns() - before)
         metrics["capture_to_push_max_ns"] = max(
             metrics["capture_to_push_max_ns"], before - earliest
