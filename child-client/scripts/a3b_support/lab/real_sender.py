@@ -19,6 +19,7 @@ from babycam.media.real_media_sources import (RealSources, pipeline_running_time
 from babycam.media.real_rtp_gate import RealRtpGate, install_rtp_gate
 from babycam.media.real_reconnect import (ReconnectBudget, ReconnectRequired, TRANSIENT_CODES,
                                          transient_transport, after_cleanup)
+from babycam.media.rtp_fragment_trace import FragmentTrace
 from babycam.media.webrtc_lab import LabError, Peer
 from .security import authorize, read_config, tls_context
 from .webrtc_sender import ChannelError, TlsChannel, diagnostic_reason, listening_socket, local_sdp
@@ -121,6 +122,8 @@ def serve_attempt(config, args, listener, budget):
             peer = Peer(True, sender_pipeline=sender_pipeline(profile))
             ice = RealIceDiagnostics()
             network_open = RealRtpGate()
+            if getattr(args, "trace_fragments", False):
+                network_open.fragments = FragmentTrace()
             sources = None
             probes = []
             stopped = False
@@ -279,6 +282,9 @@ def serve_attempt(config, args, listener, budget):
                             print("D10c PIPELINE_CLEANUP skipped_live_worker", flush=True)
                     finally:
                         network_diag.emit()
+                        if network_open.fragments is not None:
+                            print("D10c RTP_FRAGMENTS " + json.dumps(network_open.fragments.report()),
+                                  flush=True)
                         if metrics is not None:
                             try:
                                 print("D10c Ende: media_elapsed_s=%.3f last_alive_age_s=%.3f cleanup_elapsed_s=%.3f" %
@@ -318,6 +324,7 @@ def main():
     parser.add_argument("--buffer-ms", type=int, choices=BUFFER_CHOICES, default=DEFAULT_BUFFER_MS)
     parser.add_argument("--seconds", type=int, choices=PROFILES, default=15)
     parser.add_argument("--confirm-real-media", required=True, action="store_true")
+    parser.add_argument("--trace-fragments", action="store_true")
     args = parser.parse_args()
     try:
         reconnects = serve(read_config(args.config), args)
