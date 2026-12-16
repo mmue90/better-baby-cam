@@ -20,6 +20,7 @@ from babycam.media.component_runtime import ComponentRuntime
 from babycam.media.d10b_clock import ClockBracket
 from babycam.media.gst_opus import FRAME_NS, EncodedOpusPacket, PacketInfo
 from babycam.media.pcm_handoff import BLOCK_BYTES, PcmBlock
+from babycam.media.rtp_fragment_trace import FragmentTrace
 from babycam.media.runtime_encoded import (
     LEASE_NS,
     RuntimeEncodedOutput,
@@ -234,6 +235,7 @@ def test_runtime_delivers_both_and_revokes_video_independently(
     devices, captures, codecs = Devices(), Captures(), Codecs()
     motion, vox = MotionDetectors(), VoxDetectors()
     first_video_push = Event() if reference_start else None
+    trace = FragmentTrace()
 
     def encoder_factory(camera):
         instance = TimedEncoder(devices, camera)
@@ -254,6 +256,7 @@ def test_runtime_delivers_both_and_revokes_video_independently(
         lab_no_motion=lab_no_motion,
         lab_no_vox=lab_no_vox,
         audio_start_event=first_video_push,
+        fragment_trace=trace,
         encoder_factory=encoder_factory,
         capture_factory=capture_factory,
         video_factory=partial(
@@ -291,6 +294,7 @@ def test_runtime_delivers_both_and_revokes_video_independently(
             wait(runtime, devices, video_delivered)
             assert not runtime.audio_started and captures.opened == 0
             assert codecs.started == 0
+            assert "capture_open" not in trace.report()["timeline"]
             # Das Signal repräsentiert die bestätigte native appsrc-Übergabe.
             first_video_push.set()
 
@@ -306,6 +310,15 @@ def test_runtime_delivers_both_and_revokes_video_independently(
         both_active(runtime, devices, epoch, tokens)
         status = poll(runtime, devices)["components"]
         assert status["camera"]["state"] == status["capture"]["state"] == "HEALTHY"
+        timeline = trace.report()["timeline"]
+        names = (
+            "capture_start_request", "capture_open", "capture_healthy", "audio_grant",
+            "opus_start", "opus_ready", "opus_active",
+        )
+        times = [timeline[name]["after_trace_start_ns"] for name in names]
+        assert times == sorted(times)
+        if reference_start:
+            assert timeline["video_grant"]["after_trace_start_ns"] < times[0]
         if lab_no_vox:
             assert vox.created == 0
             assert runtime.audio._vox is None
