@@ -710,3 +710,29 @@ def test_vox_isolation_requires_bounded_continuous_lab():
         asyncio.run(run_core_v5(None, None, None, continuous=True, lab_no_vox=True))
     with pytest.raises(ValueError):
         asyncio.run(run_core_v5(None, None, None, 206, continuous=True, lab_no_vox=True))
+
+
+def test_reference_start_releases_video_before_audio_without_faking_health():
+    status = publication()
+    for name in ("capture", "vox", "opus"):
+        status["components"][name] = record(
+            name, 10.0, "UNAVAILABLE", gen=None, reason="not_started"
+        )
+    staged = ComponentState(30, video_first=True)
+    normal = ComponentState(30)
+    for core in (normal, staged):
+        core.update(gate_status(status), 10.0)
+    assert normal.requests(10.0, permitted=True, continuous=True) == (None, None)
+    assert staged.decision(10.0, permitted=True, continuous=True).state == "DEGRADED"
+    assert staged.requests(10.0, permitted=True, continuous=True) == (PAIR, None)
+    assert staged.requests(10.0, permitted=False, continuous=True) == (None, None)
+    assert staged.requests(12.0, permitted=True, continuous=True) == (None, None)
+
+
+def test_reference_start_requires_bounded_continuous_lab():
+    from babycam.core.ipc_v5 import run_core_v5
+
+    with pytest.raises(ValueError):
+        asyncio.run(run_core_v5(None, None, None, lab_reference_start=True))
+    with pytest.raises(ValueError):
+        asyncio.run(run_core_v5(None, None, None, continuous=True, lab_reference_start=True))
