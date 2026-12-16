@@ -53,6 +53,7 @@ class RuntimeAndroidSession:
         sdp_check,
         profile_transport=False,
         trace_fragments=False,
+        fragment_trace=None,
         reference_prime=None,
         reference_ready=None,
         first_video_push=None,
@@ -75,7 +76,9 @@ class RuntimeAndroidSession:
         self.cleanup_safe = False
         self.report_data = {}
         self.profile = TransportProfile() if profile_transport else None
-        self.fragments = FragmentTrace() if trace_fragments else None
+        self.fragments = fragment_trace if fragment_trace is not None else (
+            FragmentTrace() if trace_fragments else None
+        )
         self.live_started = None
         self.live_resources = None
         self.reference_prime = reference_prime
@@ -199,6 +202,8 @@ class RuntimeAndroidSession:
             if self.profile is not None:
                 self.profile.reset()
             self.live_started = (monotonic(), process_time())
+            if self.fragments is not None:
+                self.fragments.mark("ready")
             self.adapter.activate()
             if self.reference_start:
                 self.adapter.first_push["video"] = self.first_video_push
