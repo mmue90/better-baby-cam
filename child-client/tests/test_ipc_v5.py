@@ -624,3 +624,31 @@ def test_continuous_lab_keeps_generation_without_events_but_respects_permissions
     assert core.requests(10.1, permitted=True, continuous=True) == (PAIR, PAIR)
     assert core.decision(10.1, permitted=True, continuous=True).event == "LAB_CONTINUOUS"
     assert core.requests(12.0, permitted=True, continuous=True) == (None, None)
+
+
+def test_motionless_lab_pass_requires_exact_disabled_status_and_fresh_media():
+    status = publication()
+    status["components"]["motion"] = record(
+        "motion", 10.0, "UNAVAILABLE", gen=None, reason="lab_motion_disabled"
+    )
+    for name in ENCODERS:
+        status["components"][name] = record(name, 10.0, "ACTIVE")
+    core = ComponentState(30)
+    core.update(gate_status(status, ready=False), 10.0)
+    assert core.motionless_lab_pass(10.0)
+    assert core.decision(10.0, permitted=True, continuous=True).state == "DEGRADED"
+    assert core.requests(10.0, permitted=False, continuous=True) == (None, None)
+    assert not core.motionless_lab_pass(12.0)
+
+    for name, replacement in (
+        ("motion", record("motion", 10.0, "UNAVAILABLE", gen=None, reason="camera_unavailable")),
+        ("motion", record("motion", 10.0)),
+        ("vox", record("vox", 10.0, "FAILED", reason="fault")),
+        ("h264", record("h264", 10.0, "OFF")),
+        ("opus", record("opus", 10.0, "OFF")),
+    ):
+        altered = deepcopy(status)
+        altered["components"][name] = replacement
+        other = ComponentState(30)
+        other.update(gate_status(altered, ready=False), 10.0)
+        assert not other.motionless_lab_pass(10.0)
