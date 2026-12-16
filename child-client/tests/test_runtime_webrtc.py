@@ -490,3 +490,27 @@ def test_runtime_fragment_registration_precedes_push(threaded_adapter):
     assert trace.report()["aus"][0]["push_ok_after_submit_ns"] == 0
     assert trace.report()["aus"][0]["nal_types"] == (7, 8, 5)
     assert adapter.report()["submitted"]["video"] == 1
+
+
+@pytest.mark.parametrize("flow_ok", [True, False])
+def test_first_video_push_signal_only_after_native_success(threaded_adapter, flow_ok):
+    adapter, clock, _, video, _ = threaded_adapter
+    adapter.activate()
+
+    def emit(name, buffer):
+        assert name == "push-buffer"
+        assert not adapter.first_push["video"].is_set()
+        return "ok" if flow_ok else "error"
+
+    video.emit = emit
+    assert adapter.output.publish_video(1, PAIR, EncodedFrame(IDR, 0, True, clock.now), 0)
+    try:
+        if flow_ok:
+            adapter.pump()
+        else:
+            with pytest.raises(LabError, match="RUNTIME_APPSRC_PUSH"):
+                adapter.pump()
+        assert adapter.first_push["video"].is_set() == flow_ok
+        assert not adapter.first_push["audio"].is_set()
+    finally:
+        adapter.close()
