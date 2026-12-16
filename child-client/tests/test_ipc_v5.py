@@ -695,7 +695,7 @@ def test_isolation_lab_requires_exact_modes_and_preserves_grants(no_motion, no_v
         assert not other.isolation_lab_pass(10.0, **modes)
     # Ein echter Capture-Fehler widerruft auch im Labor nur den Audiopfad.
     failed = deepcopy(active)
-    failed["components"]["capture"] = record("capture", 10.0, "FAILED", reason="fault")
+    failed["components"]["capture"].update(state="FAILED", reason="fault")
     bridge.publish(failed)
     assert bridge.authorization("audio")[1] is None
     assert bridge.authorization("video")[1] == PAIR
