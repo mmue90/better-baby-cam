@@ -206,3 +206,7 @@ Expliziter --lab-no-motion im authentifizierten Android-Runtime-Vergleich: kein 
 ### D10c – Referenz-Startreihenfolge (16.12.2026)
 
 --lab-reference-start im begrenzten Android-Runtime-Labor: vorhandene kurze Kamera-/H264-Vorlaufprobe sicher beendet und synthetischer Opus-Prime; keine laufende Runtime während Verhandlung. Nach READY lokale Output-Sitzung/Transportworker, dann Besitzerthread Kamera/Core/IPC starten. Video-Grant bei geplant fehlendem Audio, Audioquelle erst nach bestätigtem ersten Video-appsrc-Push, danach normale Opus-Freigabe. Gemeinsame IPC-Epoch und erste Grants je Track einmalig gebunden; keine Freigabeausnahme, keine PTS-/Wire-Änderung. Startup 7 s zusätzlich zu unveränderter Lease/Heartbeat/Android-Frist. Default unverändert, Hardwareprüfung offen.
+
+### D10c – Erweiterte Start-/Fragmentdiagnose (16.12.2026)
+
+--trace-fragments erweitert auf Prime plus 32 Live-AUs (max. 33 Records; ersetzt früheres 8-AU-Limit). Gemeinsamer Trace für Runtime-Besitzer, IPC-Bridge, Audioquelle, Opus, Transport und Gate; einmalige monotone Start-/RTP-/Fehlerzeitmarken, Prozess-CPU-Phasen, je Track erste Kapazitätsblockade und erster endgültiger Kapazitätsfehler mit AU-Ordinal/relativer PTS. Referenz verwendet gleiche Diagnose ohne IPC-spezifische Ereignisse. Keine neuen Medienpuffer, Threads, Start-/Freigabe- oder Wire-Regeln. Hardwareprüfung offen.
