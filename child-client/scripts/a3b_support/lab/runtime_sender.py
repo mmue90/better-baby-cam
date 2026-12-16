@@ -65,6 +65,7 @@ def serve(config, media_config, args, stop):
                 bind=bind, client=client, route_check=route_check,
                 sdp_check=local_sdp, error_code=error_code,
                 profile_transport=args.profile_transport,
+                trace_fragments=args.trace_fragments,
                 lab_no_motion=args.lab_no_motion,
             )
 
@@ -78,6 +79,7 @@ def main():
     parser.add_argument("--seconds", type=int, choices=(15, 60), default=15)
     parser.add_argument("--confirm-real-media", required=True, action="store_true")
     parser.add_argument("--profile-transport", action="store_true")
+    parser.add_argument("--trace-fragments", action="store_true")
     parser.add_argument("--lab-no-motion", action="store_true")
     args = parser.parse_args()
     if os.geteuid() == 0:
