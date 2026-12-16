@@ -198,3 +198,7 @@ Expliziter --lab-no-motion im authentifizierten Android-Runtime-Vergleich: kein 
 ### D10c – gemeinsame RTP-Fragmentdiagnose (16.12.2026)
 
 --trace-fragments in beiden D10c-Android-Sendern: gemeinsamer FragmentTrace, ein Vorlauf und acht Live-AUs, AU-Metadaten vor appsrc und native Push-Bestätigung, vorhandenes RTP-Gate entry/admit/drop plus optionale Video-Sink-Probe. Begrenzte skalare Paket-/Marker-/Zeit-/Sequenzsprungstatistik, kein neuer Medienpfad, Thread oder Wire-Vertrag. Diagnose unabhängig von --profile-transport und --lab-no-motion, standardmäßig deaktiviert. Zielhardware offen.
+
+### D10c – VOX-Isolationslabor (16.12.2026)
+
+--lab-no-vox unabhängig von --lab-no-motion im begrenzten authentifizierten Android-Runtime-Labor. AudioComponents startet nur die echte Aufnahmequelle, keinen VOX-Worker/Detektor/PCM-Verbraucher; Opus bleibt aktiv. Startup-Barriere nutzt gesunden Capture-Fortschritt statt VOX-Initialisierung; Audio-Startregel bleibt. VOX UNAVAILABLE/lab_vox_disabled, Core DEGRADED, unveränderte Grants. Exakter Laborabschluss für erwartete Analyse-Abschaltungen, keine fiktive Gesundheit oder Produktoption. Native Prüfung offen.
