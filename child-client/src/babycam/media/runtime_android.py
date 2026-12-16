@@ -8,6 +8,7 @@ import json
 import logging
 from time import monotonic, process_time
 
+from babycam.media.real_audio_diagnostics import START_TIMEOUT_NS
 from babycam.media.real_ice_diagnostics import RealIceDiagnostics
 from babycam.media.real_lab_metrics import read_rss_kib, read_temperature_c
 from babycam.media.real_lab_profile import HEARTBEAT_FIRST_TIMEOUT, HEARTBEAT_TIMEOUT
@@ -52,6 +53,9 @@ class RuntimeAndroidSession:
         sdp_check,
         profile_transport=False,
         trace_fragments=False,
+        reference_prime=None,
+        reference_ready=None,
+        first_video_push=None,
     ):
         if lab.seconds not in (15, 60):
             raise ValueError("Nur kurze Runtime-Vergleichsprofile")
@@ -74,6 +78,14 @@ class RuntimeAndroidSession:
         self.fragments = FragmentTrace() if trace_fragments else None
         self.live_started = None
         self.live_resources = None
+        self.reference_prime = reference_prime
+        self.reference_ready = reference_ready
+        self.first_video_push = first_video_push
+        self.reference_start = reference_prime is not None
+        if self.reference_start != (reference_ready is not None and first_video_push is not None):
+            raise ValueError("Unvollständige Referenzstart-Koordination")
+        self.startup_deadline = None
+        self.startup_complete = False
 
     def cancel(self):
         # Auch vom Runtime-Besitzer aufrufbar. Das Gate ist endgültig.
@@ -103,13 +115,21 @@ class RuntimeAndroidSession:
         try:
             self.stage = "prime_collect"
             self._check_stop()
-            profile, video, audio, tokens = collect_runtime_prime(
-                self.output, self.stop, timeout=PRIME_LIMIT
-            )
-            require_grants(self.output.bridge, tokens)
+            if self.reference_start:
+                profile, video, audio = self.reference_prime
+                self.reference_prime = None
+                tokens = None
+            else:
+                profile, video, audio, tokens = collect_runtime_prime(
+                    self.output, self.stop, timeout=PRIME_LIMIT
+                )
+                require_grants(self.output.bridge, tokens)
             self._check_stop()
             self.route_check()
-            auth = RtpAuthorization(self.output, expected_tokens=tokens, profile=self.profile)
+            auth = RtpAuthorization(
+                self.output, expected_tokens=tokens, profile=self.profile,
+                staged=self.reference_start,
+            )
             self.gate = RealRtpGate(
                 live_check=lambda kind, pts: self._live_allowed(auth, kind, pts)
             )
@@ -132,7 +152,8 @@ class RuntimeAndroidSession:
 
             def negotiation_check():
                 self._check_stop()
-                require_grants(self.output.bridge, tokens)
+                if not self.reference_start:
+                    require_grants(self.output.bridge, tokens)
                 peer.tick()
                 self.gate.check()
 
@@ -177,10 +198,15 @@ class RuntimeAndroidSession:
                 self.profile.reset()
             self.live_started = (monotonic(), process_time())
             self.adapter.activate()
+            if self.reference_start:
+                self.adapter.first_push["video"] = self.first_video_push
+                self.startup_deadline = monotonic() + START_TIMEOUT_NS / 1e9
             self.adapter.start_workers()
+            if self.reference_start:
+                self.reference_ready.set()
             self.stage = "live"
             LOG.info("v5_android_ready profile=%d sps=%s", self.lab.seconds, profile)
-            self._stream(peer, tokens, ice)
+            self._stream(peer, tokens, ice, auth=auth)
         finally:
             # Niemals DONE aus diesem Thread; Hardware ist noch nicht freigegeben.
             if self.gate is not None:
@@ -219,11 +245,23 @@ class RuntimeAndroidSession:
         if self.adapter is not None:
             self.adapter.check_worker_errors()
 
-    def _stream(self, peer, tokens, ice):
+    def _stream(self, peer, tokens, ice, *, auth):
         first = True
         next_route = next_health = monotonic()
         next_report = monotonic() + 5
         cpu_at, wall_at = process_time(), monotonic()
+
+        def check_grants(*, complete=False):
+            if not self.reference_start:
+                require_grants(self.output.bridge, tokens)
+                return
+            if not self.startup_complete:
+                self.startup_complete = all(event.is_set() for event in self.adapter.first_push.values())
+                if self.startup_complete:
+                    LOG.info("v5_android_reference_start both_tracks_pushed=true")
+                elif monotonic() >= self.startup_deadline or complete:
+                    raise LabError("RUNTIME_ANDROID_REFERENCE_START_TIMEOUT")
+            auth.observe_startup_grants(complete=self.startup_complete)
 
         def tick():
             nonlocal next_route, next_health, next_report, cpu_at, wall_at
@@ -235,7 +273,7 @@ class RuntimeAndroidSession:
                 raise LabError("RUNTIME_ANDROID_LEASE")
             # Zusätzlich zu den Paketprüfungen auch ohne Medien einen Verlust erkennen.
             if now >= next_health:
-                require_grants(self.output.bridge, tokens)
+                check_grants()
                 self._check_output()
                 next_health = now + 0.1
             if now >= next_route:
@@ -271,7 +309,7 @@ class RuntimeAndroidSession:
             )
             # Keine Verlängerung durch beliebige TLS-Daten oder lokale IPC-Polls.
             self._check_stop()
-            require_grants(self.output.bridge, tokens)
+            check_grants(complete=command == "stop")
             self._check_output()
             if not self.output.session_active(self.adapter.session):
                 raise LabError("RUNTIME_ANDROID_LEASE")
@@ -290,6 +328,8 @@ class RuntimeAndroidSession:
         return {
             **self.report_data,
             "stage": self.stage,
+            "lab_reference_start": self.reference_start,
+            "reference_start_complete": self.startup_complete if self.reference_start else None,
             "stop_received": self.stopped,
             "pipeline_cleanup_safe": self.cleanup_safe,
             "live_resources": self.live_resources,
