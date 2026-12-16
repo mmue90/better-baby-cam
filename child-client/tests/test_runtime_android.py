@@ -428,7 +428,9 @@ def test_fragment_opt_in_attaches_trace_and_reports(session_setup, monkeypatch):
     assert session.cleanup_safe
 
 
-@pytest.mark.parametrize("ready_error,finish_startup", [(False, True), (True, False), (False, False)])
+@pytest.mark.parametrize(
+    "ready_error,finish_startup", [(False, True), (True, False), (False, False)]
+)
 def test_reference_session_requires_ready_and_both_first_pushes(
     session_setup, ready_error, finish_startup
 ):
