@@ -1,5 +1,7 @@
 # Testplan
 
+Für die A/V-Synchronität im D10c-Labor gilt der [AV1-Messplan](AV1.md). Der Hardwaretest steht aus.
+
 Vollständige Abnahmetests offen; Teilnachweise siehe Laborprotokolle. Zielwerte sind vorgeschlagen, soweit nicht verbindlich in REQUIREMENTS.md.
 
   -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
