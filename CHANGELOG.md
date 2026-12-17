@@ -33,6 +33,10 @@
 - Optionaler externer Thread-/Einzelkern-Sampler im D10c-Runtime-Labor, Korrelation mit Fragmentzeitlinie; CPU-Zeit, beobachteter letzter CPU-Kern und verfügbare Scheduler-Wartezeit. Keine Affinitäts- oder Produktänderung. Unit-Tests ergänzt; CI und Hardwaremessung noch offen.
 
 - 17.12.2026: Ruff-Formatierungsfehler in Thread-Sampler und zugehörigen Unit-Tests gemäß CI-Diff behoben; keine Änderung der Programmlogik oder Testaussagen. Erneute CI-Prüfung ausstehend.
+## Alpha 28 – Labor-Referenzstand und P09-Vorbereitung (15.12.2026)
+
+- PR #84 (8c03d860), Netzwerk-/WebRTC-Diagnose und vollständig neu authentifizierte Wiederverbindung in D10c; CI und P01/P04/P07a–d samt Kontrolltest bestanden. 60-min-Lauf ohne vollständigen Reconnect, 23/23 ICE-Nachprüfungen. Details: [Alpha 28](docs/CHILD_WEBRTC_ALPHA28_RESULTS.md).
+- P09/T19 physischer Messaufbau, CSV-Vorlage und Offline-Auswertung vorbereitet; Messung offen. Keine Änderung der Laufzeit oder Android-Version; keine Produktfreigabe.
 
 ## Android 0.1.0-alpha.5 (Entwicklungsstand, 10.12.2026)
 
