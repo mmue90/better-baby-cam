@@ -10,7 +10,7 @@ int bc_grant(U k,U epoch,U source,U generation,U until);
 int bc_queue(U k,U earliest);
 int bc_register(U k,U pts,U epoch,U source,U generation,U earliest);
 int bc_check(U k,const Packet *p,U n);
-int bc_compare(U k,U python);
+int bc_compare(U k,U python,const U *pts,U n);
 void bc_close(void);
 U bc_stat(U k,U field);
 U bc_attach(void *pad,U k);

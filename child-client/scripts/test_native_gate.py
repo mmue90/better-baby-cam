@@ -74,10 +74,16 @@ def main():
             assert gate.report()["compared"] == {"video": 2, "audio": 2}
         send("video", 101)
         wait(lambda: gate.report()["native_fault"])
+        if mode == "shadow":
+            wait(lambda: "video" in gate.report()["shadow_diagnostic"])
     finally:
         gate.clear()
         pipeline.set_state(Gst.State.NULL)
     assert received == [100, 100]
+    if mode == "shadow":
+        detail = gate.report()["shadow_diagnostic"]["video"]
+        assert detail["pts_and_size_equal"] and detail["c_first_pts_ns"] == 101
+        assert detail["c_reason"] == "unknown_pts"
     print(gate.report())
 
 

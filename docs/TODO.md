@@ -274,3 +274,5 @@ T36/T39/T44 (10.12.2026): Alpha 5 veröffentlicht, vollständige Emulator-Update
 ### D10c – N1 bis N3
 
 - [ ] Vergleich, Widerruf und Dauertest auf Pi Zero 2 W mit Android gemäß CHILD_WEBRTC_D10C_PERFORMANCE.md dokumentieren. Python bleibt bis zur Auswertung Standard.
+
+- [ ] D10c N1.1 auf dem Pi wiederholen und Fehler 16 nach Zeitversatz, PTS-Zuordnung und Freigabezustand unterscheiden.

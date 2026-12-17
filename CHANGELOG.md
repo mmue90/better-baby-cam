@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## D10c – N1.1 (17.12.2026)
+
+- Shadow prüft Reihenfolge und Gruppengröße und protokolliert bei Sperre die Prüfzeiten und Altersentscheidung am C-Zeitpunkt. Kein Aufweichen der Frischegrenze.
+
 ## D10c – Native RTP-Freigabe N1 bis N3 (17.12.2026)
 
 - Optionaler C-Vergleich und direkte GStreamer-Pad-Probe im Android-Labor. Python bleibt Standard. Vier CI-Jobs für c286b17 bestanden, Pi- und Android-Test offen.

@@ -338,3 +338,17 @@ Widerruf und Verbindungsabbruch separat prüfen. Keine neuen Freigaben nach Sper
 Softwarestand c286b17 bestand Python- und WebRTC-Labor-CI einschließlich
 synthetischer GStreamer-Pads. Zielhardware, reale WebRTC-Verbindung und
 Leistungsgewinn sind offen.
+
+### N1.1 – Zeitvergleich im Shadow-Modus
+
+A1 bis A3 vom 17.12.2026 ergaben jeweils einen Video-Mismatch (16).
+Mit unverändertem Shadow-Befehl dreimal wiederholen. Unter rtp.shadow_diagnostic
+steht je Spur die erste beobachtete Sperre mit Rohentscheidungen und Gründen.
+pts_and_size_equal vergleicht die komplette geordnete PTS-Liste. delta_ns
+misst den Abstand der monotonen Prüfzeitpunkte einschließlich Zwischenarbeit.
+age_equal_at_reference vergleicht die Altersfreigaben beider ältester
+Aufnahmezeiten zum C-Zeitpunkt. age_boundary_crossed erfordert identische
+Aufnahmezeit und eine Überschreitung erst bei Python. Nur zusammen mit gleicher
+Gruppe, c_allowed=true und python_reason=stale als Zeitversatz werten.
+Fehlende Uhrproben bleiben null. Keine rückwirkende Rekonstruktion von IPC
+oder Widerruf. Die echte Prüfung bleibt aktuell und sperrt bei Abweichung.

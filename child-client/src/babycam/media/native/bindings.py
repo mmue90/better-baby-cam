@@ -1,7 +1,7 @@
 """Einmalige native D10c-Sitzung, keine Python-Rückrufe aus dem C-Gate."""
 
 import ctypes as ct
-from threading import Event
+from threading import Event, local
 
 from babycam.common.protocol import STATUS_MAX_AGE
 from babycam.common.protocol_v5 import GAPS, PATHS
@@ -22,13 +22,14 @@ def load_library(path):
         "grant": 5,
         "queue": 2,
         "register": 6,
-        "compare": 2,
         "stat": 2,
         "close": 0,
     }.items():
         fn = getattr(lib, "bc_" + name)
         fn.argtypes = [U] * count
         fn.restype = ct.c_int
+    lib.bc_compare.argtypes = [U, U, ct.POINTER(U), U]
+    lib.bc_compare.restype = ct.c_int
     lib.bc_close.restype = None
     lib.bc_stat.restype = U
     lib.bc_attach.argtypes = [ct.c_void_p, U]
@@ -57,9 +58,37 @@ class LabStop(Event):
         super().set()
 
 
+def compare_age(c_now, py_now, c_origin, py_origin, limit):
+    """Nur Diagnose. Die laufende Freigabe nutzt immer die aktuelle Zeit."""
+    result = {
+        "c_check_ns": c_now,
+        "python_check_ns": py_now,
+        "delta_ns": py_now - c_now if py_now is not None else None,
+        "limit_ns": limit,
+        "c_age_ns": c_now - c_origin if c_origin else None,
+        "python_age_ns": py_now - py_origin if py_origin and py_now is not None else None,
+        "python_age_at_c_ns": c_now - py_origin if py_origin else None,
+        "age_boundary_crossed": None,
+        "same_origin": None,
+        "age_equal_at_reference": None,
+    }
+    if c_origin and py_origin and py_now is not None:
+        result["same_origin"] = c_origin == py_origin
+        result["age_equal_at_reference"] = (0 <= c_now - c_origin <= limit) == (
+            0 <= c_now - py_origin <= limit
+        )
+        result["age_boundary_crossed"] = (
+            c_origin == py_origin and 0 <= c_now - c_origin <= limit < py_now - py_origin
+        )
+    return result
+
+
+
 class NativeGate(RealRtpGate):
     def __init__(self, owner, live_check):
         super().__init__(live_check=live_check)
+        self.samples = local()
+        self.details = {}
         self.owner = owner
         self.lib = owner.stop.native
         self.shadow = owner.stop.shadow
@@ -91,8 +120,42 @@ class NativeGate(RealRtpGate):
             raise LabError("RUNTIME_NATIVE_REGISTER")
 
     def admit(self, kind, packets):
+        index = KINDS.index(kind)
+        self.samples.group = None
         allowed = super().admit(kind, packets)
-        return bool(self.lib.bc_compare(KINDS.index(kind), allowed))
+        size = len(packets)
+        points = (U * size)(*(pts for pts, _ in packets)) if 0 < size <= 4096 else None
+        passed = self.lib.bc_compare(index, allowed, points, size)
+        if not passed and kind not in self.details and self.lib.bc_stat(index, 7):
+            self._diagnose(kind, index, packets, allowed)
+        return bool(passed)
+
+    def _diagnose(self, kind, index, packets, allowed):
+        # Nur bei der ersten Sperre je Spur zusätzliche ctypes-Aufrufe ausführen.
+        now, origin, decision, reason, size, identical, first = (
+            self.lib.bc_stat(index, field) for field in range(9, 16)
+        )
+        sample = self.samples.group
+        py_now, py_origin, py_reason = sample or (None, None, self._fault or "no_group_check")
+        self.details[kind] = {
+            **compare_age(now, py_now, origin, py_origin, MAX_AGE_NS),
+            "c_allowed": bool(decision),
+            "python_allowed": allowed,
+            "c_reason": {
+                0: "allowed" if decision else "prime",
+                9: "group",
+                10: "metadata_or_floor",
+                11: "lease_grant_or_queue",
+                12: "token_or_age",
+                13: "unknown_pts",
+            }.get(reason, "other"),
+            "python_reason": py_reason,
+            "c_group_size": size,
+            "python_group_size": len(packets),
+            "pts_and_size_equal": bool(identical),
+            "c_first_pts_ns": first if size else None,
+            "python_first_pts_ns": packets[0][0] if packets else None,
+        }
 
     def check(self):
         super().check()
@@ -129,6 +192,8 @@ class NativeGate(RealRtpGate):
 
     def report(self):
         result = super().report()
+        if self.shadow:
+            result["shadow_diagnostic"] = self.details.copy()
         result["mode"] = "shadow" if self.shadow else "native"
         result["native_fault"] = self.lib.bc_stat(0, 7)
         for field, name in enumerate(

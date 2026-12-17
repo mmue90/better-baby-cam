@@ -13,6 +13,8 @@ typedef struct {
     U until,queue,last,next;
     Entry ledger[128];
     U prime,primed,allowed,dropped,compared,mismatches,pending,decision;
+    // Nur im Shadow-Modus befüllt. Keine Medieninhalte speichern.
+    U pts[4096],size,checked,oldest,reason,identity;
 } Track;
 static Track tracks[2];
 static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
@@ -100,7 +102,7 @@ static int decide(Track *t,U k,const Packet *p,U n) {
         if(k || marker) t->primed=1;
         return 0;
     }
-    U now=now_ns();
+    U now=t->checked=now_ns();
     if(now<start || now>=lease || now>=deadline || now>=t->until ||
        !same(t->pinned,t->grant) ||
        (t->queue && (now<t->queue || now-t->queue>max_age))) return fail(11);
@@ -109,6 +111,7 @@ static int decide(Track *t,U k,const Packet *p,U n) {
         for(;j<128;j++) {
             Entry *e=&t->ledger[(t->next-1-j)%128];
             if(e->pts!=p[i].pts) continue;
+            if(shadow && (!t->oldest || e->earliest<t->oldest)) t->oldest=e->earliest;
             if(!same(e->token,t->grant) || e->earliest<start || e->earliest>now ||
                now-e->earliest>max_age) return fail(12);
             break;
@@ -122,19 +125,27 @@ int bc_check(U k,const Packet *p,U n) {
     if(k>1 || closed) RETURN(0);
     Track *t=&tracks[k];
     if(t->pending) RETURN(fail(14));
+    if(shadow) {
+        t->size=n;
+        t->checked=now_ns();
+        t->oldest=0;
+        if(p && n<=4096) for(U i=0;i<n;i++) t->pts[i]=p[i].pts;
+    }
     int ok=decide(t,k,p,n);
     if(ok) t->allowed++;
     else if(floor_ns) t->dropped+=n;
-    if(shadow) {t->pending=1; t->decision=ok;}
+    if(shadow) {t->pending=1; t->decision=ok; t->reason=fault;}
     // Im Vergleichsmodus folgt zwingend das Python-Gate am selben Pad.
     RETURN(shadow || ok);
 }
-int bc_compare(U k,U python) {
+int bc_compare(U k,U python,const U *pts,U n) {
     ENTER;
     if(k>1 || !shadow) RETURN(fail(15));
     Track *t=&tracks[k];
     t->compared++;
-    if(!t->pending || t->decision!=python) {t->mismatches++; RETURN(fail(16));}
+    t->identity=t->pending && pts && n && n<=4096 && n==t->size;
+    for(U i=0;t->identity && i<n;i++) if(t->pts[i]!=pts[i]) t->identity=0;
+    if(!t->identity || t->decision!=python) {t->mismatches++; RETURN(fail(16));}
     t->pending=0;
     RETURN(!closed && python);
 }
@@ -142,8 +153,9 @@ U bc_stat(U k,U field) {
     ENTER;
     Track *t=&tracks[k&1];
     U values[]={t->prime,t->primed,t->allowed,t->dropped,t->compared,t->mismatches,
-                closed,fault,t->pending};
-    U v=field<9?values[field]:0;
+                closed,fault,t->pending,t->checked,t->oldest,t->decision,
+                t->reason,t->size,t->identity,t->size?t->pts[0]:0};
+    U v=field<sizeof(values)/sizeof(*values)?values[field]:0;
     pthread_mutex_unlock(&lock);
     return v;
 }

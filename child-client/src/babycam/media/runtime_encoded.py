@@ -337,19 +337,29 @@ class RuntimeEncodedOutput:
         # Keine AU-Referenzen oder Gst-Aufrufe unter dem Schloss.
         with timed_lock(self.lock, "encoded_current_group_lock"):
             now = self.clock()
+            reason = "allowed"
             if session is None or session is not self.session or not records:
-                return False
-            path = self._path(kind, now)
-            return (
-                path is not None
-                and not path.fault
-                and all(
-                    path.token == token
-                    and self.started <= earliest <= now
-                    and now - earliest <= MAX_AGE_NS
-                    for token, earliest in records
-                )
-            )
+                reason = "session_or_empty"
+            else:
+                path = self._path(kind, now)
+                if path is None:
+                    reason = "lease_or_grant"
+                elif path.fault:
+                    reason = path.fault
+                else:
+                    for token, earliest in records:
+                        if path.token != token:
+                            reason = "token"
+                        elif not self.started <= earliest <= now:
+                            reason = "timestamp"
+                        elif now - earliest > MAX_AGE_NS:
+                            reason = "stale"
+                        if reason != "allowed":
+                            break
+            if self.native_gate is not None and self.native_gate.shadow:
+                origin = min((age for _, age in records), default=None)
+                self.native_gate.samples.group = (now, origin, reason)
+            return reason == "allowed"
 
     def report(self):
         with self.lock:
