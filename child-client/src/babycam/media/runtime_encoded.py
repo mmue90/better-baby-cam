@@ -79,6 +79,7 @@ class RuntimeEncodedOutput:
 
     def __init__(self, bridge, *, clock=monotonic_ns):
         self.bridge = bridge
+        self.native_gate = None
         self.clock = clock
         self.lock = Lock()
         self.available = {kind: Condition(self.lock) for kind in LIMITS}
@@ -115,10 +116,15 @@ class RuntimeEncodedOutput:
             now = self.clock()
             if session is not self.session or not self._live(now):
                 return False
+            if self.native_gate is not None:
+                if not self.native_gate.lib.bc_renew(now + LEASE_NS):
+                    return False
             self.expires = now + LEASE_NS
             return True
 
     def _end(self):
+        if self.native_gate is not None:
+            self.native_gate.lib.bc_close()
         self.session = None
         for path in self.paths.values():
             path.queue.clear()
@@ -154,6 +160,8 @@ class RuntimeEncodedOutput:
                 self.retired[kind] = token
             path = self.paths[kind]
             if path.token == token:
+                if self.native_gate is not None:
+                    self.native_gate.lib.bc_close()
                 path.queue.clear()
                 path.size = 0
                 path.last = None
@@ -185,8 +193,12 @@ class RuntimeEncodedOutput:
     def _earliest(unit):
         return unit.capture_ns if unit.clock_low_ns is None else unit.clock_low_ns
 
-    @staticmethod
-    def _fail(path, reason):
+    def _fail(self, path, reason, kind=None):
+        if self.native_gate is not None:
+            if reason == "runtime_appsrc_full" and kind is not None:
+                self.native_gate.capacity_close(kind)
+            else:
+                self.native_gate.lib.bc_close()
         if path.fault is None:
             path.fault = path.last_fault = reason
             path.faults += 1
@@ -207,7 +219,7 @@ class RuntimeEncodedOutput:
                 return
             path = self._path(kind, self.clock())
             if path is not None and path.token == (epoch, tuple(generation)):
-                self._fail(path, reason)
+                self._fail(path, reason, kind)
 
     def publish_video(self, epoch, generation, frame, sequence):
         session = self.producer_session("video", epoch, generation)
@@ -276,6 +288,8 @@ class RuntimeEncodedOutput:
                 self._fail(path, "runtime_queue_overflow")
                 return False
             was_empty = not path.queue
+            if was_empty and self.native_gate is not None:
+                self.native_gate.queue(kind, earliest)
             path.queue.append(unit)
             path.size += len(unit.data)
             # Nur die Sequenzmetadaten werden benötigt; die AU bleibt begrenzt.
@@ -309,6 +323,8 @@ class RuntimeEncodedOutput:
             if path is None or path.fault or not path.queue:
                 return None
             unit = path.queue.popleft()
+            if self.native_gate is not None:
+                self.native_gate.queue(kind, self._earliest(path.queue[0]) if path.queue else 0)
             path.size -= len(unit.data)
             path.consumed += 1
             return path.token, unit
@@ -324,19 +340,29 @@ class RuntimeEncodedOutput:
         # Keine AU-Referenzen oder Gst-Aufrufe unter dem Schloss.
         with timed_lock(self.lock, "encoded_current_group_lock"):
             now = self.clock()
+            reason = "allowed"
             if session is None or session is not self.session or not records:
-                return False
-            path = self._path(kind, now)
-            return (
-                path is not None
-                and not path.fault
-                and all(
-                    path.token == token
-                    and self.started <= earliest <= now
-                    and now - earliest <= MAX_AGE_NS
-                    for token, earliest in records
-                )
-            )
+                reason = "session_or_empty"
+            else:
+                path = self._path(kind, now)
+                if path is None:
+                    reason = "lease_or_grant"
+                elif path.fault:
+                    reason = path.fault
+                else:
+                    for token, earliest in records:
+                        if path.token != token:
+                            reason = "token"
+                        elif not self.started <= earliest <= now:
+                            reason = "timestamp"
+                        elif now - earliest > MAX_AGE_NS:
+                            reason = "stale"
+                        if reason != "allowed":
+                            break
+            if self.native_gate is not None and self.native_gate.shadow:
+                origin = min((age for _, age in records), default=None)
+                self.native_gate.samples.group = (now, origin, reason)
+            return reason == "allowed"
 
     def report(self):
         with self.lock:

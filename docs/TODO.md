@@ -270,3 +270,15 @@ T36/T39/T44 (10.12.2026): Alpha 5 veröffentlicht, vollständige Emulator-Update
 16.12.2026 – Referenzstart nativ bestätigt (lVn2hZhd): Prime bei 24 RTP von 38,943 auf 9,793 ms, erste acht Live-AUs mit Sink-Marker, Android 13 vollständige/5 dekodierte Frames. Beide Tracks gestartet, danach weiterhin runtime_appsrc_full bei +767 ms ab erster AU. Kein bestandener Test. Nächster Vorschlag: begrenzter Trace bis über zweite IDR plus gemeinsame relative Audio-Startup-Marken/Phasenmessung; Ursache nach Audiostart offen, kein weiterer unveränderter Dauerlauf. Keine Sicherheitsänderung.
 
 16.12.2026 – alle fünf angeforderten Diagnoseerweiterungen implementiert: 32 Live-AUs, Capture-/Opus-/Audio-RTP-/IPC-Zeitmarken, CPU-Phasen und erste Blockade/endgültiger Kapazitätsfehler je Track. Native Wiederholung mit Referenzstart und beiden Analysen deaktiviert offen. Keine Sicherheits- oder Startfolgeänderung.
+
+### D10c – N1 bis N3
+
+- [ ] Vergleich, Widerruf und Dauertest auf Pi Zero 2 W mit Android gemäß CHILD_WEBRTC_D10C_PERFORMANCE.md dokumentieren. Python bleibt bis zur Auswertung Standard.
+
+- [ ] D10c N1.1 auf dem Pi wiederholen und Fehler 16 nach Zeitversatz, PTS-Zuordnung und Freigabezustand unterscheiden.
+
+- [ ] N1.2 auf Zielhardware prüfen. Nach Einordnung der Kapazitätssperren den nativen Laborlauf mit unveränderten Grenzen vergleichen.
+
+- [ ] N3.1 mit fünf nativen C1-Läufen prüfen, insbesondere STOP bei paralleler Audio- und Videoübergabe. Danach 60-s-Test.
+
+- [ ] N4 mit INMP441 und Android prüfen, A/B-Vergleich, VOX, XRUN, Widerruf und STOP gemäß CHILD_WEBRTC_D10C_PERFORMANCE.md. ICE-Paarprüfung separat offen.

@@ -138,3 +138,35 @@ Optionales begrenztes Labor: Vorlaufproben nach mTLS/Pin, keine Live-Quellen vor
 ### D10c – Erweitertes Diagnosefenster (16.12.2026)
 
 --trace-fragments nun max. 33 AU-Metadatensätze (statt neun), zusätzlich feste einmalige Zeit-/CPU-Marken und je Track höchstens zwei Kapazitätsdatensätze. Keine Medien-/Header-/absolute RTP-Sequenz-/PTS-Aufzeichnung oder neuen Protokolldaten. Keine Änderung der Autorisierung, Medienfrische, Retry-Grenzen, Puffer, TLS, Lease oder Cleanup. Diagnoseaufwand auf Hardware prüfen; kein Einsatz am Kind.
+
+### D10c – Native RTP-Prüfung im Labor
+
+Nur die lokal gebaute Bibliothek aus vertrauenswürdigem Quellstand laden.
+Der native Code läuft mit den Rechten des Laborbenutzers. Je Prozess ist
+eine Sitzung zulässig. Die C-Prüfung nutzt von Python gemeldete IPC-Freigaben,
+monotone Fristen und die PTS-Zuordnung. Sie ersetzt keine Authentifizierung.
+Ein ungültiges Live-Paket kann die gesamte Sitzung dauerhaft sperren.
+Bereits weitergeleitete Pakete lassen sich nicht zurückholen. Vor Freigabe
+Widerruf unter Last, gleichzeitigen Stopp und Speichergrenzen am Pi prüfen.
+
+N1.2 unterscheidet im Shadow-Bericht eine nachgewiesene Kapazitätssperre
+zwischen den Prüfungen von Fehler 16. Beide Fälle verwerfen die Gruppe.
+Der erste Widerruf ist endgültig, auch bei zwei positiven Einzelentscheidungen
+mit Sperre vor dem Vergleich. Die Diagnose öffnet keine Sitzung erneut.
+
+N3.1 markiert nur einen geprüften Android-STOP als regulär. Der Besitzer
+signalisiert den Workern den Abbruch und sperrt RTP vor dem Join. Bereits
+laufende appsrc-Aufrufe können zurückkehren. Die Pipeline darf erst nach
+Worker-Ende abgebaut werden. Vorliegende Fehler bleiben meldepflichtig.
+
+### N4 – lokale Audioverarbeitung
+
+Nur explizit nach dem authentifizierten Referenzstart im Android-Labor.
+Die native Bibliothek läuft mit den Rechten des Laborbenutzers. ALSA bleibt
+auf validierte hw-Geräte beschränkt. Keine automatische XRUN-Recovery,
+kein Schreiben von Medien auf Datenträger, keine neuen Netzwerkpfade.
+Jede PCM-Queue gehört genau einer Quell- und Opus-Generation. Bei Widerruf
+bleiben die Prüfungen im Supervisor, bei der kodierten Ausgabe und am
+RTP-Pad wirksam. Die Quelle überschreibt die Mono-Ansicht beim nächsten
+Lesen. Nur die synchrone Gesundheitsprüfung darf die Ansicht verwenden.
+Auf dem Pi sind Aufnahmefehler, Generationstausch und STOP unter Last zu testen.

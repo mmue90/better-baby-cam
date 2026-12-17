@@ -1,0 +1,136 @@
+"""Synthetische PCM-Blöcke durch Opus und eine lokale RTP-Pipeline schicken."""
+
+import sys
+from functools import partial
+from threading import Event
+from time import monotonic, monotonic_ns, sleep
+from types import SimpleNamespace
+
+from babycam.media.audio_components import AudioSourceWorker
+from babycam.media.component_health import ComponentGeneration
+from babycam.media.native.audio import Frame, NativeAudio, NativeCapture
+from babycam.media.native.bindings import load_library
+from babycam.media.opus_components import OpusWorker
+
+
+def check_workers(audio, options):
+    """Echte Supervisor-Worker mit synthetischer Quelle und echtem Opus."""
+    delivered = Event()
+    permit = Event()
+    permit.set()
+    sequences = []
+
+    class Capture(NativeCapture):
+        def __enter__(self):
+            return self
+
+        def read(self):
+            sleep(0.02)
+            self.frame.mono[0] = 123456
+            self.frame.received_ns = monotonic_ns()
+            self.frame.capture_ns = self.frame.received_ns - 20_000_000
+            return self.samples, self.frame
+
+    class Output:
+        native_audio = audio
+
+        def retire(self, *args):
+            pass
+
+        def producer_session(self, *args):
+            return self
+
+        def publish_audio(self, session, epoch, generation, packet, sequence, first, now):
+            assert session is self and epoch == 3 and generation == (2, 1)
+            assert first < now and packet.info.size == len(packet.data)
+            sequences.append(sequence)
+            if len(sequences) == 5:
+                delivered.set()
+
+    source = AudioSourceWorker(
+        SimpleNamespace(device="hw:0,0", channel=1),
+        2,
+        3,
+        source_factory=partial(Capture, audio.lib, buffer_ms=160),
+        timed_capture=True,
+    )
+    source.start()
+    try:
+        until = monotonic() + 3
+        while source.snapshot().state != "HEALTHY":
+            assert monotonic() < until, source.snapshot()
+            sleep(0.005)
+        worker = OpusWorker(
+            source,
+            ComponentGeneration(2, 1),
+            options["opus_factory"],
+            permit.is_set,
+            output=Output(),
+            epoch=3,
+        )
+        worker.start()
+        try:
+            assert delivered.wait(3), worker.health.snapshot()
+            assert worker.health.snapshot().state == "HEALTHY"
+        finally:
+            permit.clear()
+            worker.request_stop()
+            worker.thread.join(3)
+        assert worker.finished and worker.cleanup_safe.is_set()
+        assert worker.handoff.closed and not worker.handoff.fault
+        assert sequences == list(range(len(sequences)))
+    finally:
+        source.close()
+
+
+def main():
+    lib = load_library(sys.argv[1])
+    audio = NativeAudio(lib)
+    token = SimpleNamespace(source=2, component=1)
+    queue = audio.handoff(token)
+    options = audio.options(80)
+    options["opus_prepare"]()
+    check_workers(audio, options)
+    opus = options["opus_factory"]()
+    opus.start()
+    gst = opus.gst
+    pipeline = gst.parse_launch(
+        "appsrc name=audio_encoded is-live=true format=time block=false "
+        "caps=audio/x-opus,channels=1,rate=48000,channel-mapping-family=0 "
+        "! rtpopuspay pt=97 ! appsink name=out sync=false async=false"
+    )
+    src = pipeline.get_by_name("audio_encoded")
+    sink = pipeline.get_by_name("out")
+    try:
+        assert pipeline.set_state(gst.State.PLAYING) != gst.StateChangeReturn.FAILURE
+        frame = Frame()
+        frame.capture_ns = 100
+        frame.received_ns = 200
+        assert not queue.offer_frame(1, 960, frame)
+        previous = -1
+        for i in range(10):
+            assert queue.offer_frame(2, (i + 1) * 960, frame)
+            block = queue.take(token, timeout=0.01)
+            assert block.capture_ns == 100
+            opus.push(block)
+            packet = opus.pull_encoded(500_000_000)
+            assert packet and packet.pcm_origin_ns == 20_000_000
+            assert packet.info.pts > previous and packet.info.size == len(packet.data)
+            previous = packet.info.pts
+            pts = (i + 1) * 20_000_000
+            assert audio.submit(src, packet.data, pts)
+            sample = sink.emit("try-pull-sample", 500_000_000)
+            assert sample and sample.get_buffer().pts == pts
+            assert sample.get_buffer().extract_dup(1, 1)[0] & 127 == 97
+        lib.bc_close()
+        assert not audio.submit(src, packet.data, pts)
+        assert not sink.emit("try-pull-sample", 10_000_000)
+        assert queue.diagnostics()["pcm_taken"] == 10
+    finally:
+        queue.close()
+        opus.close()
+        pipeline.set_state(gst.State.NULL)
+
+
+if __name__ == "__main__":
+    main()

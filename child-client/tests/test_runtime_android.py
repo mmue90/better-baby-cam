@@ -119,6 +119,11 @@ def session_setup(monkeypatch):
         def check_worker_errors(self):
             pass
 
+        def request_stop(self):
+            assert self.gate.is_set()
+            self.gate.clear()
+            events.append("stop_requested")
+
         def close(self):
             assert not self.gate.is_set()
             events.append("adapter_closed")
@@ -165,6 +170,8 @@ def test_runtime_android_ready_alive_stop_and_cleanup(session_setup):
     assert events.index("ready_received") < events.index("activate")
     assert events.index("activate") < events.index("workers_start")
     assert events.count("renew") == 1
+    assert events.index("workers_start") < events.index("stop_requested")
+    assert events.index("stop_requested") < events.index("adapter_closed")
     assert events[-2:] == ["adapter_closed", "peer_closed"]
     assert session.report()["rtp"]["closed"] is True
 

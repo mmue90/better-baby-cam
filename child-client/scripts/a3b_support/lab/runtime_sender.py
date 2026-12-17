@@ -6,11 +6,11 @@ import logging
 import os
 import signal
 from contextlib import contextmanager
-from threading import Event
 from time import monotonic
 
 from babycam.common.config import load_config
 from babycam.media.lab_affinity import parse_affinity, worker_affinity
+from babycam.media.native.bindings import LabStop, enable_gate
 from babycam.media.real_lab_profile import RealLabProfile
 from babycam.media.real_media_profile import REAL_ALPN
 from babycam.media.runtime_android_host import run_authenticated_runtime
@@ -82,6 +82,12 @@ def serve(config, media_config, args, stop):
             if stop.is_set():
                 raise LabError("RUNTIME_ANDROID_CANCELLED")
             print("D10c Runtime: mTLS, ALPN, Client-Pin bestätigt; IPC-v5-Start", flush=True)
+            if args.rtp_gate != "python":
+                enable_gate(stop, args.gate_library, args.rtp_gate)
+            if args.native_audio:
+                from babycam.media.native.audio import NativeAudio
+
+                stop.native_audio = NativeAudio(stop.native)
             with (
                 native_push_trace(args.native_push_library),
                 worker_affinity(args.worker_affinity),
@@ -118,14 +124,24 @@ def main():
     parser.add_argument("--native-push-library", help=argparse.SUPPRESS)
     parser.add_argument("--cpu-interval-ms", type=int)
     parser.add_argument("--worker-affinity", type=parse_affinity, default={})
+    parser.add_argument("--native-audio", action="store_true")
+    parser.add_argument("--rtp-gate", choices=("python", "shadow", "native"), default="python")
+    parser.add_argument("--gate-library", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.native_audio and args.rtp_gate != "native":
+        parser.error("--native-audio benötigt --rtp-gate native")
+    if args.rtp_gate != "python" and (
+        not args.gate_library or not args.lab_reference_start or args.trace_fragments
+        or args.profile_transport or args.worker_affinity
+    ):
+        parser.error("Natives Gate nur mit Referenzstart ohne Profil, Fragmente und Affinität")
     if args.cpu_interval_ms is not None:
         if not args.trace_cpu_threads or not 40 <= args.cpu_interval_ms <= 1000:
             parser.error("--cpu-interval-ms benötigt --trace-cpu-threads und 40 bis 1000 ms")
     if os.geteuid() == 0:
         parser.error("Ausführung nur als normaler Laborbenutzer")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    stop = Event()
+    stop = LabStop()
     previous = {}
     try:
         for sig in (signal.SIGINT, signal.SIGTERM):

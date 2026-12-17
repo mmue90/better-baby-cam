@@ -1,5 +1,25 @@
 # Änderungshistorie
 
+## D10c – N4 (17.12.2026)
+
+- Optionaler C-Pfad für ALSA, PCM-Queue, GstApp-Opus und WebRTC-Audio im Referenzlabor. Vergleich auf dem Pi und Validierung des echten Mikrofons ausstehend.
+
+## D10c – N3.1 (17.12.2026)
+
+- Geprüften Android-STOP vor dem Gate-Widerruf markieren, laufende Übergaben abbrechen und Worker-Ende protokollieren. Nachtest auf dem Pi ausstehend.
+
+## D10c – N1.2 (17.12.2026)
+
+- Kapazitätssperren zeitlich vom Shadow-Vergleich trennen. Gate-Version und ersten Widerruf erfassen. Paralleltests und synthetischer Pad-Test ergänzt. Pi-Lauf ausstehend.
+
+## D10c – N1.1 (17.12.2026)
+
+- Shadow prüft Reihenfolge und Gruppengröße und protokolliert bei Sperre die Prüfzeiten und Altersentscheidung am C-Zeitpunkt. Kein Aufweichen der Frischegrenze.
+
+## D10c – Native RTP-Freigabe N1 bis N3 (17.12.2026)
+
+- Optionaler C-Vergleich und direkte GStreamer-Pad-Probe im Android-Labor. Python bleibt Standard. Vier CI-Jobs für c286b17 bestanden, Pi- und Android-Test offen.
+
 ## D10c – Native Push-Zeitmessung (17.12.2026)
 
 - Optionaler Labor-Tracer für synchrone GStreamer-Push- und peer-Chain-Aufrufe. Lokaler synthetischer 20-ms-Test bestanden, Zielhardware offen.

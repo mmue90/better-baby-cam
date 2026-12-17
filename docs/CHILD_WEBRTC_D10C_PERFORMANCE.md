@@ -300,6 +300,143 @@ einschließlich Scheduling, Lock-/GIL-Warten und synchroner I/O. Kein Beleg
 für einen konkreten Lock oder abgeschlossenen Netzversand. Asynchrone
 Warteschlangen und blockierte Aufrufe ohne Rückkehr bleiben separat zu prüfen.
 Native Hooks erhöhen die Last. GStreamer-ABI und Wirkung auf dem Pi offen.
+
+## D10c – Native RTP-Freigabe N1 bis N3
+
+Nur authentifizierter Referenzstart im Labor ohne Kind. Python steuert weiterhin
+Sitzung, IPC und Übergabe an appsrc. Keine Änderung der Codecs oder der Gegenstelle.
+
+- N1 (shadow) vergleicht die Entscheidungen von C und Python am gleichen Pad.
+  Nur gemeinsame Zustimmung lässt Live-Daten passieren. Vergleich kostet zusätzliche Zeit.
+- N2 hält in beiden C-Modi je Spur die letzten 128 PTS mit Aufnahmezeit,
+  Epoche, Quelle und Generation. Verdrängte Einträge erlauben keine Freigabe.
+- N3 (native) prüft Buffer und komplette Listen direkt in C ohne Python-Rückruf
+  pro RTP-Ereignis. Bei python_rtp_metrics_available=false sind rtp_latency
+  und rtp_first_rejection ungenutzt. Nullwerte belegen keine geringe Latenz.
+
+Zusätzlich zur bisherigen Laborumgebung build-essential, cmake, pkg-config
+und libgstreamer1.0-dev installieren. Das Skript baut und testet die Bibliothek
+temporär. Aus child-client mit gesetzter PHONE_IP zunächst einzeln ausführen.
+
+```bash
+bash scripts/test_android_runtime.sh --confirm-real-media \
+  "$HOME/babycam-a3b/server-1/config.json" "$PHONE_IP" \
+  --seconds 15 --lab-no-motion --lab-no-vox --lab-reference-start \
+  --rtp-gate shadow
+```
+
+Drei Starts prüfen. Je Spur müssen compared und admitted_buffer_events
+positiv sein, mismatches und native_fault null. Bei Abweichung abbrechen.
+Dann jeweils fünfmal python und native abwechselnd mit sonst gleichen Optionen
+testen, anschließend 60 Sekunden. Bild und Ton durchgehend am Telefon prüfen.
+Zeit bis zum ersten Bild, Aussetzer, Rückstau und Abbruchgrund je Lauf erfassen.
+Für getrennte Messreihen --trace-native-push bzw. --trace-cpu-threads ergänzen.
+CPU-Zeit je Sekunde und p95 der Push-Dauer bei gleicher Bildrate vergleichen.
+Keine Fragmentdiagnose, Transportprofilierung oder feste Affinität in den C-Modi.
+Widerruf und Verbindungsabbruch separat prüfen. Keine neuen Freigaben nach Sperre.
+
+Softwarestand c286b17 bestand Python- und WebRTC-Labor-CI einschließlich
+synthetischer GStreamer-Pads. Zielhardware, reale WebRTC-Verbindung und
+Leistungsgewinn sind offen.
+
+### N1.1 – Zeitvergleich im Shadow-Modus
+
+A1 bis A3 vom 17.12.2026 ergaben jeweils einen Video-Mismatch (16).
+Mit unverändertem Shadow-Befehl dreimal wiederholen. Unter rtp.shadow_diagnostic
+steht je Spur die erste beobachtete Sperre mit Rohentscheidungen und Gründen.
+pts_and_size_equal vergleicht die komplette geordnete PTS-Liste. delta_ns
+misst den Abstand der monotonen Prüfzeitpunkte einschließlich Zwischenarbeit.
+age_equal_at_reference vergleicht die Altersfreigaben beider ältester
+Aufnahmezeiten zum C-Zeitpunkt. age_boundary_crossed erfordert identische
+Aufnahmezeit und eine Überschreitung erst bei Python. Nur zusammen mit gleicher
+Gruppe, c_allowed=true und python_reason=stale als Zeitversatz werten.
+Fehlende Uhrproben bleiben null. Keine rückwirkende Rekonstruktion von IPC
+oder Widerruf. Die echte Prüfung bleibt aktuell und sperrt bei Abweichung.
+
+### N1.2 – Kapazitätssperre während der RTP-Prüfung
+
+Bei den drei N1.1-Läufen meldete Python runtime_appsrc_full bei vier
+Videoeinheiten. Alle drei Altersprüfungen lagen unter 500 ms. Der genaue
+Sperrzeitpunkt war noch unbekannt.
+
+Wie bei N1.1 dreimal im Shadow-Modus testen. Unter transport.video bzw.
+transport.audio stehen first_capacity_block_ns, bei Abbruch capacity_block_ns
+und capacity_failure_ns. Unter rtp stehen native_closed_ns und
+capacity_close_kind. Alle Zeiten sind monoton in Nanosekunden auf dem Pi.
+Der erste Widerruf bleibt auch nach dem Aufräumen erhalten. gate_version
+zählt Öffnen und endgültiges Schließen. c_version und compare_version
+bezeichnen die Zustände bei Prüfung und Vergleich.
+
+Nur bei identischer Gruppe, C-Zustimmung, anschließendem Kapazitätswiderruf
+derselben Spur und Python-Ablehnung wegen runtime_appsrc_full zählt
+capacity_transitions statt mismatches. Auch hier wird nichts weitergeleitet.
+Erwartete Reihenfolge bei diesem Fall, jeweils einschließlich Gleichheit
+
+    c_check_ns <= native_closed_ns <= python_check_ns
+    capacity_block_ns <= capacity_failure_ns <= native_closed_ns
+
+Die Kapazitätsfeststellung kann bereits vor der C-Prüfung liegen.
+Ein Abbruch bleibt ein fehlgeschlagener Stream. Bei ungeklärtem Fehler 16
+oder einer unerwarteten Freigabe den nativen Versuch zurückstellen.
+Nach erfolgreicher Einordnung im Labor mit --rtp-gate native wiederholen,
+zunächst 15 Sekunden ohne Affinität. Vier Video-AUs und Fristen unverändert
+lassen. Empfang, Abbruchgrund und Rückstau anhand beider Logs prüfen.
+
+### N3.1 – C1, kontrollierter Android-STOP
+
+B3 erreichte dreimal die volle Übertragungsdauer ohne Kapazitätsstau.
+Zweimal trat bei empfangenem STOP runtime_appsrc_stale auf, einmal bei
+Video und einmal bei Audio. Eine Überschneidung mit STOP ist plausibel.
+
+Aus child-client fünf einzelne Laborläufe ohne Kind und ohne feste Affinität
+mit der bisherigen Android-Konfiguration durchführen.
+
+```bash
+bash scripts/test_android_runtime.sh --confirm-real-media \
+  "$HOME/babycam-a3b/server-1/config.json" "$PHONE_IP" \
+  --seconds 15 --lab-no-motion --lab-no-vox --lab-reference-start \
+  --rtp-gate native
+```
+
+Je Lauf beide Logs prüfen. Erwartet werden 15 s ohne Frischefehler,
+stop_received, workers_joined und done wahr, shutdown.state STOPPED,
+keine Medien- oder Workerfehler, native_fault 0 und Exitcode 0.
+shutdown dokumentiert monotone Nanosekunden vom bestätigten STOP
+(requested_ns) über die Rückkehr der Gate-Sperre (gate_closed_ns)
+bis zum Join (joined_ns). worker_exit_ns nennt je Spur den Beginn des
+Worker-Aufräumens. Dieser kann vor Rückkehr der Gate-Sperre liegen.
+rtp.native_closed_ns ist der erste native Widerruf. STOPPED beschreibt
+allein den Abschluss des Worker-Stopps. Bei Fehlern vor dem 60-s-Test
+zuerst deren Ursache klären.
+
+### N4 – A/B-Test auf dem Pi Zero 2 W
+
+Im bisherigen Labor ohne Kind aus child-client ausführen. Für den neuen
+Build zusätzlich libasound2-dev und libgstreamer-plugins-base1.0-dev
+installieren. Das Testskript baut temporär mit BC_AUDIO=ON und führt
+CTest aus. Für den Pi die Versionen mit pkg-config --modversion alsa
+gstreamer-app-1.0 dokumentieren.
+
+```bash
+bash scripts/test_android_runtime.sh --confirm-real-media \
+  "$HOME/babycam-a3b/server-1/config.json" "$PHONE_IP" \
+  --seconds 15 --lab-no-motion --lab-no-vox --lab-reference-start \
+  --rtp-gate native --native-audio
+```
+
+1. Drei 15-s-Starts plus STOP prüfen. v5_native_audio enabled=true,
+   native_audio=true im Ergebnis und in opus_diagnostics prüfen.
+   Beide Medien müssen ankommen. Mikrofon mit Testton unabhängig prüfen.
+   Kein PCM-Überlauf, kein XRUN, native_fault=0, workers_joined und done wahr,
+   Exit 0 sowie keine Android-Frischefehler. Bei Fehler zuerst beide Logs prüfen.
+2. Je drei 60-s-Läufe abwechselnd mit und ohne --native-audio.
+   Referenz ist das native RTP-Gate mit bisherigem Audio. CPU-Zeit pro
+   Sekunde, PCM-Peak, Push-Abstände, Paketabstände, Verluste, Temperatur
+   und STOP-Zeiten vergleichen. WLAN und Geräteposition konstant halten.
+3. Getrennt mit --trace-cpu-threads --cpu-interval-ms 200 wiederholen.
+   Anschließend VOX durch Entfernen von --lab-no-vox separat erproben.
+   Widerruf unter Last und erzwungenen Quellfehler im Labor prüfen.
+   Keine Affinitäts- oder Pufferänderung während des Vergleichs.
 ## 15.12.2026 – Alpha 28 Referenzstand und P09
 
 [Alpha-28-Gerätebefunde](CHILD_WEBRTC_ALPHA28_RESULTS.md): PR #84 / Merge 8c03d860, CI bestanden; P01, P04 (3600 s ohne vollständigen Sitzungsneuaufbau, Exit 0, 23/23 ICE-Nachprüfungen, vier kurze Video-Frühwarnungen, kein Quellen-/Cleanup-Fehler), P07a–d (P07d gezielt falscher Client-Pin) und P01-Kontrolltest bestanden. Keine Produktfreigabe; P02/P03 frühere Revisionen. [P09/T19 Messaufbau und Auswertung](CHILD_WEBRTC_P09.md) vorbereitet: unabhängige externe Kamera/Ton, mindestens zehn Klackereignisse Anfang/Ende eines 600-s-Laufs, physische Video-/Audio-Latenz und AV-Versatz mit Unsicherheitsintervallen. Messung offen, P08/P10 offen. Keine Änderung an Medienlaufzeit, Android-APK, PKI oder Sicherheitsfristen; IPC-v5-Produktintegration und D10d/e offen.

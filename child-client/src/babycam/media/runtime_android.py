@@ -8,6 +8,7 @@ import json
 import logging
 from time import monotonic, process_time
 
+from babycam.media.native.bindings import NativeGate
 from babycam.media.real_audio_diagnostics import START_TIMEOUT_NS
 from babycam.media.real_ice_diagnostics import RealIceDiagnostics
 from babycam.media.real_lab_metrics import read_rss_kib, read_temperature_c
@@ -137,9 +138,15 @@ class RuntimeAndroidSession:
                 profile=self.profile,
                 staged=self.reference_start,
             )
-            self.gate = RealRtpGate(
-                live_check=lambda kind, pts: self._live_allowed(auth, kind, pts)
-            )
+
+            def live_check(kind, pts):
+                return self._live_allowed(auth, kind, pts)
+
+            if getattr(self.stop, "native", None) is not None:
+                self.gate = NativeGate(self, live_check)
+                auth.native_gate = self.gate
+            else:
+                self.gate = RealRtpGate(live_check=live_check)
             self.gate.fragments = self.fragments
             self.stage = "peer_create"
             peer = Peer(True, sender_pipeline=sender_pipeline(profile))
@@ -327,7 +334,7 @@ class RuntimeAndroidSession:
             if monotonic() >= self.deadline or not peer.connected():
                 raise LabError("RUNTIME_ANDROID_SESSION_LOST")
             if command == "stop":
-                self.gate.clear()
+                self.adapter.request_stop()
                 self.stopped = True
                 return
             if command != "alive":

@@ -105,6 +105,12 @@ def run_authenticated_runtime(
             runtime_options["audio_start_event"] = first_video_push
             core_options["lab_reference_start"] = True
             LOG.info("v5_android_reference_start prime_sources_closed=true")
+        audio = getattr(stop, "native_audio", None)
+        if audio is not None:
+            from babycam.media.real_audio_diagnostics import DEFAULT_BUFFER_MS
+
+            runtime_options.update(audio.options(DEFAULT_BUFFER_MS))
+            LOG.info("v5_native_audio enabled=true")
         runtime = ComponentRuntime(
             config,
             encoded_output=True,
@@ -112,6 +118,8 @@ def run_authenticated_runtime(
             lab_no_vox=lab_no_vox,
             **runtime_options,
         )
+        if audio is not None:
+            runtime.output.native_audio = audio
         server = IpcServer(path, runtime.bridge)
         session = RuntimeAndroidSession(
             runtime.output,

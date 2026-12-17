@@ -25,6 +25,7 @@ class ComponentBridge:
     def __init__(self, clock=monotonic):
         self._clock = clock
         self.fragment_trace = None
+        self.native_gate = None
         self._lock = Lock()
         self._epoch = 0
         self._connected = False
@@ -36,7 +37,19 @@ class ComponentBridge:
         # Je Kanal reicht der höchste jemals freigegebene Token, kein wachsendes Set.
         self._spent = dict.fromkeys(CHANNELS)
 
+    def _sync_native(self):
+        if self.native_gate is None:
+            return
+        from babycam.media.native.bindings import expiry
+
+        for kind, token_value in self._granted.items():
+            if token_value is not None:
+                until = expiry(self._status, kind, self._expires)
+                self.native_gate.grant(kind, self._epoch, token_value, until)
+
     def _revoke(self, channel):
+        if self.native_gate is not None and self._granted[channel] is not None:
+            self.native_gate.grant(channel, 0, None, 0)
         self._granted[channel] = self._acked[channel] = None
 
     def _revoke_all(self):
@@ -103,6 +116,7 @@ class ComponentBridge:
                 raise
             self._status = status
             self._prune(now)
+            self._sync_native()
 
     def ack_off(self, epoch, channel, generation):
         """Nur aus dem Besitzerthread nach real bestätigtem Stopp aufrufen."""
@@ -171,6 +185,7 @@ class ComponentBridge:
                 else:
                     self._revoke(channel)
             self._expires = now + TIMEOUT
+            self._sync_native()
             return self._response()
 
     def _response(self):
