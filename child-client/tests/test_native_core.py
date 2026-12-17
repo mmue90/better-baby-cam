@@ -26,7 +26,7 @@ def test_native_decisions(tmp_path):
         check=True,
     )
     cases = "valid expired revoke stale unknown group wrong zero mismatch queue lease"
-    cases += " order size match"
+    cases += " order size match capacity late other changed both"
     for case in cases.split():
         subprocess.run([exe, case], check=True, timeout=5)
 

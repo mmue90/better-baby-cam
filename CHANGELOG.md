@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## D10c – N1.2 (17.12.2026)
+
+- Kapazitätssperren zeitlich vom Shadow-Vergleich trennen. Gate-Version und ersten Widerruf erfassen. Paralleltests und synthetischer Pad-Test ergänzt. Pi-Lauf ausstehend.
+
 ## D10c – N1.1 (17.12.2026)
 
 - Shadow prüft Reihenfolge und Gruppengröße und protokolliert bei Sperre die Prüfzeiten und Altersentscheidung am C-Zeitpunkt. Kein Aufweichen der Frischegrenze.

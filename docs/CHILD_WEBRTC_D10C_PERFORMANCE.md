@@ -352,3 +352,32 @@ Aufnahmezeit und eine Überschreitung erst bei Python. Nur zusammen mit gleicher
 Gruppe, c_allowed=true und python_reason=stale als Zeitversatz werten.
 Fehlende Uhrproben bleiben null. Keine rückwirkende Rekonstruktion von IPC
 oder Widerruf. Die echte Prüfung bleibt aktuell und sperrt bei Abweichung.
+
+### N1.2 – Kapazitätssperre während der RTP-Prüfung
+
+Bei den drei N1.1-Läufen meldete Python runtime_appsrc_full bei vier
+Videoeinheiten. Alle drei Altersprüfungen lagen unter 500 ms. Der genaue
+Sperrzeitpunkt war noch unbekannt.
+
+Wie bei N1.1 dreimal im Shadow-Modus testen. Unter transport.video bzw.
+transport.audio stehen first_capacity_block_ns, bei Abbruch capacity_block_ns
+und capacity_failure_ns. Unter rtp stehen native_closed_ns und
+capacity_close_kind. Alle Zeiten sind monoton in Nanosekunden auf dem Pi.
+Der erste Widerruf bleibt auch nach dem Aufräumen erhalten. gate_version
+zählt Öffnen und endgültiges Schließen. c_version und compare_version
+bezeichnen die Zustände bei Prüfung und Vergleich.
+
+Nur bei identischer Gruppe, C-Zustimmung, anschließendem Kapazitätswiderruf
+derselben Spur und Python-Ablehnung wegen runtime_appsrc_full zählt
+capacity_transitions statt mismatches. Auch hier wird nichts weitergeleitet.
+Erwartete Reihenfolge bei diesem Fall, jeweils einschließlich Gleichheit
+
+    c_check_ns <= native_closed_ns <= python_check_ns
+    capacity_block_ns <= capacity_failure_ns <= native_closed_ns
+
+Die Kapazitätsfeststellung kann bereits vor der C-Prüfung liegen.
+Ein Abbruch bleibt ein fehlgeschlagener Stream. Bei ungeklärtem Fehler 16
+oder einer unerwarteten Freigabe den nativen Versuch zurückstellen.
+Nach erfolgreicher Einordnung im Labor mit --rtp-gate native wiederholen,
+zunächst 15 Sekunden ohne Affinität. Vier Video-AUs und Fristen unverändert
+lassen. Empfang, Abbruchgrund und Rückstau anhand beider Logs prüfen.

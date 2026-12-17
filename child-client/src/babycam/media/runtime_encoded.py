@@ -193,9 +193,12 @@ class RuntimeEncodedOutput:
     def _earliest(unit):
         return unit.capture_ns if unit.clock_low_ns is None else unit.clock_low_ns
 
-    def _fail(self, path, reason):
+    def _fail(self, path, reason, kind=None):
         if self.native_gate is not None:
-            self.native_gate.lib.bc_close()
+            if reason == "runtime_appsrc_full" and kind is not None:
+                self.native_gate.capacity_close(kind)
+            else:
+                self.native_gate.lib.bc_close()
         if path.fault is None:
             path.fault = path.last_fault = reason
             path.faults += 1
@@ -216,7 +219,7 @@ class RuntimeEncodedOutput:
                 return
             path = self._path(kind, self.clock())
             if path is not None and path.token == (epoch, tuple(generation)):
-                self._fail(path, reason)
+                self._fail(path, reason, kind)
 
     def publish_video(self, epoch, generation, frame, sequence):
         session = self.producer_session("video", epoch, generation)

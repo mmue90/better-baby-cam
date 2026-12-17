@@ -15,15 +15,26 @@ typedef struct {
     U prime,primed,allowed,dropped,compared,mismatches,pending,decision;
     // Nur im Shadow-Modus befüllt. Keine Medieninhalte speichern.
     U pts[4096],size,checked,oldest,reason,identity;
+    U check_version,compare_version,transitions;
 } Track;
 static Track tracks[2];
 static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
 static U initialized,shadow,max_age,floor_ns,start,lease,deadline,session_epoch,closed,fault;
+static U version,closed_at,capacity_track;
 #define ENTER pthread_mutex_lock(&lock)
 #define RETURN(x) do {int result=(x); pthread_mutex_unlock(&lock); return result;} while(0)
+static U now_ns(void);
+// Unter dem Gate-Schloss zählt ausschließlich der erste Widerruf.
+static void revoke_locked(U track) {
+    if(closed) return;
+    closed=1;
+    closed_at=now_ns();
+    capacity_track=track;
+    version++;
+}
 static int fail(U code) {
     if(!fault) fault=code;
-    closed=1;
+    revoke_locked(0);
     return 0;
 }
 static U now_ns(void) {
@@ -41,7 +52,10 @@ int bc_init(U compare,U age) {
     RETURN(1);
 }
 void bc_close(void) {
-    ENTER; closed=1; pthread_mutex_unlock(&lock);
+    ENTER; revoke_locked(0); pthread_mutex_unlock(&lock);
+}
+void bc_capacity_close(U k) {
+    ENTER; revoke_locked(k<2?k+1:0); pthread_mutex_unlock(&lock);
 }
 int bc_open(U floor,U started,U expires,U limit) {
     ENTER;
@@ -49,6 +63,7 @@ int bc_open(U floor,U started,U expires,U limit) {
     if(!initialized || closed || floor_ns || !floor || floor>INT64_MAX ||
        !tracks[0].primed || !tracks[1].primed || !started || started>now ||
        now>=expires || now>=limit) RETURN(fail(2));
+    version++;
     floor_ns=floor; start=started; lease=expires; deadline=limit;
     RETURN(1);
 }
@@ -126,6 +141,7 @@ int bc_check(U k,const Packet *p,U n) {
     Track *t=&tracks[k];
     if(t->pending) RETURN(fail(14));
     if(shadow) {
+        t->check_version=version;
         t->size=n;
         t->checked=now_ns();
         t->oldest=0;
@@ -138,13 +154,23 @@ int bc_check(U k,const Packet *p,U n) {
     // Im Vergleichsmodus folgt zwingend das Python-Gate am selben Pad.
     RETURN(shadow || ok);
 }
-int bc_compare(U k,U python,const U *pts,U n) {
+int bc_compare(U k,U python,const U *pts,U n,U capacity_check) {
     ENTER;
     if(k>1 || !shadow) RETURN(fail(15));
     Track *t=&tracks[k];
     t->compared++;
     t->identity=t->pending && pts && n && n<=4096 && n==t->size;
     for(U i=0;t->identity && i<n;i++) if(t->pts[i]!=pts[i]) t->identity=0;
+    t->compare_version=version;
+    // Nur ein nachweisbarer Widerruf derselben Spur erklärt die Ablehnung.
+    // Auch dann bleibt die gesamte Gruppe gesperrt.
+    if(t->identity && t->decision && !python && closed && capacity_track==k+1 &&
+       version==t->check_version+1 && t->checked<=closed_at &&
+       closed_at<=capacity_check && capacity_check && closed_at!=UINT64_MAX) {
+        t->pending=0;
+        t->transitions++;
+        RETURN(0);
+    }
     if(!t->identity || t->decision!=python) {t->mismatches++; RETURN(fail(16));}
     t->pending=0;
     RETURN(!closed && python);
@@ -154,7 +180,9 @@ U bc_stat(U k,U field) {
     Track *t=&tracks[k&1];
     U values[]={t->prime,t->primed,t->allowed,t->dropped,t->compared,t->mismatches,
                 closed,fault,t->pending,t->checked,t->oldest,t->decision,
-                t->reason,t->size,t->identity,t->size?t->pts[0]:0};
+                t->reason,t->size,t->identity,t->size?t->pts[0]:0,
+                version,closed_at,capacity_track,t->check_version,t->compare_version,
+                t->transitions};
     U v=field<sizeof(values)/sizeof(*values)?values[field]:0;
     pthread_mutex_unlock(&lock);
     return v;

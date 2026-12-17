@@ -28,8 +28,10 @@ def load_library(path):
         fn = getattr(lib, "bc_" + name)
         fn.argtypes = [U] * count
         fn.restype = ct.c_int
-    lib.bc_compare.argtypes = [U, U, ct.POINTER(U), U]
+    lib.bc_compare.argtypes = [U, U, ct.POINTER(U), U, U]
     lib.bc_compare.restype = ct.c_int
+    lib.bc_capacity_close.argtypes = [U]
+    lib.bc_capacity_close.restype = None
     lib.bc_close.restype = None
     lib.bc_stat.restype = U
     lib.bc_attach.argtypes = [ct.c_void_p, U]
@@ -118,14 +120,19 @@ class NativeGate(RealRtpGate):
         if not self.lib.bc_register(KINDS.index(kind), pts, epoch, *generation, earliest):
             raise LabError("RUNTIME_NATIVE_REGISTER")
 
+    def capacity_close(self, kind):
+        self.lib.bc_capacity_close(KINDS.index(kind))
+
     def admit(self, kind, packets):
         index = KINDS.index(kind)
         self.samples.group = None
         allowed = super().admit(kind, packets)
         size = len(packets)
         points = (U * size)(*(pts for pts, _ in packets)) if 0 < size <= 4096 else None
-        passed = self.lib.bc_compare(index, allowed, points, size)
-        if not passed and kind not in self.details and self.lib.bc_stat(index, 7):
+        sample = self.samples.group
+        capacity = sample[0] if sample and sample[2] == "runtime_appsrc_full" else 0
+        passed = self.lib.bc_compare(index, allowed, points, size, capacity)
+        if not passed and kind not in self.details and self.lib.bc_stat(index, 6):
             self._diagnose(kind, index, packets, allowed)
         return bool(passed)
 
@@ -138,6 +145,9 @@ class NativeGate(RealRtpGate):
         py_now, py_origin, py_reason = sample or (None, None, self._fault or "no_group_check")
         self.details[kind] = {
             **compare_age(now, py_now, origin, py_origin, MAX_AGE_NS),
+            "c_version": self.lib.bc_stat(index, 19),
+            "compare_version": self.lib.bc_stat(index, 20),
+            "capacity_transition": bool(self.lib.bc_stat(index, 21)),
             "c_allowed": bool(decision),
             "python_allowed": allowed,
             "c_reason": {
@@ -194,6 +204,12 @@ class NativeGate(RealRtpGate):
         if self.shadow:
             result["shadow_diagnostic"] = self.details.copy()
         result["mode"] = "shadow" if self.shadow else "native"
+        result["gate_version"] = self.lib.bc_stat(0, 16)
+        result["native_closed_ns"] = self.lib.bc_stat(0, 17) or None
+        result["capacity_close_kind"] = (None, *KINDS)[self.lib.bc_stat(0, 18)]
+        result["capacity_transitions"] = {
+            kind: self.lib.bc_stat(i, 21) for i, kind in enumerate(KINDS)
+        }
         result["native_fault"] = self.lib.bc_stat(0, 7)
         for field, name in enumerate(
             (

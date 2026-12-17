@@ -148,3 +148,8 @@ monotone Fristen und die PTS-Zuordnung. Sie ersetzt keine Authentifizierung.
 Ein ungültiges Live-Paket kann die gesamte Sitzung dauerhaft sperren.
 Bereits weitergeleitete Pakete lassen sich nicht zurückholen. Vor Freigabe
 Widerruf unter Last, gleichzeitigen Stopp und Speichergrenzen am Pi prüfen.
+
+N1.2 unterscheidet im Shadow-Bericht eine nachgewiesene Kapazitätssperre
+zwischen den Prüfungen von Fehler 16. Beide Fälle verwerfen die Gruppe.
+Der erste Widerruf ist endgültig, auch bei zwei positiven Einzelentscheidungen
+mit Sperre vor dem Vergleich. Die Diagnose öffnet keine Sitzung erneut.

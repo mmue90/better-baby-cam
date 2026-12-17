@@ -79,7 +79,7 @@ jobs:
           cd child-client
           export PYTHONPATH="$PWD/src"
           bash scripts/build_native.sh /tmp/bc-build
-          for mode in shadow native; do
+          for mode in shadow native capacity; do
             /usr/bin/python3 scripts/test_native_gate.py "$mode" /tmp/bc-build/libbabycam_gate.so
           done
       - name: Native ICE agent ownership regression
@@ -132,7 +132,7 @@ jobs:
           cd child-client
           export PYTHONPATH="$PWD/src"
           bash scripts/build_native.sh /tmp/bc-build
-          for mode in shadow native; do
+          for mode in shadow native capacity; do
             /usr/bin/python3 scripts/test_native_gate.py "$mode" /tmp/bc-build/libbabycam_gate.so
           done
       - name: Native ICE agent ownership regression

@@ -287,6 +287,7 @@ class RuntimeWebRtcOutput:
         started = self.wait_started[kind]
         if full and started is None:
             started = self.wait_started[kind] = now
+            metrics.setdefault("first_capacity_block_ns", now)
             metrics["capacity_waits"] += 1
             if self.gate.fragments is not None:
                 self.gate.fragments.capacity(
@@ -304,6 +305,8 @@ class RuntimeWebRtcOutput:
             metrics["capacity_wait_max_ns"] = max(metrics["capacity_wait_max_ns"], waited)
             deadline = min(started + WAIT_NS[kind], earliest + MAX_RETRY_AGE_NS)
             if len(unit.data) > max_bytes or now >= deadline:
+                metrics["capacity_failure_ns"] = monotonic_ns()
+                metrics["capacity_block_ns"] = started
                 metrics["last_capacity_failure"] = {
                     "items": items,
                     "bytes": size,
