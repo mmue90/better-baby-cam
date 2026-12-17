@@ -5,7 +5,7 @@ Der Ton kam beim bisherigen Versuch über den eingebauten Telefonlautsprecher gl
 ## Software und Integration
 
 - Python-Tests prüfen die Streamzuordnung, die relative Zeitbasis, die Abtastgrenze und den Ausschluss von Medieninhalten. Android-Tests prüfen Differenzen, Zählerrücksetzung, fehlende Werte und begrenzte Historie.
-- Mit `bash child-client/scripts/build_native.sh /tmp/bc-av1 ON` im sauberen Labor-Buildverzeichnis laufen auch die nativen Tests. Der synthetische RTCP-Test prüft Senderbericht, RTP-Überlauf, CNAME und Quellenwechsel. Für diesen Build ist zusätzlich das pkg-config-Modul gstreamer-rtp-1.0 aus den GStreamer-Base-Entwicklungsdateien nötig.
+- Mit `bash child-client/scripts/build_native.sh /tmp/bc-av1 ON` im sauberen Labor-Buildverzeichnis laufen auch die nativen Tests. Der synthetische RTCP-Test prüft Senderbericht, RTP-Überlauf, CNAME und Quellenwechsel.
 - Hardware- und Ende-zu-Ende-Nachweis offen. Voraussetzung sind derselbe Branch auf Pi und Android, ein provisioniertes Testpaar und die bisherigen authentifizierten D10c-Laborparameter. Kein Test am Kind.
 
 ## Reproduzierbarer Versuch

@@ -44,6 +44,16 @@ int main(int argc, char **argv) {
     g_assert_cmpint(row[2], ==, 0);
     g_assert_cmpint(row[3], ==, 32);
     g_assert_cmpint(bc_av_cname(), ==, 1);
+    // Abgeschnittener zweiter Eintrag darf die Zuordnung nicht verändern.
+    bytes[45] = 50;
+    bytes[46] = 66;
+    buffer = gst_buffer_new_memdup(bytes, sizeof bytes);
+    g_assert_cmpint(gst_pad_push(src, buffer), ==, GST_FLOW_OK);
+    g_assert_cmpint(bc_av_cname(), ==, 1);
+    bytes[45] = 1;
+    buffer = gst_buffer_new_memdup(bytes, sizeof bytes);
+    g_assert_cmpint(gst_pad_push(src, buffer), ==, GST_FLOW_OK);
+    g_assert_cmpint(bc_av_cname(), ==, 0);
     bc_av_rtp(1, 30, 3, 5);
     g_assert_cmpint(bc_av_cname(), ==, -1);
     gst_pad_unlink(src, sink);
