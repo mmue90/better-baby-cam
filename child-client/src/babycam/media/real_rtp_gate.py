@@ -136,6 +136,14 @@ def install_rtp_gate(peer, gate, probes, *, profile=None):
         if pad is None or sink is None or pad.get_peer() != sink:
             raise LabError("REAL_RTP_GATE_LINK")
 
+        if hasattr(gate, "attach"):
+            native_id = gate.attach(pad, kind)
+            if not native_id:
+                raise LabError("RUNTIME_NATIVE_PROBE")
+            probes.append((pad, native_id))
+            if not gate.shadow:
+                continue
+
         def guard(_pad, info, media=kind):
             try:
                 bind_worker(media + "-rtp")

@@ -30,6 +30,7 @@ class RtpAuthorization:
         self.profile = profile
         if staged and expected_tokens is not None:
             raise ValueError("Gestufter Start ohne Vorab-Grants erforderlich")
+        self.native_gate = None
         self.staged = staged
         self.startup_epoch = None
         self.expected_tokens = (
@@ -86,6 +87,10 @@ class RtpAuthorization:
                 raise LabError("RUNTIME_RTP_PTS")
             if self.staged:
                 self._pin(kind, token)
+            if self.native_gate is not None:
+                self.native_gate.register(kind, pts, token, earliest)
+                if not self.native_gate.shadow:
+                    return
             entries[pts] = (token, earliest, self.clock())
             if len(entries) > LEDGER_LIMIT:
                 entries.popitem(last=False)

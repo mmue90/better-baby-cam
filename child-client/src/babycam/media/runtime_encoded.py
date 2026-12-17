@@ -79,6 +79,7 @@ class RuntimeEncodedOutput:
 
     def __init__(self, bridge, *, clock=monotonic_ns):
         self.bridge = bridge
+        self.native_gate = None
         self.clock = clock
         self.lock = Lock()
         self.available = {kind: Condition(self.lock) for kind in LIMITS}
@@ -115,10 +116,15 @@ class RuntimeEncodedOutput:
             now = self.clock()
             if session is not self.session or not self._live(now):
                 return False
+            if self.native_gate is not None:
+                if not self.native_gate.lib.bc_renew(now + LEASE_NS):
+                    return False
             self.expires = now + LEASE_NS
             return True
 
     def _end(self):
+        if self.native_gate is not None:
+            self.native_gate.lib.bc_close()
         self.session = None
         for path in self.paths.values():
             path.queue.clear()
@@ -154,6 +160,8 @@ class RuntimeEncodedOutput:
                 self.retired[kind] = token
             path = self.paths[kind]
             if path.token == token:
+                if self.native_gate is not None:
+                    self.native_gate.lib.bc_close()
                 path.queue.clear()
                 path.size = 0
                 path.last = None
@@ -185,8 +193,9 @@ class RuntimeEncodedOutput:
     def _earliest(unit):
         return unit.capture_ns if unit.clock_low_ns is None else unit.clock_low_ns
 
-    @staticmethod
-    def _fail(path, reason):
+    def _fail(self, path, reason):
+        if self.native_gate is not None:
+            self.native_gate.lib.bc_close()
         if path.fault is None:
             path.fault = path.last_fault = reason
             path.faults += 1
@@ -276,6 +285,8 @@ class RuntimeEncodedOutput:
                 self._fail(path, "runtime_queue_overflow")
                 return False
             was_empty = not path.queue
+            if was_empty and self.native_gate is not None:
+                self.native_gate.queue(kind, earliest)
             path.queue.append(unit)
             path.size += len(unit.data)
             # Nur die Sequenzmetadaten werden benötigt; die AU bleibt begrenzt.
@@ -309,6 +320,8 @@ class RuntimeEncodedOutput:
             if path is None or path.fault or not path.queue:
                 return None
             unit = path.queue.popleft()
+            if self.native_gate is not None:
+                self.native_gate.queue(kind, self._earliest(path.queue[0]) if path.queue else 0)
             path.size -= len(unit.data)
             path.consumed += 1
             return path.token, unit
