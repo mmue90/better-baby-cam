@@ -459,6 +459,11 @@ internal class MediaLabReceiver(
                     }
                     performanceDiagnostic = MediaProgress.performanceDiagnostic(values)
                     this@MediaLabReceiver.report.runtime.pollAudio(audioManager)
+                    runCatching {
+                        this@MediaLabReceiver.report.runtime.av(
+                            values.filterValues { it.type == "inbound-rtp" }.mapValues { it.value.members },
+                            decoded.get())
+                    }
                     // Vor der strikten Paarprüfung erfassen, auch wenn sie gleich fehlschlägt.
                     captured = runCatching { this@MediaLabReceiver.report.ice.observe(values,local,address) }.isSuccess
                 }
