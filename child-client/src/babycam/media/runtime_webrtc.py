@@ -570,6 +570,7 @@ class RuntimeWebRtcOutput:
             "worker_gap_max_ns": gaps,
             "workers_joined": self.workers_joined,
             "pump_gap_max_ns": self.pump_gap_max_ns,
+            "python_rtp_metrics_available": getattr(self.gate, "shadow", True),
             "rtp_first_rejection": self.authorization.report(),
             "rtp_latency": self.authorization.latency_report(),
             "rtp": self.gate.report(),

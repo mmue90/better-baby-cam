@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## D10c – Native RTP-Freigabe N1 bis N3 (17.12.2026)
+
+- Optionaler C-Vergleich und direkte GStreamer-Pad-Probe im Android-Labor. Python bleibt Standard. Vier CI-Jobs für c286b17 bestanden, Pi- und Android-Test offen.
+
 ## D10c – Native Push-Zeitmessung (17.12.2026)
 
 - Optionaler Labor-Tracer für synchrone GStreamer-Push- und peer-Chain-Aufrufe. Lokaler synthetischer 20-ms-Test bestanden, Zielhardware offen.

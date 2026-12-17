@@ -300,3 +300,41 @@ einschließlich Scheduling, Lock-/GIL-Warten und synchroner I/O. Kein Beleg
 für einen konkreten Lock oder abgeschlossenen Netzversand. Asynchrone
 Warteschlangen und blockierte Aufrufe ohne Rückkehr bleiben separat zu prüfen.
 Native Hooks erhöhen die Last. GStreamer-ABI und Wirkung auf dem Pi offen.
+
+## D10c – Native RTP-Freigabe N1 bis N3
+
+Nur authentifizierter Referenzstart im Labor ohne Kind. Python steuert weiterhin
+Sitzung, IPC und Übergabe an appsrc. Keine Änderung der Codecs oder der Gegenstelle.
+
+- N1 (shadow) vergleicht die Entscheidungen von C und Python am gleichen Pad.
+  Nur gemeinsame Zustimmung lässt Live-Daten passieren. Vergleich kostet zusätzliche Zeit.
+- N2 hält in beiden C-Modi je Spur die letzten 128 PTS mit Aufnahmezeit,
+  Epoche, Quelle und Generation. Verdrängte Einträge erlauben keine Freigabe.
+- N3 (native) prüft Buffer und komplette Listen direkt in C ohne Python-Rückruf
+  pro RTP-Ereignis. Bei python_rtp_metrics_available=false sind rtp_latency
+  und rtp_first_rejection ungenutzt. Nullwerte belegen keine geringe Latenz.
+
+Zusätzlich zur bisherigen Laborumgebung build-essential, cmake, pkg-config
+und libgstreamer1.0-dev installieren. Das Skript baut und testet die Bibliothek
+temporär. Aus child-client mit gesetzter PHONE_IP zunächst einzeln ausführen.
+
+```bash
+bash scripts/test_android_runtime.sh --confirm-real-media \
+  "$HOME/babycam-a3b/server-1/config.json" "$PHONE_IP" \
+  --seconds 15 --lab-no-motion --lab-no-vox --lab-reference-start \
+  --rtp-gate shadow
+```
+
+Drei Starts prüfen. Je Spur müssen compared und admitted_buffer_events
+positiv sein, mismatches und native_fault null. Bei Abweichung abbrechen.
+Dann jeweils fünfmal python und native abwechselnd mit sonst gleichen Optionen
+testen, anschließend 60 Sekunden. Bild und Ton durchgehend am Telefon prüfen.
+Zeit bis zum ersten Bild, Aussetzer, Rückstau und Abbruchgrund je Lauf erfassen.
+Für getrennte Messreihen --trace-native-push bzw. --trace-cpu-threads ergänzen.
+CPU-Zeit je Sekunde und p95 der Push-Dauer bei gleicher Bildrate vergleichen.
+Keine Fragmentdiagnose, Transportprofilierung oder feste Affinität in den C-Modi.
+Widerruf und Verbindungsabbruch separat prüfen. Keine neuen Freigaben nach Sperre.
+
+Softwarestand c286b17 bestand Python- und WebRTC-Labor-CI einschließlich
+synthetischer GStreamer-Pads. Zielhardware, reale WebRTC-Verbindung und
+Leistungsgewinn sind offen.
