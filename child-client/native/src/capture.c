@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #define _POSIX_C_SOURCE 200809L
+#ifdef BC_AV_TRACE
+#include "av_trace.h"
+#endif
 #include "babycam_audio.h"
 #include <alsa/asoundlib.h>
 #include <errno.h>
@@ -93,6 +96,9 @@ int bc_audio_read(void *handle, unsigned channel, uint64_t capacity, BcPcm *pcm)
         received - status > capacity * SECOND / 48000 + 100000000) return -ERANGE;
     pcm->received = received;
     pcm->capture = status - offset;
+#ifdef BC_AV_TRACE
+    bc_av_pcm(pcm->capture, received, avail);
+#endif
     for (unsigned i = 0; i < BC_FRAMES; i++) pcm->mono[i] = stereo[i][channel];
     return 0;
 }

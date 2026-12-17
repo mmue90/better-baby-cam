@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 umask 077
 if [[ $# -lt 3 || "$1" != --confirm-real-media || $EUID -eq 0 ]]; then
-    echo "Aufruf als Laborbenutzer: bash test_android_runtime.sh --confirm-real-media CONFIG PHONE_IPV4 [--seconds 15|60] [--interface wlan0] [--media-config YAML] [--profile-transport] [--lab-no-motion] [--lab-no-vox] [--lab-reference-start] [--trace-fragments] [--trace-native-push] [--rtp-gate python|shadow|native] [--native-audio] [--trace-cpu-threads] [--cpu-interval-ms 40..1000] [--worker-affinity ROLLE=CPU,...]" >&2
+    echo "Aufruf als Laborbenutzer: bash test_android_runtime.sh --confirm-real-media CONFIG PHONE_IPV4 [--seconds 15|60] [--interface wlan0] [--media-config YAML] [--profile-transport] [--lab-no-motion] [--lab-no-vox] [--lab-reference-start] [--trace-fragments] [--trace-native-push] [--rtp-gate python|shadow|native] [--native-audio] [--trace-av] [--trace-cpu-threads] [--cpu-interval-ms 40..1000] [--worker-affinity ROLLE=CPU,...]" >&2
     exit 2
 fi
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,7 +18,7 @@ profile_args=()
 gate=python
 audio=OFF
 while [[ $# -gt 0 ]]; do
-    if [[ "$1" == --native-audio || "$1" == --trace-native-push || "$1" == --profile-transport || "$1" == --lab-no-motion || "$1" == --lab-no-vox || "$1" == --trace-fragments || "$1" == --trace-cpu-threads || "$1" == --lab-reference-start ]]; then
+    if [[ "$1" == --trace-av || "$1" == --native-audio || "$1" == --trace-native-push || "$1" == --profile-transport || "$1" == --lab-no-motion || "$1" == --lab-no-vox || "$1" == --trace-fragments || "$1" == --trace-cpu-threads || "$1" == --lab-reference-start ]]; then
         if [[ -v 'seen[$1]' ]]; then echo "Doppelte Testoption." >&2; exit 2; fi
         seen["$1"]=1
         if [[ "$1" == --native-audio ]]; then audio=ON; fi

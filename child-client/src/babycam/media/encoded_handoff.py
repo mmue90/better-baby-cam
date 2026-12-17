@@ -36,6 +36,7 @@ class EncodedUnit:
     keyframe: bool = False
     clock_low_ns: int | None = None
     clock_high_ns: int | None = None
+    sensor_ns: int | None = None
 
 
 @dataclass(frozen=True)

@@ -51,6 +51,7 @@ def video_unit(frame, sequence):
         frame.keyframe,
         low,
         high,
+        frame.sensor_timestamp_ns,
     )
 
 

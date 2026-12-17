@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "av_trace.h"
 #include "babycam_audio.h"
 #include "babycam_rtp_gate.h"
 #include <gst/app/gstappsrc.h>
@@ -45,6 +46,7 @@ int bc_opus_push(void *src, void *bus, const BcPcm *pcm, uint64_t origin, uint64
     if (*level >= 2) return -6;
     uint64_t pts = pcm->index / BC_FRAMES * BC_FRAME_NS;
     if (pts < origin) return -1;
+    bc_av_opus(pcm->capture, pcm->received, pts - origin);
     return submit(src, pcm->mono, sizeof(pcm->mono), pts - origin, FALSE);
 }
 
