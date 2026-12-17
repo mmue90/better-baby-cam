@@ -22,7 +22,7 @@ from babycam.media.webrtc_lab import LabError
 
 U = ct.c_uint64
 P = ct.c_void_p
-I = ct.c_int
+Result = ct.c_int
 
 
 class Frame(ct.Structure):
@@ -67,15 +67,15 @@ class NativeAudio:
             ("pcm_new", P, U, U),
             ("pcm_free", None, P),
             ("pcm_close", None, P),
-            ("pcm_offer", I, P, U, U, frame),
-            ("pcm_take", I, P, frame, U),
+            ("pcm_offer", Result, P, U, U, frame),
+            ("pcm_take", Result, P, frame, U),
             ("pcm_stat", U, P, ct.c_uint),
-            ("audio_open", I, ct.c_char_p, U, ct.POINTER(P)),
-            ("audio_close", I, P),
-            ("audio_read", I, P, ct.c_uint, U, frame),
-            ("opus_push", I, P, P, frame, U, ct.POINTER(U)),
-            ("opus_pull", I, P, P, ct.POINTER(Packet), U),
-            ("audio_submit", I, P, ct.c_char_p, U, U),
+            ("audio_open", Result, ct.c_char_p, U, ct.POINTER(P)),
+            ("audio_close", Result, P),
+            ("audio_read", Result, P, ct.c_uint, U, frame),
+            ("opus_push", Result, P, P, frame, U, ct.POINTER(U)),
+            ("opus_pull", Result, P, P, ct.POINTER(Packet), U),
+            ("audio_submit", Result, P, ct.c_char_p, U, U),
         ):
             fn = getattr(lib, "bc_" + name)
             fn.argtypes = args
@@ -92,6 +92,8 @@ class NativeAudio:
         return NativeQueue(self.lib, token)
 
     def submit(self, src, data, pts):
+        if type(data) is not bytes or not 0 <= pts < 2**63:
+            raise LabError("RUNTIME_APPSRC_PUSH")
         rc = self.lib.bc_audio_submit(pointer(src), data, len(data), pts)
         if rc < 0:
             raise LabError("RUNTIME_APPSRC_PUSH")

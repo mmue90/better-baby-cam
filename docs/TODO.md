@@ -280,3 +280,5 @@ T36/T39/T44 (10.12.2026): Alpha 5 veröffentlicht, vollständige Emulator-Update
 - [ ] N1.2 auf Zielhardware prüfen. Nach Einordnung der Kapazitätssperren den nativen Laborlauf mit unveränderten Grenzen vergleichen.
 
 - [ ] N3.1 mit fünf nativen C1-Läufen prüfen, insbesondere STOP bei paralleler Audio- und Videoübergabe. Danach 60-s-Test.
+
+- [ ] N4 mit INMP441 und Android prüfen, A/B-Vergleich, VOX, XRUN, Widerruf und STOP gemäß CHILD_WEBRTC_D10C_PERFORMANCE.md. ICE-Paarprüfung separat offen.

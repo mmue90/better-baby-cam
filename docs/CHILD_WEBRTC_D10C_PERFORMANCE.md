@@ -408,3 +408,32 @@ Worker-Aufräumens. Dieser kann vor Rückkehr der Gate-Sperre liegen.
 rtp.native_closed_ns ist der erste native Widerruf. STOPPED beschreibt
 allein den Abschluss des Worker-Stopps. Bei Fehlern vor dem 60-s-Test
 zuerst deren Ursache klären.
+
+### N4 – A/B-Test auf dem Pi Zero 2 W
+
+Im bisherigen Labor ohne Kind aus child-client ausführen. Für den neuen
+Build zusätzlich libasound2-dev und libgstreamer-plugins-base1.0-dev
+installieren. Das Testskript baut temporär mit BC_AUDIO=ON und führt
+CTest aus. Für den Pi die Versionen mit pkg-config --modversion alsa
+gstreamer-app-1.0 dokumentieren.
+
+```bash
+bash scripts/test_android_runtime.sh --confirm-real-media \
+  "$HOME/babycam-a3b/server-1/config.json" "$PHONE_IP" \
+  --seconds 15 --lab-no-motion --lab-no-vox --lab-reference-start \
+  --rtp-gate native --native-audio
+```
+
+1. Drei 15-s-Starts plus STOP prüfen. v5_native_audio enabled=true,
+   native_audio=true im Ergebnis und in opus_diagnostics prüfen.
+   Beide Medien müssen ankommen. Mikrofon mit Testton unabhängig prüfen.
+   Kein PCM-Überlauf, kein XRUN, native_fault=0, workers_joined und done wahr,
+   Exit 0 sowie keine Android-Frischefehler. Bei Fehler zuerst beide Logs prüfen.
+2. Je drei 60-s-Läufe abwechselnd mit und ohne --native-audio.
+   Referenz ist das native RTP-Gate mit bisherigem Audio. CPU-Zeit pro
+   Sekunde, PCM-Peak, Push-Abstände, Paketabstände, Verluste, Temperatur
+   und STOP-Zeiten vergleichen. WLAN und Geräteposition konstant halten.
+3. Getrennt mit --trace-cpu-threads --cpu-interval-ms 200 wiederholen.
+   Anschließend VOX durch Entfernen von --lab-no-vox separat erproben.
+   Widerruf unter Last und erzwungenen Quellfehler im Labor prüfen.
+   Keine Affinitäts- oder Pufferänderung während des Vergleichs.

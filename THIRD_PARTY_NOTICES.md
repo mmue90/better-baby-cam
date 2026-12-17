@@ -68,3 +68,13 @@ und POSIX-Threads des Systems. Keine eingebetteten Fremdquellen.
 Build über CMake, pkg-config und C11-Compiler aus der Distribution.
 Vor Weitergabe konkrete Paketversionen, transitive Bibliotheken und
 Lizenztexte des Zielsystems inventarisieren und prüfen.
+
+### N4 – optionaler C-Audiopfad
+
+Dynamische Einbindung der Systembibliotheken alsa-lib (libasound2-dev,
+LGPL-2.1-or-later, https://www.alsa-project.org/) und GstApp aus
+GStreamer Base (libgstreamer-plugins-base1.0-dev, ab 1.20,
+LGPL-2.1-or-later, https://gstreamer.freedesktop.org/). Keine Fremdquellen
+eingebettet. Vor Weitergabe konkrete Zielpakete, transitive Komponenten,
+Plugin-Lizenzen und LGPL-Hinweise einschließlich Austauschbarkeit prüfen.
+Opus-Encoder und Plugin-Auswahl bleiben gleich.

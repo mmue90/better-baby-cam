@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## D10c – N4 (17.12.2026)
+
+- Optionaler C-Pfad für ALSA, PCM-Queue, GstApp-Opus und WebRTC-Audio im Referenzlabor. Vergleich auf dem Pi und Validierung des echten Mikrofons ausstehend.
+
 ## D10c – N3.1 (17.12.2026)
 
 - Geprüften Android-STOP vor dem Gate-Widerruf markieren, laufende Übergaben abbrechen und Worker-Ende protokollieren. Nachtest auf dem Pi ausstehend.

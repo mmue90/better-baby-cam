@@ -210,3 +210,29 @@ Expliziter --lab-no-motion im authentifizierten Android-Runtime-Vergleich: kein 
 ### D10c – Erweiterte Start-/Fragmentdiagnose (16.12.2026)
 
 --trace-fragments erweitert auf Prime plus 32 Live-AUs (max. 33 Records; ersetzt früheres 8-AU-Limit). Gemeinsamer Trace für Runtime-Besitzer, IPC-Bridge, Audioquelle, Opus, Transport und Gate; einmalige monotone Start-/RTP-/Fehlerzeitmarken, Prozess-CPU-Phasen, je Track erste Kapazitätsblockade und erster endgültiger Kapazitätsfehler mit AU-Ordinal/relativer PTS. Referenz verwendet gleiche Diagnose ohne IPC-spezifische Ereignisse. Keine neuen Medienpuffer, Threads, Start-/Freigabe- oder Wire-Regeln. Hardwareprüfung offen.
+
+### D10c N4 – optionaler C-Audiopfad im Android-Labor
+
+Nur mit --native-audio, --rtp-gate native und --lab-reference-start.
+Der authentifizierte Besitzer wählt vor dem Komponentenstart einmalig die
+Implementierung. Keine zweite Mikrofonöffnung, kein automatisches Umschalten.
+Der kurze synthetische Vorlauf bleibt unverändert.
+
+1. C verwaltet pro Opus-Generation vier PCM-Blöcke mit je 960 Mono-Samples.
+   Eine monotone Condition-Variable weckt den Verbraucher. Ein Überlauf
+   verriegelt die Queue. Schließen verwirft wartende Daten und weckt den Leser.
+2. C öffnet und konfiguriert das ALSA-Gerät im Aufnahmethread, liest
+   Teilblöcke bis 960 Frames, wählt den S32LE-Kanal und berechnet die
+   Aufnahmezeit aus Ringposition und monotonem Zeitstempel. Nach der
+   Python-Gesundheitsprüfung geht der native Block direkt in die C-Queue.
+   VOX erhält bei Bedarf eine eigene unveränderliche Kopie.
+3. Der Opus-Worker behält Start, Freigabeprüfung, Aufrufreihenfolge und
+   Fortschrittskontrolle. C prüft den Bus und übernimmt PCM-Push und
+   Opus-Pull über GstApp inklusive Pufferbesitz, Caps und Zeitgrenzen.
+4. Kodierte Pakete durchlaufen als unveränderliche Bytes die bestehende
+   Python-Prüfung und Ausgangsqueue. Nach der PTS-Registrierung schreibt C
+   den GstBuffer in audio_encoded. Das native RTP-Gate prüft die Freigabe
+   erneut. Die Steuerung, IPC und der Videopfad bleiben unverändert.
+
+Der Pfad verwendet Kopien an den Besitzgrenzen. Es gibt keine Garantie für
+eine geringere CPU-Zeit oder Latenz. Die Messung erfolgt gegen N3.1.

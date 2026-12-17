@@ -158,3 +158,15 @@ N3.1 markiert nur einen geprüften Android-STOP als regulär. Der Besitzer
 signalisiert den Workern den Abbruch und sperrt RTP vor dem Join. Bereits
 laufende appsrc-Aufrufe können zurückkehren. Die Pipeline darf erst nach
 Worker-Ende abgebaut werden. Vorliegende Fehler bleiben meldepflichtig.
+
+### N4 – lokale Audioverarbeitung
+
+Nur explizit nach dem authentifizierten Referenzstart im Android-Labor.
+Die native Bibliothek läuft mit den Rechten des Laborbenutzers. ALSA bleibt
+auf validierte hw-Geräte beschränkt. Keine automatische XRUN-Recovery,
+kein Schreiben von Medien auf Datenträger, keine neuen Netzwerkpfade.
+Jede PCM-Queue gehört genau einer Quell- und Opus-Generation. Bei Widerruf
+bleiben die Prüfungen im Supervisor, bei der kodierten Ausgabe und am
+RTP-Pad wirksam. Die Quelle überschreibt die Mono-Ansicht beim nächsten
+Lesen. Nur die synchrone Gesundheitsprüfung darf die Ansicht verwenden.
+Auf dem Pi sind Aufnahmefehler, Generationstausch und STOP unter Last zu testen.
