@@ -93,7 +93,10 @@ int bc_queue(U k,U earliest) {
 }
 int bc_register(U k,U pts,U epoch,U source,U generation,U earliest) {
     ENTER;
-    if(k>1 || closed || !floor_ns || pts<floor_ns || pts>INT64_MAX ||
+    // Eine bereits gesperrte Sitzung nimmt keine weitere PTS an.
+    // Den ursprünglichen Sperrgrund dabei unverändert lassen.
+    if(closed) RETURN(0);
+    if(k>1 || !floor_ns || pts<floor_ns || pts>INT64_MAX ||
        !epoch || !source || !generation || (session_epoch && session_epoch!=epoch))
         RETURN(fail(7));
     Track *t=&tracks[k];

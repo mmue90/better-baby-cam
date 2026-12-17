@@ -85,6 +85,10 @@ def compare_age(c_now, py_now, c_origin, py_origin, limit):
     return result
 
 
+class RegistrationClosed(LabError):
+    """Die Sitzung wurde vor der nativen Registrierung geschlossen."""
+
+
 class NativeGate(RealRtpGate):
     def __init__(self, owner, live_check):
         super().__init__(live_check=live_check)
@@ -118,6 +122,8 @@ class NativeGate(RealRtpGate):
     def register(self, kind, pts, token, earliest):
         epoch, generation = token
         if not self.lib.bc_register(KINDS.index(kind), pts, epoch, *generation, earliest):
+            if self.lib.bc_stat(0, 6) and not self.lib.bc_stat(0, 7):
+                raise RegistrationClosed("RUNTIME_NATIVE_CLOSED")
             raise LabError("RUNTIME_NATIVE_REGISTER")
 
     def capacity_close(self, kind):

@@ -5,6 +5,7 @@ from threading import Event, Lock, Thread
 from time import monotonic, monotonic_ns
 
 from babycam.media.lab_affinity import bind_worker
+from babycam.media.native.bindings import RegistrationClosed
 from babycam.media.real_backpressure import MAX_RETRY_AGE_NS, WAIT_NS
 from babycam.media.real_media_profile import sps_profile
 from babycam.media.real_media_sources import pipeline_running_time
@@ -207,6 +208,10 @@ class RuntimeWebRtcOutput:
         self.pump_gap_max_ns = 0
         self.first_push = {kind: Event() for kind in LIMITS}
         self.worker_stop = Event()
+        self.stop_requested_ns = None
+        self.stop_gate_closed_ns = None
+        self.stop_joined_ns = None
+        self.worker_exit_ns = dict.fromkeys(LIMITS)
         self.workers = {}
         self.worker_lock = Lock()
         self.worker_errors = dict.fromkeys(LIMITS)
@@ -245,12 +250,30 @@ class RuntimeWebRtcOutput:
             self.close()
             raise LabError("RUNTIME_WEBRTC_LEASE")
 
+    def request_stop(self):
+        """Nur der Sitzungsbesitzer meldet den geprüften Android-STOP."""
+        if self.stop_requested_ns is not None:
+            return
+        self.stop_requested_ns = monotonic_ns()
+        self.worker_stop.set()
+        self.gate.clear()
+        self.stop_gate_closed_ns = monotonic_ns()
+        self.output.wake_waiters()
+
     def _active(self, kind, token, unit):
-        return (
+        if self.stop_requested_ns is not None:
+            return False
+        active = (
             not self.worker_stop.is_set()
             and self.gate.is_set()
             and self.output.current(self.session, kind, token, unit)
         )
+        # STOP kann während der Prüfung das Gate oder die Sitzung schließen.
+        if self.stop_requested_ns is not None:
+            return False
+        if not active:
+            self._discard(kind, token, "runtime_appsrc_stale")
+        return active
 
     def _discard(self, kind, token, reason):
         self.output.fail(self.session, kind, *token, reason)
@@ -259,7 +282,6 @@ class RuntimeWebRtcOutput:
 
     def _push(self, kind, token, unit):
         if not self._active(kind, token, unit):
-            self._discard(kind, token, "runtime_appsrc_stale")
             return
         previous = self.last[kind]
         if kind == "video" and (previous is None or previous[0] != token or unit.keyframe):
@@ -283,6 +305,8 @@ class RuntimeWebRtcOutput:
         metrics["appsrc_peak_items"] = max(metrics["appsrc_peak_items"], items)
         metrics["appsrc_peak_bytes"] = max(metrics["appsrc_peak_bytes"], size)
         max_items, max_bytes = LIMITS[kind]
+        if self.stop_requested_ns is not None:
+            return
         full = items >= max_items or size + len(unit.data) > max_bytes
         started = self.wait_started[kind]
         if full and started is None:
@@ -332,7 +356,6 @@ class RuntimeWebRtcOutput:
                 # Kein sleep und kein Warten auf die andere Medienart.
                 return False
         if not self._active(kind, token, unit):
-            self._discard(kind, token, "runtime_appsrc_stale")
             return
         gst = self.peer.gst
         buffer = gst.Buffer.new_allocate(None, len(unit.data), None)
@@ -343,10 +366,14 @@ class RuntimeWebRtcOutput:
         if kind == "video" and not unit.keyframe:
             buffer.set_flags(gst.BufferFlags.DELTA_UNIT)
         if not self._active(kind, token, unit):
-            self._discard(kind, token, "runtime_appsrc_stale")
             return
         # Registrierung vor push-buffer, da die RTP-Probe asynchron laufen kann.
-        self.authorization.register(kind, pts, token, earliest)
+        try:
+            self.authorization.register(kind, pts, token, earliest)
+        except RegistrationClosed:
+            if self.stop_requested_ns is None:
+                raise
+            return
         if self.authorization.profile is not None:
             self.authorization.profile.submit(kind, pts)
         if self.gate.fragments is not None:
@@ -356,6 +383,8 @@ class RuntimeWebRtcOutput:
                 )
             else:
                 self.gate.fragments.mark("first_audio_submit")
+        if self.worker_stop.is_set():
+            return
         before = monotonic_ns()
         if src.emit("push-buffer", buffer) != gst.FlowReturn.OK:
             raise LabError("RUNTIME_APPSRC_PUSH")
@@ -431,7 +460,8 @@ class RuntimeWebRtcOutput:
                         elif not self.worker_stop.is_set() and not self.output.session_active(
                             self.session
                         ):
-                            raise LabError("RUNTIME_TRANSPORT_LEASE")
+                            if self.stop_requested_ns is None:
+                                raise LabError("RUNTIME_TRANSPORT_LEASE")
                     self._snapshot_track(kind)
         except BaseException:
             # Keine fremden nativen Fehlertexte/Medien ins Log übernehmen.
@@ -441,6 +471,7 @@ class RuntimeWebRtcOutput:
             self.gate.clear()
             self.output.wake_waiters()
         finally:
+            self.worker_exit_ns[kind] = monotonic_ns()
             self.pending[kind] = self.wait_started[kind] = None
             self._snapshot_track(kind)
 
@@ -542,11 +573,21 @@ class RuntimeWebRtcOutput:
                 worker.join(timeout=max(0, deadline - monotonic()))
         if any(worker.is_alive() for worker in self.workers.values()):
             raise LabError("RUNTIME_TRANSPORT_JOIN_TIMEOUT")
+        if self.stop_requested_ns is not None and self.stop_joined_ns is None:
+            self.stop_joined_ns = monotonic_ns()
         self.workers_joined = len(self.workers) == len(LIMITS) and all(
             worker.ident is not None for worker in self.workers.values()
         )
         self.pending = dict.fromkeys(LIMITS)
         self.wait_started = dict.fromkeys(LIMITS)
+
+    @property
+    def shutdown_state(self):
+        if self.stop_joined_ns is not None:
+            return "STOPPED"
+        if self.stop_requested_ns is not None:
+            return "STOPPING"
+        return "ABORTED" if self.worker_stop.is_set() else "RUNNING"
 
     def report(self):
         if self.threaded:
@@ -572,6 +613,13 @@ class RuntimeWebRtcOutput:
             "worker_errors": errors,
             "worker_gap_max_ns": gaps,
             "workers_joined": self.workers_joined,
+            "shutdown": {
+                "state": self.shutdown_state,
+                "requested_ns": self.stop_requested_ns,
+                "gate_closed_ns": self.stop_gate_closed_ns,
+                "worker_exit_ns": self.worker_exit_ns.copy(),
+                "joined_ns": self.stop_joined_ns,
+            },
             "pump_gap_max_ns": self.pump_gap_max_ns,
             "python_rtp_metrics_available": getattr(self.gate, "shadow", True),
             "rtp_first_rejection": self.authorization.report(),

@@ -381,3 +381,30 @@ oder einer unerwarteten Freigabe den nativen Versuch zurückstellen.
 Nach erfolgreicher Einordnung im Labor mit --rtp-gate native wiederholen,
 zunächst 15 Sekunden ohne Affinität. Vier Video-AUs und Fristen unverändert
 lassen. Empfang, Abbruchgrund und Rückstau anhand beider Logs prüfen.
+
+### N3.1 – C1, kontrollierter Android-STOP
+
+B3 erreichte dreimal die volle Übertragungsdauer ohne Kapazitätsstau.
+Zweimal trat bei empfangenem STOP runtime_appsrc_stale auf, einmal bei
+Video und einmal bei Audio. Eine Überschneidung mit STOP ist plausibel.
+
+Aus child-client fünf einzelne Laborläufe ohne Kind und ohne feste Affinität
+mit der bisherigen Android-Konfiguration durchführen.
+
+```bash
+bash scripts/test_android_runtime.sh --confirm-real-media \
+  "$HOME/babycam-a3b/server-1/config.json" "$PHONE_IP" \
+  --seconds 15 --lab-no-motion --lab-no-vox --lab-reference-start \
+  --rtp-gate native
+```
+
+Je Lauf beide Logs prüfen. Erwartet werden 15 s ohne Frischefehler,
+stop_received, workers_joined und done wahr, shutdown.state STOPPED,
+keine Medien- oder Workerfehler, native_fault 0 und Exitcode 0.
+shutdown dokumentiert monotone Nanosekunden vom bestätigten STOP
+(requested_ns) über die Rückkehr der Gate-Sperre (gate_closed_ns)
+bis zum Join (joined_ns). worker_exit_ns nennt je Spur den Beginn des
+Worker-Aufräumens. Dieser kann vor Rückkehr der Gate-Sperre liegen.
+rtp.native_closed_ns ist der erste native Widerruf. STOPPED beschreibt
+allein den Abschluss des Worker-Stopps. Bei Fehlern vor dem 60-s-Test
+zuerst deren Ursache klären.

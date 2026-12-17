@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## D10c – N3.1 (17.12.2026)
+
+- Geprüften Android-STOP vor dem Gate-Widerruf markieren, laufende Übergaben abbrechen und Worker-Ende protokollieren. Nachtest auf dem Pi ausstehend.
+
 ## D10c – N1.2 (17.12.2026)
 
 - Kapazitätssperren zeitlich vom Shadow-Vergleich trennen. Gate-Version und ersten Widerruf erfassen. Paralleltests und synthetischer Pad-Test ergänzt. Pi-Lauf ausstehend.

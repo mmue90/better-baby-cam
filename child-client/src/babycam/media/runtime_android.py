@@ -334,7 +334,7 @@ class RuntimeAndroidSession:
             if monotonic() >= self.deadline or not peer.connected():
                 raise LabError("RUNTIME_ANDROID_SESSION_LOST")
             if command == "stop":
-                self.gate.clear()
+                self.adapter.request_stop()
                 self.stopped = True
                 return
             if command != "alive":

@@ -153,3 +153,8 @@ N1.2 unterscheidet im Shadow-Bericht eine nachgewiesene Kapazitätssperre
 zwischen den Prüfungen von Fehler 16. Beide Fälle verwerfen die Gruppe.
 Der erste Widerruf ist endgültig, auch bei zwei positiven Einzelentscheidungen
 mit Sperre vor dem Vergleich. Die Diagnose öffnet keine Sitzung erneut.
+
+N3.1 markiert nur einen geprüften Android-STOP als regulär. Der Besitzer
+signalisiert den Workern den Abbruch und sperrt RTP vor dem Join. Bereits
+laufende appsrc-Aufrufe können zurückkehren. Die Pipeline darf erst nach
+Worker-Ende abgebaut werden. Vorliegende Fehler bleiben meldepflichtig.

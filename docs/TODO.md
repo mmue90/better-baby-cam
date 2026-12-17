@@ -278,3 +278,5 @@ T36/T39/T44 (10.12.2026): Alpha 5 veröffentlicht, vollständige Emulator-Update
 - [ ] D10c N1.1 auf dem Pi wiederholen und Fehler 16 nach Zeitversatz, PTS-Zuordnung und Freigabezustand unterscheiden.
 
 - [ ] N1.2 auf Zielhardware prüfen. Nach Einordnung der Kapazitätssperren den nativen Laborlauf mit unveränderten Grenzen vergleichen.
+
+- [ ] N3.1 mit fünf nativen C1-Läufen prüfen, insbesondere STOP bei paralleler Audio- und Videoübergabe. Danach 60-s-Test.

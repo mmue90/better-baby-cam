@@ -72,6 +72,8 @@ int main(int argc,char **argv) {
     else if(CASE(valid)){
         assert(result && bc_check(0,p,1));
         bc_close();
+        assert(!bc_register(0,2,1,1,1,now));
+        assert(!bc_stat(0,7));
         assert(!bc_check(0,p,1));
     } else assert(!result && bc_stat(0,7));
     return 0;
