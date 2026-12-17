@@ -170,3 +170,29 @@ def test_link_error_and_duplicate_track_are_reported():
     peer.pad_added(None, pad)
     peer.pad_added(None, pad)
     assert peer.callback_error == "link_audio: Doppelter RTP-Track"
+
+
+def test_rtp_receiver_configures_both_recvonly_transceivers():
+    peer = fake_receiver()
+    peer.rtp_only = True
+    peer.rtc = SimpleNamespace(WebRTCRTPTransceiverDirection=SimpleNamespace(RECVONLY=2))
+    peer.peer = Mock()
+    first, second = Mock(), Mock()
+    peer.peer.emit.side_effect = [first, second]
+    preferences = ("video-caps", "audio-caps")
+    peer.configure_rtp_receiver(preferences)
+    calls = peer.peer.emit.call_args_list
+    assert [call.args[:2] for call in calls] == [("add-transceiver", 2)] * 2
+    assert [call.args[2].value for call in calls] == list(preferences)
+    first.set_property.assert_called_once_with("codec-preferences", calls[0].args[2])
+    second.set_property.assert_called_once_with("codec-preferences", calls[1].args[2])
+
+
+def test_rtp_receiver_rejects_missing_transceiver():
+    peer = fake_receiver()
+    peer.rtp_only = True
+    peer.rtc = SimpleNamespace(WebRTCRTPTransceiverDirection=SimpleNamespace(RECVONLY=2))
+    peer.peer = Mock()
+    peer.peer.emit.return_value = None
+    with pytest.raises(LabError, match="RUNTIME_RECEIVER_TRANSCEIVER"):
+        peer.configure_rtp_receiver(("video-caps", "audio-caps"))

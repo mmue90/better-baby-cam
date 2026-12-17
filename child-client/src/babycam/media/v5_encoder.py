@@ -5,9 +5,10 @@ from babycam.media.video_components import EncoderSlot
 
 
 class V5EncoderSlot(EncoderSlot):
-    def __init__(self, source, factory, clock, bridge):
+    def __init__(self, source, factory, clock, bridge, *, output=None):
         super().__init__(source, factory, clock)
         self._bridge = bridge
+        self._output = output
         self._generation = 1
         self._epoch = None
         self._retry_reserved = False
@@ -70,7 +71,15 @@ class V5EncoderSlot(EncoderSlot):
             if self._retry_reserved:
                 self._retries += 1
                 self._retry_reserved = False
-            self._launch(permitted=lambda: self._permitted(epoch, token))
+            callbacks = {}
+            if self._output is not None:
+                callbacks = {
+                    "on_frame": lambda frame, seq: self._output.publish_video(
+                        epoch, token, frame, seq
+                    ),
+                    "on_retire": lambda: self._output.retire("video", epoch, token),
+                }
+            self._launch(permitted=lambda: self._permitted(epoch, token), **callbacks)
             # Ein nativer Start kann länger dauern als eine gültige Lease.
             if self._session is not None and not self._permitted(epoch, token):
                 if self._stop_session():

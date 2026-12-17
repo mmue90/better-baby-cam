@@ -2,6 +2,9 @@
 
 from threading import Lock
 
+from babycam.media.lab_affinity import bind_worker
+from babycam.media.rtp_fragment_trace import install_fragment_sink
+from babycam.media.runtime_transport_profile import span, timed_lock
 from babycam.media.webrtc_lab import LabError
 
 PAYLOAD = {"video": 96, "audio": 97}
@@ -12,7 +15,10 @@ PRIME_PTS_NS = 0
 class RealRtpGate:
     """Einmaliger Gate vor webrtcbin; keine Freigabe durch den CAPS-Vorlauf."""
 
-    def __init__(self):
+    def __init__(self, *, live_check=None):
+        self.fragments = None
+        self._live_check = live_check
+        self._live_discarded = dict.fromkeys(PAYLOAD, 0)
         self._lock = Lock()
         self._closed = False
         self._fault = None
@@ -50,6 +56,8 @@ class RealRtpGate:
             ):
                 raise LabError("REAL_RTP_GATE_OPEN")
             self._floor = floor_ns
+        if self.fragments is not None:
+            self.fragments.mark("gate_open")
 
     def is_set(self):
         with self._lock:
@@ -59,11 +67,13 @@ class RealRtpGate:
         # Widerruf ist endgültig; bereits zugelassene native Daten nicht rückholbar.
         with self._lock:
             self._closed = True
+        if self.fragments is not None:
+            self.fragments.revoke()
 
     def admit(self, kind, packets):
         # Ein Buffer-List-Ereignis vollständig prüfen, bevor es freigegeben wird.
         # Nur PTS und die ersten 12 RTP-Headerbytes, keine Payload behalten.
-        with self._lock:
+        with timed_lock(self._lock, "gate_lock"):
             if self._closed:
                 return False
             if kind not in PAYLOAD or not 1 <= len(packets) <= MAX_GROUP:
@@ -93,6 +103,12 @@ class RealRtpGate:
                 # Auch nach READY niemals Vorlauf- oder gemischte alte Listen zulassen.
                 self._fail_locked("REAL_RTP_GATE_OLD_PTS")
                 return False
+            # Optionaler Runtime-Vertrag: alle PTS der Liste vor Ausgabe prüfen.
+            if self._live_check is not None and not self._live_check(
+                kind, tuple(pts for pts, _ in packets)
+            ):
+                self._live_discarded[kind] += len(packets)
+                return False
             self._admitted[kind] += 1
             return True
 
@@ -102,12 +118,13 @@ class RealRtpGate:
                 "prime_packets_discarded": dict(self._discarded),
                 "prime_complete": dict(self._primed),
                 "admitted_buffer_events": dict(self._admitted),
+                "live_packets_discarded": dict(self._live_discarded),
                 "fault": self._fault,
                 "closed": self._closed,
             }
 
 
-def install_rtp_gate(peer, gate, probes):
+def install_rtp_gate(peer, gate, probes, *, profile=None):
     # Source-Pad-Datenproben laufen vor den Proben des nachfolgenden Sink-Pads.
     # Der interne WebRTC-Verbindungsaufbau darf die Vorlauf-Verwerfung nicht
     # blockieren. CAPS-/Segment-Events bleiben von dieser Probe unberührt.
@@ -121,6 +138,7 @@ def install_rtp_gate(peer, gate, probes):
 
         def guard(_pad, info, media=kind):
             try:
+                bind_worker(media + "-rtp")
                 if info.type & gst.PadProbeType.BUFFER_LIST:
                     buffers = info.get_buffer_list()
                     if not 1 <= buffers.length() <= MAX_GROUP:
@@ -132,16 +150,40 @@ def install_rtp_gate(peer, gate, probes):
                 else:
                     buffer = info.get_buffer()
                     packets = [(int(buffer.pts), buffer.extract_dup(0, 12))]
-                if gate.admit(media, packets):
+                if profile is not None:
+                    profile.mark(media, "rtp_entry", [pts for pts, _ in packets])
+                trace = gate.fragments if media == "video" else None
+                if trace is not None:
+                    trace.observe("gate_entry", packets)
+                with span("gate_admit"):
+                    admitted = gate.admit(media, packets)
+                if trace is not None:
+                    trace.observe("gate_admit" if admitted else "gate_drop", packets)
+                if admitted:
+                    if gate.fragments is not None:
+                        gate.fragments.mark("first_" + media + "_rtp")
+                    if profile is not None:
+                        profile.mark(media, "rtp_admit", [pts for pts, _ in packets])
                     return gst.PadProbeReturn.OK
             except Exception:
                 gate.fail()
             return gst.PadProbeReturn.DROP
 
-        probe_id = pad.add_probe(gst.PadProbeType.BUFFER | gst.PadProbeType.BUFFER_LIST, guard)
+        def measured_guard(_pad, info, media=kind, original=guard):
+            try:
+                with profile.callback(media):
+                    return original(_pad, info)
+            except Exception:
+                gate.fail()
+                return gst.PadProbeReturn.DROP
+
+        callback = guard if profile is None else measured_guard
+        probe_id = pad.add_probe(gst.PadProbeType.BUFFER | gst.PadProbeType.BUFFER_LIST, callback)
         if not probe_id:
             raise LabError("REAL_RTP_GATE")
         probes.append((pad, probe_id))
+        if kind == "video" and gate.fragments is not None:
+            install_fragment_sink(peer, gate, sink, probes, gate.fragments)
 
 
 def prime_diagnostics(peer, gate):

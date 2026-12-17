@@ -154,11 +154,15 @@ class MotionWorker:
 class EncoderSession:
     """Ein H.264-Zyklus; native Operationen im Besitzerthread, Drain separat."""
 
-    def __init__(self, camera, token, factory, *, permitted=lambda: True):
+    def __init__(
+        self, camera, token, factory, *, permitted=lambda: True, on_frame=None, on_retire=None
+    ):
         self.token = token
         self.health = ComponentHealth(token, startup_timeout=1.0, max_gap=1.0)
         self._encoder = factory(camera)
         self._permitted = permitted
+        self._on_frame = on_frame
+        self._on_retire = on_retire
         self._stop = Event()
         self._thread = None
         self._attempted = False
@@ -183,6 +187,7 @@ class EncoderSession:
 
     def _run(self):
         previous = None
+        sequence = 0
         try:
             while not self._stop.is_set() and self._permitted():
                 try:
@@ -211,12 +216,17 @@ class EncoderSession:
                 previous = pts
                 if not self.health.observe(self.token, monotonic(), initialized=True):
                     break
-                # Nur Fortschritt auswerten, H.264-Nutzdaten sofort verwerfen.
+                if self._on_frame is not None and not self._stop.is_set() and self._permitted():
+                    self._on_frame(frame, sequence)
+                sequence += 1
                 del frame
         except Exception:
             if not self._stop.is_set():
                 self.health.fail(self.token, "encoder_output_error")
                 LOG.exception("Encoder-Ausgabe fehlgeschlagen")
+        finally:
+            if self._on_retire is not None:
+                self._on_retire()
 
     def snapshot(self):
         if self._encoder.failed.is_set():
@@ -230,6 +240,8 @@ class EncoderSession:
             return
         self._stop_attempted = True
         self._stop.set()
+        if self._on_retire is not None:
+            self._on_retire()
         if self._thread is not None and self._thread.ident is not None:
             self._thread.join(timeout=1)
             if self._thread.is_alive():
@@ -309,14 +321,19 @@ class EncoderSlot:
         self._generation += 1
         self._launch()
 
-    def _launch(self, *, permitted=lambda: True):
+    def _launch(self, *, permitted=lambda: True, on_frame=None, on_retire=None):
         self._frames = 0
         self.last_snapshot = None
         token = ComponentGeneration(self._source.token.source, self._generation)
         self.cleanup_safe = False
         try:
             self._session = EncoderSession(
-                self._source.camera, token, self._factory, permitted=permitted
+                self._source.camera,
+                token,
+                self._factory,
+                permitted=permitted,
+                on_frame=on_frame,
+                on_retire=on_retire,
             )
             self._session.start()
         except Exception:
@@ -398,7 +415,10 @@ class CameraGeneration:
         encoder_factory,
         clock,
         slot_factory=EncoderSlot,
+        *,
+        motion_enabled=True,
     ):
+        self.motion_enabled = motion_enabled
         self.token = ComponentGeneration(generation, 1)
         self.health = ComponentHealth(
             self.token, startup_timeout=config.startup_timeout, max_gap=config.camera_timeout
@@ -495,7 +515,7 @@ class CameraGeneration:
             self.request_stop()
 
     def poll_children(self, permitted):
-        if self.motion is None:
+        if self.motion_enabled and self.motion is None:
 
             def factory(generation):
                 worker = MotionWorker(self, generation, self._config, self._detector_factory)
@@ -503,7 +523,7 @@ class CameraGeneration:
 
             self.motion = RecoveryPath("motion", factory, clock=self._clock)
             self.motion.start()
-        motion = self.motion.poll()
+        motion = self.motion.poll() if self.motion is not None else None
         self.encoder.poll(permitted and self.health.snapshot().state == "HEALTHY")
         return motion
 
@@ -573,6 +593,7 @@ class VideoComponents:
         encoder_factory=VideoEncoder,
         recovery_clock=monotonic,
         slot_factory=EncoderSlot,
+        motion_enabled=True,
     ):
         self._owner = get_ident()
         self._clock = recovery_clock
@@ -590,6 +611,7 @@ class VideoComponents:
                 encoder_factory,
                 self._clock,
                 slot_factory,
+                motion_enabled=motion_enabled,
             )
             return worker, _RecoveryHealth(worker)
 
@@ -647,7 +669,7 @@ class VideoComponents:
                 # Native Start-/Stoppoperationen können den ersten Snapshot altern lassen.
                 # Erneut echte Worker-Zähler lesen, niemals Fortschritt vortäuschen.
                 source = replace(source, snapshot=self._source.health.snapshot())
-                if motion.snapshot.state == "MONITORING":
+                if motion is not None and motion.snapshot.state == "MONITORING":
                     active, last_event = worker.motion.worker.event()
         else:
             self._grant = None

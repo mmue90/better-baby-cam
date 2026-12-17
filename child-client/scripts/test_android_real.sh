@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 umask 077
 if [[ $# -lt 4 || "$1" != --confirm-real-media || $EUID -eq 0 ]]; then
-    echo "Aufruf als Laborbenutzer: bash test_android_real.sh --confirm-real-media CONFIG PHONE_IPV4 AUDIO_DEVICE [WLAN_INTERFACE] [--seconds 15|60|600|3600] [--buffer-ms 80|160|240]" >&2
+    echo "Aufruf als Laborbenutzer: bash test_android_real.sh --confirm-real-media CONFIG PHONE_IPV4 AUDIO_DEVICE [WLAN_INTERFACE] [--seconds 15|60|600|3600] [--buffer-ms 80|160|240] [--trace-fragments]" >&2
     exit 2
 fi
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -17,7 +17,14 @@ buffer_ms=160
 if [[ $# -gt 0 && "$1" != -* ]]; then iface="$1"; shift; fi
 seen_seconds=0
 seen_buffer=0
+trace_args=()
 while [[ $# -gt 0 ]]; do
+    if [[ "$1" == --trace-fragments ]]; then
+        if (( ${#trace_args[@]} )); then echo "Doppelte Diagnoseoption." >&2; exit 2; fi
+        trace_args=(--trace-fragments)
+        shift
+        continue
+    fi
     if [[ $# -lt 2 ]]; then echo "Fehlender Optionswert." >&2; exit 2; fi
     case "$1" in
         --seconds)
@@ -42,7 +49,7 @@ log="$(mktemp "$HOME/babycam-D10c.XXXXXXXX.log")"
 set +e
 timeout --kill-after=5s "${outer}s" /opt/babycam/venv/bin/python -m lab.real_sender \
     --config "$config" --client-address "$client" --interface "$iface" \
-    --audio-device "$audio" --seconds "$seconds" --buffer-ms "$buffer_ms" --confirm-real-media 2>&1 | tee "$log"
+    --audio-device "$audio" --seconds "$seconds" --buffer-ms "$buffer_ms" --confirm-real-media "${trace_args[@]}" 2>&1 | tee "$log"
 rcs=("${PIPESTATUS[@]}")
 set -e
 rc="${rcs[0]}"

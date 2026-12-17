@@ -57,3 +57,8 @@ get_config/set_config mit Rollenprüfung, erwarteter Konfigurationsrevision, req
 
 
 Klarstellung R01 (08.12.2026): Die Auflösung 1920×1080 im Statusbeispiel ist ein historisches Beispiel, keine feste Protokoll- oder Abnahmevorgabe. Tatsächliche Auflösung und Seitenverhältnis sind zu melden bzw. per SDP auszuhandeln; keine Remote-Konfigurationsoption für Auflösung/Bildausschnitt vorgesehen. Wire-Schema unverändert.
+
+
+### D10c – Android-Runtime-Vergleich (15.12.2026)
+
+Keine Änderung an IPC-v5-Wire-Schema oder D10c-Labor-ALPN babycam-real-media-lab/3. Bestehende offer/answer, ready15/ready60, alive/stop/done. Neue lokale Core-Option --lab-continuous, kein neuer Netzwerk-Grant durch IPC; Labor-Sitzungsbesitzer im Medienprozess nach mTLS und READY. Live-RTP an konkrete IPC-Generation gebunden, 5-s-Runtime-Lease durch Alive, kein DONE ohne bestätigten Peer/Core/Hardware/IPC-Cleanup. Nur kontinuierlicher Einmalvergleich; Status ohne RTP und produktiver Sitzungsvertrag folgen.

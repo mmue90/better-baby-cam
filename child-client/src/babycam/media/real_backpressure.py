@@ -17,7 +17,9 @@ class CapacityError(LabError):
         self.waited_ns = waited_ns
 
 
-def wait_capacity(kind, incoming, limits, capture_ns, sample, active, pause, *, clock=monotonic_ns):
+def wait_capacity(
+    kind, incoming, limits, capture_ns, sample, active, pause, *, clock=monotonic_ns, on_wait=None
+):
     """Erneut abtasten; keine neuen Queues, kein Löschen abhängiger H.264-Frames."""
     start = clock()
     max_items, max_bytes = limits
@@ -31,6 +33,8 @@ def wait_capacity(kind, incoming, limits, capture_ns, sample, active, pause, *, 
         full = items >= max_items or size + incoming > max_bytes
         if not full and (not waited or now < deadline):
             return items, size, now - start if waited else 0
+        if not waited and on_wait is not None:
+            on_wait(items, size, start, now)
         if incoming > max_bytes or now >= deadline:
             raise CapacityError(items, size, now - start)
         waited = True

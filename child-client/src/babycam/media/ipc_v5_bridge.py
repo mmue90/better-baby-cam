@@ -16,6 +16,7 @@ from babycam.common.protocol_v5 import (
     token,
     validate_status,
 )
+from babycam.media.runtime_transport_profile import span, timed_lock
 
 
 class ComponentBridge:
@@ -23,6 +24,7 @@ class ComponentBridge:
 
     def __init__(self, clock=monotonic):
         self._clock = clock
+        self.fragment_trace = None
         self._lock = Lock()
         self._epoch = 0
         self._connected = False
@@ -164,6 +166,8 @@ class ComponentBridge:
                 ):
                     self._granted[channel] = self._spent[channel] = value
                     self._acked[channel] = None
+                    if self.fragment_trace is not None:
+                        self.fragment_trace.mark(channel + "_grant")
                 else:
                     self._revoke(channel)
             self._expires = now + TIMEOUT
@@ -182,8 +186,9 @@ class ComponentBridge:
         if channel not in CHANNELS:
             raise ValueError("Unbekannter Medienkanal")
         # Auch eine zwischen zwei Polls erteilte und widerrufene Freigabe verbraucht den Token.
-        with self._lock:
-            self._prune(self._clock())
+        with timed_lock(self._lock, "bridge_authorization_lock"):
+            with span("bridge_prune"):
+                self._prune(self._clock())
             return self._epoch, self._granted[channel], self._spent[channel]
 
     def video_authorization(self):

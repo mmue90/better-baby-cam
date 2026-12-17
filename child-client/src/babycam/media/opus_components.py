@@ -3,9 +3,10 @@
 import json
 import logging
 from threading import Event, Thread
-from time import monotonic
+from time import monotonic, monotonic_ns
 
 from babycam.media.component_health import ComponentGeneration, ComponentHealth
+from babycam.media.encoded_handoff import MAX_AGE_NS
 from babycam.media.gst_opus import FRAME_NS, GstOpusPipeline, OpusPipelineError
 from babycam.media.pcm_handoff import PcmHandoff
 from babycam.media.recovery import BACKOFF, CLEANUP_TIMEOUT, STABLE_SECONDS
@@ -14,13 +15,18 @@ LOG = logging.getLogger(__name__)
 
 
 class OpusWorker:
-    def __init__(self, source, token, factory, permitted):
+    def __init__(self, source, token, factory, permitted, *, output=None, epoch=None):
         self.source = source
         self.token = token
         self.handoff = PcmHandoff(token)
         self.health = ComponentHealth(token, startup_timeout=1.0, max_gap=1.0)
         self.factory = factory
         self.permitted = permitted
+        self.output = output
+        self.epoch = epoch
+        self.generation = (token.source, token.component)
+        if output is not None and (type(epoch) is not int or epoch < 1):
+            raise ValueError("IPC-Epoch für kodierte Ausgabe erforderlich")
         self.stop = Event()
         self.cleanup_safe = Event()
         self.thread = Thread(target=self._run, name="babycam-opus", daemon=True)
@@ -32,8 +38,13 @@ class OpusWorker:
     def finished(self):
         return not self.thread.is_alive()
 
+    def _retire_output(self):
+        if self.output is not None:
+            self.output.retire("audio", self.epoch, self.generation)
+
     def request_stop(self):
         self.stop.set()
+        self._retire_output()
         self.source.detach(self.handoff)
 
     def allowed(self):
@@ -46,6 +57,8 @@ class OpusWorker:
     def _run(self):
         pipeline = None
         previous = None
+        sequence = 0
+        first_capture_ns = first_pcm_origin = last_pcm_received = None
         stage = "authorization"
         reason = None
         details = {}
@@ -74,8 +87,13 @@ class OpusWorker:
             pipeline = self.factory()
             stage = "start"
             started = monotonic()
+            trace = getattr(self.output, "fragment_trace", None)
+            if trace is not None:
+                trace.mark("opus_start")
             try:
                 pipeline.start()
+                if trace is not None:
+                    trace.mark("opus_ready")
             finally:
                 LOG.info(
                     "opus_native_start generation=%s elapsed_ms=%.3f",
@@ -111,6 +129,10 @@ class OpusWorker:
                     try:
                         pipeline.push(block)
                         metrics["push_ok"] += 1
+                        if first_pcm_origin is None:
+                            first_pcm_origin = block.pts_ns
+                            first_capture_ns = block.capture_ns
+                        last_pcm_received = block.received_ns
                     finally:
                         maximum("push_max_ms", (monotonic() - now) * 1000)
                 # Auch verzögerte Pakete abholen; kein 1:1-Verhältnis beim Preroll voraussetzen.
@@ -121,7 +143,12 @@ class OpusWorker:
                     now = monotonic()
                     metrics["pull_calls"] += 1
                     try:
-                        packet = pipeline.pull()
+                        encoded = None
+                        if self.output is None:
+                            packet = pipeline.pull()
+                        else:
+                            encoded = pipeline.pull_encoded()
+                            packet = None if encoded is None else encoded.info
                     finally:
                         maximum("pull_max_ms", (monotonic() - now) * 1000)
                     if packet is None:
@@ -158,7 +185,37 @@ class OpusWorker:
                     previous = packet.pts
                     last_packet_at = now
                     metrics["accepted_packets"] += 1
-                    # Nur Metadaten; das native Paket wurde bereits verworfen.
+                    if encoded is not None:
+                        # D10c: erster realer PCM-Ringzeitpunkt + 960 Samples/Paket.
+                        # Der PCM-Ursprung kann bei laufender VOX-Aufnahme ungleich 0 sein.
+                        observed_ns = monotonic_ns()
+                        session = self.output.producer_session("audio", self.epoch, self.generation)
+                        if session is not None and self.allowed():
+                            if (
+                                first_capture_ns is None
+                                or first_pcm_origin is None
+                                or encoded.pcm_origin_ns != first_pcm_origin
+                                or last_pcm_received is None
+                                or not 0 <= observed_ns - last_pcm_received <= MAX_AGE_NS
+                            ):
+                                self.output.fail(
+                                    session,
+                                    "audio",
+                                    self.epoch,
+                                    self.generation,
+                                    "runtime_audio_pcm_clock",
+                                )
+                            else:
+                                self.output.publish_audio(
+                                    session,
+                                    self.epoch,
+                                    self.generation,
+                                    encoded,
+                                    sequence,
+                                    first_capture_ns,
+                                    observed_ns,
+                                )
+                    sequence += 1
         except Exception as exc:
             reason = exc.code if isinstance(exc, OpusPipelineError) else "opus_pipeline_error"
             details = exc.details if isinstance(exc, OpusPipelineError) else {}
@@ -171,6 +228,7 @@ class OpusWorker:
                 type(exc).__name__,
             )
         finally:
+            self._retire_output()
             self.source.detach(self.handoff)
             # Einmal je Zyklus, vor potenziell blockierendem NULL-Cleanup.
             # Nur skalare Metadaten; keine PCM-/Opus-Nutzdaten oder Fehlertexte.
@@ -220,9 +278,10 @@ class OpusWorker:
 class OpusSlot:
     """Steuerthread: kein Warten auf GStreamer während Poll; BLOCKED bleibt verriegelt."""
 
-    def __init__(self, bridge, factory, clock=monotonic):
+    def __init__(self, bridge, factory, clock=monotonic, *, output=None):
         self.bridge = bridge
         self.factory = factory
+        self.output = output
         self.clock = clock
         self.source = None
         self.generation = 0
@@ -351,6 +410,8 @@ class OpusSlot:
                 ComponentGeneration(*token),
                 self.factory,
                 lambda: self._permitted(epoch, token),
+                output=self.output,
+                epoch=epoch,
             )
             try:
                 self.worker.start()

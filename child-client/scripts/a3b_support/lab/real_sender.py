@@ -19,6 +19,7 @@ from babycam.media.real_media_sources import (RealSources, pipeline_running_time
 from babycam.media.real_rtp_gate import RealRtpGate, install_rtp_gate
 from babycam.media.real_reconnect import (ReconnectBudget, ReconnectRequired, TRANSIENT_CODES,
                                          transient_transport, after_cleanup)
+from babycam.media.rtp_fragment_trace import FragmentTrace
 from babycam.media.webrtc_lab import LabError, Peer
 from .security import authorize, read_config, tls_context
 from .webrtc_sender import ChannelError, TlsChannel, diagnostic_reason, listening_socket, local_sdp
@@ -48,14 +49,18 @@ def failure_reason(exc):
             else type(exc).__name__)
 
 
-def serve(config, args):
-    bind, client = config["bind_address"], args.client_address
+def check_direct_route(bind, client, interface):
     networks = [ipaddress.ip_network(n) for n in
                 ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16")]
     if bind == client or not all(any(ipaddress.IPv4Address(x) in n for n in networks)
                                  for x in (bind, client)):
         raise LabError("REAL_PRIVATE_ADDRESSES")
-    check_route(bind, client, args.interface)
+    check_route(bind, client, interface)
+
+
+def serve(config, args):
+    bind, client = config["bind_address"], args.client_address
+    check_direct_route(bind, client, args.interface)
     budget = ReconnectBudget()
     with listening_socket(bind, config["port"]) as listener:
         while True:
@@ -110,6 +115,7 @@ def serve_attempt(config, args, listener, budget):
             if budget.remaining() == 0:
                 raise LabError("REAL_RECONNECT_DEADLINE")
             print("D10c: mTLS, ALPN, Client-Pin bestätigt; lokaler SPS-Test", flush=True)
+            fragments = FragmentTrace() if getattr(args, "trace_fragments", False) else None
             profile, video_prime = probe_video_prime()
             audio_prime = probe_audio_prime()
             print("D10c: SPS profile-level-id=" + profile, flush=True)
@@ -117,6 +123,7 @@ def serve_attempt(config, args, listener, budget):
             peer = Peer(True, sender_pipeline=sender_pipeline(profile))
             ice = RealIceDiagnostics()
             network_open = RealRtpGate()
+            network_open.fragments = fragments
             sources = None
             probes = []
             stopped = False
@@ -202,6 +209,8 @@ def serve_attempt(config, args, listener, budget):
                 metrics = RealLabMetrics(lab)
                 media_started = last_heartbeat = time.monotonic()
                 metrics.emit(sources, network_open, force=True, reason="start")
+                if fragments is not None:
+                    fragments.mark("ready")
                 network_open.open(pts_offset)
                 budget.media_ready()
                 print(f"D10c AUDIO_CONFIG buffer_ms={args.buffer_ms}; ALSA nach erster Video-Übergabe",
@@ -275,6 +284,9 @@ def serve_attempt(config, args, listener, budget):
                             print("D10c PIPELINE_CLEANUP skipped_live_worker", flush=True)
                     finally:
                         network_diag.emit()
+                        if network_open.fragments is not None:
+                            print("D10c RTP_FRAGMENTS " + json.dumps(network_open.fragments.report()),
+                                  flush=True)
                         if metrics is not None:
                             try:
                                 print("D10c Ende: media_elapsed_s=%.3f last_alive_age_s=%.3f cleanup_elapsed_s=%.3f" %
@@ -314,6 +326,7 @@ def main():
     parser.add_argument("--buffer-ms", type=int, choices=BUFFER_CHOICES, default=DEFAULT_BUFFER_MS)
     parser.add_argument("--seconds", type=int, choices=PROFILES, default=15)
     parser.add_argument("--confirm-real-media", required=True, action="store_true")
+    parser.add_argument("--trace-fragments", action="store_true")
     args = parser.parse_args()
     try:
         reconnects = serve(read_config(args.config), args)

@@ -96,3 +96,45 @@ Android UI/WebRTC A3a: ausschließlich lokal erzeugtes receive-only SDP-Angebot,
 A3b-Labor 10.12.2026: bestehende TLS-1.3-PKI/Peer-Pins, separates obligatorisches ALPN babycam-media-lab/1, SDP über direkte authentifizierte Sitzung, nur verschlüsselte sendonly/recvonly-Medien und UDP-Hostkandidaten an TLS-Adressen, GStreamer lokale ICE-Adresse, Android Adapterfilter/ausgewähltes Paar/Netzprüfung. Native ICE-Routenbindung nicht garantiert, ausschließlich isoliertes WLAN und synthetische Quellen; keine echte Medienfreigabe. Statische Clientzulassung, begrenzte Einmalsitzung, EOF/Stop/Fristen, keine Speicherung. [Schnittstelle](ANDROID_A3B_MEDIA_LAB.md).
 
 Android Alpha 5: bei Update bestehende Laboridentität im V1-AES-GCM-Container/AndroidKeyStore unverändert lesen und vollständig revalidieren. Keine Backup-Freigabe, Klartextkopie, automatische Neuprovisionierung oder Rotation bei Ladefehler. Redigierte Diagnose, explizite Benutzeraktion für Import/Löschung, nicht geheime boolesche Bestandsmarkierung ohne Vertrauenswirkung. Update-Regression nur mit temporärer CI-PKI; tatsächlicher Gerätebefund offen. [ANDROID_LAB_IDENTITY.md](ANDROID_LAB_IDENTITY.md).
+
+
+### D10c – Runtime-RTP-Freigabe (Implementierung im Aufgabenbranch)
+
+Zusätzliche PTS-Metadatentabelle (128 je Kanal), erneute IPC-Epoch-/Generations-/Sitzungs-/Frischeprüfung am letzten RTP-Pad vor webrtcbin. Vorlauf PTS=0 bleibt gesperrt. Widerruf vor NULL-Cleanup; bereits nach dem Pad angenommene Daten nicht rückholbar. Lokaler Test nutzt ausschließlich Loopback-Kandidaten, keinen Signaling-Listener oder Relay; fest eingebauter Testempfänger ohne Dekoder. Keine externe Peer-Authentifizierung oder Produktfreigabe. Native Loopback-Bindung und PTS-Verhalten müssen geprüft werden; keine Ausweichroute bei Fehler. D10c-Labor-mTLS und Android-Profil unverändert. Kein neuer Kryptoprimitiv oder Medienlogging.
+
+
+### D10c – authentifizierter Android-Runtime-Labortest (15.12.2026)
+
+Bestehende TLS-1.3/mTLS-/Client-Pin-/ALPN-/direkte WLAN-/SDP-/ICE-/DTLS-Prüfungen vor Live-Medien unverändert. Kein Hardwarestart vor erfolgreicher Authentifizierung im neuen Runner, kein externer IPC-Zugriff. Genau ein Accept, Listener danach geschlossen, keine Wiederaufnahme/Relay/Fallback. READY muss Profil entsprechen, lokale Prime-Daten nie senden, neue Live-Sitzung an beide konkrete IPC-Epoch/Generationen binden. Runtime-Lease 5 s nur durch authentifiziertes Alive erneuern, absolute Frist auch am RTP-Gate, aktuelles Token/Frische pro RTP-Gruppe. STOP/EOF/Verlust/Fehler widerrufen vor Cleanup; DONE erst nach bestätigtem Cleanup und Core Exit 0. Vorläufiger Einmal-Labortest mit zwei geforderten Medienpfaden, kein Produkt-R20-Verhalten; native Sicherheits-/Routen-/Zeit- und Negativtests offen. Kein Einsatz am Kind, keine Aufzeichnung, keine neue APK/PKI/Wire-Version.
+
+### D10c – Transportthreads (15.12.2026)
+
+Getrennte appsrc-Worker ändern keine Autorisierungs-/Frische-/Lease-/IPC-/RTP-Grenzen. Start nur nach bestehendem READY/activate, je Track ein Schreiber, Mischbetrieb mit Pump gesperrt. Worker-Ausnahme schließt Gate, kontrollierter Sitzungsabbruch; beim Cleanup endgültiger Gate-Widerruf und lokale Sitzung beenden vor Worker-Join. Bei ausstehendem nativen Push nach gemeinsam 2 s kein paralleles Peer-NULL, keine bestätigte Freigabe und kein DONE. Bereits hinter Gate angenommene Daten nicht rückholbar. Tests mit Doubles, native Wirkung/Timing offen. Keine Produktfreigabe.
+
+### D10c – Producer-Weckung (15.12.2026)
+
+Condition-Weckung ist keine Autorisierung. take/current/current_group und RealRtpGate/RtpAuthorization prüfen unverändert Sitzung, IPC-Generation, Lease und Medienalter. Queue-Prädikat/Notify atomar unter gemeinsamem Queue-Lock, keine native Operation unter diesem Schloss. Stop/Ende/erkanntes Leaseende wecken beide Waiter, alte Sitzung kann keine neue Queue beanspruchen. 100-ms-Leerlauf-Fallback ändert keine Sicherheitsfrist; bestehender Owner-Wächter und RTP-Prüfung bleiben aktiv. Pending-Retry, Gate-Widerruf, Join und DONE unverändert. Native Hardwarewirkung offen.
+
+### D10c – optionale Performance-Diagnose (15.12.2026)
+
+Keine Autorisierung durch Diagnose. Bestehende Gate-/IPC-/Frische-/Lease-Prüfungen und Lock-Reihenfolge bleiben erhalten; Zeitmessung innerhalb des RTP-Callbacks, Profilzusammenfassung nach Gate-Rückkehr. PTS-Metadaten begrenzt und nur im RAM, aggregierte relative Zeiten/Zähler im Log, keine Bild-/Toninhalte, Schlüssel, Adressen oder absolute PTS. Pad-Probe-Fehler fail-closed; kein Vorlaufversand und kein neues Protokoll. Native Diagnosewirkung offen.
+
+### D10c – Motion-Isolation (16.12.2026)
+
+--lab-no-motion nur explizites zeitbegrenztes Labor; keine fingierte Gesundheit, Motion UNAVAILABLE/lab_motion_disabled und Core DEGRADED. Keine Veränderung der Medienautorisierung, Frische, TLS, IPC-Tokens oder Cleanup-Bedingungen. Sonderabschluss nur bei absichtlich deaktivierter Motion, frischem VOX und beiden aktiven verfügbaren Medienpfaden, kein Ausnahmepfad für echte Fehler. Keine Produktfreigabe, kein Einsatz am Kind.
+
+### D10c – Fragmentdiagnose (16.12.2026)
+
+Optionale vergleichende Diagnose ändert keine Freigabe. Gate-/IPC-/TLS-/Frische-/Lease-/Puffergrenzen und sichere Cleanup-Reihenfolge bleiben erhalten. Vorlauf weiterhin verworfen; nur neun begrenzte AU-Metadatensätze, keine Bild-/Toninhalte, absoluten PTS, RTP-Header/Sequenznummern oder Adressen im Bericht. Probeausnahme fail-closed. Sink-Marker ist kein Nachweis erfolgreicher Übertragung. Keine Produktfreigabe.
+
+### D10c – VOX-Isolation (16.12.2026)
+
+--lab-no-vox nur expliziter begrenzter Laborvergleich; VOX UNAVAILABLE/lab_vox_disabled, kein fingierter Fortschritt. Keine Änderung von Medienfreigaben, echten Capture-/Encoder-Prüfungen, IPC/RTP-Generation, TLS, Lease-/Frischegrenzen oder Cleanup. Core-Sonderabschluss nur bei exakt erwarteten frischen Analysezuständen und beiden frischen aktiven Medienpfaden, kein Ausnahmepfad für echte Fehler. Keine Produktfreigabe.
+
+### D10c – Referenzstart (16.12.2026)
+
+Optionales begrenztes Labor: Vorlaufproben nach mTLS/Pin, keine Live-Quellen vor READY, alle Vorlauf-RTP verworfen. Gestufte Grants ausschließlich bei realer Quellen-/Encoder-Gesundheit und OFF-Ack; einmalige Bindung der ersten IPC-Epoch und je Track des ersten Grants. Verlust/Wechsel gebundener Grants, Stale, unbekannte PTS, Lease-/Heartbeat-/Route-Fehler bleiben fail-closed. Keine fingierte Gesundheit, kein vorzeitiges DONE, keine Lockerung von Sicherheitsgrenzen. Native Prüfung offen, keine Produktfreigabe.
+
+### D10c – Erweitertes Diagnosefenster (16.12.2026)
+
+--trace-fragments nun max. 33 AU-Metadatensätze (statt neun), zusätzlich feste einmalige Zeit-/CPU-Marken und je Track höchstens zwei Kapazitätsdatensätze. Keine Medien-/Header-/absolute RTP-Sequenz-/PTS-Aufzeichnung oder neuen Protokolldaten. Keine Änderung der Autorisierung, Medienfrische, Retry-Grenzen, Puffer, TLS, Lease oder Cleanup. Diagnoseaufwand auf Hardware prüfen; kein Einsatz am Kind.

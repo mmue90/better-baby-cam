@@ -164,7 +164,7 @@ class Channel:
         raise LabError("Signaling-Zeitlimit")
 
 
-def load_gst(sender):
+def load_gst(sender, *, rtp_only=False):
     import gi
 
     gi.require_version("Gst", "1.0")
@@ -185,6 +185,8 @@ def load_gst(sender):
             "queue",
         )
         if sender
+        else ("fakesink",)
+        if rtp_only
         else ("openh264dec", "opusdec", "rtph264depay", "rtpopusdepay", "fakesink", "queue")
     )
     for name in common + factories:
@@ -281,8 +283,9 @@ def normalize_default_ice_reference(gst, webrtc):
 
 
 class Peer:
-    def __init__(self, sender, *, sender_pipeline=None):
-        self.gst, self.rtc, self.sdp, self.glib = load_gst(sender)
+    def __init__(self, sender, *, sender_pipeline=None, rtp_only=False):
+        self.gst, self.rtc, self.sdp, self.glib = load_gst(sender, rtp_only=rtp_only)
+        self.rtp_only = rtp_only
         if sender:
             self.pipeline = self.gst.parse_launch(sender_pipeline or SENDER_PIPELINE)
             self.peer = self.pipeline.get_by_name("peer")
@@ -298,9 +301,23 @@ class Peer:
         self.callback_error = None
         self.branches = {}
         if not sender:
-            for media, chain in RECEIVER_CHAINS.items():
+            chains = (
+                dict.fromkeys(
+                    RECEIVER_CHAINS,
+                    "fakesink name=sink sync=false async=false signal-handoffs=false "
+                    "enable-last-sample=false",
+                )
+                if rtp_only
+                else RECEIVER_CHAINS
+            )
+            for media, chain in chains.items():
                 branch = self.gst.parse_bin_from_description(chain, True)
-                branch.get_by_name("sink").connect("handoff", self.handoff, media)
+                sink = branch.get_by_name("sink")
+                if rtp_only:
+                    if sink.find_property("stats") is None:
+                        raise LabError("RUNTIME_RECEIVER_STATS_UNAVAILABLE")
+                else:
+                    sink.connect("handoff", self.handoff, media)
                 self.pipeline.add(branch)
                 self.branches[media] = branch
             self.peer.connect("pad-added", self.pad_added)
@@ -314,6 +331,20 @@ class Peer:
                     "direction", self.rtc.WebRTCRTPTransceiverDirection.SENDONLY
                 )
 
+    def configure_rtp_receiver(self, preferences):
+        # Vor dem Remote-Offer; ohne implizite Transceiver oder ANY-Codec-Caps.
+        if not self.rtp_only or len(preferences) != 2:
+            raise LabError("RUNTIME_RECEIVER_CAPS_MODE")
+        direction = self.rtc.WebRTCRTPTransceiverDirection.RECVONLY
+        for preference in preferences:
+            caps = self.gst.Caps.from_string(preference)
+            if caps is None or not caps.is_fixed():
+                raise LabError("RUNTIME_RECEIVER_CAPS_INVALID")
+            transceiver = self.peer.emit("add-transceiver", direction, caps)
+            if transceiver is None:
+                raise LabError("RUNTIME_RECEIVER_TRANSCEIVER")
+            transceiver.set_property("codec-preferences", caps)
+
     def bind_local_ice(self, address):
         normalized = normalize_default_ice_reference(self.gst, self.peer)
         # Erst nach der Korrektur darf PyGObject den Agenten umhüllen.
@@ -325,9 +356,29 @@ class Peer:
             raise LabError("ICE-Adressbindung nicht bestätigt")
         return normalized
 
+    def rtp_counts(self):
+        # Nur RTP-only-Labor, im Besitzerthread vor Pipeline-NULL lesen.
+        # Keine Python-Callback-Ausführung pro empfangenem Paket erforderlich.
+        if not self.rtp_only or len(self.branches) != 2:
+            raise LabError("RUNTIME_RECEIVER_STATS_MODE")
+        counts = {}
+        for media, branch in self.branches.items():
+            stats = branch.get_by_name("sink").get_property("stats")
+            if stats is None or not stats.has_field("rendered") or not stats.has_field("dropped"):
+                raise LabError("RUNTIME_RECEIVER_STATS_UNAVAILABLE")
+            rendered, dropped = stats.get_value("rendered"), stats.get_value("dropped")
+            if type(rendered) is not int or rendered < self.counts[media]:
+                raise LabError("RUNTIME_RECEIVER_STATS_REGRESSION")
+            if type(dropped) is not int or dropped != 0:
+                raise LabError("RUNTIME_RECEIVER_SINK_DROP")
+            counts[media] = rendered
+        self.counts.update(counts)
+        return counts
+
     def handoff(self, sink, buffer, pad, media):
         with self.lock:
-            self.counts[media] += 1 if media == "video" else buffer.get_size() // 2
+            count = 1 if self.rtp_only or media == "video" else buffer.get_size() // 2
+            self.counts[media] += count
 
     def pad_added(self, element, pad):
         stage = "direction"

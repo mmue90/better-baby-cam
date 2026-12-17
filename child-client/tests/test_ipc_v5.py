@@ -607,3 +607,132 @@ def test_real_analysis_failure_during_preparation_not_hidden():
     core.update(gate_status(status), 10.0)
     assert core.decision(10.0, permitted=True).event == "FALLBACK"
     assert core.requests(10.0, permitted=True) == (PAIR, None)
+
+
+def test_continuous_lab_keeps_generation_without_events_but_respects_permissions():
+    core = ComponentState(30)
+    status = gate_status(publication())
+    core.update(status, 10.0)
+    assert core.requests(10.0, permitted=True) == (None, None)
+    assert core.requests(10.0, permitted=True, continuous=True) == (PAIR, None)
+    assert core.requests(10.0, permitted=False, continuous=True) == (None, None)
+    status = refreshed(status, 10.1)
+    status["components"]["h264"] = record("h264", 10.1, "ACTIVE")
+    status["granted"]["video"] = list(PAIR)
+    status["off_ready"]["video"] = None
+    core.update(status, 10.1)
+    assert core.requests(10.1, permitted=True, continuous=True) == (PAIR, PAIR)
+    assert core.decision(10.1, permitted=True, continuous=True).event == "LAB_CONTINUOUS"
+    assert core.requests(12.0, permitted=True, continuous=True) == (None, None)
+
+
+def test_motionless_lab_pass_requires_exact_disabled_status_and_fresh_media():
+    status = publication()
+    status["components"]["motion"] = record(
+        "motion", 10.0, "UNAVAILABLE", gen=None, reason="lab_motion_disabled"
+    )
+    for name in ENCODERS:
+        status["components"][name] = record(name, 10.0, "ACTIVE")
+    core = ComponentState(30)
+    core.update(gate_status(status, ready=False), 10.0)
+    assert core.motionless_lab_pass(10.0)
+    assert core.decision(10.0, permitted=True, continuous=True).state == "DEGRADED"
+    assert core.requests(10.0, permitted=False, continuous=True) == (None, None)
+    assert not core.motionless_lab_pass(12.0)
+
+    for name, replacement in (
+        ("motion", record("motion", 10.0, "UNAVAILABLE", gen=None, reason="camera_unavailable")),
+        ("motion", record("motion", 10.0)),
+        ("vox", record("vox", 10.0, "FAILED", reason="fault")),
+        ("h264", record("h264", 10.0, "OFF")),
+        ("opus", record("opus", 10.0, "OFF")),
+    ):
+        altered = deepcopy(status)
+        altered["components"][name] = replacement
+        other = ComponentState(30)
+        other.update(gate_status(altered, ready=False), 10.0)
+        assert not other.motionless_lab_pass(10.0)
+
+
+@pytest.mark.parametrize("no_motion,no_vox", [(True, False), (False, True), (True, True)])
+def test_isolation_lab_requires_exact_modes_and_preserves_grants(no_motion, no_vox):
+    status = publication()
+    for name, disabled in (("motion", no_motion), ("vox", no_vox)):
+        if disabled:
+            status["components"][name] = record(
+                name, 10.0, "UNAVAILABLE", gen=None, reason=f"lab_{name}_disabled"
+            )
+    bridge, _, epoch = setup_gate(status)
+    grant_both(bridge, epoch)
+    active = deepcopy(status)
+    for name in ENCODERS:
+        active["components"][name] = record(name, 10.0, "ACTIVE")
+    bridge.publish(active)
+    core = ComponentState(30)
+    core.update(bridge.exchange(epoch, (PAIR, PAIR)), 10.0)
+    modes = {"no_motion": no_motion, "no_vox": no_vox}
+    assert core.isolation_lab_pass(10.0, **modes)
+    assert not core.isolation_lab_pass(10.0)
+    assert not core.isolation_lab_pass(10.0, no_motion=not no_motion, no_vox=no_vox)
+    assert not core.isolation_lab_pass(10.0, no_motion=no_motion, no_vox=not no_vox)
+    assert not core.isolation_lab_pass(12.0, **modes)
+    assert core.decision(10.0, permitted=True, continuous=True).state == "DEGRADED"
+    assert core.requests(10.0, permitted=True, continuous=True) == (PAIR, PAIR)
+    assert core.requests(10.0, permitted=False, continuous=True) == (None, None)
+    for name in NAMES:
+        altered = deepcopy(active)
+        altered["components"][name] = record(
+            name, 10.0, "UNAVAILABLE", gen=None, reason="unexpected_failure"
+        )
+        # Bei Quellausfall sind auch die abhängigen Generationen ungültig.
+        if name in ("camera", "capture"):
+            for child in ("motion", "h264") if name == "camera" else ("vox", "opus"):
+                altered["components"][child] = record(
+                    child, 10.0, "UNAVAILABLE", gen=None, reason="unexpected_failure"
+                )
+        other = ComponentState(30)
+        other.update(gate_status(altered, ready=False), 10.0)
+        assert not other.isolation_lab_pass(10.0, **modes)
+    # Ein echter Capture-Fehler widerruft auch im Labor nur den Audiopfad.
+    failed = deepcopy(active)
+    failed["components"]["capture"].update(state="FAILED", reason="fault")
+    bridge.publish(failed)
+    assert bridge.authorization("audio")[1] is None
+    assert bridge.authorization("video")[1] == PAIR
+
+
+def test_vox_isolation_requires_bounded_continuous_lab():
+    from babycam.core.ipc_v5 import run_core_v5
+
+    with pytest.raises(ValueError):
+        asyncio.run(run_core_v5(None, None, None, lab_no_vox=True))
+    with pytest.raises(ValueError):
+        asyncio.run(run_core_v5(None, None, None, continuous=True, lab_no_vox=True))
+    with pytest.raises(ValueError):
+        asyncio.run(run_core_v5(None, None, None, 206, continuous=True, lab_no_vox=True))
+
+
+def test_reference_start_releases_video_before_audio_without_faking_health():
+    status = publication()
+    for name in ("capture", "vox", "opus"):
+        status["components"][name] = record(
+            name, 10.0, "UNAVAILABLE", gen=None, reason="not_started"
+        )
+    staged = ComponentState(30, video_first=True)
+    normal = ComponentState(30)
+    for core in (normal, staged):
+        core.update(gate_status(status), 10.0)
+    assert normal.requests(10.0, permitted=True, continuous=True) == (None, None)
+    assert staged.decision(10.0, permitted=True, continuous=True).state == "DEGRADED"
+    assert staged.requests(10.0, permitted=True, continuous=True) == (PAIR, None)
+    assert staged.requests(10.0, permitted=False, continuous=True) == (None, None)
+    assert staged.requests(12.0, permitted=True, continuous=True) == (None, None)
+
+
+def test_reference_start_requires_bounded_continuous_lab():
+    from babycam.core.ipc_v5 import run_core_v5
+
+    with pytest.raises(ValueError):
+        asyncio.run(run_core_v5(None, None, None, lab_reference_start=True))
+    with pytest.raises(ValueError):
+        asyncio.run(run_core_v5(None, None, None, continuous=True, lab_reference_start=True))

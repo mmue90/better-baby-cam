@@ -163,3 +163,50 @@ Android 09.12.2026: Navigation/Präsentation und vom MonitoringService geführte
 A3b (10.12.2026): expliziter Einmal-Sender im Simulator-Labor verwendet ausschließlich D10a-Synthesepipeline. Direkte TLS-1.3-Verbindung mit Labor-PKI/ALPN und SDP-Offer/Answer, separates natives UDP-Host-ICE/DTLS-SRTP; Android MediaLabReceiver zählt Frames und Opus-Fortschritt. Kein IPC-/Produkt-Wire-Wechsel. Routenbegrenzung und Grenzen siehe [ANDROID_A3B_MEDIA_LAB.md](ANDROID_A3B_MEDIA_LAB.md).
 
 Android-Identitätsupdate (10.12.2026): unveränderter V1-Speichervertrag, Altbestandsprüfung vor Ersteinrichtung, redigierte Fehlerkategorien und nicht geheime Diagnosemarkierung; kein automatischer Schlüssel-/Dateiersatz. Echte Android-Emulator-Update-Regression mit altem Alpha-4-Code und neuem Build. [ANDROID_LAB_IDENTITY.md](ANDROID_LAB_IDENTITY.md).
+
+
+### D10c – Encoderanbindung im bestehenden Medienprozess (15.12.2026)
+
+Opt-in `ComponentRuntime(encoded_output=True)`: Kamera → H.264-Hardwareencoder → EncoderSession und ALSA → gemeinsamer Capture-Worker → VOX/OpusWorker. Beide kodierten Ausgaben → `RuntimeEncodedOutput` innerhalb von babycam-media; je Pfad IPC-Epoch/Generation plus lokale Sitzungslease, begrenzte RAM-Queues, gemeinsame MONOTONIC-Zeitbasis (Video SensorTimestamp, Audio ALSA-Schätzung), kein zweiter Hardwarebesitzer. Die lokale Prüfsenke zählt und verwirft, kein Netzwerk. Standard-IPC-v5 bleibt unverändert. Sitzungsauthentifizierung/Signaling, appsrc/RTP-Gate, Status für getrennte Ausgabeprobleme, unabhängige Elternclient-Alarme und Mehrfachsitzungen folgen; keine Produktfreigabe. Details: [CHILD_WEBRTC_D10.md](CHILD_WEBRTC_D10.md).
+
+
+### D10c – Runtime-WebRTC-Adapter (15.12.2026)
+
+Implementiert im Aufgabenbranch: bestehende Encoder → RuntimeEncodedOutput → RuntimeWebRtcOutput → D10c-appsrc/Payloader → RealRtpGate (zusätzlich PTS-gebundene Generation/Freigabe) → Peer/webrtcbin. Vorlauf aus demselben Encoderpfad, gemeinsame monotone Live-PTS über Ereigniszyklen, kein weiterer Hardwarebesitzer. Lokaler RTP-only-Empfänger per 127.0.0.1 und direkter In-Process-SDP-Übergabe; keine externe Sitzung. Keine Änderungen am IPC-v5-Wire-Vertrag oder Android-ALPN. Native Prüfung, authentifizierte externe Sitzungssteuerung, Alarm-/Status- und Mehrfachsitzungsintegration offen. Siehe CHILD_WEBRTC_D10.md.
+
+
+### D10c – authentifizierter Android-Runtime-Vergleich (15.12.2026)
+
+Implementiert im Aufgabenbranch: lab.runtime_sender authentifiziert genau einen Android-Laborempfänger vor ComponentRuntime-Start, startet separaten babycam-core mit begrenztem --lab-continuous über privaten IPC-v5-Socket. Medien-Hauptthread besitzt vorhandene Hardware/Supervisor; RuntimeAndroidSession besitzt Peer und TLS-Kanal im Transportthread, nutzt RuntimeEncodedOutput und RuntimeWebRtcOutput ohne zusätzliche Hardwarequelle. Lokaler Prime, profilgenaues READY und konkrete IPC-Epoch/Generationen, Alive-Lease 5 s; DONE erst nach Transport-/Core-/Hardware-/IPC-Cleanup. Vorläufiger kontinuierlicher Einmal-Labortest, keine produktive Core-Sitzungsverwaltung, kein ALPN-/Wire-/APK-Wechsel. R10/R20/R21-Produktintegration, Zielhardwareprüfung und Alarmierung offen. Details CHILD_WEBRTC_D10.md.
+
+### D10c – getrennte Runtime-Transportworker (15.12.2026)
+
+Schritt 1 der Rückstauanalyse: Android-Runtime-Sitzung startet nach READY zwei unabhängige appsrc-Worker (ein Schreiber je Track). EncoderSession und OpusWorker bleiben Producer der begrenzten RuntimeEncodedOutput-Queues; je Track 5-ms-Poll/Retry, eigene Pending-/PTS-/Metrikzustände. Sitzungsbesitzer überwacht Peer/TLS/Route/Lease ohne Medienpump. Gemeinsame RTP-Autorisierung und IPC-v5-Freigaben unverändert. Gate-/Lease-Widerruf vor Worker-Join (gemeinsam 2 s), Peer-NULL erst nach Join; Timeout verhindert Cleanup-Bestätigung/DONE. Alter Pump für isoliertes Loopback und Tests bleibt. Hardwarewirkung offen, Producer-Weckung und R20/R21-Produktverhalten offen.
+
+### D10c – Producer-Weckung der Transportworker (15.12.2026)
+
+Schritt 2: RuntimeEncodedOutput verwendet trackbezogene Condition unter bestehendem Queue-Lock; akzeptiertes Angebot bei leer->nicht leer benachrichtigt genau den Track. Prädikat unter demselben Schloss verhindert verlorene Weckung. Worker warten bei leerer Queue bis zur Benachrichtigung, mit 100-ms-Fallback; ausstehende AU bei nativer Kapazität weiter im bisherigen 5-ms-Retry. Kein neuer Queue-/Hardwarebesitzer, keine zusätzliche Threadinstanz, keine Änderung des IPC-/RTP-Vertrags. Stop und Sitzungsende wecken beide Waiter, Join vor Pipeline-NULL unverändert. Alter Pump und lokale Labore unverändert. Software-/Hardwareprüfung getrennt; Durchsatzwirkung offen.
+
+### D10c – optionale Runtime-Transportdiagnose (15.12.2026)
+
+Schritt 5a: --profile-transport nur im Android-Runtime-Labor. Begrenzte PTS-Korrelation (128 je Track) von submit über appsrc/Parser/RTP-Guard bis webrtcbin-Eingang; optionale native Pad-Probes, keine Änderung der Topologie. Threadlokale RTP-Callback-Wand-/CPU-Zeit und verschachtelte Gate-/Runtime-/IPC-Lock-Warte-/Haltedauer. Keine Nutzdaten/absoluten Zeitstempel im Bericht. Finaler Ressourcen-Snapshot auch bei kurzem Livebetrieb. Native Durchsatzmessung und gezielte Optimierung offen; zusätzliche Profil-Overheads beachten.
+
+### D10c – Motion-Isolationslabor (16.12.2026)
+
+Expliziter --lab-no-motion im authentifizierten Android-Runtime-Vergleich: kein MotionWorker/RecoveryPath/Detektor und keine Luma-Kopie, weiterhin echter Kamerafortschritt und unveränderte Kamera-/Encoder-/Audiopfade. Motion UNAVAILABLE/lab_motion_disabled, Core DEGRADED/FALLBACK, unveränderte Grants. Audio-Startup nutzt vorhandenen Timeout-Fallback. Core-Sonderabschluss nur bei explizitem begrenztem kontinuierlichem Labor und frischen übrigen Komponenten/aktiven Encodern. Default, Wire-Vertrag und produktive Anforderungen unverändert; Hardwarebefund offen.
+
+### D10c – gemeinsame RTP-Fragmentdiagnose (16.12.2026)
+
+--trace-fragments in beiden D10c-Android-Sendern: gemeinsamer FragmentTrace, ein Vorlauf und acht Live-AUs, AU-Metadaten vor appsrc und native Push-Bestätigung, vorhandenes RTP-Gate entry/admit/drop plus optionale Video-Sink-Probe. Begrenzte skalare Paket-/Marker-/Zeit-/Sequenzsprungstatistik, kein neuer Medienpfad, Thread oder Wire-Vertrag. Diagnose unabhängig von --profile-transport und --lab-no-motion, standardmäßig deaktiviert. Zielhardware offen.
+
+### D10c – VOX-Isolationslabor (16.12.2026)
+
+--lab-no-vox unabhängig von --lab-no-motion im begrenzten authentifizierten Android-Runtime-Labor. AudioComponents startet nur die echte Aufnahmequelle, keinen VOX-Worker/Detektor/PCM-Verbraucher; Opus bleibt aktiv. Startup-Barriere nutzt gesunden Capture-Fortschritt statt VOX-Initialisierung; Audio-Startregel bleibt. VOX UNAVAILABLE/lab_vox_disabled, Core DEGRADED, unveränderte Grants. Exakter Laborabschluss für erwartete Analyse-Abschaltungen, keine fiktive Gesundheit oder Produktoption. Native Prüfung offen.
+
+### D10c – Referenz-Startreihenfolge (16.12.2026)
+
+--lab-reference-start im begrenzten Android-Runtime-Labor: vorhandene kurze Kamera-/H264-Vorlaufprobe sicher beendet und synthetischer Opus-Prime; keine laufende Runtime während Verhandlung. Nach READY lokale Output-Sitzung/Transportworker, dann Besitzerthread Kamera/Core/IPC starten. Video-Grant bei geplant fehlendem Audio, Audioquelle erst nach bestätigtem ersten Video-appsrc-Push, danach normale Opus-Freigabe. Gemeinsame IPC-Epoch und erste Grants je Track einmalig gebunden; keine Freigabeausnahme, keine PTS-/Wire-Änderung. Startup 7 s zusätzlich zu unveränderter Lease/Heartbeat/Android-Frist. Default unverändert, Hardwareprüfung offen.
+
+### D10c – Erweiterte Start-/Fragmentdiagnose (16.12.2026)
+
+--trace-fragments erweitert auf Prime plus 32 Live-AUs (max. 33 Records; ersetzt früheres 8-AU-Limit). Gemeinsamer Trace für Runtime-Besitzer, IPC-Bridge, Audioquelle, Opus, Transport und Gate; einmalige monotone Start-/RTP-/Fehlerzeitmarken, Prozess-CPU-Phasen, je Track erste Kapazitätsblockade und erster endgültiger Kapazitätsfehler mit AU-Ordinal/relativer PTS. Referenz verwendet gleiche Diagnose ohne IPC-spezifische Ereignisse. Keine neuen Medienpuffer, Threads, Start-/Freigabe- oder Wire-Regeln. Hardwareprüfung offen.

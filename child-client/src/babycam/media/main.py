@@ -186,6 +186,16 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--lab-ipc-v3", action="store_true")
     mode.add_argument("--lab-recovery", action="store_true")
     mode.add_argument("--lab-ipc-v5", action="store_true")
+    parser.add_argument(
+        "--lab-encoded-output",
+        action="store_true",
+        help="IPC-v5 mit echten Zeitstempeln und lokaler kodierter Prüfsenke, kein Netzwerk",
+    )
+    parser.add_argument(
+        "--lab-runtime-webrtc",
+        action="store_true",
+        help="IPC-v5 mit echten Encoderpaketen und ausschließlich lokalem WebRTC-Empfänger",
+    )
     parser.add_argument("--ipc-socket", default=None)
     parser.add_argument("--config", default="/etc/babycam/config.yaml")
     parser.add_argument("--duration", type=float)
@@ -214,6 +224,17 @@ def main(argv: list[str] | None = None) -> int:
         or args.lab_recovery
         or args.lab_ipc_v5
     )
+    if args.lab_encoded_output and args.lab_runtime_webrtc:
+        parser.error("Nur eine lokale Prüfsenke zulässig")
+    if (args.lab_encoded_output or args.lab_runtime_webrtc) and (
+        not args.lab_ipc_v5
+        or args.lab_v5_fault is not None
+        or args.duration is None
+        or not isfinite(args.duration)
+        or not 0 < args.duration <= 600
+        or args.ipc_socket is None
+    ):
+        parser.error("Kodierte Prüfsenke nur mit IPC-v5, privatem Socket und bis 600 s")
     if args.lab_v5_fault is not None and (
         not args.lab_ipc_v5
         or args.duration is None
@@ -288,7 +309,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         for sig in (signal.SIGINT, signal.SIGTERM):
             previous[sig] = signal.signal(sig, request_stop)
-        LOG.info("Lokaler Labormonitor; kein READY, keine Übertragung")
+        if args.lab_runtime_webrtc:
+            LOG.info("WebRTC-Loopback-Labor; kein externer Empfänger, kein Produkt-READY")
+        else:
+            LOG.info("Lokaler Labormonitor; kein READY, keine Übertragung")
         if args.lab_events:
             LOG.info(
                 "Lokaler Ereignistest; H.264 wird verworfen; hold_seconds=%.2f", config.hold_seconds
@@ -304,6 +328,8 @@ def main(argv: list[str] | None = None) -> int:
                 args.duration,
                 ipc_socket=args.ipc_socket or DEFAULT_SOCKET,
                 lab_fault=args.lab_v5_fault,
+                encoded_lab=args.lab_encoded_output,
+                webrtc_lab=args.lab_runtime_webrtc,
             )
         if args.lab_recovery:
             from babycam.common.protocol import DEFAULT_SOCKET

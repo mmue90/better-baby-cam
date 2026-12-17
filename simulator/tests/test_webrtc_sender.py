@@ -68,6 +68,28 @@ class MediaProfileTests(unittest.TestCase):
                 TlsChannel(Closed()).receive("stop", 1)
         self.assertEqual("CHANNEL_ERROR", diagnostic_reason(ChannelError("private content")))
 
+    def test_runtime_tls_poll_keeps_strict_control_framing(self):
+        class Connection:
+            def __init__(self):
+                self.timeouts = []
+                self.chunks = iter((b'{"type":', b'"alive"}\n'))
+
+            def settimeout(self, value):
+                self.timeouts.append(value)
+
+            def recv(self, size):
+                return next(self.chunks)
+
+        conn = Connection()
+        ticks = []
+        channel = TlsChannel(conn)
+        self.assertEqual("alive", channel.receive(("alive", "stop"), 1,
+                         lambda: ticks.append(1), poll_interval=0.005))
+        self.assertTrue(all(0 < value <= 0.005 for value in conn.timeouts))
+        self.assertGreaterEqual(len(ticks), 3)
+        with self.assertRaises(ValueError):
+            channel.receive("stop", 1, poll_interval=0)
+
     def test_native_ci_accepts_startup_phases_before_ready(self):
         reader, writer = os.pipe()
         with os.fdopen(reader, "rb", buffering=0) as stream:

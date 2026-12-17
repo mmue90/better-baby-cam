@@ -116,7 +116,9 @@ class TlsChannel:
         self.conn.settimeout(3)
         self.conn.sendall(encode_message(kind, sdp))
 
-    def receive(self, kind, timeout, tick=lambda: None):
+    def receive(self, kind, timeout, tick=lambda: None, *, poll_interval=0.1):
+        if not 0.005 <= poll_interval <= 0.1:
+            raise ValueError("Ungültiges Signaling-Pollintervall")
         end = time.monotonic() + timeout
         while time.monotonic() < end:
             tick()
@@ -127,7 +129,7 @@ class TlsChannel:
                 return decode_message(raw, kind)
             if len(self.pending) >= LIMIT:
                 raise ChannelError("SIGNALING_SIZE")
-            self.conn.settimeout(min(0.1, max(0.001, end-time.monotonic())))
+            self.conn.settimeout(min(poll_interval, max(0.001, end-time.monotonic())))
             try:
                 data = self.conn.recv(min(4096, LIMIT-len(self.pending)))
             except TimeoutError:

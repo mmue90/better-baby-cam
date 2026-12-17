@@ -2,15 +2,23 @@
 
 import json
 import logging
+from functools import partial
 from time import monotonic
 
 from babycam.media.audio_components import AudioComponents
+from babycam.media.d10b_alsa_clock import AlsaClockCapture
 from babycam.media.gst_opus import GstOpusPipeline, GstPreparation, prepare_gstreamer
 from babycam.media.ipc_server import IpcServer
 from babycam.media.ipc_v5_bridge import ComponentBridge
 from babycam.media.opus_components import OpusSlot
+from babycam.media.real_audio_diagnostics import DEFAULT_BUFFER_MS
+from babycam.media.real_media_sources import LAB_KEYFRAME_INTERVAL
+from babycam.media.runtime_encoded import RuntimeEncodedOutput
+from babycam.media.runtime_encoded_lab import LocalRuntimeSink
+from babycam.media.runtime_webrtc_lab import RuntimeWebRtcLab
 from babycam.media.v5_encoder import V5EncoderSlot
 from babycam.media.video_components import VideoComponents
+from babycam.media.video_encoder import VideoEncoder
 
 LOG = logging.getLogger(__name__)
 
@@ -125,17 +133,65 @@ class ComponentRuntime:
         audio_factory=AudioComponents,
         opus_factory=GstOpusPipeline,
         opus_prepare=None,
+        encoded_output=False,
+        encoder_factory=None,
+        capture_factory=None,
+        lab_no_motion=False,
+        lab_no_vox=False,
+        audio_start_event=None,
+        fragment_trace=None,
     ):
+        if (lab_no_motion or lab_no_vox or audio_start_event is not None) and not encoded_output:
+            raise ValueError("Analyse-Isolation nur im kodierten Labor")
+        self.lab_no_motion = lab_no_motion
+        self.lab_no_vox = lab_no_vox
+        self.audio_start_event = audio_start_event
+        self.fragment_trace = fragment_trace
         self.config = config
         self.bridge = ComponentBridge() if bridge is None else bridge
+        self.output = RuntimeEncodedOutput(self.bridge) if encoded_output else None
+        video_options = {}
+        audio_options = {}
+        if self.output is not None:
+            # Gleiche native Quellen wie D10c, aber je nur ein Besitzer für Analyse und Medien.
+            video_options["encoder_factory"] = encoder_factory or partial(
+                VideoEncoder,
+                trace_sensor_timestamps=True,
+                profile="constrained baseline",
+                keyframe_interval=LAB_KEYFRAME_INTERVAL,
+            )
+            audio_options = {
+                "source_factory": capture_factory
+                or partial(AlsaClockCapture, buffer_ms=DEFAULT_BUFFER_MS),
+                "timed_capture": True,
+            }
+        elif encoder_factory is not None or capture_factory is not None:
+            raise ValueError("Kodierte Ausgabe für diese Quellen erforderlich")
+        if fragment_trace is not None:
+            if self.output is None:
+                raise ValueError("Fragmentdiagnose nur im kodierten Labor")
+            self.output.fragment_trace = fragment_trace
+            self.bridge.fragment_trace = fragment_trace
+            audio_options["fragment_trace"] = fragment_trace
+        if lab_no_motion:
+            video_options["motion_enabled"] = False
         self.video = video_factory(
             config,
             slot_factory=lambda source, factory, clock: V5EncoderSlot(
-                source, factory, clock, self.bridge
+                source, factory, clock, self.bridge, output=self.output
             ),
+            **video_options,
         )
-        self.audio = audio_factory(config.sound, startup_timeout=config.startup_timeout)
-        self.opus = None if opus_factory is None else OpusSlot(self.bridge, opus_factory)
+        if lab_no_vox:
+            audio_options["vox_enabled"] = False
+        self.audio = audio_factory(
+            config.sound, startup_timeout=config.startup_timeout, **audio_options
+        )
+        self.opus = (
+            None
+            if opus_factory is None
+            else OpusSlot(self.bridge, opus_factory, output=self.output)
+        )
         if opus_prepare is None and opus_factory is GstOpusPipeline:
             opus_prepare = prepare_gstreamer
         self.preparation = (
@@ -150,15 +206,28 @@ class ComponentRuntime:
 
     def start(self):
         self.started_at = monotonic()
+        if self.fragment_trace is not None:
+            self.fragment_trace.mark("runtime_start")
+        if self.lab_no_motion or self.lab_no_vox:
+            LOG.warning(
+                "v5_lab motion=%s vox=%s; keine Babyfon-Überwachung",
+                "disabled" if self.lab_no_motion else "enabled",
+                "disabled" if self.lab_no_vox else "enabled",
+            )
         self.video.start()
 
     def poll(self):
         video = self.video.poll()
         records = self.publisher.video(video, self.video._source.worker)
+        if self.lab_no_motion:
+            records["motion"] = self.publisher.missing("motion", "lab_motion_disabled")
         now = monotonic()
         if not self.audio_started:
             motion = records["motion"]
-            if records["camera"]["state"] in ("FAILED", "BACKOFF", "BLOCKED", "EXHAUSTED"):
+            if self.audio_start_event is not None:
+                # Referenzreihenfolge: kein Timeout-Fallback vor erfolgreichem Video-Push.
+                reason = "first_video_push" if self.audio_start_event.is_set() else None
+            elif records["camera"]["state"] in ("FAILED", "BACKOFF", "BLOCKED", "EXHAUSTED"):
                 reason = "video_failed"
             elif motion["state"] in ("FAILED", "BACKOFF", "BLOCKED", "EXHAUSTED"):
                 reason = "motion_failed"
@@ -175,14 +244,19 @@ class ComponentRuntime:
                     reason,
                     (now - self.started_at) * 1000,
                 )
+                if self.fragment_trace is not None:
+                    self.fragment_trace.mark("capture_start_request")
                 self.audio.start()
                 self.audio_started = True
         audio = self.audio.poll() if self.audio_started else None
         records.update(self.publisher.audio(audio, self.audio))
+        if self.lab_no_vox:
+            records["vox"] = self.publisher.missing("vox", "lab_vox_disabled")
         # Aufnahme und Analyse zuerst; Vorbereitung ist keine Encoderfreigabe.
         if audio is not None and (
             audio.source.recovery_phase not in ("INITIAL", "HEALTHY")
             or audio.vox_phase in ("HEALTHY", "BACKOFF", "BLOCKED", "EXHAUSTED", "RESTARTING")
+            or (self.lab_no_vox and records["capture"]["state"] == "HEALTHY")
         ):
             self.startup_finished = True
         source = self.audio._source.worker if records["capture"]["state"] == "HEALTHY" else None
@@ -212,10 +286,16 @@ class ComponentRuntime:
                     snapshot=self.opus.snapshot,
                 )
             self.failure_seen |= self.opus.failure_seen
+        if self.fragment_trace is not None:
+            if records["capture"]["state"] == "HEALTHY":
+                self.fragment_trace.mark("capture_healthy")
+            if records["opus"]["state"] == "ACTIVE":
+                self.fragment_trace.mark("opus_active")
         status = {"published_at": monotonic(), "components": records}
         self.bridge.publish(status)
         # Video zuerst quittieren, damit der Core den ersten Bildpfad bevorzugt.
-        if self.startup_finished and records["h264"]["state"] == "OFF":
+        video_start_allowed = self.startup_finished or self.audio_start_event is not None
+        if video_start_allowed and records["h264"]["state"] == "OFF":
             self.video._source.worker.encoder.ack_off()
         if self.startup_finished and self.opus is not None and records["opus"]["state"] == "OFF":
             self.opus.ack_off()
@@ -231,6 +311,8 @@ class ComponentRuntime:
 
     def close(self):
         # Widerruf vor allen möglicherweise blockierenden nativen Operationen.
+        if self.output is not None:
+            self.output.close()
         self.bridge.disconnect()
         try:
             try:
@@ -249,15 +331,28 @@ class ComponentRuntime:
                         self.preparation.close()
 
 
-def run_components(config, stop, duration=None, *, ipc_socket, lab_fault=None):
+def run_components(
+    config, stop, duration=None, *, ipc_socket, lab_fault=None, encoded_lab=False, webrtc_lab=False
+):
+    if encoded_lab and webrtc_lab:
+        raise ValueError("Nur eine lokale Prüfsenke zulässig")
+    if (encoded_lab or webrtc_lab) and lab_fault is not None:
+        raise ValueError("Kodierter Labortest ohne Fehlerinjektion erforderlich")
     fault = None
     if lab_fault is not None:
         from babycam.media.lab_fault import LabFault
 
         fault = LabFault(lab_fault)
     runtime = ComponentRuntime(
-        config, opus_prepare=fault.prepare if lab_fault == "preparation" else None
+        config,
+        opus_prepare=fault.prepare if lab_fault == "preparation" else None,
+        encoded_output=encoded_lab or webrtc_lab,
     )
+    sink = None
+    if encoded_lab:
+        sink = LocalRuntimeSink(runtime.output)
+    elif webrtc_lab:
+        sink = RuntimeWebRtcLab(runtime.output)
     server = IpcServer(ipc_socket, runtime.bridge)
     deadline = None if duration is None else monotonic() + duration
     previous = None
@@ -269,6 +364,8 @@ def run_components(config, stop, duration=None, *, ipc_socket, lab_fault=None):
         if stop.is_set() or (deadline is not None and monotonic() >= deadline):
             return 1
         runtime.poll()
+        if sink is not None:
+            sink.start()
         server.start()
         while not stop.is_set() and (deadline is None or monotonic() < deadline):
             if server.failed.is_set():
@@ -298,11 +395,23 @@ def run_components(config, stop, duration=None, *, ipc_socket, lab_fault=None):
     finally:
         server.revoke()
         try:
-            runtime.close()
-            LOG.info("v5_cleanup worker_finished=true cleanup_safe=true")
+            if sink is not None:
+                sink.close()
         finally:
-            server.close()
+            try:
+                runtime.close()
+                LOG.info("v5_cleanup worker_finished=true cleanup_safe=true")
+            finally:
+                server.close()
     if fault is not None and not fault.injected:
         LOG.error("lab_v5_fault_not_injected target=%s", fault.target)
         return 2
+    if sink is not None:
+        LOG.info(
+            "%s %s",
+            "v5_webrtc_result" if webrtc_lab else "v5_encoded_result",
+            json.dumps(sink.report(), separators=(",", ":")),
+        )
+        if not sink.passed():
+            return 1
     return int(runtime.failure_seen or (fault is not None and fault.injected))

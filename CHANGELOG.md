@@ -1,5 +1,18 @@
 # Änderungshistorie
 
+## D10c – Native Push-Zeitmessung (17.12.2026)
+
+- Optionaler Labor-Tracer für synchrone GStreamer-Push- und peer-Chain-Aufrufe. Lokaler synthetischer 20-ms-Test bestanden, Zielhardware offen.
+
+## D10c – CPU-Labor (17.12.2026)
+
+- Schlankere procfs-Abfragen, 100 ms Standard, Sampler-Kern und optionale Bindung der Transport- und RTP-Threads. Siehe docs/CHILD_WEBRTC_D10C_PERFORMANCE.md. Pi-Vergleich offen.
+
+## Kinderclient – Runtime-CPU-Diagnose (Entwicklungsstand, 16.12.2026)
+
+- Optionaler externer Thread-/Einzelkern-Sampler im D10c-Runtime-Labor, Korrelation mit Fragmentzeitlinie; CPU-Zeit, beobachteter letzter CPU-Kern und verfügbare Scheduler-Wartezeit. Keine Affinitäts- oder Produktänderung. Unit-Tests ergänzt; CI und Hardwaremessung noch offen.
+
+- 17.12.2026: Ruff-Formatierungsfehler in Thread-Sampler und zugehörigen Unit-Tests gemäß CI-Diff behoben; keine Änderung der Programmlogik oder Testaussagen. Erneute CI-Prüfung ausstehend.
 ## Alpha 28 – Labor-Referenzstand und P09-Vorbereitung (15.12.2026)
 
 - PR #84 (8c03d860), Netzwerk-/WebRTC-Diagnose und vollständig neu authentifizierte Wiederverbindung in D10c; CI und P01/P04/P07a–d samt Kontrolltest bestanden. 60-min-Lauf ohne vollständigen Reconnect, 23/23 ICE-Nachprüfungen. Details: [Alpha 28](docs/CHILD_WEBRTC_ALPHA28_RESULTS.md).
@@ -536,3 +549,69 @@ Künftige Änderungen mit Versionsnummer, Datum, betroffenen IDs und Migrationsh
 ## Android Alpha 5 – Update-Befund (10.12.2026)
 
 - PR #45 gemergt, Alpha 5 veröffentlicht. Emulator-Update-Test vollständig bestanden (Lauf 48531913325, seed/verify/verify/faults erfolgreich); Nutzer bestätigt Erhalt der gespeicherten Laboridentität beim Update. T36-Teilprüfung bestanden; übrige Geräteprüfungen und ursprüngliche Verlustursache offen. Nur Dokumentation, keine neue App-Version oder Release.
+
+
+## Kinderclient – D10c Runtime-Encoderanbindung (15.12.2026, Entwicklungsbranch)
+
+- `RuntimeEncodedOutput` an V5EncoderSlot, EncoderSession und OpusWorker angebunden; opt-in in ComponentRuntime. Alte IPC-v5- und D10c-Labormodi bleiben unverändert. IPC-Schema v5 und Android-ALPN unverändert.
+- D10b-SensorTimestamp/ClockBracket und D10c-ALSA-Ringzeit/Opus-Paketzeit weiterverwendet; ein gemeinsamer Capture-Worker mit 160-ms-Puffer, keine zweite Kamera-/Mikrofoninstanz. Ausgabe-Lease, Generationswiderruf, IDR-Grenze, begrenzte Warteschlangen und getrennte Fehlerdiagnose.
+- Neue lokale Prüfsenke `--lab-ipc-v5 --lab-encoded-output` (private IPC, begrenzte Dauer, keine Aufzeichnung und kein Netzwerk), Unit-/Worker-Integrationstests. Testanleitung in docs/CHILD_WEBRTC_D10.md. Software-CI und Zielhardware separat zu bestätigen; kein Merge/Deployment/Release, kein Produkt-READY.
+
+
+## Kinderclient – D10c Runtime-WebRTC (15.12.2026, Entwicklungsbranch)
+
+- Lokaler Pi-Encoderbefund: zwei vollständige Zyklen, 1973 Video-AUs und 3875 Audiopakete an Prüfsenke, keine Gate-/PCM-Fehler; eine selektive Motion-Recovery beim Start, Gesamttest teilweise bestanden.
+- RuntimeEncodedOutput an D10c-appsrc/Peer/RealRtpGate angeschlossen; Vorlauf aus bereits laufenden Encodern, keine zusätzlichen Hardwareinstanzen. PTS-Zuordnung über Ereignisgrenzen, Metadatenprüfung am RTP-Pad, Widerruf und begrenzte Kapazität.
+- Neuer `--lab-runtime-webrtc`-Modus: UDP-Loopback-DTLS-SRTP und RTP-only-Zähler, keine externen Empfänger, kein Produkt-READY. Unit-Tests, Pi-Testanleitung, native Prüfung offen. IPC-Schema, PKI/ALPN und bisherige Labormodi unverändert. Keine Freigabe.
+
+- Zweiter Runtime-WebRTC-Pi-Test: SDP-Answer scheitert an REAL_SDP_PROFILE, Prime-Gate vollständig und Cleanup sicher; lokale Encoder/Erkennung stabil. RTP-only-Empfänger explizit mit RECVONLY-Codec-Preferences aus validiertem Offer konfigurieren, keine Profil-/Sicherheitsprüfung gelockert. Ergänzte Profildiagnose und Regressionstests; native Wiederholung offen (PR #86).
+
+
+- Dritter Runtime-WebRTC-Pi-Test: H.264-Aushandlung 42c028 und erster Live-RTP-Empfang über drei Generationen bestätigt (1199/139 RTP-Pakete), jedoch je drei Video-/Audio-Ausgabefehler. Kapazitätsretry im Runtime-Pump nichtblockierend je Track, unveränderte Queue-/Frischegrenzen; erweiterte Transport-/CPU-Diagnose und Regressionstest. Native Wiederholung offen.
+
+
+- Vierter Runtime-WebRTC-Pi-Test: Audio ohne Ausgabefehler (6376/6376 RTP), Video weiterhin vier Ausgabe-Faults und vier PTS-Gaps. RTP-only-Loopback-Empfänger zählt über native Sink-Statistiken statt Python-Paketcallbacks; erste RTP-Latenz je neuer PTS diagnostiziert, Sicherheitsgrenzen unverändert. Native Wiederholung offen.
+
+- Fünfter Runtime-WebRTC-Pi-Test: lokale Encoder stabil (3939/7876), Video nur 18 AUs/187 RTP, Audio 7743/7743 RTP, ein Videoausgabefehler, keine Audioausgabefehler oder PTS-Gaps, Cleanup bestätigt. Nutzerentscheidung: weitere Loopback-Testreihe beenden und Android-Laborempfänger anbinden. Umsetzungsreihenfolge dokumentiert; keine Laufzeit-/APK-Änderung.
+
+
+## Kinderclient – D10c authentifizierter Android-Runtime-Vergleich (15.12.2026, Entwicklungsbranch)
+
+- Neuer einmaliger Runner `scripts/test_android_runtime.sh` (15/60 s) mit bestehender Labor-PKI, TLS 1.3, ALPN /3 und Alpha-28-Empfänger. Nach Authentifizierung ComponentRuntime und separaten IPC-v5-Core im begrenzten kontinuierlichen Labormodus starten. Kein zusätzlicher Hardwarebesitzer oder Loopback-Empfänger.
+- Prime aus vorhandenem Encoder, READY vor Live, Runtime-RTP an konkrete IPC-Epoch/Generation und 5-s-Alive-Lease gebunden. DONE nach bestätigtem Transport-/Core-/Hardware-/IPC-Cleanup. Neue Tests und redigierte Transport-/Prozessdiagnose. Keine neue APK/PKI/Wire-Version, kein Merge/Deployment/Release. Native Zielprüfung und Produkt-Sitzungssteuerung/Ereignismodus/R20/R21 offen.
+
+- Android-Runtime-Hardwarevergleich 15/60 s: Authentifizierung, READY, echte H264-/Opus-Übertragung und Cleanup bestätigt; beide Tests nach ca. 1,3 s Livebetrieb mit runtime_appsrc_full im Video abgebrochen, Audio-Output-Faults 0. Android VIDEO_FRAME_STALE, nachfolgende ConnectException beim erwarteten Retry gegen Einmalserver. Loopback als notwendige Fehlerursache ausgeschlossen, genaue Senderursache offen; gezielte Stufendiagnose vorgeschlagen, keine Laufzeitänderung.
+
+- D10c Android-Runtime: Schritt 1 unabhängige Video-/Audio-appsrc-Worker statt Medienpump im TLS-Loop. Unveränderte Queue-/Frische-/Retry-/IPC-/RTP-Grenzen; 5-ms-Poll je Track, sichere Join-Reihenfolge vor Peer-NULL, Fehler-/Laufzeitdiagnose. Tests mit realen Threads und Doubles, native Hardwareprüfung offen. Producer-Weckung folgt separat.
+
+- Android-Runtime-Hardwaretest Schritt 1: unabhängige Worker und Join/Cleanup bestätigt, max Schleifenabstand 36,5/20,3 ms; Video-Retry-Altersfrist weiterhin überschritten (17 AUs/184 RTP, 77 Audio-RTP, Runner Exit 1). Schritt 1 funktional bestanden, kontinuierlicher Videodurchsatz offen. Befund dokumentiert; keine Laufzeitänderung.
+
+- D10c Android-Runtime: Schritt 2 ereignisgesteuerte Producer-Weckung getrennter Transportworker bei leer->nicht leer (Condition unter Queue-Lock); 100-ms-Leerlauf-Fallback, unveränderter 5-ms-Kapazitätsretry, Stop/Sessionende weckt beide. Neue Warte-/Retrydiagnose und Thread-Regressionen, keine Änderung der Sicherheits-/Queue-/Zeitstempelgrenzen. Native Android-Prüfung offen.
+
+- Android-Runtime-Hardwaretest Schritt 2: Producer-Weckung und sicherer Join bestätigt (idle_data_ready 5/15); Video weiterhin runtime_appsrc_full nach ca. 0,49 s (6 AUs/60 RTP/2 dekodierte Frames), Audio 20 RTP ohne Output-Fault. Runner Exit 1, Core Exit 0. Stufendiagnose und RTP-/IPC-Autorisierungsprofilierung als nächster Schritt vorgeschlagen, keine Laufzeitänderung.
+
+- D10c Android-Runtime: Schritt 5a --profile-transport mit begrenzter PTS-Stufenkorrelation bis webrtcbin-Sink, RTP-Callback-Wand-/Thread-CPU-Zeit, Gate-/Runtime-/IPC-Prüf- und Lock-Zeiten. Abschlussdiagnose CPU/RSS/Temperatur auch bei kurzem Livebetrieb. Keine Sicherheits-/Puffer-/Profiländerung; native Prüfung und gezielte Optimierung offen.
+
+- D10c Android-Runtime Schritt 5a Hardwareprofil: Video weiterhin runtime_appsrc_full, appsrc-Wartezeit max 420,9 ms, Parser bis erster RTP-Guard nur wenige ms, Lock-Wartezeiten max 58,8 us, Live-Prozess-CPU 175,4 %. 29 Video-RTP ohne vollständige Android-Frames, 45 Audio-RTP. Referenzvergleich und vollständiger RTP-AU-/downstream-Fortschritt als nächste Untersuchung; keine Laufzeitänderung. Python CI 49660261585 erfolgreich.
+
+- D10c-Referenzvergleich 16.12.2026: eigenständiger Sender 15-s-Profil erfolgreich (408 Video-AUs, 809 Opus-Pakete, Android 24,9 FPS/47975 Samples/s, STOP/DONE, Exit 0). Drei profilierte Runtime-Wiederholungen weiterhin fehlgeschlagen (ein PCM-Überlauf vor READY, zwei Video-appsrc-Rückstaus; einmal zusätzlich Audio-Stale). Runtime-Regression stark gestützt, Einzelursache offen; nur Dokumentation.
+
+- D10c: weitere 2x15-s- und 1x60-s-Referenzläufe erfolgreich. Explizites Android-Runtime-Motion-Isolationslabor --lab-no-motion: kein MotionWorker/Detektor/Luma-Kopie, echter UNAVAILABLE-Status, Core bleibt DEGRADED; begrenzter Sonderabschluss bei sonst gesunden aktiven Pfaden. Default, VOX, Autorisierung, Medienparameter und Wire unverändert. Native A/B-Prüfung offen.
+
+- D10c Motion-Isolation: Python CI 49806283269 erfolgreich (3.11/3.13, 628 Tests in 3.11). Hardware 0/3 der profilierten 15-s-Läufe erfolgreich, Video-appsrc-Rückstau trotz geringerer Prozess-CPU unverändert; erste Live-AU erreicht webrtcbin nur teilweise nachweisbar, Android keine vollständigen Frames. Ergebnisse dokumentiert, 60-s-Lauf entfällt, Kontrolllauf ohne Profilierung empfohlen. Keine Laufzeitänderung.
+
+- D10c Motion-Isolation ohne Profilierung: 0/3 Kurztests bestanden, je fünf Video-AUs und 56/61/60 empfangene RTP-Pakete ohne vollständige Frames; Rückstau unverändert. Separate begrenzte Fragment-/Marker-Diagnose als nächster Schritt vorgeschlagen, nur Dokumentation.
+
+- D10c: optionale gemeinsame RTP-Fragmentdiagnose --trace-fragments in beiden Android-Laborsendern. Vorlauf plus erste acht Live-Video-AUs, Größe/NAL/relative Zeitbasis, Paket-/Gruppen-/Marker-/Sequenzsprungstatistik am Gate und webrtcbin-Eingang, Push-Bestätigung und Fehlerzeitpunkt. Keine Nutzdatenaufzeichnung oder Sicherheits-/Medienparameteränderung. Native Prüfung offen.
+
+- D10c: nativer RTP-Fragmentvergleich Referenz erfolgreich, Runtime fehlgeschlagen; erste Live-IDR im Runtime-Gate 34/46 RTP freigegeben, 12 einschließlich Endmarker nach appsrc-Fehler verworfen. Auch Vorlauf bei identischer Paketanzahl 3,73x langsamer. Diagnose validiert, Ursache der langsamen Verarbeitung offen. Nur Dokumentation.
+
+- D10c Android-Runtime: --lab-no-vox für explizite VOX-Isolation ohne VOX-Worker/Detektor/PCM-Verbraucher. ALSA/AudioHealth/Opus und Medienfreigaben unverändert, ehrlicher UNAVAILABLE-Status, Core-Laborabschluss für exakt erwartete Analysezustände. Fragmentvergleich auf Hardware offen.
+
+- D10c VOX-Isolation Hardwarebefund: Analyse korrekt deaktiviert, beide Medienquellen/Encoder aktiv, Runtime weiterhin runtime_appsrc_full. Erste IDR 46 RTP, 37 freigegeben, 9 einschließlich Marker verworfen; Prime-Fragmentabstand praktisch unverändert. Keine wesentliche Durchsatzverbesserung nachgewiesen; nächste Callback-/Thread-Zeitdiagnose vorgeschlagen. Nur Dokumentation.
+
+- D10c Android-Runtime: optionaler --lab-reference-start mit kurzlebigen Referenzproben, Runtime-Kamera/Core erst nach READY und Mikrofon erst nach erstem bestätigten Video-appsrc-Push. Gestufte einmalige Grant-Bindung, keine Frist-/Queue-/Wire-/Medienparameteränderung. Native Startup-/Fragmentprüfung offen.
+
+- D10c Referenzstart Hardwarebefund: Vorlaufdauer bei gleicher Paketanzahl -74,9 %, neue Startfolge/gestufte Grants bestätigt, erste acht Live-AUs vollständig am Sink markiert und Android dekodiert wieder Frames. Runtime dennoch nach 17 Video-AUs mit appsrc-Retry-Altersfehler abgebrochen. Späterer Engpass offen; nur Dokumentation.
+
+- D10c: --trace-fragments in beiden Sendern erweitert auf 32 Live-Video-AUs plus Prime, gemeinsame monotone Audio-/IPC-/RTP-Zeitmarken, Prozess-CPU-Phasen und AU-bezogene Kapazitätsblockade/-fehler. Keine Änderung der Medien-/Sicherheitsparameter oder Startfolge. Native Prüfung offen.

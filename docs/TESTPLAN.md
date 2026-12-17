@@ -248,6 +248,51 @@ D9e: gezielte 30-min-Regression mit vorhandenem D9c-Runner und manueller Ereigni
 09.12.2026: D9e 30-min-Regression vollständig gelaufen, 16 vollständige AV-Zyklen plus Abschlusszyklus, keine Prozess-/Komponenten-Recovery oder Pufferfehler, fünf bekannte kurze DEGRADED/STOPPING-Abweichungen (Runner Exit 1). Strikt teilweise bestanden, gemäß D9d-Rückstellung ausreichend zur Prototypfortsetzung; lokale Entwicklung vorläufig abgeschlossen, WebRTC-Laboranbindung als nächster Schritt. Bildqualität/Empfindlichkeit, isolierte VOX-Regressionsabdeckung, Stopp-Ereignisrandfall, Alarmregel, Netz-/Sicherheits-/Langzeitabnahme offen. Siehe CHILD_CAMERA_D9.md. Keine Produktfreigabe.
 
 
+## Ergänzung 15.12.2026 – D10c Encoder-Runtime (Teilprüfungen T07/T08/T17/T19)
+
+Neue Unit-/Worker-Integrationstests für D10b-Zeitintervall, PCM-Zeitmetadaten, D10c-Opus-Anker, fehlende Zeitstempel, Session-/IPC-/Generationswiderruf, Ablauf der Lease, unabhängigen Queueüberlauf und lokale Erkennung bei Medienwiderruf. Keine neuen Abnahme-IDs. Pi: begrenzter lokaler IPC-v5-Opt-in-Test, Bewegung/Geräusch, Ruhe/Nachlauf, erneuter Zyklus und Cleanup; beide kodierten Pfade müssen tatsächlich Daten geliefert haben, keine Ausgabefehler. Siehe CHILD_WEBRTC_D10.md. Netzwerk, physische AV-Synchronität und produktive R20/R21-Abnahme bleiben offen. Keine Hardwareprüfung ausgeführt.
+
+
+### Ergänzung 15.12.2026 – D10c Runtime-WebRTC
+
+Vorheriger lokaler Encoder-Hardwarelauf: Encoderübergabe bestanden, Gesamttest teilweise bestanden (selektive Motion-Recovery während Vorbereitung, Ursache offen). Neue Softwaretests: PTS-Ledger, gemischte RTP-Listen, selektiver Widerruf nach appsrc, alte Sitzungen, abgelaufene Aufnahmezeit, kontinuierliche PTS bei neuem Encoderzyklus, Loopback-SDP-Negativtest. Neuer Pi-Test mit lokalem Peer/RTP-only-Empfänger, Vorlauf gesperrt, beide Medien nach CONNECTED, Medienpause und erneute Generation, Cleanup. Details CHILD_WEBRTC_D10.md; keine neue Test-ID, keine Produkt-/Android-/AV-Sync-Abnahme. Native Prüfung offen.
+
+
+### Ergänzung 15.12.2026 – D10c Android-Runtime-Vergleich
+
+Neue Softwaretests: begrenzte kontinuierliche Core-Freigabe mit OFF-Ack/Permission/Frische, READY vor Live, Alive-Lease, falsches READY, EOF, Epoch/Generationswechsel, DONE ausschließlich nach bestätigtem Cleanup, TLS-Pollframing und Bash-Syntax. Native 15-/60-s-Vergleiche mit vorhandener Alpha-28-App (P01/P02-Teilprüfung) statt weiterer Loopback-Hardwaretests; Pi-/Android-Logs, kontinuierliche Medienraten, Ressourcen, kein Vorlaufversand, Output-/PTS-/Gate-Fehler null, core_exit=0, done=true, Runner Exit 0. Dann P05/P06/P08 und negative Autorisierungstests. Keine neue Abnahme-ID; R08/R10/R20/R21, physische AV-Sync und Produktfreigabe offen.
+
+### Ergänzung 15.12.2026 – D10c getrennte Transportworker
+
+Neue Regressionen mit echten Workerthreads und GStreamer-Doubles: blockierter Video-push-buffer bei weiterhin möglicher Audioübergabe und separater Owner-Prüfung; erneuter Start/Mischbetrieb abgelehnt; Worker-Ausnahme widerruft Gate; Join-Timeout verweigert RTP und verhindert paralleles Pipeline-NULL. Wiederholung des 15-s-Android-Vergleichs nach CI, gleicher Runner/Alpha 28, zusätzliche Abnahmefelder transport_mode=workers, worker_errors null/null, workers_joined=true, keine Video-/Audio-Faults, kontinuierliche Wiedergabe und regulärer STOP/DONE. Keine weiteren Loopback-Hardwaretests. Native Prüfung offen.
+
+### Ergänzung 15.12.2026 – D10c Producer-Weckung
+
+Regressionen: Angebot vor und während Wait, nur betroffenen Track beim Übergang leer->nicht leer benachrichtigen, Sessionende/Close/Stop/Leaseablauf wecken, alte Sitzung nicht mit neuer Queue verwechseln, IPC-Widerruf trotz Weckung, echte getrennte Worker mit Doubles ohne Fallback-Timeout, Kapazitätsretry ohne neues Angebot. Nach CI Android-15-s-Vergleich wie bisher, worker_wait_mode=event, idle_data_ready bei Leerlauf, keine Output-Faults/Workerfehler, Join/Cleanup und DONE, Pi-/Android-Logs. Keine neue Loopback-Hardwareprüfung. Native Durchsatzwirkung offen.
+
+### Ergänzung 15.12.2026 – D10c Schritt 5a Profilierung
+
+Tests der PTS-Korrelation, Historienbegrenzung, Reset, Lock-Warte-/Haltedauer inklusive Exception, profilierten tatsächlichen IPC-Widerrufsprüfung und Pad-Doubles, optionaler Aktivierung sowie kurzer Live-Ressourcenmessung. Nativer 15-s-Android-Vergleich mit --profile-transport, bei Bedarf Kontrolllauf ohne Schalter. Stufenmatched/unmatched, count/total_ns/max_ns, Callback-Wand-/Thread-CPU-Zeit und Lock-Warte-/Haltedauer, live_resources, bisherige Output-/RTP-/Cleanup-Kriterien und Android-Export auswerten. Kein Beweis der exakten nativen downstream-Push-Dauer durch Pad-Probes. Zielhardware offen.
+
+### Ergänzung 16.12.2026 – D10c Motion-Isolation
+
+Referenzserie 3x15 s/1x60 s erfolgreich, ein erholter Freeze. Runtime --lab-no-motion --profile-transport, 15 s, gleiche Aufnahmebedingungen, Standard-Audiostart-Timeout als Störfaktor beachten. Softwaretests: beide Medienpfade und Widerruf ohne MotionWorker/Luma-Kopie, korrekte UNAVAILABLE-Metadaten, Core-Sonderabschluss nur bei erwarteter Abschaltung und frischen aktiven übrigen Pfaden, DONE/Fehler und Flag-Weitergabe. Hardware: 3x15 s, bei Erfolg 60 s; Marker, CPU/Stufen/Locks, Output-Faults, Bild-/Tonfortschritt und Cleanup. Keine Produktabnahme.
+
+### Ergänzung 16.12.2026 – D10c RTP-Fragmentvergleich
+
+Softwaretests für begrenzte AU-Historie, Marker/Sequenz-Umlauf/Buffer-List-Zählung, relative Zeiten und Reduktion der Rohmetadaten, Gate-Vertrag mit und ohne Diagnose, Vorregistrierung/Push-Bestätigung beider Sender, Runtime-Option. Hardwarevergleich: aus aktuellem Aufgabenbranch test_android_real.sh --trace-fragments (15 s, ALSA 160 ms) und test_android_runtime.sh --lab-no-motion --trace-fragments (15 s), ohne --profile-transport; gleiche Szene/WLAN/App, vollständige Pi-/Android-Logs. AU-Größe/NAL-Struktur, relative PTS, Marker und Fragmentfortschritt entry/admit/drop/sink sowie Fehlerzeitpunkt auswerten. Native Push-Rückkehr nicht durch Sink-Probe nachgewiesen. Native Prüfung offen.
+
+### Ergänzung 16.12.2026 – VOX-Isolation
+
+Vier Analysemodi mit Worker-Doubles, keine VOX-Instanz/PCM-Verbraucher, beide Medienpfade und selektiver Widerruf, exakte Core-Laborabschlussprüfung einschließlich falscher Flags/Fehler/Stale, zeitliche Begrenzung sowie Host-Flag-Weitergabe und DONE/Cleanup. Nativer 15-s-Vergleich --lab-no-motion --lab-no-vox --trace-fragments ohne --profile-transport. Prime- und Live-IDR-Fragmentzeiten, Marker, CPU, Medienfortschritt und Cleanup vergleichen. Früherer Opus-Vorbereitungsstart als Störfaktor. Hardwareprüfung offen.
+
+### Ergänzung 16.12.2026 – Referenzstart im Runtime-Labor
+
+Softwaretests für READY-Barriere, kein Capture vor bestätigtem Video-Push, vier Analysemodi, korrekte Video-/Audio-Grants, Generation/Lease/Frische, Fehler bei frühem STOP und Cleanup. Native 15 s mit --lab-reference-start --lab-no-motion --lab-no-vox --trace-fragments, keine große Profilierung. Prime-Fragmentzeiten, erste Live-IDR, Startup-Reihenfolge und Zeitpunkt erster Pushes/Marker prüfen. Unveränderte Lease/Heartbeat/Android-Startfristen können bei verzögertem Start früher greifen als 7 s. Keine Produktabnahme.
+
+### Ergänzung 16.12.2026 – erweiterte RTP-Startup-Diagnose
+
+32 Live-AUs plus Prime, relative Zeit-/CPU-Marken, erste Aufnahmeöffnung und Opus-Start, echte IPC-Grant-Markierung, erste Push-/RTP-Freigabe, Rückstau vor nicht übergebener AU. Regressionstests: Limit/Marker, monotone relative Zeitmarken und CPU-Fenster mit Testuhr, erster Kapazitätsfehler samt AU-Ordinal, Audio-/Grant-/Opus-Reihenfolge in allen Analyse-/Startup-Modi, unveränderte Freigabe und unabhängiger Audiopfad. Hardware: 15 s --lab-reference-start --lab-no-motion --lab-no-vox --trace-fragments ohne umfangreiche Profilierung; spätere IDR und Audio-Startup mit Rückstau korrelieren. Native Prüfung offen.
 ## 15.12.2026 – Alpha 28 Referenzstand und P09
 
 [Alpha-28-Gerätebefunde](CHILD_WEBRTC_ALPHA28_RESULTS.md): PR #84 / Merge 8c03d860, CI bestanden; P01, P04 (3600 s ohne vollständigen Sitzungsneuaufbau, Exit 0, 23/23 ICE-Nachprüfungen, vier kurze Video-Frühwarnungen, kein Quellen-/Cleanup-Fehler), P07a–d (P07d gezielt falscher Client-Pin) und P01-Kontrolltest bestanden. Keine Produktfreigabe; P02/P03 frühere Revisionen. [P09/T19 Messaufbau und Auswertung](CHILD_WEBRTC_P09.md) vorbereitet: unabhängige externe Kamera/Ton, mindestens zehn Klackereignisse Anfang/Ende eines 600-s-Laufs, physische Video-/Audio-Latenz und AV-Versatz mit Unsicherheitsintervallen. Messung offen, P08/P10 offen. Keine Änderung an Medienlaufzeit, Android-APK, PKI oder Sicherheitsfristen; IPC-v5-Produktintegration und D10d/e offen.

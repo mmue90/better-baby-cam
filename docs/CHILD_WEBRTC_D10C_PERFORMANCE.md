@@ -152,6 +152,154 @@ Neuer ALPN babycam-real-media-lab/3, ausschließlich für beide aktualisierten C
 Tests (implementiert, CI/Gerät offen): Identitätsbindung, Retrylimit, Frist ohne Verlängerung, STOP-Sperre, Zertifikats-/Protokoll-/Cleanup-Fehler nicht wiederholbar, getrennte Auswertung. P01 normaler 15-s-Test, dann P07a 60-s- oder 600-s-Test: AP-seitig nur Smartphone für einige Sekunden vom WLAN trennen (App geöffnet lassen), Verlustanzeige, alter Gate-Cleanup, neuer mTLS/ALPN/Pin/ICE/DTLS/READY, frische Bild-/Tonwiedergabe und STOP/DONE prüfen; Unterbrechungsdauer extern messen. P07b längere Unterbrechung bis Retry-/Fristlimit, kein Livebild, kein Quellbetrieb nach Widerruf. P07c STOP oder App-Wechsel während Wartephase, keine weitere Verbindungsaufnahme. P07d falsche Client-/Serveridentität im isolierten Labor ablehnen, keine neue Medienfreigabe. Danach P04, unterbrechungsfrei und mit Recovery getrennt bewerten. Produkt-Reconnect (D10d/e, Hintergrundüberwachung, Discovery/DHCP-Wechsel und Alarmierung) bleibt offen.
 
 
+## Runtime: CPU-Zeit pro Thread und beobachtete Kernzuordnung (16.12.2026)
+
+Option `--trace-cpu-threads` für `child-client/scripts/test_android_runtime.sh`.
+Nur nach authentifizierter Laborsitzung, standardmäßig aus. Separater Samplerprozess
+liest standardmäßig alle 100 ms `/proc/<pid>/task/<tid>/stat`, optional `schedstat` und
+systemweite Einzelkernzähler aus `/proc/stat`. Keine Änderung von CPU-Affinität,
+Priorität, Medienprofil, Gate, Frischegrenzen oder Wiederverbindungsverhalten.
+Kein Root, keine zusätzlichen Pakete. Keine Medieninhalte.
+
+Im selben Runner-Log: `v5_thread_cpu_start` (Spaltenschema), `v5_thread_cpu_samples`
+(jeweils bis zu zehn Stichproben), `v5_thread_cpu_names` (Python-Namen/TIDs bei
+Änderungen), `v5_thread_cpu_end` (Vollständigkeit und Sampler-CPU-Zeit).
+Thread-Identität: TID + Startticks; CPU-Zeit kumulativ und Differenz zur vorherigen
+Stichprobe, bevorzugt schedstat in ns, sonst stat mit Tickauflösung.
+Scheduler-Wartezeit nur bei nachweislich aktivem sched_schedstats, sonst null.
+Neue oder beendete Threads, Quellenwechsel, Zählerrückgänge und unvollständige
+Stichproben werden nicht als null CPU-Last interpretiert. `last_cpu` ist der
+zuletzt vom Kernel gemeldete Kern zum Abtastzeitpunkt, keine lückenlose
+Migrationsaufzeichnung oder Zuordnung der gesamten CPU-Zeit zu diesem Kern.
+Einzelkernlast aus systemweiten Tickdifferenzen (busy inklusive steal,
+iowait getrennt), bei kurzen Intervallen nur grob aufgelöst.
+Thread-CPU-Prozent = 100 * cpu_delta_ns / interval_ns, mit Abtastunschärfe.
+Sampler-CPU-Zeit, collection_ns, fehlende/ausgelassene Tasks und Stichprobenabstand
+erlauben die Bewertung des Diagnoseaufwands. Maximal 6000 Stichproben und
+256 Tasks pro Stichprobe; Diagnosefehler getrennt vom Medienresultat.
+Bei zusätzlichem `--trace-fragments`: Zeitbasis
+`rtp_fragments.trace_start_monotonic_ns + timeline[*].after_trace_start_ns`
+zur Zuordnung von CPU-Stichproben zu Mikrofon-, Opus-, RTP- und Fehlerphasen.
+
+Hardwarevergleich: bisherigen fehlerhaften 15-s-Aufruf unverändert wiederholen,
+nur `--trace-cpu-threads` ergänzen. Danach bei Bedarf gleicher Aufruf ohne
+`--trace-fragments`, um deren Messaufwand abzuschätzen. Einzelkern-Auslastung,
+CPU-Zeit je TID, beobachtete Kernwechsel und Scheduler-Wartezeit vor dem
+ersten Kapazitätsfehler vergleichen. Historischer Stand vor dem Affinitätstest;
+Entscheidung erst nach Auswertung. Unit-Tests ergänzt, Pi-Hardwaretest offen.
+
+## D10c – Testplan für CPU-Last und Kernbindung (17.12.2026)
+
+Im Lauf qS8em7Uz brauchte der Sampler 276 ms CPU in einem 409-ms-Fenster.
+Das ist eine mögliche Störgröße. Die erste Blockade lag bei 354 ms, vor dem
+Opus-Start. CPU 1 war kurz ausgelastet. Eine Ursache ist damit nicht belegt.
+
+Im aktualisierten child-client als Laborbenutzer mit bisheriger PKI und PHONE_IP
+ausführen. Keine weiteren Kamerabesitzer. Android Alpha 28, D10c, 15 s, hörbare
+Lautstärke, beaufsichtigt ohne Kind. Szene, WLAN, Stromversorgung, Temperatur und
+Audioumgebung vergleichbar halten. Vor jedem Neustart Cleanup kontrollieren.
+Pro Aufruf eine Android-Sitzung starten und beide Logs samt Variantenname sichern.
+
+```bash
+run_babycam_cpu_test() {
+  bash scripts/test_android_runtime.sh --confirm-real-media \
+    "$HOME/babycam-a3b/server-1/config.json" "$PHONE_IP" \
+    --seconds 15 --lab-no-motion --lab-no-vox --lab-reference-start \
+    --trace-fragments "$@"
+}
+# A – Kontrolllauf
+run_babycam_cpu_test
+# B – neuer Standard
+run_babycam_cpu_test --trace-cpu-threads --cpu-interval-ms 100
+# C – geringere Messfrequenz
+run_babycam_cpu_test --trace-cpu-threads --cpu-interval-ms 200
+# D – nur der GStreamer-Thread am Video-RTP-Pad
+run_babycam_cpu_test --worker-affinity video-rtp=2
+# E – getrennte RTP-Pfade
+run_babycam_cpu_test --worker-affinity video-rtp=2,audio-rtp=3
+# F – zusätzlich Python-Transportworker
+run_babycam_cpu_test --worker-affinity video-rtp=2,audio-rtp=3,video=0,audio=1
+```
+
+1. A/B/C jeweils dreimal in wechselnder Reihenfolge (ABC, BCA, CAB).
+   Samplerlast aus Differenzen von sampler_cpu_ns und monotonic_ns bestimmen.
+   Intervall, collection_ns, missing_tasks und omitted_tasks kontrollieren.
+   Zielwert unter 10 % eines Kerns im Livefenster, kein systematisch früherer
+   Fehler gegenüber A. Bei weniger als drei Intervallen keine belastbare
+   Einzelkernaussage. Bei hoher Messlast die Leistungsentscheidung ohne Sampler
+   treffen. Optional 40 ms zum Vergleich mit dem alten Sampler.
+2. A/D/E/F zunächst je dreimal ohne Sampler abwechseln. Die CPU-Nummern sind
+   Versuchsparameter. Bei auffälligem CPU 2 den Versuch D auf CPU 3 wiederholen.
+   Danach A und beste Variante mit gleicher verträglicher Messfrequenz prüfen.
+   v5_affinity_applied und abschließendes requested/applied je Rolle abgleichen.
+   Fehlende Rollen als ungetestet werten. RTP-Bindung gilt ab erstem Pad-Aufruf
+   einschließlich Vorlauf, auch für weitere Arbeit desselben Threads. Kinder
+   können die Maske erben. Der einmalige Runner beendet sich nach dem Test.
+   Kein exklusiver Kern, keine Bindung von Core, Kamera, ALSA oder Opus-Encoder.
+3. Pro Lauf Erfolg, Fehlergrund, Zeit bis erster Kapazitätsblockade und Fehler,
+   AU-Index, IDR-Fragmentdauer, Capture/RTP-Alter, beide RTP-Starts, Android-
+   Frames, Audiofortschritt, Verluste und Cleanup notieren. Kernlast aus
+   summierten busy/(busy+idle+iowait)-Ticks, Threadlast aus CPU-Deltas je TID
+   und Startzeit. sampler_last_cpu und last_cpu sind Stichproben. Bei
+   deaktivierten schedstats bleibt die Wartezeit unbekannt.
+4. Erfolgsquote zuerst, dann Median und Spannweite vergleichbarer Phasen.
+   Erfolgreiche Läufe separat zählen, keine erfundene Fehlerzeit. Nur bei
+   reproduzierbarer Verbesserung und beidseitigem Medienfortschritt weiter.
+   Kandidat und A je fünfmal 15 s, danach bei stabilen Kurztests je dreimal
+   60 s (Funktion und App auf 60 s stellen). Abschließend ohne Trace-Optionen
+   und mit Motion/VOX unter gleichen Bedingungen gegen freie Verteilung prüfen.
+   Erforderlich sind kontinuierliche Bild- und Tonübertragung, kein Output-Fault,
+   DONE, Exit 0 und vollständiges Cleanup. Sonst freie Verteilung beibehalten.
+   Keine Lockerung von Sicherheits-, Frische- oder Puffergrenzen.
+
+Intervall 40–1000 ms nur mit --trace-cpu-threads. Affinität ist unabhängig
+davon optional. Die vier Rollen akzeptieren jeweils eine erlaubte CPU.
+Hardwarewirkung und Eignung für den Dauerbetrieb bleiben offen.
+
+## Native Push-Dauer (17.12.2026)
+
+A/D/E/F jeweils einmal mit freier bzw. bestätigter Kernbindung: erster
+Kapazitätsengpass nach 611/549/653/631 ms, runtime_appsrc_full nach
+644/649/686/718 ms. D konnte die erste Blockade überwinden. Kein stabiler
+15-s-Lauf, keine Änderung der Standardaffinität.
+
+Optionaler einmaliger Linux-Labortest mit Systemcompiler cc (C11, glibc,
+GStreamer 1.0, GLib und GObject als vorhandene Laufzeitbibliotheken).
+Die Hilfsbibliothek wird lokal im privaten temporären Verzeichnis gebaut
+und nach dem Test entfernt. Keine Installation oder Rechteerhöhung.
+Synthetische Prüfung mit drei Puffern und 20 ms Verzögerung zuerst:
+
+```bash
+bash scripts/test_d10c_push.sh
+bash scripts/test_android_runtime.sh --confirm-real-media \
+  "$HOME/babycam-a3b/server-1/config.json" "$PHONE_IP" \
+  --seconds 15 --lab-no-motion --lab-no-vox --lab-reference-start \
+  --trace-fragments --trace-native-push
+```
+
+Android Alpha 28, 15 s, ohne Kind. Kontrolllauf ohne --trace-native-push.
+Keine zusätzliche CPU-Abfrage oder Affinität. Beide Logs je Versuch sichern.
+Tracer nach Authentifizierung für die Prozesslaufzeit, maximal 4096 Einträge
+im RAM. Keine Medieninhalte, Adressen, RTP-Header oder PTS. Ausgabe erst
+nach Rückkehr aus dem Runtime-Test. Bei hartem Timeout kann der Bericht fehlen.
+
+v5_push enthält Stufe, Linux-TID, Operation (0 Push, 1 Push-Liste,
+2 Chain am peer, 3 Chain-Liste am peer), monotonen Start in ns, Wandzeit
+und Thread-CPU-Zeit in ns, GstFlowReturn (0 OK). v5_push_end prüfen:
+errors und overflow null, complete gleich total, erwartete Stufen vorhanden.
+Fehlende Hooks oder Stufen sind keine Nullmessung. Nur abgeschlossene Aufrufe.
+Zeitnull = trace_start_monotonic_ns plus first_video_submit.after_trace_start_ns.
+Prime und Cleanup separat auswerten. Je Thread geschachtelte Intervalle
+anhand von Start und Ende zuordnen, niemals inklusive Zeiten addieren.
+video_encoded umfasst den synchronen Weg nach appsrc, video_rtp enthält
+Gate und Downstream. peer-Chain beginnt im nachfolgenden Eingangsweg.
+Vergleich mit verschachtelter peer-Zeit grenzt Kosten vor dem Eingang ein.
+Fehlende peer-Chain bei verworfenen Paketen ist erwartbar. Wandzeit minus
+Thread-CPU (auf null begrenzen) schätzt Zeit ohne eigene CPU-Ausführung,
+einschließlich Scheduling, Lock-/GIL-Warten und synchroner I/O. Kein Beleg
+für einen konkreten Lock oder abgeschlossenen Netzversand. Asynchrone
+Warteschlangen und blockierte Aufrufe ohne Rückkehr bleiben separat zu prüfen.
+Native Hooks erhöhen die Last. GStreamer-ABI und Wirkung auf dem Pi offen.
 ## 15.12.2026 – Alpha 28 Referenzstand und P09
 
 [Alpha-28-Gerätebefunde](CHILD_WEBRTC_ALPHA28_RESULTS.md): PR #84 / Merge 8c03d860, CI bestanden; P01, P04 (3600 s ohne vollständigen Sitzungsneuaufbau, Exit 0, 23/23 ICE-Nachprüfungen, vier kurze Video-Frühwarnungen, kein Quellen-/Cleanup-Fehler), P07a–d (P07d gezielt falscher Client-Pin) und P01-Kontrolltest bestanden. Keine Produktfreigabe; P02/P03 frühere Revisionen. [P09/T19 Messaufbau und Auswertung](CHILD_WEBRTC_P09.md) vorbereitet: unabhängige externe Kamera/Ton, mindestens zehn Klackereignisse Anfang/Ende eines 600-s-Laufs, physische Video-/Audio-Latenz und AV-Versatz mit Unsicherheitsintervallen. Messung offen, P08/P10 offen. Keine Änderung an Medienlaufzeit, Android-APK, PKI oder Sicherheitsfristen; IPC-v5-Produktintegration und D10d/e offen.

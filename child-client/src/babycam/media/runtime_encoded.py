@@ -1,0 +1,355 @@
+"""Begrenzte kodierte Übergabe aus IPC-v5-Encoderzyklen, ohne Netzwerkzugriff."""
+
+from collections import deque
+from dataclasses import dataclass, field
+from threading import Condition, Lock
+from time import monotonic_ns
+
+from babycam.media.d10b_clock import sample_clocks
+from babycam.media.encoded_handoff import (
+    AUDIO_CLOCK,
+    MAX_AGE_NS,
+    VIDEO_CLOCK,
+    EncodedUnit,
+    LocalEncodedHandoff,
+)
+from babycam.media.gst_opus import FRAME_NS
+from babycam.media.real_media_profile import opus_packet_samples
+from babycam.media.runtime_transport_profile import span, timed_lock
+
+LIMITS = {"video": (4, 4 * 1024**2), "audio": (8, 32 * 1024)}
+LEASE_NS = 5_000_000_000
+
+
+@dataclass
+class _Path:
+    token: tuple | None = None
+    queue: deque = field(default_factory=deque, repr=False)
+    size: int = 0
+    last: tuple[int, int, int] | None = None
+    waiting_idr: bool = True
+    fault: str | None = None
+    faults: int = 0
+    last_fault: str | None = None
+    accepted: int = 0
+    consumed: int = 0
+
+
+def video_unit(frame, sequence):
+    if type(frame.sensor_timestamp_ns) is not int:
+        raise ValueError("runtime_sensor_timestamp_missing")
+    clock = sample_clocks()
+    low, high = clock.map_sensor(frame.sensor_timestamp_ns)
+    return EncodedUnit(
+        sequence,
+        frame.timestamp_us * 1000,
+        40_000_000,
+        (low + high) // 2,
+        clock.after_ns,
+        VIDEO_CLOCK,
+        frame.data,
+        frame.keyframe,
+        low,
+        high,
+    )
+
+
+def audio_unit(packet, sequence, first_capture_ns, observed_ns):
+    opus_packet_samples(packet.data)
+    if packet.info.size != len(packet.data) or type(first_capture_ns) is not int:
+        raise ValueError("runtime_audio_packet_invalid")
+    return EncodedUnit(
+        sequence,
+        packet.info.pts,
+        FRAME_NS,
+        first_capture_ns + sequence * FRAME_NS,
+        observed_ns,
+        AUDIO_CLOCK,
+        packet.data,
+    )
+
+
+class RuntimeEncodedOutput:
+    """Nur lokale Besitzer. begin/renew sind keine Peer-Authentifizierung.
+
+    Der spätere Transport muss zuvor die Gegenstelle authentifizieren und
+    unmittelbar vor RTP-Ausgabe erneut Freigabe und Generation prüfen.
+    Keine native Operation oder externe Senke unter dem Queue-Schloss.
+    """
+
+    def __init__(self, bridge, *, clock=monotonic_ns):
+        self.bridge = bridge
+        self.clock = clock
+        self.lock = Lock()
+        self.available = {kind: Condition(self.lock) for kind in LIMITS}
+        self.session = None
+        self.closed = False
+        self.retired = dict.fromkeys(LIMITS)
+        self.started = self.expires = None
+        self.paths = {kind: _Path() for kind in LIMITS}
+
+    def begin(self):
+        with self.lock:
+            if self.closed or self._live(self.clock()):
+                raise RuntimeError("runtime_session_unavailable")
+            self.session = object()
+            self.started = self.clock()
+            self.expires = self.started + LEASE_NS
+            self.paths = {kind: _Path() for kind in LIMITS}
+            return self.session
+
+    def _live(self, now):
+        if self.session is None:
+            return False
+        if not self.started <= now < self.expires:
+            self._end()
+            return False
+        return True
+
+    def session_active(self, session):
+        with self.lock:
+            return session is not None and session is self.session and self._live(self.clock())
+
+    def renew(self, session):
+        with self.lock:
+            now = self.clock()
+            if session is not self.session or not self._live(now):
+                return False
+            self.expires = now + LEASE_NS
+            return True
+
+    def _end(self):
+        self.session = None
+        for path in self.paths.values():
+            path.queue.clear()
+            path.size = 0
+            path.last = None
+        self._wake_locked()
+
+    def _wake_locked(self):
+        for condition in self.available.values():
+            condition.notify_all()
+
+    def wake_waiters(self):
+        # Stop-Event muss der Aufrufer vor diesem Weckruf setzen.
+        with self.lock:
+            self._wake_locked()
+
+    def end(self, session):
+        with self.lock:
+            if session is self.session:
+                self._end()
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+            self._end()
+
+    def retire(self, kind, epoch, generation):
+        # Auch vor dem nächsten IPC-Poll darf ein beendeter Worker nicht liefern.
+        token = (epoch, tuple(generation))
+        with self.lock:
+            previous = self.retired[kind]
+            if previous is None or token > previous:
+                self.retired[kind] = token
+            path = self.paths[kind]
+            if path.token == token:
+                path.queue.clear()
+                path.size = 0
+                path.last = None
+
+    def _path(self, kind, now):
+        path = self.paths[kind]
+        if not self._live(now):
+            return None
+        with span("bridge_authorization"):
+            epoch, grant, _ = self.bridge.authorization(kind)
+        token = None if grant is None else (epoch, tuple(grant))
+        if token != path.token:
+            # Neue Generation: alte AUs/Pakete und Fehler sind nicht übertragbar.
+            path = self.paths[kind] = _Path(
+                token=token,
+                accepted=path.accepted,
+                consumed=path.consumed,
+                faults=path.faults,
+                last_fault=path.last_fault,
+            )
+        retired = self.retired[kind]
+        if token is None or (retired is not None and token <= retired):
+            return None
+        if path.queue and now - self._earliest(path.queue[0]) > MAX_AGE_NS:
+            self._fail(path, "runtime_queue_stale")
+        return path
+
+    @staticmethod
+    def _earliest(unit):
+        return unit.capture_ns if unit.clock_low_ns is None else unit.clock_low_ns
+
+    @staticmethod
+    def _fail(path, reason):
+        if path.fault is None:
+            path.fault = path.last_fault = reason
+            path.faults += 1
+        path.queue.clear()
+        path.size = 0
+        path.last = None
+
+    def producer_session(self, kind, epoch, generation):
+        with self.lock:
+            path = self._path(kind, self.clock())
+            if path is None or path.fault or path.token != (epoch, tuple(generation)):
+                return None
+            return self.session
+
+    def fail(self, session, kind, epoch, generation, reason):
+        with self.lock:
+            if session is not self.session:
+                return
+            path = self._path(kind, self.clock())
+            if path is not None and path.token == (epoch, tuple(generation)):
+                self._fail(path, reason)
+
+    def publish_video(self, epoch, generation, frame, sequence):
+        session = self.producer_session("video", epoch, generation)
+        if session is None:
+            return False
+        try:
+            unit = video_unit(frame, sequence)
+        except (ValueError, RuntimeError, TypeError):
+            self.fail(session, "video", epoch, generation, "runtime_video_timing")
+            return False
+        return self.offer(session, "video", epoch, generation, unit)
+
+    def publish_audio(
+        self, session, epoch, generation, packet, sequence, first_capture_ns, observed_ns
+    ):
+        if session is None:
+            return False
+        try:
+            unit = audio_unit(packet, sequence, first_capture_ns, observed_ns)
+        except (ValueError, RuntimeError, TypeError):
+            self.fail(session, "audio", epoch, generation, "runtime_audio_timing")
+            return False
+        return self.offer(session, "audio", epoch, generation, unit)
+
+    def offer(self, session, kind, epoch, generation, unit):
+        token = (epoch, tuple(generation))
+        # Die bereits in D10b getestete Strukturprüfung wiederverwenden.
+        try:
+            idr = LocalEncodedHandoff._validate(unit, kind)
+        except (ValueError, RuntimeError):
+            self.fail(session, kind, epoch, generation, "runtime_unit_invalid")
+            return False
+        with self.lock:
+            if session is not self.session:
+                return False
+            now = self.clock()
+            path = self._path(kind, now)
+            if path is None or path.token != token or path.fault:
+                return False
+            earliest = self._earliest(unit)
+            if earliest < self.started:
+                # Bereits vor Sitzungsbeginn erfasste Medien nie übernehmen.
+                return False
+            if not earliest <= unit.capture_ns <= unit.received_ns <= now:
+                self._fail(path, "runtime_clock_invalid")
+                return False
+            if now - earliest > MAX_AGE_NS:
+                self._fail(path, "runtime_unit_stale")
+                return False
+            previous = path.last
+            if previous is not None and (
+                unit.sequence != previous[0] + 1
+                or not 0
+                < unit.codec_pts_ns - previous[1]
+                <= (120_000_000 if kind == "video" else 2 * FRAME_NS)
+                or unit.capture_ns <= previous[2]
+            ):
+                self._fail(path, "runtime_sequence_invalid")
+                return False
+            if kind == "video" and path.waiting_idr:
+                if not idr:
+                    return False
+                path.waiting_idr = False
+            max_items, max_bytes = LIMITS[kind]
+            if len(path.queue) >= max_items or path.size + len(unit.data) > max_bytes:
+                self._fail(path, "runtime_queue_overflow")
+                return False
+            was_empty = not path.queue
+            path.queue.append(unit)
+            path.size += len(unit.data)
+            # Nur die Sequenzmetadaten werden benötigt; die AU bleibt begrenzt.
+            path.last = (unit.sequence, unit.codec_pts_ns, unit.capture_ns)
+            path.accepted += 1
+            if was_empty:
+                self.available[kind].notify()
+            return True
+
+    def wait_for_data(self, session, kind, stop, *, timeout):
+        """Nur Weckhinweis; take/current prüfen weiterhin sämtliche Freigaben.
+
+        Queue-Prädikat und Benachrichtigung unter demselben Schloss verhindern
+        verlorene Weckrufe zwischen leerem take und Beginn des Wartens.
+        """
+        if session is None:
+            return False
+
+        def ready():
+            return stop.is_set() or session is not self.session or bool(self.paths[kind].queue)
+
+        with self.available[kind]:
+            self.available[kind].wait_for(ready, timeout=timeout)
+            return not stop.is_set() and session is self.session and bool(self.paths[kind].queue)
+
+    def take(self, session, kind):
+        with self.lock:
+            if session is not self.session:
+                return None
+            path = self._path(kind, self.clock())
+            if path is None or path.fault or not path.queue:
+                return None
+            unit = path.queue.popleft()
+            path.size -= len(unit.data)
+            path.consumed += 1
+            return path.token, unit
+
+    def current(self, session, kind, token, unit):
+        return self.current_capture(session, kind, token, self._earliest(unit))
+
+    def current_capture(self, session, kind, token, earliest):
+        return self.current_group(session, kind, ((token, earliest),))
+
+    def current_group(self, session, kind, records):
+        # Eine RTP-BufferList unter derselben Freigabe und Uhrprobe prüfen.
+        # Keine AU-Referenzen oder Gst-Aufrufe unter dem Schloss.
+        with timed_lock(self.lock, "encoded_current_group_lock"):
+            now = self.clock()
+            if session is None or session is not self.session or not records:
+                return False
+            path = self._path(kind, now)
+            return (
+                path is not None
+                and not path.fault
+                and all(
+                    path.token == token
+                    and self.started <= earliest <= now
+                    and now - earliest <= MAX_AGE_NS
+                    for token, earliest in records
+                )
+            )
+
+    def report(self):
+        with self.lock:
+            for kind in LIMITS:
+                self._path(kind, self.clock())
+            return {
+                kind: {
+                    "accepted": path.accepted,
+                    "consumed": path.consumed,
+                    "queued": len(path.queue),
+                    "fault": path.fault,
+                    "faults": path.faults,
+                    "last_fault": path.last_fault,
+                }
+                for kind, path in self.paths.items()
+            }

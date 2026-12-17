@@ -107,8 +107,13 @@ def prime_rtp(peer, gate, video, audio):
             raise LabError("REAL_PRIME_COPY")
         buffer.pts = buffer.dts = PRIME_PTS_NS
         buffer.duration = duration
+        trace = getattr(gate, "fragments", None)
+        if kind == "video" and trace is not None:
+            trace.submit(PRIME_PTS_NS, data)
         if src.emit("push-buffer", buffer) != peer.gst.FlowReturn.OK:
             raise LabError("REAL_PRIME_PUSH")
+        if kind == "video" and trace is not None:
+            trace.pushed(PRIME_PTS_NS)
 
     def drained():
         return gate.primed() and all(
@@ -118,6 +123,8 @@ def prime_rtp(peer, gate, video, audio):
 
     try:
         peer.wait(drained, 5, "REAL_PRIME_RTP_TIMEOUT")
+        if trace is not None:
+            trace.mark("prime_complete")
     except LabError:
         print("D10c RTP-Vorlaufdiagnose: " + json.dumps(prime_diagnostics(peer, gate)), flush=True)
         raise
@@ -156,6 +163,7 @@ class RealSources:
         self.channel = channel
         self.buffer_ms = buffer_ms
         self.network_open = network_open
+        self.fragments = getattr(network_open, "fragments", None)
         self.pts_offset_ns = pts_offset_ns
         self.stop = Event()
         self.video_ready = Event()
@@ -208,6 +216,8 @@ class RealSources:
         # Widerruf vor Diagnose und nativer Bereinigung; erster Quellfehler bleibt erhalten.
         self.network_open.clear()
         self.stop.set()
+        if self.fragments is not None:
+            self.fragments.fail(kind, source_error_code(exc))
         with self.lock:
             if kind not in self.errors:
                 self.errors[kind] = source_error_code(exc)
@@ -233,9 +243,13 @@ class RealSources:
         started = False
         try:
             stage = name + "_start"
+            if self.fragments is not None and name in ("alsa", "opus"):
+                self.fragments.mark("capture_start_request" if name == "alsa" else "opus_start")
             with self.audio_diagnostics.measure(stage):
                 start()
             started = True
+            if self.fragments is not None and name in ("alsa", "opus"):
+                self.fragments.mark("capture_open" if name == "alsa" else "opus_ready")
             yield
         except SourceCleanupError:
             raise
@@ -352,6 +366,19 @@ class RealSources:
             )
 
         earliest = unit.clock_low_ns if unit.clock_low_ns is not None else unit.capture_ns
+
+        def on_wait(queued, queued_bytes, start, now):
+            self.fragments.capacity(
+                kind,
+                unit,
+                self.pts_offset_ns + receipt.session_pts_ns,
+                items=queued,
+                size=queued_bytes,
+                started=start,
+                attempt_index=self.counts[kind] + 1,
+                now=now,
+            )
+
         try:
             capacity = wait_capacity(
                 kind,
@@ -361,12 +388,26 @@ class RealSources:
                 sample,
                 lambda: not self.stop.is_set() and self.network_open.is_set(),
                 self.stop.wait,
+                on_wait=on_wait if self.fragments is not None else None,
             )
         except CapacityError as exc:
             queued, queued_bytes = exc.items, exc.size
             rejected_at = monotonic_ns()
             self.network_open.clear()
             self.stop.set()
+            if self.fragments is not None:
+                self.fragments.fail(kind, "REAL_APPSRC_FULL")
+                self.fragments.capacity(
+                    kind,
+                    unit,
+                    self.pts_offset_ns + receipt.session_pts_ns,
+                    items=queued,
+                    size=queued_bytes,
+                    started=rejected_at - exc.waited_ns,
+                    attempt_index=self.counts[kind] + 1,
+                    failed=True,
+                    now=rejected_at,
+                )
             # Zwei abgetastete native Properties, kein atomarer Queue-Snapshot.
             with self.lock:
                 self.rejected[kind] = {
@@ -428,12 +469,23 @@ class RealSources:
             self.network_open.clear()
             raise LabError("REAL_RETRY_GRANT_EXPIRED")
         if kind == "audio":
+            if self.fragments is not None:
+                self.fragments.mark("first_audio_submit")
             with self.audio_diagnostics.measure("audio_appsrc"):
                 flow = src.emit("push-buffer", buffer)
         else:
+            if self.fragments is not None:
+                self.fragments.submit(
+                    buffer.pts, unit.data, keyframe=unit.keyframe, capture_ns=earliest
+                )
             flow = src.emit("push-buffer", buffer)
         if flow != gst.FlowReturn.OK:
             raise LabError("REAL_PUSH")
+        if self.fragments is not None:
+            if kind == "video":
+                self.fragments.pushed(buffer.pts)
+            else:
+                self.fragments.mark("first_audio_push")
         with self.lock:
             now = monotonic_ns()
             self.counts[kind] += 1
@@ -575,6 +627,8 @@ class RealSources:
                         health.observe(samples)
                         health.check()
                     if first_capture is None:
+                        if self.fragments is not None:
+                            self.fragments.mark("capture_healthy")
                         first_capture = timing.estimated_start_ns
                     with self.audio_diagnostics.measure("opus_push"):
                         block = PcmBlock(1, sample_index, samples.tobytes())
