@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 umask 077
 if [[ $# -lt 3 || "$1" != --confirm-real-media || $EUID -eq 0 ]]; then
-    echo "Aufruf als Laborbenutzer: bash test_android_runtime.sh --confirm-real-media CONFIG PHONE_IPV4 [--seconds 15|60] [--interface wlan0] [--media-config YAML] [--profile-transport] [--lab-no-motion] [--lab-no-vox] [--lab-reference-start] [--trace-fragments] [--trace-cpu-threads]" >&2
+    echo "Aufruf als Laborbenutzer: bash test_android_runtime.sh --confirm-real-media CONFIG PHONE_IPV4 [--seconds 15|60] [--interface wlan0] [--media-config YAML] [--profile-transport] [--lab-no-motion] [--lab-no-vox] [--lab-reference-start] [--trace-fragments] [--trace-cpu-threads] [--cpu-interval-ms 40..1000] [--worker-affinity ROLLE=CPU,...]" >&2
     exit 2
 fi
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -21,6 +21,13 @@ while [[ $# -gt 0 ]]; do
         seen["$1"]=1
         profile_args+=("$1")
         shift
+        continue
+    fi
+    if [[ "$1" == --cpu-interval-ms || "$1" == --worker-affinity ]]; then
+        if [[ $# -lt 2 || -v 'seen[$1]' ]]; then echo "Fehlende/doppelte Option." >&2; exit 2; fi
+        seen["$1"]=1
+        profile_args+=("$1" "$2")
+        shift 2
         continue
     fi
     if [[ $# -lt 2 ]]; then echo "Fehlender Optionswert." >&2; exit 2; fi

@@ -8,6 +8,7 @@ from threading import Event
 from time import monotonic
 
 from babycam.common.config import load_config
+from babycam.media.lab_affinity import parse_affinity, worker_affinity
 from babycam.media.real_lab_profile import RealLabProfile
 from babycam.media.real_media_profile import REAL_ALPN
 from babycam.media.runtime_android_host import run_authenticated_runtime
@@ -60,7 +61,10 @@ def serve(config, media_config, args, stop):
             if stop.is_set():
                 raise LabError("RUNTIME_ANDROID_CANCELLED")
             print("D10c Runtime: mTLS, ALPN, Client-Pin bestätigt; IPC-v5-Start", flush=True)
-            with thread_cpu_monitor(args.trace_cpu_threads):
+            with (
+                worker_affinity(args.worker_affinity),
+                thread_cpu_monitor(args.trace_cpu_threads, args.cpu_interval_ms or 100),
+            ):
                 return run_authenticated_runtime(
                     media_config, args.media_config, TlsChannel(conn),
                     RealLabProfile(args.seconds), stop,
@@ -89,7 +93,12 @@ def main():
     parser.add_argument("--lab-no-motion", action="store_true")
     parser.add_argument("--lab-no-vox", action="store_true")
     parser.add_argument("--lab-reference-start", action="store_true")
+    parser.add_argument("--cpu-interval-ms", type=int)
+    parser.add_argument("--worker-affinity", type=parse_affinity, default={})
     args = parser.parse_args()
+    if args.cpu_interval_ms is not None:
+        if not args.trace_cpu_threads or not 40 <= args.cpu_interval_ms <= 1000:
+            parser.error("--cpu-interval-ms benötigt --trace-cpu-threads und 40 bis 1000 ms")
     if os.geteuid() == 0:
         parser.error("Ausführung nur als normaler Laborbenutzer")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")

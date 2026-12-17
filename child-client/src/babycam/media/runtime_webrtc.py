@@ -4,6 +4,7 @@ from collections import OrderedDict
 from threading import Event, Lock, Thread
 from time import monotonic, monotonic_ns
 
+from babycam.media.lab_affinity import bind_worker
 from babycam.media.real_backpressure import MAX_RETRY_AGE_NS, WAIT_NS
 from babycam.media.real_media_profile import sps_profile
 from babycam.media.real_media_sources import pipeline_running_time
@@ -391,6 +392,7 @@ class RuntimeWebRtcOutput:
     def _run_track(self, kind):
         last = None
         try:
+            bind_worker(kind)
             while not self.worker_stop.is_set() and self.gate.is_set():
                 now = monotonic_ns()
                 if last is not None:

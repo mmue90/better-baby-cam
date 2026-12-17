@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## D10c – CPU-Labor (17.12.2026)
+
+- Schlankere procfs-Abfragen, 100 ms Standard, Sampler-Kern und optionale Bindung der Transport- und RTP-Threads. Siehe docs/CHILD_WEBRTC_D10C_PERFORMANCE.md. Pi-Vergleich offen.
+
 ## Kinderclient – Runtime-CPU-Diagnose (Entwicklungsstand, 16.12.2026)
 
 - Optionaler externer Thread-/Einzelkern-Sampler im D10c-Runtime-Labor, Korrelation mit Fragmentzeitlinie; CPU-Zeit, beobachteter letzter CPU-Kern und verfügbare Scheduler-Wartezeit. Keine Affinitäts- oder Produktänderung. Unit-Tests ergänzt; CI und Hardwaremessung noch offen.

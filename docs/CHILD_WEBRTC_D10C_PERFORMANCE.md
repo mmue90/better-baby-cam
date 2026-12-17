@@ -156,7 +156,7 @@ Tests (implementiert, CI/Gerät offen): Identitätsbindung, Retrylimit, Frist oh
 
 Option `--trace-cpu-threads` für `child-client/scripts/test_android_runtime.sh`.
 Nur nach authentifizierter Laborsitzung, standardmäßig aus. Separater Samplerprozess
-liest alle 40 ms `/proc/<pid>/task/<tid>/stat`, optional `schedstat` und
+liest standardmäßig alle 100 ms `/proc/<pid>/task/<tid>/stat`, optional `schedstat` und
 systemweite Einzelkernzähler aus `/proc/stat`. Keine Änderung von CPU-Affinität,
 Priorität, Medienprofil, Gate, Frischegrenzen oder Wiederverbindungsverhalten.
 Kein Root, keine zusätzlichen Pakete. Keine Medieninhalte.
@@ -185,5 +185,73 @@ Hardwarevergleich: bisherigen fehlerhaften 15-s-Aufruf unverändert wiederholen,
 nur `--trace-cpu-threads` ergänzen. Danach bei Bedarf gleicher Aufruf ohne
 `--trace-fragments`, um deren Messaufwand abzuschätzen. Einzelkern-Auslastung,
 CPU-Zeit je TID, beobachtete Kernwechsel und Scheduler-Wartezeit vor dem
-ersten Kapazitätsfehler vergleichen. Keine Worker-Affinität implementiert;
+ersten Kapazitätsfehler vergleichen. Historischer Stand vor dem Affinitätstest;
 Entscheidung erst nach Auswertung. Unit-Tests ergänzt, Pi-Hardwaretest offen.
+
+## D10c – Testplan für CPU-Last und Kernbindung (17.12.2026)
+
+Im Lauf qS8em7Uz brauchte der Sampler 276 ms CPU in einem 409-ms-Fenster.
+Das ist eine mögliche Störgröße. Die erste Blockade lag bei 354 ms, vor dem
+Opus-Start. CPU 1 war kurz ausgelastet. Eine Ursache ist damit nicht belegt.
+
+Im aktualisierten child-client als Laborbenutzer mit bisheriger PKI und PHONE_IP
+ausführen. Keine weiteren Kamerabesitzer. Android Alpha 28, D10c, 15 s, hörbare
+Lautstärke, beaufsichtigt ohne Kind. Szene, WLAN, Stromversorgung, Temperatur und
+Audioumgebung vergleichbar halten. Vor jedem Neustart Cleanup kontrollieren.
+Pro Aufruf eine Android-Sitzung starten und beide Logs samt Variantenname sichern.
+
+```bash
+run_babycam_cpu_test() {
+  bash scripts/test_android_runtime.sh --confirm-real-media \
+    "$HOME/babycam-a3b/server-1/config.json" "$PHONE_IP" \
+    --seconds 15 --lab-no-motion --lab-no-vox --lab-reference-start \
+    --trace-fragments "$@"
+}
+# A – Kontrolllauf
+run_babycam_cpu_test
+# B – neuer Standard
+run_babycam_cpu_test --trace-cpu-threads --cpu-interval-ms 100
+# C – geringere Messfrequenz
+run_babycam_cpu_test --trace-cpu-threads --cpu-interval-ms 200
+# D – nur der GStreamer-Thread am Video-RTP-Pad
+run_babycam_cpu_test --worker-affinity video-rtp=2
+# E – getrennte RTP-Pfade
+run_babycam_cpu_test --worker-affinity video-rtp=2,audio-rtp=3
+# F – zusätzlich Python-Transportworker
+run_babycam_cpu_test --worker-affinity video-rtp=2,audio-rtp=3,video=0,audio=1
+```
+
+1. A/B/C jeweils dreimal in wechselnder Reihenfolge (ABC, BCA, CAB).
+   Samplerlast aus Differenzen von sampler_cpu_ns und monotonic_ns bestimmen.
+   Intervall, collection_ns, missing_tasks und omitted_tasks kontrollieren.
+   Zielwert unter 10 % eines Kerns im Livefenster, kein systematisch früherer
+   Fehler gegenüber A. Bei weniger als drei Intervallen keine belastbare
+   Einzelkernaussage. Bei hoher Messlast die Leistungsentscheidung ohne Sampler
+   treffen. Optional 40 ms zum Vergleich mit dem alten Sampler.
+2. A/D/E/F zunächst je dreimal ohne Sampler abwechseln. Die CPU-Nummern sind
+   Versuchsparameter. Bei auffälligem CPU 2 den Versuch D auf CPU 3 wiederholen.
+   Danach A und beste Variante mit gleicher verträglicher Messfrequenz prüfen.
+   v5_affinity_applied und abschließendes requested/applied je Rolle abgleichen.
+   Fehlende Rollen als ungetestet werten. RTP-Bindung gilt ab erstem Pad-Aufruf
+   einschließlich Vorlauf, auch für weitere Arbeit desselben Threads. Kinder
+   können die Maske erben. Der einmalige Runner beendet sich nach dem Test.
+   Kein exklusiver Kern, keine Bindung von Core, Kamera, ALSA oder Opus-Encoder.
+3. Pro Lauf Erfolg, Fehlergrund, Zeit bis erster Kapazitätsblockade und Fehler,
+   AU-Index, IDR-Fragmentdauer, Capture/RTP-Alter, beide RTP-Starts, Android-
+   Frames, Audiofortschritt, Verluste und Cleanup notieren. Kernlast aus
+   summierten busy/(busy+idle+iowait)-Ticks, Threadlast aus CPU-Deltas je TID
+   und Startzeit. sampler_last_cpu und last_cpu sind Stichproben. Bei
+   deaktivierten schedstats bleibt die Wartezeit unbekannt.
+4. Erfolgsquote zuerst, dann Median und Spannweite vergleichbarer Phasen.
+   Erfolgreiche Läufe separat zählen, keine erfundene Fehlerzeit. Nur bei
+   reproduzierbarer Verbesserung und beidseitigem Medienfortschritt weiter.
+   Kandidat und A je fünfmal 15 s, danach bei stabilen Kurztests je dreimal
+   60 s (Funktion und App auf 60 s stellen). Abschließend ohne Trace-Optionen
+   und mit Motion/VOX unter gleichen Bedingungen gegen freie Verteilung prüfen.
+   Erforderlich sind kontinuierliche Bild- und Tonübertragung, kein Output-Fault,
+   DONE, Exit 0 und vollständiges Cleanup. Sonst freie Verteilung beibehalten.
+   Keine Lockerung von Sicherheits-, Frische- oder Puffergrenzen.
+
+Intervall 40–1000 ms nur mit --trace-cpu-threads. Affinität ist unabhängig
+davon optional. Die vier Rollen akzeptieren jeweils eine erlaubte CPU.
+Hardwarewirkung und Eignung für den Dauerbetrieb bleiben offen.

@@ -97,3 +97,14 @@ def test_monitor_cleanup(monkeypatch):
     with trace.thread_cpu_monitor(True):
         calls.append("runtime")
     assert calls == ["runtime", "terminate", 2]
+
+
+def test_interval_forwarded(monkeypatch):
+    commands = []
+    process = SimpleNamespace(poll=lambda: 0, wait=lambda timeout: 0)
+    monkeypatch.setattr(trace.subprocess, "Popen", lambda args: commands.append(args) or process)
+    with trace.thread_cpu_monitor(True):
+        pass
+    with trace.thread_cpu_monitor(True, 250):
+        pass
+    assert [cmd[-1] for cmd in commands] == ["100", "250"]

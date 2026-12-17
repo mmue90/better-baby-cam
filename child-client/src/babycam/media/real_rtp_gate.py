@@ -2,6 +2,7 @@
 
 from threading import Lock
 
+from babycam.media.lab_affinity import bind_worker
 from babycam.media.rtp_fragment_trace import install_fragment_sink
 from babycam.media.runtime_transport_profile import span, timed_lock
 from babycam.media.webrtc_lab import LabError
@@ -137,6 +138,7 @@ def install_rtp_gate(peer, gate, probes, *, profile=None):
 
         def guard(_pad, info, media=kind):
             try:
+                bind_worker(media + "-rtp")
                 if info.type & gst.PadProbeType.BUFFER_LIST:
                     buffers = info.get_buffer_list()
                     if not 1 <= buffers.length() <= MAX_GROUP:

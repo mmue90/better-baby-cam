@@ -17,7 +17,7 @@ from pathlib import Path
 from time import monotonic_ns, process_time_ns
 
 LOG = logging.getLogger(__name__)
-INTERVAL_NS = 40_000_000
+DEFAULT_INTERVAL_MS = 100
 MAX_SAMPLES = 6000
 MAX_TASKS = 256
 BATCH_SIZE = 10
@@ -57,10 +57,20 @@ def parse_task_stat(raw, clock_ticks, schedstat=None, *, wait_enabled=False):
     return (tid, int(fields[19]), comm, int(fields[36]), fields[0], source, cpu_ns, wait_ns)
 
 
-def read_task(path, clock_ticks, wait_enabled):
-    raw = (path / "stat").read_text()
+def read_proc(path):
+    # Kurze procfs-Einträge ohne TextIO-Wrapper und zusätzliche Metadatenabfragen.
+    fd = os.open(path, os.O_RDONLY)
     try:
-        schedstat = (path / "schedstat").read_text()
+        return os.read(fd, 4096).decode(errors="replace")
+    finally:
+        os.close(fd)
+
+
+def read_task(path, clock_ticks, wait_enabled):
+    base = os.fspath(path)
+    raw = read_proc(base + "/stat")
+    try:
+        schedstat = read_proc(base + "/schedstat")
     except OSError:
         schedstat = None
     return parse_task_stat(raw, clock_ticks, schedstat, wait_enabled=wait_enabled)
@@ -118,7 +128,9 @@ def emit(kind, payload):
     print("v5_thread_cpu_" + kind + " " + json.dumps(payload, separators=(",", ":")), flush=True)
 
 
-def sample_process(pid, *, proc=Path("/proc")):
+def sample_process(pid, *, proc=Path("/proc"), interval_ms=DEFAULT_INTERVAL_MS):
+    interval_ns = interval_ms * 1_000_000
+    task_root = str(proc / str(pid) / "task") + "/"
     stop = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
@@ -133,7 +145,7 @@ def sample_process(pid, *, proc=Path("/proc")):
             "version": 1,
             "pid": pid,
             "sampler_pid": os.getpid(),
-            "interval_ns": INTERVAL_NS,
+            "interval_ns": interval_ns,
             "clock_ticks": clock_ticks,
             "schedstats_enabled": wait_enabled,
             "max_samples": MAX_SAMPLES,
@@ -156,21 +168,23 @@ def sample_process(pid, *, proc=Path("/proc")):
                 reason = "parent_gone"
                 break
             started = monotonic_ns()
-            paths = sorted((proc / str(pid) / "task").iterdir(), key=lambda p: int(p.name))
+            paths = sorted(os.listdir(task_root), key=int)
             tasks = {}
             missing = 0
             for path in paths[:MAX_TASKS]:
                 try:
-                    task = read_task(path, clock_ticks, wait_enabled is True)
+                    task = read_task(task_root + path, clock_ticks, wait_enabled is True)
                     tasks[task[:2]] = task
                 except (OSError, ValueError, IndexError):
                     # Threads können während des Lesens enden.
                     missing += 1
             cores = read_cores((proc / "stat").read_text())
+            sampler_cpu = int(read_proc("/proc/thread-self/stat").rsplit(")", 1)[1].split()[36])
             batch.append(
                 {
                     "monotonic_ns": started,
                     "interval_ns": None if previous_time is None else started - previous_time,
+                    "sampler_last_cpu": sampler_cpu,
                     "sampler_cpu_ns": process_time_ns(),
                     "threads": thread_rows(tasks, previous_tasks),
                     "cores": core_rows(cores, previous_cores),
@@ -184,11 +198,11 @@ def sample_process(pid, *, proc=Path("/proc")):
             if len(batch) >= BATCH_SIZE:
                 emit("samples", batch)
                 batch = []
-            deadline += INTERVAL_NS
+            deadline += interval_ns
             now = monotonic_ns()
             # Keine Nachhol-Bursts, falls die Messung selbst länger dauert.
             if deadline <= now:
-                deadline = now + INTERVAL_NS
+                deadline = now + interval_ns
             stop.wait(max(0, deadline - now) / 1_000_000_000)
         if count >= MAX_SAMPLES:
             reason = "sample_limit"
@@ -209,7 +223,7 @@ def sample_process(pid, *, proc=Path("/proc")):
 
 
 @contextmanager
-def thread_cpu_monitor(enabled):
+def thread_cpu_monitor(enabled, interval_ms=DEFAULT_INTERVAL_MS):
     """Diagnosefehler ändern das Ergebnis des eigentlichen Medientests nicht."""
     process = None
     if enabled:
@@ -220,6 +234,7 @@ def thread_cpu_monitor(enabled):
                     "-m",
                     "babycam.media.thread_cpu_trace",
                     str(os.getpid()),
+                    str(interval_ms),
                 ]
             )
         except OSError:
@@ -273,10 +288,13 @@ class PythonThreadNames:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pid", type=int)
+    parser.add_argument("interval_ms", type=int, nargs="?", default=DEFAULT_INTERVAL_MS)
     args = parser.parse_args()
+    if not 40 <= args.interval_ms <= 1000:
+        parser.error("Messintervall außerhalb 40 bis 1000 ms")
     if args.pid <= 0 or args.pid != os.getppid():
         parser.error("Sampler muss direktes Kind des Medienprozesses sein")
-    return sample_process(args.pid)
+    return sample_process(args.pid, interval_ms=args.interval_ms)
 
 
 if __name__ == "__main__":
