@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## D10c – Native Push-Zeitmessung (17.12.2026)
+
+- Optionaler Labor-Tracer für synchrone GStreamer-Push- und peer-Chain-Aufrufe. Lokaler synthetischer 20-ms-Test bestanden, Zielhardware offen.
+
 ## D10c – CPU-Labor (17.12.2026)
 
 - Schlankere procfs-Abfragen, 100 ms Standard, Sampler-Kern und optionale Bindung der Transport- und RTP-Threads. Siehe docs/CHILD_WEBRTC_D10C_PERFORMANCE.md. Pi-Vergleich offen.

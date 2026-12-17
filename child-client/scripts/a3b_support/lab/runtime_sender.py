@@ -1,9 +1,11 @@
 """Expliziter einmaliger D10c-Android-Test mit der IPC-v5-Runtime."""
 
 import argparse
+import ctypes
 import logging
 import os
 import signal
+from contextlib import contextmanager
 from threading import Event
 from time import monotonic
 
@@ -19,6 +21,25 @@ from babycam.media.webrtc_lab import LabError
 from .real_sender import check_direct_route, failure_reason
 from .security import authorize, read_config, tls_context
 from .webrtc_sender import TlsChannel, listening_socket, local_sdp
+
+
+@contextmanager
+def native_push_trace(path):
+    if path is None:
+        yield
+        return
+    gst = ctypes.CDLL("libgstreamer-1.0.so.0")
+    gst.gst_init.restype = None
+    gst.gst_init(None, None)
+    trace = ctypes.CDLL(path)
+    trace.d10c_report.restype = None
+    if not trace.d10c_start():
+        raise LabError("RUNTIME_NATIVE_PUSH_INIT")
+    print("v5_push_start stage tid operation monotonic_ns wall_ns cpu_ns flow", flush=True)
+    try:
+        yield
+    finally:
+        trace.d10c_report()
 
 
 def error_code(exc):
@@ -62,6 +83,7 @@ def serve(config, media_config, args, stop):
                 raise LabError("RUNTIME_ANDROID_CANCELLED")
             print("D10c Runtime: mTLS, ALPN, Client-Pin bestätigt; IPC-v5-Start", flush=True)
             with (
+                native_push_trace(args.native_push_library),
                 worker_affinity(args.worker_affinity),
                 thread_cpu_monitor(args.trace_cpu_threads, args.cpu_interval_ms or 100),
             ):
@@ -93,6 +115,7 @@ def main():
     parser.add_argument("--lab-no-motion", action="store_true")
     parser.add_argument("--lab-no-vox", action="store_true")
     parser.add_argument("--lab-reference-start", action="store_true")
+    parser.add_argument("--native-push-library", help=argparse.SUPPRESS)
     parser.add_argument("--cpu-interval-ms", type=int)
     parser.add_argument("--worker-affinity", type=parse_affinity, default={})
     args = parser.parse_args()

@@ -255,3 +255,48 @@ run_babycam_cpu_test --worker-affinity video-rtp=2,audio-rtp=3,video=0,audio=1
 Intervall 40–1000 ms nur mit --trace-cpu-threads. Affinität ist unabhängig
 davon optional. Die vier Rollen akzeptieren jeweils eine erlaubte CPU.
 Hardwarewirkung und Eignung für den Dauerbetrieb bleiben offen.
+
+## Native Push-Dauer (17.12.2026)
+
+A/D/E/F jeweils einmal mit freier bzw. bestätigter Kernbindung: erster
+Kapazitätsengpass nach 611/549/653/631 ms, runtime_appsrc_full nach
+644/649/686/718 ms. D konnte die erste Blockade überwinden. Kein stabiler
+15-s-Lauf, keine Änderung der Standardaffinität.
+
+Optionaler einmaliger Linux-Labortest mit Systemcompiler cc (C11, glibc,
+GStreamer 1.0, GLib und GObject als vorhandene Laufzeitbibliotheken).
+Die Hilfsbibliothek wird lokal im privaten temporären Verzeichnis gebaut
+und nach dem Test entfernt. Keine Installation oder Rechteerhöhung.
+Synthetische Prüfung mit drei Puffern und 20 ms Verzögerung zuerst:
+
+```bash
+bash scripts/test_d10c_push.sh
+bash scripts/test_android_runtime.sh --confirm-real-media \
+  "$HOME/babycam-a3b/server-1/config.json" "$PHONE_IP" \
+  --seconds 15 --lab-no-motion --lab-no-vox --lab-reference-start \
+  --trace-fragments --trace-native-push
+```
+
+Android Alpha 28, 15 s, ohne Kind. Kontrolllauf ohne --trace-native-push.
+Keine zusätzliche CPU-Abfrage oder Affinität. Beide Logs je Versuch sichern.
+Tracer nach Authentifizierung für die Prozesslaufzeit, maximal 4096 Einträge
+im RAM. Keine Medieninhalte, Adressen, RTP-Header oder PTS. Ausgabe erst
+nach Rückkehr aus dem Runtime-Test. Bei hartem Timeout kann der Bericht fehlen.
+
+v5_push enthält Stufe, Linux-TID, Operation (0 Push, 1 Push-Liste,
+2 Chain am peer, 3 Chain-Liste am peer), monotonen Start in ns, Wandzeit
+und Thread-CPU-Zeit in ns, GstFlowReturn (0 OK). v5_push_end prüfen:
+errors und overflow null, complete gleich total, erwartete Stufen vorhanden.
+Fehlende Hooks oder Stufen sind keine Nullmessung. Nur abgeschlossene Aufrufe.
+Zeitnull = trace_start_monotonic_ns plus first_video_submit.after_trace_start_ns.
+Prime und Cleanup separat auswerten. Je Thread geschachtelte Intervalle
+anhand von Start und Ende zuordnen, niemals inklusive Zeiten addieren.
+video_encoded umfasst den synchronen Weg nach appsrc, video_rtp enthält
+Gate und Downstream. peer-Chain beginnt im nachfolgenden Eingangsweg.
+Vergleich mit verschachtelter peer-Zeit grenzt Kosten vor dem Eingang ein.
+Fehlende peer-Chain bei verworfenen Paketen ist erwartbar. Wandzeit minus
+Thread-CPU (auf null begrenzen) schätzt Zeit ohne eigene CPU-Ausführung,
+einschließlich Scheduling, Lock-/GIL-Warten und synchroner I/O. Kein Beleg
+für einen konkreten Lock oder abgeschlossenen Netzversand. Asynchrone
+Warteschlangen und blockierte Aufrufe ohne Rückkehr bleiben separat zu prüfen.
+Native Hooks erhöhen die Last. GStreamer-ABI und Wirkung auf dem Pi offen.
