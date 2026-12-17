@@ -140,7 +140,7 @@ class AudioSourceWorker(_Worker):
                 sample_index = 0
                 try:
                     while not self._stop.is_set():
-                        capture_ns = received_ns = None
+                        timing = capture_ns = received_ns = None
                         if self._timed_capture:
                             samples, timing = source.read()
                             capture_ns = timing.estimated_start_ns
@@ -163,15 +163,22 @@ class AudioSourceWorker(_Worker):
                             break
                         with self._consumer_lock:
                             if self._consumers and not self._stop.is_set():
-                                block = PcmBlock(
-                                    self.token.source,
-                                    sample_index,
-                                    samples.tobytes(),
-                                    capture_ns,
-                                    received_ns,
-                                )
-                                # Ein Überlauf ist ausschließlich ein Verbraucherfehler.
-                                for consumer in self._consumers.values():
+                                block = None
+                                for name, consumer in self._consumers.items():
+                                    if name == "opus" and hasattr(consumer, "offer_frame"):
+                                        consumer.offer_frame(
+                                            self.token.source, sample_index, timing
+                                        )
+                                        continue
+                                    # Eigene unveränderliche Kopie für VOX und Referenz.
+                                    if block is None:
+                                        block = PcmBlock(
+                                            self.token.source,
+                                            sample_index,
+                                            samples.tobytes(),
+                                            capture_ns,
+                                            received_ns,
+                                        )
                                     consumer.offer(consumer.generation, block)
                                 del block
                         sample_index += BLOCK_SAMPLES

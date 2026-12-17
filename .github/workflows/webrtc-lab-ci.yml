@@ -5,6 +5,10 @@ on:
       - child-client/native/**
       - child-client/src/babycam/media/native/**
       - child-client/scripts/test_native_gate.py
+      - child-client/scripts/test_native_audio.py
+      - child-client/src/babycam/media/runtime_webrtc.py
+      - child-client/src/babycam/media/opus_components.py
+      - child-client/src/babycam/media/audio_components.py
       - child-client/src/babycam/media/webrtc_lab.py
       - child-client/src/babycam/media/real_*.py
       - child-client/scripts/a3b_support/lab/real_sender.py
@@ -22,6 +26,10 @@ on:
       - child-client/native/**
       - child-client/src/babycam/media/native/**
       - child-client/scripts/test_native_gate.py
+      - child-client/scripts/test_native_audio.py
+      - child-client/src/babycam/media/runtime_webrtc.py
+      - child-client/src/babycam/media/opus_components.py
+      - child-client/src/babycam/media/audio_components.py
       - child-client/src/babycam/media/webrtc_lab.py
       - child-client/src/babycam/media/real_*.py
       - child-client/scripts/a3b_support/lab/real_sender.py
@@ -45,7 +53,7 @@ jobs:
       - name: Install native GStreamer dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gdb python3-gi python3-cryptography python3-gst-1.0 gir1.2-gst-plugins-bad-1.0 gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-nice cmake build-essential pkg-config libgstreamer1.0-dev
+          sudo apt-get install -y --no-install-recommends gdb python3-gi python3-cryptography python3-gst-1.0 gir1.2-gst-plugins-bad-1.0 gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-nice cmake build-essential pkg-config libgstreamer1.0-dev libasound2-dev libgstreamer-plugins-base1.0-dev python3-numpy
       - name: GDB cleanup diagnostic exit regression
         run: |
           set -euo pipefail
@@ -78,7 +86,8 @@ jobs:
         run: |
           cd child-client
           export PYTHONPATH="$PWD/src"
-          bash scripts/build_native.sh /tmp/bc-build
+          bash scripts/build_native.sh /tmp/bc-build ON
+          /usr/bin/python3 scripts/test_native_audio.py /tmp/bc-build/libbabycam_gate.so
           for mode in shadow native capacity; do
             /usr/bin/python3 scripts/test_native_gate.py "$mode" /tmp/bc-build/libbabycam_gate.so
           done
@@ -123,7 +132,7 @@ jobs:
       - name: Install native Trixie GStreamer dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends git ca-certificates python3-gi python3-gst-1.0 gir1.2-gst-plugins-bad-1.0 gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-nice cmake build-essential pkg-config libgstreamer1.0-dev
+          apt-get install -y --no-install-recommends git ca-certificates python3-gi python3-gst-1.0 gir1.2-gst-plugins-bad-1.0 gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-nice cmake build-essential pkg-config libgstreamer1.0-dev libasound2-dev libgstreamer-plugins-base1.0-dev python3-numpy
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Native RTP gate
         env:
@@ -131,7 +140,8 @@ jobs:
         run: |
           cd child-client
           export PYTHONPATH="$PWD/src"
-          bash scripts/build_native.sh /tmp/bc-build
+          bash scripts/build_native.sh /tmp/bc-build ON
+          /usr/bin/python3 scripts/test_native_audio.py /tmp/bc-build/libbabycam_gate.so
           for mode in shadow native capacity; do
             /usr/bin/python3 scripts/test_native_gate.py "$mode" /tmp/bc-build/libbabycam_gate.so
           done

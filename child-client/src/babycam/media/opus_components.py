@@ -18,7 +18,8 @@ class OpusWorker:
     def __init__(self, source, token, factory, permitted, *, output=None, epoch=None):
         self.source = source
         self.token = token
-        self.handoff = PcmHandoff(token)
+        audio = getattr(output, "native_audio", None)
+        self.handoff = PcmHandoff(token) if audio is None else audio.handoff(token)
         self.health = ComponentHealth(token, startup_timeout=1.0, max_gap=1.0)
         self.factory = factory
         self.permitted = permitted

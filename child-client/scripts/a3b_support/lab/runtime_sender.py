@@ -84,6 +84,10 @@ def serve(config, media_config, args, stop):
             print("D10c Runtime: mTLS, ALPN, Client-Pin bestätigt; IPC-v5-Start", flush=True)
             if args.rtp_gate != "python":
                 enable_gate(stop, args.gate_library, args.rtp_gate)
+            if args.native_audio:
+                from babycam.media.native.audio import NativeAudio
+
+                stop.native_audio = NativeAudio(stop.native)
             with (
                 native_push_trace(args.native_push_library),
                 worker_affinity(args.worker_affinity),
@@ -120,9 +124,12 @@ def main():
     parser.add_argument("--native-push-library", help=argparse.SUPPRESS)
     parser.add_argument("--cpu-interval-ms", type=int)
     parser.add_argument("--worker-affinity", type=parse_affinity, default={})
+    parser.add_argument("--native-audio", action="store_true")
     parser.add_argument("--rtp-gate", choices=("python", "shadow", "native"), default="python")
     parser.add_argument("--gate-library", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.native_audio and args.rtp_gate != "native":
+        parser.error("--native-audio benötigt --rtp-gate native")
     if args.rtp_gate != "python" and (
         not args.gate_library or not args.lab_reference_start or args.trace_fragments
         or args.profile_transport or args.worker_affinity

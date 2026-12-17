@@ -357,14 +357,16 @@ class RuntimeWebRtcOutput:
                 return False
         if not self._active(kind, token, unit):
             return
-        gst = self.peer.gst
-        buffer = gst.Buffer.new_allocate(None, len(unit.data), None)
-        if buffer.fill(0, unit.data) != len(unit.data):
-            raise LabError("RUNTIME_APPSRC_COPY")
-        buffer.pts = buffer.dts = pts
-        buffer.duration = unit.duration_ns
-        if kind == "video" and not unit.keyframe:
-            buffer.set_flags(gst.BufferFlags.DELTA_UNIT)
+        audio = getattr(self.output, "native_audio", None) if kind == "audio" else None
+        if audio is None:
+            gst = self.peer.gst
+            buffer = gst.Buffer.new_allocate(None, len(unit.data), None)
+            if buffer.fill(0, unit.data) != len(unit.data):
+                raise LabError("RUNTIME_APPSRC_COPY")
+            buffer.pts = buffer.dts = pts
+            buffer.duration = unit.duration_ns
+            if kind == "video" and not unit.keyframe:
+                buffer.set_flags(gst.BufferFlags.DELTA_UNIT)
         if not self._active(kind, token, unit):
             return
         # Registrierung vor push-buffer, da die RTP-Probe asynchron laufen kann.
@@ -386,7 +388,12 @@ class RuntimeWebRtcOutput:
         if self.worker_stop.is_set():
             return
         before = monotonic_ns()
-        if src.emit("push-buffer", buffer) != gst.FlowReturn.OK:
+        if audio is not None:
+            if not audio.submit(src, unit.data, pts):
+                if self.stop_requested_ns is None:
+                    raise LabError("RUNTIME_NATIVE_CLOSED")
+                return
+        elif src.emit("push-buffer", buffer) != gst.FlowReturn.OK:
             raise LabError("RUNTIME_APPSRC_PUSH")
         metrics["push_max_ns"] = max(metrics["push_max_ns"], monotonic_ns() - before)
         if self.gate.fragments is not None:
@@ -608,6 +615,7 @@ class RuntimeWebRtcOutput:
             "submitted": submitted,
             "generations": generations,
             "transport": metrics,
+            "native_audio": getattr(self.output, "native_audio", None) is not None,
             "transport_mode": "workers" if self.threaded else "pump",
             "worker_wait_mode": "event" if self.threaded else None,
             "worker_errors": errors,

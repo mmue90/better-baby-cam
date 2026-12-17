@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "babycam_audio.h"
+#include "babycam_rtp_gate.h"
+#include <gst/app/gstappsrc.h>
+#include <gst/app/gstappsink.h>
+
+// Feste Fehlercodes. Keine Debugtexte oder Nutzdaten über die Sprachgrenze.
+static int check_bus(GstBus *bus) {
+    for (int i = 0; i < 64; i++) {
+        GstMessage *msg = gst_bus_pop(bus);
+        if (!msg) break;
+        GstMessageType type = GST_MESSAGE_TYPE(msg);
+        gst_message_unref(msg);
+        if (type == GST_MESSAGE_ERROR) return -2;
+        if (type == GST_MESSAGE_EOS) return -3;
+    }
+    return 0;
+}
+
+static int submit(GstAppSrc *src, const void *data, size_t size, uint64_t pts, gboolean live) {
+    GstBuffer *buffer = gst_buffer_new_allocate(NULL, size, NULL);
+    if (!buffer) return -4;
+    if (gst_buffer_fill(buffer, 0, data, size) != size) {
+        gst_buffer_unref(buffer);
+        return -4;
+    }
+    GST_BUFFER_PTS(buffer) = pts;
+    if (live) GST_BUFFER_DTS(buffer) = pts;
+    GST_BUFFER_DURATION(buffer) = BC_FRAME_NS;
+    if (live && bc_stat(1, 6)) {
+        gst_buffer_unref(buffer);
+        return 0;
+    }
+    // gst_app_src_push_buffer übernimmt die Referenz auch bei einem Fehler.
+    return gst_app_src_push_buffer(src, buffer) == GST_FLOW_OK ? 1 : -5;
+}
+
+int bc_opus_push(void *src, void *bus, const BcPcm *pcm, uint64_t origin, uint64_t *level) {
+    if (!GST_IS_APP_SRC(src) || !GST_IS_BUS(bus) || !pcm || !level ||
+        pcm->index % BC_FRAMES || pcm->index / BC_FRAMES > INT64_MAX / BC_FRAME_NS)
+        return -1;
+    int error = check_bus(bus);
+    if (error) return error;
+    *level = gst_app_src_get_current_level_buffers(src);
+    if (*level >= 2) return -6;
+    uint64_t pts = pcm->index / BC_FRAMES * BC_FRAME_NS;
+    if (pts < origin) return -1;
+    return submit(src, pcm->mono, sizeof(pcm->mono), pts - origin, FALSE);
+}
+
+int bc_opus_pull(void *sink, void *bus, BcPacket *packet, uint64_t timeout_ns) {
+    if (!GST_IS_APP_SINK(sink) || !GST_IS_BUS(bus) || !packet || timeout_ns > GST_SECOND)
+        return -1;
+    int error = check_bus(bus);
+    if (error) return error;
+    GstSample *sample = gst_app_sink_try_pull_sample(sink, timeout_ns);
+    if (!sample) return gst_app_sink_is_eos(sink) ? -3 : 0;
+    GstCaps *caps = gst_sample_get_caps(sample);
+    GstBuffer *buffer = gst_sample_get_buffer(sample);
+    int channels = 0;
+    int rc = -7;
+    if (!caps || !gst_caps_is_fixed(caps)) goto done;
+    const GstStructure *format = gst_caps_get_structure(caps, 0);
+    if (!gst_structure_has_name(format, "audio/x-opus") ||
+        !gst_structure_get_int(format, "channels", &channels) || channels != 1) goto done;
+    rc = -8;
+    if (!buffer) goto done;
+    packet->pts = GST_BUFFER_PTS(buffer);
+    packet->duration = GST_BUFFER_DURATION(buffer);
+    packet->size = gst_buffer_get_size(buffer);
+    if (packet->pts > INT64_MAX || !packet->duration || packet->duration > BC_FRAME_NS ||
+        !packet->size || packet->size > BC_PACKET) goto done;
+    if (gst_buffer_extract(buffer, 0, packet->data, packet->size) != packet->size) goto done;
+    rc = 1;
+done:
+    gst_sample_unref(sample);
+    return rc;
+}
+
+// Nach Freigabe und PTS-Registrierung. Das RTP-Gate bleibt letzte Instanz.
+int bc_audio_submit(void *src, const unsigned char *data, uint64_t size, uint64_t pts) {
+    if (!GST_IS_APP_SRC(src) || !data || !size || size > BC_PACKET || pts > INT64_MAX)
+        return -1;
+    return submit(src, data, size, pts, TRUE);
+}
