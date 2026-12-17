@@ -7,6 +7,7 @@ from time import monotonic, monotonic_ns, sleep
 from types import SimpleNamespace
 
 from babycam.media.audio_components import AudioSourceWorker
+from babycam.media.av_trace import AvTrace
 from babycam.media.component_health import ComponentGeneration
 from babycam.media.native.audio import Frame, NativeAudio, NativeCapture
 from babycam.media.native.bindings import load_library
@@ -83,6 +84,26 @@ def check_workers(audio, options):
         source.close()
 
 
+def check_av_trace(lib, gst):
+    """RTCP-Zugriff über GI und C im isolierten Test-Bin ohne Netzwerk prüfen."""
+    peer = gst.Bin.new("peer")
+    rtp = gst.ElementFactory.make("rtpbin", "rtpbin")
+    peer.add(rtp)
+    # Nur der Test stellt ein Pad bereit. Die Diagnose beobachtet vorhandene Pads.
+    pad = rtp.request_pad_simple("send_rtcp_src_0")
+    assert pad is not None
+    probes = []
+    try:
+        trace = AvTrace(lib, SimpleNamespace(peer=peer, gst=gst), "", probes)
+        assert trace.pads == len(probes) == 1
+        assert probes[0][0] == pad
+        trace.export(0, 0)
+    finally:
+        for target, probe in probes:
+            target.remove_probe(probe)
+        rtp.release_request_pad(pad)
+
+
 def main():
     lib = load_library(sys.argv[1])
     audio = NativeAudio(lib)
@@ -94,6 +115,7 @@ def main():
     opus = options["opus_factory"]()
     opus.start()
     gst = opus.gst
+    check_av_trace(lib, gst)
     pipeline = gst.parse_launch(
         "appsrc name=audio_encoded is-live=true format=time block=false "
         "caps=audio/x-opus,channels=1,rate=48000,channel-mapping-family=0 "

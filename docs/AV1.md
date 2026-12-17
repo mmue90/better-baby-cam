@@ -10,12 +10,12 @@ Der Ton kam beim bisherigen Versuch über den eingebauten Telefonlautsprecher gl
 
 ## Reproduzierbarer Versuch
 
-Als Laborbenutzer im Repository CONFIG auf die bisherige Labor-Konfiguration und PHONE_IPV4 auf die WLAN-Adresse des Telefons setzen. Die App mit der passenden Dauer verbinden. Bei abweichendem Medienpfad zusätzlich die bisherige Option --media-config angeben.
+Als Laborbenutzer im Repository CONFIG auf die bisherige Labor-Konfiguration und PHONE_IPV4 auf die WLAN-Adresse des Telefons setzen. Wie im N4-Referenzlauf bleiben Bewegung und VOX während des Tests deaktiviert. Die App mit der passenden Dauer verbinden. Bei abweichendem Medienpfad zusätzlich die bisherige Option --media-config angeben.
 
 ```bash
 bash child-client/scripts/test_android_runtime.sh --confirm-real-media \
   "${CONFIG:?D10c-Konfiguration fehlt}" "${PHONE_IPV4:?Telefonadresse fehlt}" \
-  --interface wlan0 --seconds 60 --lab-reference-start \
+  --interface wlan0 --seconds 60 --lab-no-motion --lab-no-vox --lab-reference-start \
   --rtp-gate native --native-audio --trace-av
 ```
 
