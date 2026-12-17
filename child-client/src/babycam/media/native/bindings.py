@@ -83,7 +83,6 @@ def compare_age(c_now, py_now, c_origin, py_origin, limit):
     return result
 
 
-
 class NativeGate(RealRtpGate):
     def __init__(self, owner, live_check):
         super().__init__(live_check=live_check)
