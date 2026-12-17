@@ -4,6 +4,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AvTimelineTest {
+    @Test fun renderProgressUsesActualCallbacks() {
+        var time = 0L
+        val gate = LabMediaFreshness { time }
+        gate.begin(MediaProgress(1,1,1))
+        assertNull(gate.renderProgress().second)
+        time = 15L
+        gate.rendered()
+        time = 41L
+        val trace = AvTimeline()
+        trace.sample(time,emptyMap(),1,gate.renderProgress())
+        assertTrue(trace.text().contains("render_callbacks=1 render_age_ms=26"))
+    }
+
     @Test fun intervalsAreBoundedAndResetSafe() {
         val trace = AvTimeline()
         fun sample(t: Long, n: Int, id: Int = 1) = trace.sample(t,mapOf(

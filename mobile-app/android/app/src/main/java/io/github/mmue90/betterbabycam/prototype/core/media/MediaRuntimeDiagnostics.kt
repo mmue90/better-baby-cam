@@ -6,7 +6,8 @@ import java.util.Locale
 // Begrenztes Sitzungsprotokoll, keine Medien, Rufnummern oder nativen Rohtexte.
 internal class MediaRuntimeDiagnostics(private val clock: () -> Long,private val origin: Long) {
     private val timeline = AvTimeline()
-    fun av(inbound: Map<String,Map<String,Any?>>,sink: Long) = timeline.sample(clock()-origin,inbound,sink)
+    fun av(inbound: Map<String,Map<String,Any?>>,sink: Long,render: Pair<Long,Long?>?) =
+        timeline.sample(clock()-origin,inbound,sink,render)
     private val events = ArrayDeque<String>()
     private var discarded = 0L
     private var audioState: String? = null

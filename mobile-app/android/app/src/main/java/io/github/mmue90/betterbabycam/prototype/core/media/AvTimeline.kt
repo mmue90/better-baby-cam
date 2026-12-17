@@ -23,12 +23,14 @@ internal class AvTimeline {
         "%.2f".format(Locale.US,it)
     } ?: "?"
 
-    @Synchronized fun sample(at: Long, inbound: Map<String,Map<String,Any?>>, sink: Long) {
+    @Synchronized fun sample(at: Long, inbound: Map<String,Map<String,Any?>>, sink: Long,
+        render: Pair<Long,Long?>? = null) {
         val elapsed = last?.let { at-it }
         if(elapsed != null && elapsed < 1000) return
         val current = mutableMapOf<String,Point>()
         val row = buildString {
             append("AV1 t_ms=$at dt_ms=${elapsed ?: "?"} sink=$sink")
+            append(" render_callbacks=${render?.first ?: "?"} render_age_ms=${render?.second ?: "?"}")
             for(kind in listOf("audio","video")) {
                 val entry = inbound.entries.singleOrNull {
                     (it.value["kind"] ?: it.value["mediaType"]) == kind

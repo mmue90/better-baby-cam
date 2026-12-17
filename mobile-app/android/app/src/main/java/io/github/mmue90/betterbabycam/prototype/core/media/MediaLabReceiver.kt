@@ -461,8 +461,13 @@ internal class MediaLabReceiver(
                     this@MediaLabReceiver.report.runtime.pollAudio(audioManager)
                     runCatching {
                         this@MediaLabReceiver.report.runtime.av(
-                            values.filterValues { it.type == "inbound-rtp" }.mapValues { it.value.members },
-                            decoded.get())
+                            values.filterValues { it.type == "inbound-rtp" }.mapValues { (_,stat) ->
+                                val fields = stat.members
+                                val mime = values[fields["codecId"] as? String]?.members?.get("mimeType") as? String
+                                if(fields["kind"] == null && fields["mediaType"] == null && mime != null)
+                                    fields + ("kind" to mime.substringBefore('/').lowercase())
+                                else fields
+                            }, decoded.get(),preview?.renderProgress())
                     }
                     // Vor der strikten Paarprüfung erfassen, auch wenn sie gleich fehlschlägt.
                     captured = runCatching { this@MediaLabReceiver.report.ice.observe(values,local,address) }.isSuccess
