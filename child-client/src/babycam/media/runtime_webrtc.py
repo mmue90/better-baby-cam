@@ -219,6 +219,7 @@ class RuntimeWebRtcOutput:
         self.worker_snapshots = {}
         self.threaded = False
         self.workers_joined = False
+        self.av_trace = None
 
     def activate(self):
         if self.worker_stop.is_set() or self.session is not None or not self.peer.connected():
@@ -406,6 +407,8 @@ class RuntimeWebRtcOutput:
         )
         self.last[kind] = (token, pts)
         self.counts[kind] += 1
+        if self.av_trace is not None:
+            self.av_trace.push(kind, unit, pts, before, previous is None or previous[0] != token)
         if not self.first_push[kind].is_set():
             self.first_push[kind].set()
         if previous is None or previous[0] != token:

@@ -5,6 +5,9 @@ import java.util.Locale
 
 // Begrenztes Sitzungsprotokoll, keine Medien, Rufnummern oder nativen Rohtexte.
 internal class MediaRuntimeDiagnostics(private val clock: () -> Long,private val origin: Long) {
+    private val timeline = AvTimeline()
+    fun av(inbound: Map<String,Map<String,Any?>>,sink: Long,render: Pair<Long,Long?>?) =
+        timeline.sample(clock()-origin,inbound,sink,render)
     private val events = ArrayDeque<String>()
     private var discarded = 0L
     private var audioState: String? = null
@@ -22,7 +25,7 @@ internal class MediaRuntimeDiagnostics(private val clock: () -> Long,private val
         events.addLast("${stamp()} ${message.take(500)}")
     }
 
-    @Synchronized fun audio(mode: Int?,volume: Int?,maximum: Int?,muted: Boolean?) {
+    @Synchronized fun audio(mode: Int?,volume: Int?,maximum: Int?,muted: Boolean?,route: String = "?") {
         val safeMode = when(mode) {
             -2 -> "INVALID"
             -1 -> "CURRENT"
@@ -36,7 +39,7 @@ internal class MediaRuntimeDiagnostics(private val clock: () -> Long,private val
             null -> "?"
             else -> "OTHER"
         }
-        val state = "audio_mode=$safeMode media_volume=${volume ?: "?"}/${maximum ?: "?"} muted=${muted ?: "?"}"
+        val state = "audio_mode=$safeMode media_volume=${volume ?: "?"}/${maximum ?: "?"} muted=${muted ?: "?"} media_route_hint=$route"
         if(state != audioState) event(state)
         audioState = state
     }
@@ -53,7 +56,20 @@ internal class MediaRuntimeDiagnostics(private val clock: () -> Long,private val
         val volume = runCatching { manager.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrNull()
         val maximum = runCatching { manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }.getOrNull()
         val muted = runCatching { manager.isStreamMute(AudioManager.STREAM_MUSIC) }.getOrNull()
-        audio(mode,volume,maximum,muted)
+        // Android meldet hier die vorgesehene Medienroute, keine gemessene Lautsprecherausgabe.
+        val route = if(android.os.Build.VERSION.SDK_INT >= 33) runCatching {
+            val attributes = android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build()
+            manager.getAudioDevicesForAttributes(attributes).map {
+                when(it.type) {
+                    android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "speaker"
+                    android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "a2dp"
+                    else -> "other"
+                }
+            }.distinct().sorted().joinToString("+").ifEmpty { "?" }
+        }.getOrNull() else null
+        audio(mode,volume,maximum,muted,route ?: "?")
     }
 
     @Synchronized fun snapshot(value: String,firstFailure: String?) {
@@ -67,6 +83,7 @@ internal class MediaRuntimeDiagnostics(private val clock: () -> Long,private val
     @Synchronized fun text(): String = if(events.isEmpty() && freshness == null) "" else buildString {
         appendLine("Medien-/Android-Diagnose (relative Zeit; keine Medieninhalte)")
         events.forEach { appendLine(it) }
+        append(timeline.text())
         if(discarded > 0) appendLine("Ältere Android-Ereignisse verworfen: $discarded")
         appendLine("Letzter Audiozustand: ${audioState ?: "?"}")
         appendLine("Letzte Frischebeobachtung: ${freshness ?: "?"}")

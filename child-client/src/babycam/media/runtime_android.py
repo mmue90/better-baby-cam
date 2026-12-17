@@ -8,6 +8,7 @@ import json
 import logging
 from time import monotonic, process_time
 
+from babycam.media.av_trace import AvTrace
 from babycam.media.native.bindings import NativeGate
 from babycam.media.real_audio_diagnostics import START_TIMEOUT_NS
 from babycam.media.real_ice_diagnostics import RealIceDiagnostics
@@ -213,6 +214,8 @@ class RuntimeAndroidSession:
             self.live_started = (monotonic(), process_time())
             if self.fragments is not None:
                 self.fragments.mark("ready")
+            if getattr(self.stop, "trace_av", False):
+                self.adapter.av_trace = AvTrace(self.stop.native, peer, offer, probes)
             self.adapter.activate()
             if self.reference_start:
                 self.adapter.first_push["video"] = self.first_video_push
@@ -253,6 +256,9 @@ class RuntimeAndroidSession:
             finally:
                 if self.adapter is not None:
                     self.report_data = self.adapter.report()
+                    trace = getattr(self.adapter, "av_trace", None)
+                    if trace is not None:
+                        trace.export(self.adapter.origin_ns, self.adapter.floor_ns)
                 elif self.gate is not None:
                     self.report_data = {"rtp": self.gate.report()}
         self._check_output()

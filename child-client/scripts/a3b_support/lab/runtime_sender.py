@@ -88,6 +88,7 @@ def serve(config, media_config, args, stop):
                 from babycam.media.native.audio import NativeAudio
 
                 stop.native_audio = NativeAudio(stop.native)
+                stop.trace_av = args.trace_av
             with (
                 native_push_trace(args.native_push_library),
                 worker_affinity(args.worker_affinity),
@@ -125,9 +126,12 @@ def main():
     parser.add_argument("--cpu-interval-ms", type=int)
     parser.add_argument("--worker-affinity", type=parse_affinity, default={})
     parser.add_argument("--native-audio", action="store_true")
+    parser.add_argument("--trace-av", action="store_true")
     parser.add_argument("--rtp-gate", choices=("python", "shadow", "native"), default="python")
     parser.add_argument("--gate-library", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.trace_av and not args.native_audio:
+        parser.error("--trace-av benötigt --native-audio")
     if args.native_audio and args.rtp_gate != "native":
         parser.error("--native-audio benötigt --rtp-gate native")
     if args.rtp_gate != "python" and (

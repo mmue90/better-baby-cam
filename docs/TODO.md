@@ -1,5 +1,7 @@
 # Offene Aufgaben
 
+Den konstanten Tonversatz mit dem eingebauten Telefonlautsprecher nach [AV1](AV1.md) messen und die Senderberichte und Android-Intervalle auswerten. Offen.
+
   -----------------------------------------------------------------------------------------------------------------------------------
   ID                Priorität         Aufgabe                                                                       Status
   ----------------- ----------------- ----------------------------------------------------------------------------- -----------------

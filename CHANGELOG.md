@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## AV1 – A/V-Diagnose (17.12.2026)
+
+- Optionale D10c-Zeitmessung vom Sensor und ALSA bis RTP und RTCP. Android erfasst Intervallwerte und Medienroute. Physischer Synchronitätstest offen, siehe [Messplan](docs/AV1.md).
+
 ## D10c – N4 (17.12.2026)
 
 - Optionaler C-Pfad für ALSA, PCM-Queue, GstApp-Opus und WebRTC-Audio im Referenzlabor. Vergleich auf dem Pi und Validierung des echten Mikrofons ausstehend.

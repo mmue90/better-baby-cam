@@ -279,6 +279,8 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
         }
     }
 
+    fun renderProgress() = gate.renderProgress()
+
     fun completeMeasurement(): String {
         checkFreshness()
         if(!surfaceReady.get()) throw MediaStatsException(MediaStatsIssue.RENDER_SURFACE_LOST)
