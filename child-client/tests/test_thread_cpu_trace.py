@@ -23,11 +23,15 @@ def test_stat_parsing_and_last_cpu():
 def test_schedstat_runtime_and_wait_availability():
     raw = task_stat()
     assert trace.parse_task_stat(raw, 100, "12345 678 4", wait_enabled=True)[5:] == (
-        "schedstat", 12345, 678,
+        "schedstat",
+        12345,
+        678,
     )
     assert trace.parse_task_stat(raw, 100, "12345 0 4")[5:] == ("schedstat", 12345, None)
     assert trace.parse_task_stat(raw, 100, "invalid")[5:] == (
-        "stat_ticks", 50_000_000, None,
+        "stat_ticks",
+        50_000_000,
+        None,
     )
 
 
@@ -39,10 +43,14 @@ def test_deltas_and_tid_reuse():
     ]
     reused = trace.parse_task_stat(task_stat(start=901), 100)
     assert trace.thread_rows({reused[:2]: reused}, {old[:2]: old})[0][7:] == [
-        None, None, None,
+        None,
+        None,
+        None,
     ]
     assert trace.thread_rows({old[:2]: old}, {new[:2]: new})[0][7:] == [
-        None, 100, None,
+        None,
+        100,
+        None,
     ]
 
 
@@ -56,7 +64,8 @@ def test_per_core_busy_without_guest_double_counting():
     before = trace.read_cores("cpu 0 0 0 0 0 0 0 0\ncpu0 10 2 3 80 4 1 0 0 7 1\n")
     after = trace.read_cores("cpu0 12 2 4 81 4 1 0 0 9 1\ncpu1 1 0 0 9 0 0 0 0\n")
     assert trace.core_rows(after, before) == [
-        [0, 3, 1, 0, 75.0], [1, None, None, None, None],
+        [0, 3, 1, 0, 75.0],
+        [1, None, None, None, None],
     ]
     assert trace.core_rows(before, before) == [[0, 0, 0, 0, None]]
 

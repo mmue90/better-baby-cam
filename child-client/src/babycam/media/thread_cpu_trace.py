@@ -22,8 +22,16 @@ MAX_SAMPLES = 6000
 MAX_TASKS = 256
 BATCH_SIZE = 10
 THREAD_COLUMNS = (
-    "tid", "start_ticks", "comm", "last_cpu", "state", "cpu_source",
-    "cpu_ns", "cpu_delta_ns", "runqueue_ns", "runqueue_delta_ns",
+    "tid",
+    "start_ticks",
+    "comm",
+    "last_cpu",
+    "state",
+    "cpu_source",
+    "cpu_ns",
+    "cpu_delta_ns",
+    "runqueue_ns",
+    "runqueue_delta_ns",
 )
 CORE_COLUMNS = ("cpu", "busy_ticks", "idle_ticks", "iowait_ticks", "busy_percent")
 
@@ -32,8 +40,8 @@ def parse_task_stat(raw, clock_ticks, schedstat=None, *, wait_enabled=False):
     # comm kann Leerzeichen und Klammern enthalten; Felder nach der letzten Klammer.
     opening, closing = raw.index("("), raw.rindex(")")
     tid = int(raw[:opening].strip())
-    comm = raw[opening + 1:closing]
-    fields = raw[closing + 1:].split()
+    comm = raw[opening + 1 : closing]
+    fields = raw[closing + 1 :].split()
     cpu_ns = (int(fields[11]) + int(fields[12])) * 1_000_000_000 // clock_ticks
     source = "stat_ticks"
     wait_ns = None
@@ -68,9 +76,7 @@ def read_cores(raw):
         if len(ticks) < 8:
             continue
         # guest/guest_nice sind bereits in user/nice enthalten.
-        result[int(fields[0][3:])] = (
-            sum(ticks[:3]) + sum(ticks[5:8]), ticks[3], ticks[4]
-        )
+        result[int(fields[0][3:])] = (sum(ticks[:3]) + sum(ticks[5:8]), ticks[3], ticks[4])
     return result
 
 
@@ -99,7 +105,8 @@ def core_rows(current, previous):
         old = previous.get(cpu)
         delta = (
             [nonnegative_delta(a, b) for a, b in zip(counters, old, strict=True)]
-            if old is not None else [None, None, None]
+            if old is not None
+            else [None, None, None]
         )
         total = sum(delta) if None not in delta else 0
         percent = round(100 * delta[0] / total, 1) if total else None
@@ -120,13 +127,22 @@ def sample_process(pid, *, proc=Path("/proc")):
         wait_enabled = (proc / "sys/kernel/sched_schedstats").read_text().strip() == "1"
     except OSError:
         wait_enabled = None
-    emit("start", {
-        "version": 1, "pid": pid, "sampler_pid": os.getpid(),
-        "interval_ns": INTERVAL_NS, "clock_ticks": clock_ticks,
-        "schedstats_enabled": wait_enabled, "max_samples": MAX_SAMPLES,
-        "max_tasks": MAX_TASKS, "thread_columns": THREAD_COLUMNS, "core_columns": CORE_COLUMNS,
-        "core_busy_includes_steal": True,
-    })
+    emit(
+        "start",
+        {
+            "version": 1,
+            "pid": pid,
+            "sampler_pid": os.getpid(),
+            "interval_ns": INTERVAL_NS,
+            "clock_ticks": clock_ticks,
+            "schedstats_enabled": wait_enabled,
+            "max_samples": MAX_SAMPLES,
+            "max_tasks": MAX_TASKS,
+            "thread_columns": THREAD_COLUMNS,
+            "core_columns": CORE_COLUMNS,
+            "core_busy_includes_steal": True,
+        },
+    )
     previous_tasks, previous_cores = {}, {}
     previous_time = None
     batch = []
@@ -151,16 +167,18 @@ def sample_process(pid, *, proc=Path("/proc")):
                     # Threads können während des Lesens enden.
                     missing += 1
             cores = read_cores((proc / "stat").read_text())
-            batch.append({
-                "monotonic_ns": started,
-                "interval_ns": None if previous_time is None else started - previous_time,
-                "sampler_cpu_ns": process_time_ns(),
-                "threads": thread_rows(tasks, previous_tasks),
-                "cores": core_rows(cores, previous_cores),
-                "missing_tasks": missing,
-                "omitted_tasks": max(0, len(paths) - MAX_TASKS),
-                "collection_ns": monotonic_ns() - started,
-            })
+            batch.append(
+                {
+                    "monotonic_ns": started,
+                    "interval_ns": None if previous_time is None else started - previous_time,
+                    "sampler_cpu_ns": process_time_ns(),
+                    "threads": thread_rows(tasks, previous_tasks),
+                    "cores": core_rows(cores, previous_cores),
+                    "missing_tasks": missing,
+                    "omitted_tasks": max(0, len(paths) - MAX_TASKS),
+                    "collection_ns": monotonic_ns() - started,
+                }
+            )
             count += 1
             previous_tasks, previous_cores, previous_time = tasks, cores, started
             if len(batch) >= BATCH_SIZE:
@@ -179,9 +197,14 @@ def sample_process(pid, *, proc=Path("/proc")):
     finally:
         if batch:
             emit("samples", batch)
-        emit("end", {
-            "samples": count, "reason": reason, "sampler_cpu_ns": process_time_ns(),
-        })
+        emit(
+            "end",
+            {
+                "samples": count,
+                "reason": reason,
+                "sampler_cpu_ns": process_time_ns(),
+            },
+        )
     return 0 if reason == "stop" else 1
 
 
@@ -191,9 +214,14 @@ def thread_cpu_monitor(enabled):
     process = None
     if enabled:
         try:
-            process = subprocess.Popen([
-                sys.executable, "-m", "babycam.media.thread_cpu_trace", str(os.getpid()),
-            ])
+            process = subprocess.Popen(
+                [
+                    sys.executable,
+                    "-m",
+                    "babycam.media.thread_cpu_trace",
+                    str(os.getpid()),
+                ]
+            )
         except OSError:
             LOG.warning("v5_thread_cpu_unavailable reason=start_failed")
     try:
@@ -231,9 +259,15 @@ class PythonThreadNames:
         )
         if names != self.previous:
             self.previous = names
-            LOG.info("v5_thread_cpu_names %s", json.dumps({
-                "monotonic_ns": monotonic_ns(), "threads": names,
-            }))
+            LOG.info(
+                "v5_thread_cpu_names %s",
+                json.dumps(
+                    {
+                        "monotonic_ns": monotonic_ns(),
+                        "threads": names,
+                    }
+                ),
+            )
 
 
 def main():
