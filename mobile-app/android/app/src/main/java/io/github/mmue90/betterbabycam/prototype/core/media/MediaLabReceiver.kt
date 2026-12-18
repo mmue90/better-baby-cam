@@ -461,7 +461,12 @@ internal class MediaLabReceiver(
                     this@MediaLabReceiver.report.runtime.pollAudio(audioManager)
                     runCatching {
                         this@MediaLabReceiver.report.runtime.av(
-                            values.filterValues { it.type == "inbound-rtp" }.mapValues { (_,stat) ->
+                            values.filterValues {
+                                it.type == "inbound-rtp" || it.type == "media-playout"
+                            }.mapValues { (_,stat) ->
+                                if (stat.type == "media-playout") {
+                                    return@mapValues stat.members + ("kind" to "playout")
+                                }
                                 val fields = stat.members
                                 val mime = values[fields["codecId"] as? String]?.members?.get("mimeType") as? String
                                 if(fields["kind"] == null && fields["mediaType"] == null && mime != null)
