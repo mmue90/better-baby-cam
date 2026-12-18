@@ -94,7 +94,10 @@ class Progress:
             return
         for name in LOCAL:
             if sample[name][1] <= self.previous[name][1]:
-                self.reset(f"{name} ohne Fortschritt")
+                self.monitoring = False
+                if self.core:
+                    self.previous = None
+                self.report(f"{name} ohne Fortschritt")
                 return
         self.previous = sample
         self.next_check = now + 1
