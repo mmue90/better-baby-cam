@@ -371,3 +371,59 @@ def test_pcm_waiting_consumer_wakes_on_offer_or_close(close):
     thread.join(timeout=2)
     assert not thread.is_alive()
     assert values == [None if close else block]
+
+
+def test_vox_attaches_only_after_constructor(caplog):
+    entered, release = Event(), Event()
+    detectors = Detectors()
+
+    def delayed(**kwargs):
+        entered.set()
+        assert release.wait(5)
+        return detectors(**kwargs)
+
+    audio = AudioComponents(
+        SoundConfig(absolute_dbfs=-55), source_factory=Captures(), detector_factory=delayed
+    )
+    caplog.set_level("INFO")
+    audio.start()
+    try:
+        report(audio, lambda r: entered.is_set())
+        worker = audio._vox.worker
+        count = audio.poll().source.snapshot.count
+        report(audio, lambda r: r.source.snapshot.count > count + 12)
+        assert worker.handoff.diagnostics()["pcm_offered"] == 0
+        assert worker.snapshot().state == "STARTING"
+        release.set()
+        healthy(audio)
+        assert worker.handoff.fault is None
+    finally:
+        release.set()
+        audio.close()
+    assert "I1.1 vox" in caplog.text
+    assert "queue_peak=" in caplog.text
+
+
+@pytest.mark.parametrize("vox,capacity", [(False, 4), (True, 10)])
+def test_independent_queue_limits(vox, capacity):
+    token = ComponentGeneration(1, 1)
+    queue = PcmHandoff(token, vox=vox)
+    for i in range(capacity):
+        assert queue.offer(token, PcmBlock(1, i * 960, bytes(BLOCK_BYTES)))
+    assert not queue.offer(token, PcmBlock(1, capacity * 960, bytes(BLOCK_BYTES)))
+    assert queue.fault == "pcm_queue_overflow"
+    assert queue.take(token) is None
+
+
+def test_vox_warmup_median_matches_numpy():
+    from babycam.media.sound_detector import SoundDetector
+
+    detector = SoundDetector()
+    levels = []
+    rng = np.random.default_rng(42)
+    for i in range(100):
+        result = detector.update(rng.integers(-100000, 100000, size=960, dtype="<i4"))
+        assert not result.initialized
+        if i >= 10:
+            levels.append(result.rms_dbfs)
+            assert result.noise_dbfs == float(np.median(levels))
