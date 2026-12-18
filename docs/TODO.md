@@ -1,6 +1,6 @@
 # Offene Aufgaben
 
-[I2.1](I2.md) auf dem Pi mit zehn Starts, separater Vorbereitung und Ressourcenmessung prüfen. I2 zeigte Motion und VOX gleichzeitig, aber auch einen Startabbruch nach Opus-Timeout. Watchdog-Ausfall, Dauerlauf und Kalibrierung offen. A/V-Optimierung zurückgestellt.
+[I2.3](I2.md) auf dem Pi prüfen. Zehn I2.2-Zyklen erfolgreich. Opus-Timeout mit erfolgreicher Wiederholung und schnellere Folgestarts beobachtet. Speicherwerte, Wiederanlaufzeiten, Dauerlauf und Kalibrierung offen.
 
   -----------------------------------------------------------------------------------------------------------------------------------
   ID                Priorität         Aufgabe                                                                       Status
