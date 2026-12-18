@@ -1,6 +1,6 @@
 # Offene Aufgaben
 
-[I1.1](I1.md) auf dem Pi mit Motion und VOX erneut prüfen. Der erste gemeinsame Lauf scheiterte am VOX-Überlauf, die Isolation ohne VOX bestand. A/V-Optimierung zurückgestellt.
+[I2](I2.md) auf dem Pi prüfen. Die I1.1-Wiederholung zeigte gemeinsamen Fortschritt von Motion und VOX mit Übertragung. Reizerkennung, Alarmierung und Dauerbetrieb bleiben zu validieren. A/V-Optimierung zurückgestellt.
 
   -----------------------------------------------------------------------------------------------------------------------------------
   ID                Priorität         Aufgabe                                                                       Status
