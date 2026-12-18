@@ -268,8 +268,10 @@ class MainActivity : Activity() {
         realLabButton = button("D10c – echte Kamera und Mikrofon (Laufzeit wählen)") {
             val profiles = MediaLabProfile.entries
             AlertDialog.Builder(this).setTitle("D10c-Testprofil")
-                .setItems(profiles.map { it.label }.toTypedArray()) { _,i ->
-                    startMediaLab(true,true,profiles[i])
+                .setItems((profiles.map { it.label } + "60 s · AV2 B · Audiopuffer 12 Pakete").toTypedArray()) { _,i ->
+                    val reduced = i == profiles.size
+                    val selected = if (reduced) profiles.single { it.seconds.toLong() == 60L } else profiles[i]
+                    startMediaLab(true,true,selected,reduced)
                 }.setNegativeButton("Abbrechen",null).show()
         }
         mediaCancelButton = button("Medien-/ICE-Labortest abbrechen") { WebRtcReceiverProbe.cancelMedia() }
@@ -443,7 +445,7 @@ class MainActivity : Activity() {
     }
 
     private fun startLivePreview(serverId: String,address: String,realMedia: Boolean = false,
-                                 profile: MediaLabProfile = MediaLabProfile.QUICK) {
+                                 profile: MediaLabProfile = MediaLabProfile.QUICK, reduced: Boolean = false) {
         if(!lifecycleActive || !previewForeground || page != 2 || LabRuntime.state.running || WebRtcReceiverProbe.running) return
         val preview = LabVideoPreview(this,realMedia,profile)
         val dialog = object : Dialog(this,android.R.style.Theme_Material_NoActionBar) {
@@ -456,7 +458,7 @@ class MainActivity : Activity() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(TextView(this@MainActivity).apply {
-                text = if(realMedia) "D10c · ${profile.label}" else "A3c · synthetisches Livebild"
+                text = if(reduced) "D10c · AV2 B · 60 s" else if(realMedia) "D10c · ${profile.label}" else "A3c · synthetisches Livebild"
                 textSize = 20f
                 setPadding(dp(12),dp(8),dp(12),dp(8))
             },LinearLayout.LayoutParams(-1,-2))
@@ -526,13 +528,13 @@ class MainActivity : Activity() {
         dialog.show()
         dialog.window?.setLayout(-1,-1)
         panel.requestApplyInsets()
-        if(!WebRtcReceiverProbe.startMedia(applicationContext,serverId,address,preview,realMedia,profile)) {
+        if(!WebRtcReceiverProbe.startMedia(applicationContext,serverId,address,preview,realMedia,profile,reduced)) {
             dialog.dismiss()
         }
     }
 
     private fun startMediaLab(showPreview: Boolean = false,realMedia: Boolean = false,
-                              profile: MediaLabProfile = MediaLabProfile.QUICK) {
+                              profile: MediaLabProfile = MediaLabProfile.QUICK, reduced: Boolean = false) {
         if(LabRuntime.state.running || setupLoading || WebRtcReceiverProbe.running) return
         setupLoading = true; render()
         Thread({
@@ -557,7 +559,7 @@ class MainActivity : Activity() {
                         AlertDialog.Builder(this).setTitle("Provisionierten Medien-Sender wählen")
                             .setItems(peers.map { "${addresses[it.id]}:${it.port}" }.toTypedArray()) { _,i ->
                                 if(lifecycleActive && page == 2 && !LabRuntime.state.running && !setupLoading) {
-                                    if(showPreview) startLivePreview(peers[i].id,addresses.getValue(peers[i].id),realMedia,profile)
+                                    if(showPreview) startLivePreview(peers[i].id,addresses.getValue(peers[i].id),realMedia,profile,reduced)
                                     else WebRtcReceiverProbe.startMedia(applicationContext,peers[i].id,addresses.getValue(peers[i].id))
                                     render()
                                 }
