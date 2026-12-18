@@ -133,6 +133,7 @@ class ComponentRuntime:
         audio_factory=AudioComponents,
         opus_factory=GstOpusPipeline,
         opus_prepare=None,
+        preparation_factory=GstPreparation,
         encoded_output=False,
         encoder_factory=None,
         capture_factory=None,
@@ -195,7 +196,7 @@ class ComponentRuntime:
         if opus_prepare is None and opus_factory is GstOpusPipeline:
             opus_prepare = prepare_gstreamer
         self.preparation = (
-            GstPreparation(opus_prepare) if self.opus is not None and opus_prepare else None
+            preparation_factory(opus_prepare) if self.opus is not None and opus_prepare else None
         )
         self.publisher = StatusPublisher()
         self.audio_started = False
@@ -268,7 +269,7 @@ class ComponentRuntime:
         if self.opus is None:
             records["opus"] = self.publisher.missing("opus", "not_implemented")
         elif preparation != "READY":
-            reason = self.preparation.reason if preparation == "FAILED" else "opus_preparing"
+            reason = self.preparation.reason or "opus_preparing"
             records["opus"] = self.publisher.missing("opus", reason)
             self.failure_seen |= preparation == "FAILED"
         else:

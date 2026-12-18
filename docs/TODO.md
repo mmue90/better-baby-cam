@@ -1,6 +1,6 @@
 # Offene Aufgaben
 
-[I1.1](I1.md) auf dem Pi mit Motion und VOX erneut prüfen. Der erste gemeinsame Lauf scheiterte am VOX-Überlauf, die Isolation ohne VOX bestand. A/V-Optimierung zurückgestellt.
+[I2.1](I2.md) auf dem Pi mit zehn Starts, separater Vorbereitung und Ressourcenmessung prüfen. I2 zeigte Motion und VOX gleichzeitig, aber auch einen Startabbruch nach Opus-Timeout. Watchdog-Ausfall, Dauerlauf und Kalibrierung offen. A/V-Optimierung zurückgestellt.
 
   -----------------------------------------------------------------------------------------------------------------------------------
   ID                Priorität         Aufgabe                                                                       Status
