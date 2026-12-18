@@ -12,6 +12,8 @@
 - Auf einem Aufgabenbranch arbeiten; kein Merge nach main, kein Release, kein Deployment ohne Freigabe. Keine destruktiven Git-Befehle.
 - Änderungen, Testresultate und offene Risiken abschließend nennen. Kein Einsatz am Kind vor dokumentierter Validierung.
 
+- Bei Änderungen an der ausgelieferten Android-App im selben PR `prototypeVersion` und `prototypeVersionCode` in `mobile-app/android/gradle.properties` erhöhen. Gegen `main` und bereits veröffentlichte Versionen prüfen, damit jede neue APK für Obtainium eine höhere Version erhält. Versionswechsel im CHANGELOG dokumentieren.
+
 ## Lizenzrichtlinie (beschlossen, 10.12.2026)
 
 - COPYRIGHT.md und docs/LICENSING.md beachten: eigener Code GPL-3.0-or-later, eigener server/-Code AGPL-3.0-or-later, eigene Dokumentation CC-BY-SA-4.0. Fremdlizenzen nicht ersetzen, Originalhinweise erhalten.
