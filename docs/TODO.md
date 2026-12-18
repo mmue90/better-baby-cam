@@ -1,6 +1,6 @@
 # Offene Aufgaben
 
-Den konstanten Tonversatz mit dem eingebauten Telefonlautsprecher nach [AV1](AV1.md) messen und die Senderberichte und Android-Intervalle auswerten. Offen.
+Priorität hat der [I1-Komponentenlauf](I1.md) mit beiden Analysen. Hardwareprüfung offen. [A/V-Optimierung](AV1.md) einschließlich Bildstillständen, Tonversatz und RTCP zurückgestellt.
 
   -----------------------------------------------------------------------------------------------------------------------------------
   ID                Priorität         Aufgabe                                                                       Status
