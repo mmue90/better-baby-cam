@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## I4.1.1 – Diagnose der Ereignisweitergabe (18.12.2026)
+
+- [I4-Test](docs/I4.md) erfasst aggregierte Detektorergebnisse und vergleicht Media- und Core-Zeitstempel. Hardwareursache offen. Keine Kalibrierung.
+
 ## I4.1 – gemeinsamer Ereignisbedarf (18.12.2026)
 
 - [Dauerhafter Core](docs/I4.md) fasst Motion und VOX einschließlich kurzer Ereignisse und Nachlauf zusammen. Lokaler Integrationstest ohne Senderechte. Pi-Test offen. Kalibrierung auf spätere App-Einstellungen verschoben.
