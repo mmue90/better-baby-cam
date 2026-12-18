@@ -1,5 +1,7 @@
 # Android Alpha 2 – Abschnitt 3: WSS-Netzwerkbetrieb
 
+Für reale Kinderclients ab Android 0.2.0 gilt das getrennte [I4.2-Laborprofil](I4.md). Der folgende Ablauf beschreibt den Simulator.
+
 Stand 03.12.2026 | Laborprofil babycam.lab v1 | D19 weiterhin Entwurf, Teilimplementierung im Aufgabenbranch. Kein Produktivbetrieb, keine Medien.
 
 ## Start mit dem vorhandenen Python-Simulator
