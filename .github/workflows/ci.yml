@@ -20,3 +20,24 @@ jobs:
       - run: ruff check child-client
       - run: ruff format --check --diff child-client
       - run: python -m pytest child-client/tests
+      - name: TLS mit systemd-Credentials und dynamischer UID prüfen
+        if: matrix.python-version == '3.13'
+        run: |
+          set -euo pipefail
+          sudo install -d -o "$(id -un)" /opt/babycam
+          python -m venv --system-site-packages /opt/babycam/venv
+          cp -r child-client/src/babycam /opt/babycam/venv/lib/python3.13/site-packages/
+          mkdir /opt/babycam/control
+          cp -r child-client/scripts/a3b_support/lab child-client/scripts/control_server.py /opt/babycam/control/
+          cd child-client
+          PYTHONPATH=scripts/a3b_support python - <<'PY'
+          import secrets
+          from pathlib import Path
+          from lab.pki import generate
+          generate(Path.home() / "babycam-a3b", "127.0.0.1", 8443, 1,
+                   [secrets.token_hex(24).encode()], secrets.token_hex(24).encode(), mdns=False)
+          PY
+          sudo groupadd --system babycam-status
+          sudo install -m 0644 systemd/babycam-control@.service /etc/systemd/system/
+          sudo bash scripts/local_services.sh check-control 2>&1 | tee "$RUNNER_TEMP/control.log"
+          grep -F 'control_check=ok credentials=tls' "$RUNNER_TEMP/control.log"
