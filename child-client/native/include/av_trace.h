@@ -9,3 +9,6 @@ int bc_av_copy(unsigned index, int64_t *out);
 int bc_av_cname(void);
 void bc_av_opus(uint64_t capture, uint64_t received, uint64_t pts);
 void bc_av_counts(uint64_t *out);
+int bc_av_session(void *bin, unsigned index);
+void bc_av_session_counts(uint64_t *out);
+int bc_av_gap(unsigned kind, unsigned index, uint64_t *out);
