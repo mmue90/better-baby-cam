@@ -107,9 +107,7 @@ class Progress:
 
 
 def run_media(config, stop, progress, prepare):
-    runtime = ComponentRuntime(
-        config, bridge=MonitorBridge(), preparation_factory=LocalPreparation
-    )
+    runtime = ComponentRuntime(config, bridge=MonitorBridge(), preparation_factory=LocalPreparation)
     server = IpcServer(DEFAULT_SOCKET, runtime.bridge)
     try:
         runtime.start()
