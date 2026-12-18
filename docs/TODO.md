@@ -1,6 +1,6 @@
 # Offene Aufgaben
 
-[I2.3.1](I2.md) auf dem Pi prüfen. Im bisherigen I2.3-Test starteten beim Media-Stillstand beide Dienste neu. Nun fünf Einzeltests ohne Kaskadenneustart verlangen. Danach I2.4 mit 30 und 120 Minuten im Labor. Kalibrierung, Alarmkette und Systemwatchdog offen.
+[I4.1](I4.md) am Pi prüfen. I2.3.1 mit fünf Fällen und I2.4 mit 30 und 120 Minuten im lokalen Betrieb bestanden. I3-Kalibrierung zurückgestellt, später über die App gemäß R22/R23. Nächster Schritt ist die authentifizierte Sitzung ohne zweiten Kamerabesitzer. Alarmierung, geplanter Stopp und Hardware-Watchdog bleiben offen.
 
   -----------------------------------------------------------------------------------------------------------------------------------
   ID                Priorität         Aufgabe                                                                       Status
