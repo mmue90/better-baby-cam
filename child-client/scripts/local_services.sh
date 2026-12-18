@@ -8,6 +8,24 @@ if [[ $EUID -ne 0 ]]; then
     exit 1
 fi
 
+measure() {
+    local unit
+    printf 'uptime_s=%s\n' "$(cut -d ' ' -f1 /proc/uptime)"
+    for unit in "${units[@]}"; do
+        systemctl show "$unit" -p Id -p ActiveState -p MainPID -p NRestarts \
+            -p CPUUsageNSec -p MemoryCurrent -p MemoryPeak -p StatusText
+    done
+}
+
+check_running() {
+    local unit
+    for unit in "${units[@]}"; do
+        [[ "$(systemctl show "$unit" -p ActiveState --value)" == active ]]
+        [[ "$(systemctl show "$unit" -p NRestarts --value)" == 0 ]]
+        [[ "$(systemctl show "$unit" -p StatusText --value)" == "Lokale Analyse aktiv, Übertragung gesperrt" ]]
+    done
+}
+
 case "${1:-}" in
     install|update)
         if systemctl is-active --quiet "${units[@]}"; then
@@ -42,13 +60,52 @@ case "${1:-}" in
     enable|disable)
         systemctl "$1" --now "${units[@]}"
         ;;
+    prepare)
+        [[ "$(systemctl show babycam-media -p ActiveState --value)" == active ]]
+        [[ "$(systemctl show babycam-media -p Environment --value)" == *GST_REGISTRY=/var/cache/babycam/registry.bin* ]]
+        systemctl kill --kill-whom=main --signal=SIGUSR1 babycam-media
+        ;;
+    monitor)
+        while true; do
+            measure
+            sleep 30
+        done
+        ;;
+    cycles)
+        for unit in "${units[@]}"; do
+            if [[ "$(systemctl show "$unit" -p ActiveState --value)" != inactive ]]; then
+                echo "Beide Dienste vor dem Test geordnet stoppen." >&2
+                exit 1
+            fi
+        done
+        trap 'systemctl stop "${units[@]}"' EXIT
+        for cycle in {1..10}; do
+            printf 'I2.1 Start %d/10\n' "$cycle"
+            start=$SECONDS
+            systemctl start "${units[@]}"
+            printf 'start_s=%d\n' "$((SECONDS - start))"
+            measure
+            check_running
+            # Fünf Starts in 300 s sind erlaubt. Auch das Startlimit bleibt aktiv.
+            sleep 61
+            measure
+            check_running
+            systemctl stop "${units[@]}"
+            for unit in "${units[@]}"; do
+                [[ "$(systemctl show "$unit" -p ActiveState --value)" == inactive ]]
+                [[ "$(systemctl show "$unit" -p Result --value)" == success ]]
+            done
+            printf 'I2.1 Zyklus %d/10 OK\n' "$cycle"
+        done
+        ;;
     status)
+        measure
         systemctl show "${units[@]}" -p Id -p ActiveState -p SubState -p Result \
             -p MainPID -p NRestarts -p WatchdogUSec -p StatusText -p UnitFileState
         journalctl -b -u babycam-core -u babycam-media -n 100 --no-pager -o short-monotonic
         ;;
     *)
-        echo "Aktion wählen: install|update|start|stop|restart|enable|disable|status" >&2
+        echo "Aktion wählen: install|update|start|stop|restart|enable|disable|status|prepare|cycles|monitor" >&2
         exit 2
         ;;
 esac
