@@ -45,15 +45,39 @@ def test_control(tmp_path):
 
 
 async def exercise(tmp_path):
-    from control_server import listener
+    from control_server import credential_context, listener
     from lab.pki import generate
     from lab.protocol import PATH, SUBPROTOCOL, envelope
-    from lab.security import dns_name, read_config
+    from lab.security import dns_name, read_config, tls_context
 
     password = b"temporary-test-password"
     folder = tmp_path / "pki"
     generate(folder, "127.0.0.1", 8443, 1, [password], password, mdns=False)
     config = read_config(folder / "server-1/config.json")
+    directory = folder / "server-1"
+    server_key = config["server_key"]
+    for mode in (0o400, 0o440):
+        server_key.chmod(mode)
+        context = credential_context(config, directory)
+        assert server_key.stat().st_mode & 0o777 == mode
+    try:
+        tls_context(config)
+        raise AssertionError("Normale Schlüsseldatei mit 0440 akzeptiert")
+    except ValueError as exc:
+        assert str(exc) == "private_key_permissions"
+    for mode in (0o444, 0o460):
+        server_key.chmod(mode)
+        try:
+            credential_context(config, directory)
+            raise AssertionError("Unsichere Credential-Rechte akzeptiert")
+        except ValueError as exc:
+            assert "credential_key_permissions" in str(exc)
+    server_key.chmod(0o440)
+    try:
+        credential_context(config, tmp_path)
+        raise AssertionError("Fremder Credential-Pfad akzeptiert")
+    except ValueError as exc:
+        assert str(exc) == "credential_path_invalid"
     config["port"] = 0
     peer = next(iter(config["allowed_clients"]))
     key, cert, _ = pkcs12.load_key_and_certificates(
@@ -70,7 +94,7 @@ async def exercise(tmp_path):
     state = tmp_path / "state"
     publisher = Publisher(state)
     network = ipaddress.ip_network("127.0.0.0/8")
-    async with listener(config, network, lambda: snapshot(state)) as srv:
+    async with listener(config, network, context, lambda: snapshot(state)) as srv:
         port = srv.sockets[0].getsockname()[1]
 
         def client():

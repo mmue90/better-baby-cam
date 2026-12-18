@@ -8,6 +8,29 @@ if [[ $EUID -ne 0 ]]; then
     exit 1
 fi
 
+check_control() {
+    local account="${SUDO_USER:-babycam}" line
+    local -a properties=()
+    if [[ ! "$account" =~ ^[a-z_][a-z0-9_-]*$ || "$account" == root ]]; then
+        echo "Ungültiger Laborbenutzer für die Control-Prüfung." >&2
+        return 1
+    fi
+    if [[ ! -d "/home/$account/babycam-a3b/server-1" ]]; then
+        echo "Keine Labor-PKI für $account vorhanden. Control-Prüfung übersprungen."
+        return 0
+    fi
+    # Dieselben Credentials, Gruppen und Sandbox-Einstellungen wie beim Dauerbetrieb.
+    while IFS= read -r line; do
+        case "$line" in
+            DynamicUser=*|User=*|SupplementaryGroups=*|LoadCredential=*|NoNewPrivileges=*|Protect*=*|Private*=*|InaccessiblePaths=*|RestrictAddressFamilies=*|CapabilityBoundingSet=*|UMask=*|LimitCORE=*|MemoryMax=*|TasksMax=*)
+                properties+=("--property=${line//%i/$account}")
+                ;;
+        esac
+    done < /etc/systemd/system/babycam-control@.service
+    systemd-run --wait --pipe --collect "${properties[@]}" \
+        /opt/babycam/venv/bin/python -Es /opt/babycam/control/control_server.py --check
+}
+
 measure() {
     local unit
     python3 -I "$root/scripts/i23.py" sample
@@ -28,6 +51,9 @@ check_running() {
 }
 
 case "${1:-}" in
+    check-control)
+        check_control
+        ;;
     install|update)
         if systemctl is-active --quiet "${units[@]}" 'babycam-control@*.service'; then
             echo "Vor dem Update Control, Core und Media anhalten." >&2
@@ -54,7 +80,8 @@ case "${1:-}" in
             install -m 0644 "$root/systemd/$unit" "/etc/systemd/system/$unit"
         done
         systemctl daemon-reload
-        echo "I2 installiert. Start separat ausführen. Bestehender Autostart bleibt erhalten."
+        check_control
+        echo "I4.2.1 installiert. Start separat ausführen. Bestehender Autostart bleibt erhalten."
         ;;
     start|stop|restart)
         systemctl "$1" "${units[@]}"
@@ -122,7 +149,7 @@ case "${1:-}" in
         journalctl -b -u babycam-core -u babycam-media -n 100 --no-pager -o short-monotonic
         ;;
     *)
-        echo "Aktion wählen: install|update|start|stop|restart|enable|disable|status|prepare|cycles|monitor|faults|soak30|soak120" >&2
+        echo "Aktion wählen: check-control|install|update|start|stop|restart|enable|disable|status|prepare|cycles|monitor|faults|soak30|soak120" >&2
         exit 2
         ;;
 esac

@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## I4.2.1 – TLS-Start unter systemd (18.12.2026)
+
+- [Control-Dienst](docs/I4.md) verarbeitet den Credential-Modus 0440 über einen anonymen Dateideskriptor. Strenge Prüfung normaler Schlüssel bleibt erhalten. TLS-Prüfung beim Update mit vorhandener Labor-PKI, Regressionstest und Startdiagnose. Android unverändert.
+
 ## I4.2 – Android 0.2.0 (Versionscode 32) und Kinderclient-Status (18.12.2026)
 
 - [Statuskanal](docs/I4.md) über mTLS mit eigener systemd-Instanz, getrennter Android-Modus und automatisierte Loopback-Prüfung. Hardwaretest offen.

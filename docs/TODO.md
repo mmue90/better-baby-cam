@@ -1,6 +1,6 @@
 # Offene Aufgaben
 
-[I4.2](I4.md) mit Android 0.2.0 auf dem Pi prüfen. I4.1.1 wiederholt. I2.3.1 und I2.4 lokal bestanden. Kalibrierung später über die App gemäß R22/R23. Offen bleiben Alarmvalidierung, Ereignisübertragung, Medienfreigabe, geplanter Stopp und Hardware-Watchdog.
+[I4.2.1](I4.md) nach Startfehler private_key_permissions erneut mit Android 0.2.0 am Pi prüfen. I4.1.1 wiederholt. I2.3.1 und I2.4 lokal bestanden. Kalibrierung später über die App gemäß R22/R23. Offen bleiben Alarmvalidierung, Ereignisübertragung, Medienfreigabe, geplanter Stopp und Hardware-Watchdog.
 
   -----------------------------------------------------------------------------------------------------------------------------------
   ID                Priorität         Aufgabe                                                                       Status
