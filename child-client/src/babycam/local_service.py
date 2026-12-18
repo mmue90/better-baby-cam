@@ -13,6 +13,7 @@ from babycam.common.config import load_config
 from babycam.common.protocol import DEFAULT_SOCKET, POLL_INTERVAL
 from babycam.common.protocol_v5 import ENCODERS, current, fresh
 from babycam.core.ipc_v5 import ComponentClient, ComponentState
+from babycam.core.local_events import LocalEvents
 from babycam.media.component_runtime import ComponentRuntime
 from babycam.media.ipc_server import IpcServer
 from babycam.media.ipc_v5_bridge import ComponentBridge
@@ -186,6 +187,7 @@ class CoreHealth:
 async def run_core(config, stop, progress):
     progress.core = True
     health = CoreHealth(progress.started)
+    demand = LocalEvents(config.hold_seconds, progress.started)
     client = ComponentClient(DEFAULT_SOCKET)
     state = ComponentState(config.hold_seconds)
     delay = POLL_INTERVAL
@@ -200,6 +202,7 @@ async def run_core(config, stop, progress):
                 state.update(status, now)
                 progress.update(status, now)
                 records = status["components"]
+                demand.update(records, now, monitoring=progress.monitoring)
                 local = "MONITORING" if progress.monitoring else "WAITING"
                 observed = (local, records["motion"]["active"], records["vox"]["active"])
                 if events != observed:
@@ -211,6 +214,7 @@ async def run_core(config, stop, progress):
                 state = ComponentState(config.hold_seconds)
                 connected = False
                 events = None
+                demand.update(None, monotonic(), monitoring=False)
                 progress.reset("IPC getrennt oder ungültig")
                 await client.close()
                 delay = min(2.0, delay * 2)

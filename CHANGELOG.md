@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## I4.1 – gemeinsamer Ereignisbedarf (18.12.2026)
+
+- [Dauerhafter Core](docs/I4.md) fasst Motion und VOX einschließlich kurzer Ereignisse und Nachlauf zusammen. Lokaler Integrationstest ohne Senderechte. Pi-Test offen. Kalibrierung auf spätere App-Einstellungen verschoben.
+
 ## I2.3.1 – unabhängiger Core-Watchdog (18.12.2026)
 
 - Core meldet Steuerungsfortschritt und Unterbrechungen getrennt. Fünf Ausfalltests mit strenger Instanzprüfung. [I2.4-Dauerläufe](docs/I2.md) über 30 und 120 Minuten vorbereitet. Hardwareprüfung offen.
