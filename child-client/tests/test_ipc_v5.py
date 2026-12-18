@@ -736,3 +736,33 @@ def test_reference_start_requires_bounded_continuous_lab():
         asyncio.run(run_core_v5(None, None, None, lab_reference_start=True))
     with pytest.raises(ValueError):
         asyncio.run(run_core_v5(None, None, None, continuous=True, lab_reference_start=True))
+
+
+def test_integration_window_requires_progress_and_both_grants():
+    from babycam.core.integration import IntegrationWindow
+
+    window = IntegrationWindow()
+    status = gate_status(publication(), ready=False)
+    for name in ENCODERS:
+        status["components"][name] = record(name, 10.0, "ACTIVE")
+    status["granted"] = {"video": [1, 1], "audio": [1, 1]}
+    window.observe(status, 10.0)
+    status = refreshed(status, 10.05, skip=("vox",))
+    window.observe(status, 10.05)
+    assert window.best_ms == 0
+    status = refreshed(status, 10.1)
+    window.observe(status, 10.1)
+    assert 99 <= window.best_ms <= 100
+    status["granted"]["audio"] = [1, 2]
+    window.observe(status, 10.11)
+    assert window.breaks == 1 and window.reason == "audio"
+    status["granted"]["audio"] = [1, 1]
+    window.observe(status, 10.12)
+    status["epoch"] += 1
+    window.observe(status, 10.13)
+    assert window.breaks == 2
+    status["components"]["motion"]["progress_at"] = 9.0
+    window.observe(status, 10.14)
+    assert window.reason == "motion" and window.breaks == 3
+    window.observe(status, 20.0)
+    assert window.reason == "stale"

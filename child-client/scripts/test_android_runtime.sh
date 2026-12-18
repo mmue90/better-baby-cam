@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 umask 077
 if [[ $# -lt 3 || "$1" != --confirm-real-media || $EUID -eq 0 ]]; then
-    echo "Aufruf als Laborbenutzer: bash test_android_runtime.sh --confirm-real-media CONFIG PHONE_IPV4 [--seconds 15|60] [--interface wlan0] [--media-config YAML] [--profile-transport] [--lab-no-motion] [--lab-no-vox] [--lab-reference-start] [--trace-fragments] [--trace-native-push] [--rtp-gate python|shadow|native] [--native-audio] [--trace-av] [--trace-cpu-threads] [--cpu-interval-ms 40..1000] [--worker-affinity ROLLE=CPU,...]" >&2
+    echo "Aufruf als Laborbenutzer: bash test_android_runtime.sh --confirm-real-media CONFIG PHONE_IPV4 [--seconds 15|60] [--interface wlan0] [--media-config YAML] [--profile-transport] [--lab-no-motion] [--lab-no-vox] [--lab-reference-start] [--trace-fragments] [--trace-native-push] [--rtp-gate python|shadow|native] [--native-audio] [--trace-av] [--integration] [--trace-cpu-threads] [--cpu-interval-ms 40..1000] [--worker-affinity ROLLE=CPU,...]" >&2
     exit 2
 fi
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,6 +18,12 @@ profile_args=()
 gate=python
 audio=OFF
 while [[ $# -gt 0 ]]; do
+    if [[ "$1" == --integration ]]; then
+        if [[ -v 'seen[--integration]' ]]; then exit 2; fi
+        seen[--integration]=1
+        shift
+        continue
+    fi
     if [[ "$1" == --trace-av || "$1" == --native-audio || "$1" == --trace-native-push || "$1" == --profile-transport || "$1" == --lab-no-motion || "$1" == --lab-no-vox || "$1" == --trace-fragments || "$1" == --trace-cpu-threads || "$1" == --lab-reference-start ]]; then
         if [[ -v 'seen[$1]' ]]; then echo "Doppelte Testoption." >&2; exit 2; fi
         seen["$1"]=1
@@ -56,6 +62,13 @@ while [[ $# -gt 0 ]]; do
     shift 2
 done
 case "$seconds" in 15|60) ;; *) echo "Ungültige Testdauer." >&2; exit 2;; esac
+if [[ -v 'seen[--integration]' ]]; then
+    if [[ -v 'seen[--lab-no-motion]' || -v 'seen[--lab-no-vox]' ||
+          ! -v 'seen[--lab-reference-start]' || "$gate" != native || "$audio" != ON ]]; then
+        echo "I1 benötigt Motion, VOX, Referenzstart, natives Gate und natives Audio." >&2
+        exit 2
+    fi
+fi
 outer=$((seconds + 145))
 bash "$root/scripts/test_android_a3b.sh" check "$config" "$client" "$iface"
 unset GST_DEBUG GST_DEBUG_FILE GST_DEBUG_DUMP_DOT_DIR SSLKEYLOGFILE
@@ -83,6 +96,22 @@ rcs=("${PIPESTATUS[@]}")
 set -e
 rc="${rcs[0]}"
 if (( rcs[1] != 0 )); then rc=1; fi
+if [[ -v 'seen[--integration]' ]]; then
+    # Nur die Testbewertung ändern. Keine Freigabe aus Logdaten ableiten.
+    if (( rc == 0 )) && awk -v required="$((seconds * 1000 - 2000))" '
+        / I1 best_ms=[0-9]+ breaks=[0-9]+ last_reason=/ {
+            n++
+            split($0, parts, "best_ms=")
+            if (parts[2]+0 >= required) ok=1
+        }
+        END { exit !(n == 1 && ok) }
+    ' "$log"; then
+        echo "I1 Komponentenprüfung bestanden" | tee -a "$log"
+    else
+        echo "I1 Komponentenprüfung fehlgeschlagen oder unvollständig" | tee -a "$log"
+        if (( rc == 0 )); then rc=1; fi
+    fi
+fi
 printf 'D10c Runtime runner exit=%s sender=%s tee=%s profile_s=%s\nLog: %s\n' \
     "$rc" "${rcs[0]}" "${rcs[1]}" "$seconds" "$log" | tee -a "$log"
 exit "$rc"

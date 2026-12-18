@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## I1 – Kinderclient-Integration (18.12.2026)
+
+- [Bestandsaufnahme und gemeinsamer Laborlauf](docs/I1.md) mit Motion, VOX und nativer Übertragung. IPC-Fortschritt und beide Freigaben werden gemeinsam bewertet. Hardwaretest offen.
+
 ## Android 0.1.0-alpha.31 und AV2 (18.12.2026)
 
 - Versionscode 31. D10c erfasst RTCP-Sitzungssignale, RTP-Abstände und Empfangsintervalle. Optionaler 60-s-Vergleich mit zwölf Audiopaketen Kapazität. [Messplan](docs/AV1.md), Hardwareprüfung offen.
