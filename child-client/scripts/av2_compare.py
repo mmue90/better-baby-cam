@@ -58,7 +58,7 @@ def analyze(sender, receiver):
         vp = number(video, "packets_delta")
         if concealed or freezes or ap == 0 or vp == 0:
             yield (
-                f"Android bis {(t-start)/1000:.2f} s, Pakete A/V {ap}/{vp}, "
+                f"Android bis {(t - start) / 1000:.2f} s, Pakete A/V {ap}/{vp}, "
                 f"Verdeckung {concealed}, Freezes {freezes}, Audio-JB {a} ms"
             )
     if samples:
