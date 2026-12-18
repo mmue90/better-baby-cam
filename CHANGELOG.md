@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## I4.3.1 – Status bei IPC-Ausfall (18.12.2026)
+
+- Core erneuert IPC_LOST unabhängig vom Wiederholungsintervall. Statusgültigkeit bleibt eine Sekunde. Strengere Auswertung, Regressionstests und [Kurztest für E/F und H](docs/I4.md). Android und Netzwerkprotokoll unverändert. Hardware-Nachtest offen.
+
 ## I4.3 – Geführter Verbindungs- und Ausfalltest (18.12.2026)
 
 - [Ablauf A bis H](docs/I4.md) mit zeitgesteuerten Ansagen, kontrollierten Dienstausfällen, Status- und Ressourcenprotokoll sowie Abbruchbehandlung. I4.2.1 auf dem Pi erfolgreich gestartet, Status auf Android sichtbar. I4.3-Hardwareprüfung offen. Keine Änderung an Android oder am Netzwerkprotokoll.
