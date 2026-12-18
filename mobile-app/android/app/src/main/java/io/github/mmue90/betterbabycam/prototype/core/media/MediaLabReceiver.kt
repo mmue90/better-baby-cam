@@ -44,6 +44,7 @@ internal class MediaLabReceiver(
     private val profile: MediaLabProfile = MediaLabProfile.QUICK,
     private val report: MediaLabReport,
     private val reconnect: LabReconnectRun? = null,
+    private val reduced: Boolean = false,
 ) {
     init {
         require(!realMedia || preview != null)
@@ -294,6 +295,13 @@ internal class MediaLabReceiver(
                     disableIPv6OnWifi = true
                     maxIPv6Networks = 0
                 }
+                if (realMedia) {
+                    val original = config.audioJitterBufferMaxPackets
+                    val limit = av2PacketLimit(original, reduced, profile.seconds.toLong())
+                    if (reduced) config.audioJitterBufferMaxPackets = limit
+                    report.runtime.event("AV2 mode=${if (reduced) "B" else "A"} " +
+                        "default_packets=$original max_packets=$limit fast=${config.audioJitterBufferFastAccelerate}")
+                }
                 val diagnosticAttempt = if(realMedia) report.ice.beginAttempt() else 0
                 val observer = object : PeerConnection.Observer by WebRtcReceiverProbe.EmptyObserver() {
                     override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
@@ -467,7 +475,7 @@ internal class MediaLabReceiver(
                                 if (stat.type == "media-playout") {
                                     return@mapValues stat.members + ("kind" to "playout")
                                 }
-                                val fields = stat.members
+                                val fields = stat.members + ("reportMs" to stat.timestampUs / 1000.0)
                                 val mime = values[fields["codecId"] as? String]?.members?.get("mimeType") as? String
                                 if(fields["kind"] == null && fields["mediaType"] == null && mime != null)
                                     fields + ("kind" to mime.substringBefore('/').lowercase())
