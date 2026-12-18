@@ -264,7 +264,7 @@ internal class SessionSupervisor(
             hbAge >= WARNING_MS -> "Heartbeat fehlt"
             ackAge >= WARNING_MS -> "ACK fehlt"
             linkFaultAt != null || disconnected -> "Wiederverbindung / Statusabgleich"
-            state == LabState.SIMULATED_OK -> "Testnachrichten empfangen"
+            state == LabState.SIMULATED_OK -> if (childMode) "Core-Status bestätigt" else "Testnachrichten empfangen"
             else -> "Warte auf Sitzung und Status"
         }
         return HeartbeatReading(state,reason,hbAge,ackAge,hbAt!=null,ackAt!=null,
