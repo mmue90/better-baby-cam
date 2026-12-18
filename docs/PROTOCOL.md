@@ -62,3 +62,9 @@ Klarstellung R01 (08.12.2026): Die Auflösung 1920×1080 im Statusbeispiel ist e
 ### D10c – Android-Runtime-Vergleich (15.12.2026)
 
 Keine Änderung an IPC-v5-Wire-Schema oder D10c-Labor-ALPN babycam-real-media-lab/3. Bestehende offer/answer, ready15/ready60, alive/stop/done. Neue lokale Core-Option --lab-continuous, kein neuer Netzwerk-Grant durch IPC; Labor-Sitzungsbesitzer im Medienprozess nach mTLS und READY. Live-RTP an konkrete IPC-Generation gebunden, 5-s-Runtime-Lease durch Alive, kein DONE ohne bestätigten Peer/Core/Hardware/IPC-Cleanup. Nur kontinuierlicher Einmalvergleich; Status ohne RTP und produktiver Sitzungsvertrag folgen.
+
+### I4.2 – Laborvariante für den realen Core
+
+Nur explizit im Kinderclient-Modus. TLS 1.3 mit gegenseitiger Zertifikatsprüfung und SPKI-Freigabe, /lab/v1 und babycam.lab.v1 wie im [Android-Labor](ANDROID_NETWORK.md). In hello_response und status ist simulated zwingend false. Der Simulator verlangt weiter true. Status enthält zusätzlich supervision mit MONITORING, VERIFYING, MEDIA_UNHEALTHY, IPC_LOST oder CORE_UNAVAILABLE. Nur MONITORING darf gesunde Werte tragen. Die vier Health-Flags bestätigen den gemeinsamen Fortschritt, bei Ausfall sind alle unbestätigt und beide Alterswerte null. Keine individuelle Fehlerlokalisierung. Batterie unbekannt, beide Ereignisflags reserviert und false, Android wertet sie in diesem Modus nicht aus.
+
+Frische Sitzungs-UUID je Verbindung, Boot-ID je Control-Prozess. Getrennte Heartbeats alle zwei Sekunden, Abbruch nach sechs Sekunden ohne Fortschritt bei Heartbeat oder Bestätigung. Status als Antwort auf get_status mit request_id und spontan mit null bei Wechsel oder alle zwei Sekunden. Keine Freigabe-, Medien- oder Administrationskommandos. [Test und Laufzeitgrenzen](I4.md).
