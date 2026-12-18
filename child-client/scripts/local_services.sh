@@ -29,8 +29,8 @@ check_running() {
 
 case "${1:-}" in
     install|update)
-        if systemctl is-active --quiet "${units[@]}"; then
-            echo "Vor dem Update beide Dienste mit stop anhalten." >&2
+        if systemctl is-active --quiet "${units[@]}" 'babycam-control@*.service'; then
+            echo "Vor dem Update Control, Core und Media anhalten." >&2
             exit 1
         fi
         if [[ -e /run/babycam || -L /run/babycam ]]; then
@@ -48,8 +48,9 @@ case "${1:-}" in
         done
         runuser -u babycam-svc -- /opt/babycam/venv/bin/python -I -c \
             'from babycam.local_service import load_config; load_config()'
-        systemd-analyze verify "$root"/systemd/babycam-{media,core}.service
-        for unit in "${units[@]}"; do
+        getent group babycam-status >/dev/null || groupadd --system babycam-status
+        systemd-analyze verify "$root"/systemd/babycam-{media,core,control@}.service
+        for unit in "${units[@]}" babycam-control@.service; do
             install -m 0644 "$root/systemd/$unit" "/etc/systemd/system/$unit"
         done
         systemctl daemon-reload
