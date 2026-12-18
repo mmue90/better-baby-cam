@@ -1,0 +1,112 @@
+"""I2 ohne Geräte und ohne systemd als Prozessmanager."""
+
+import asyncio
+import socket
+from threading import Event
+from time import monotonic
+
+import pytest
+
+from babycam import local_service as service
+from babycam.common.config import MediaConfig
+from babycam.common.protocol_v5 import ANALYSES, ENCODERS, NAMES
+
+
+def snapshot(now, count=1, generation=1):
+    records = {}
+    for name in NAMES:
+        off = name in ENCODERS
+        records[name] = dict(
+            generation=[generation, 1],
+            state="OFF" if off else "HEALTHY",
+            reason=None,
+            observed_at=now,
+            state_since=now,
+            progress_at=None if off else now,
+            count=0 if off else count,
+            active=False if name in ANALYSES else None,
+            last_event_at=None,
+        )
+    return {"published_at": now, "components": records}
+
+
+@pytest.mark.parametrize("name", service.LOCAL)
+def test_progress(monkeypatch, name):
+    sent = []
+    monkeypatch.setattr(service, "notify", sent.append)
+    progress = service.Progress()
+    progress.update(snapshot(1), 1)
+    stalled = snapshot(2, 2)
+    stalled["components"][name]["count"] = 1
+    progress.update(stalled, 2)
+    assert not progress.ready
+    progress.update(snapshot(3, 3), 3)
+    assert sent[-1] == "READY=1\nWATCHDOG=1"
+    progress.update(snapshot(4, 4, 2), 4)
+    progress.update(snapshot(5, 5, 2), 7)
+    progress.update(snapshot(8, 8, 2), 8)
+    assert not sent.count("WATCHDOG=1")
+    progress.update(snapshot(9, 9, 2), 9)
+    assert sent.count("WATCHDOG=1") == 1
+    invalid = snapshot(10, 10, 2)
+    invalid["components"]["opus"]["state"] = "ACTIVE"
+    with pytest.raises(RuntimeError):
+        progress.update(invalid, 10)
+
+
+@pytest.mark.parametrize("request_pair", [((1, 1), None), (None, (1, 1))])
+def test_monitor_denies_grant(request_pair):
+    bridge = service.MonitorBridge()
+    bridge.publish(snapshot(monotonic()))
+    epoch = bridge.connect()
+    status = bridge.exchange(epoch, (None, None))
+    assert status["granted"] == {"video": None, "audio": None}
+    with pytest.raises(ValueError):
+        bridge.exchange(epoch, request_pair)
+    assert bridge.desired()[1:] == (None, None, "DISCONNECTED")
+
+
+def test_notify(tmp_path, monkeypatch):
+    address = str(tmp_path / "notify")
+    monkeypatch.setenv("NOTIFY_SOCKET", address)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as receiver:
+        receiver.bind(address)
+        receiver.settimeout(1)
+        service.notify("WATCHDOG=1")
+        assert receiver.recv(128) == b"WATCHDOG=1"
+
+
+def test_core_reconnect(tmp_path, monkeypatch):
+    path = tmp_path / "media.sock"
+    tmp_path.chmod(0o700)
+    monkeypatch.setattr(service, "DEFAULT_SOCKET", path)
+    monkeypatch.delenv("NOTIFY_SOCKET", raising=False)
+    progress = service.Progress()
+    stop = Event()
+
+    async def wait_for(predicate):
+        async with asyncio.timeout(4):
+            while not predicate():
+                await asyncio.sleep(0.01)
+
+    async def exercise():
+        task = asyncio.create_task(service.run_core(MediaConfig(), stop, progress))
+        try:
+            for _ in range(2):
+                await wait_for(lambda: progress.last == "IPC getrennt oder ungültig")
+                assert progress.previous is None
+                bridge = service.MonitorBridge()
+                bridge.publish(snapshot(monotonic()))
+                server = service.IpcServer(path, bridge)
+                server.start()
+                try:
+                    await wait_for(lambda: progress.previous is not None)
+                    assert bridge.desired()[1:3] == (None, None)
+                finally:
+                    server.close()
+                assert not path.exists()
+        finally:
+            stop.set()
+            await task
+
+    asyncio.run(exercise())
