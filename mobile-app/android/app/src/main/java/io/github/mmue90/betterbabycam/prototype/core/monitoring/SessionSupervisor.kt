@@ -16,6 +16,7 @@ internal class SessionSupervisor(
     private val startedAt: Long,
     private val jitter: (Long) -> Long = { Random.nextLong(0, it / 5 + 1) },
 ) {
+    var childMode = false
     var diagnostics = SessionDiagnostics()
         private set
     private var generation = 0L
@@ -142,7 +143,7 @@ internal class SessionSupervisor(
                 if (received > now || now-received >= WARNING_MS) { fail(now,1011,cause = SessionFailure.STALE_FRAME); return }
                 tokens = (tokens + (now-tokenAt)*0.008).coerceAtMost(16.0); tokenAt = now
                 if (tokens < 1.0) { fail(now,1008,cause = SessionFailure.LIMIT); return }; tokens -= 1
-                val msg = try { MessageCodec.decode(event.bytes,LabRole.SIMULATOR) }
+                val msg = try { MessageCodec.decode(event.bytes,LabRole.SIMULATOR,childMode) }
                     catch (e: ProtocolException) { fail(now,e.closeCode,e.incompatible,if(e.incompatible) SessionFailure.AUTHENTICATION else SessionFailure.PROTOCOL); return }
                 val e = msg.envelope
                 if (e.senderId != serverId) { fail(now,1002); return }
