@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## I2.1 – unabhängiger Analysestart (18.12.2026)
+
+- [Lokale Dienste](docs/I2.md) warten nicht mehr auf Opus. Vorbereitung bei Bedarf mit begrenzten Wiederholungen, persistentem Registry-Cache, Startdiagnose, Zehnfachtest und Ressourcenmessung. Pi-Wiederholung offen.
+
 ## I2 – lokaler Dauerbetrieb (18.12.2026)
 
 - Getrennte systemd-Dienste mit IPC v5, gesperrten Encodern und Fortschrittsprüfung. [Installation und Pi-Test](docs/I2.md) separat, Hardwareprüfung offen. Android bleibt bei Alpha 31.

@@ -1,6 +1,6 @@
 # Offene Aufgaben
 
-[I2](I2.md) auf dem Pi prüfen. Die I1.1-Wiederholung zeigte gemeinsamen Fortschritt von Motion und VOX mit Übertragung. Reizerkennung, Alarmierung und Dauerbetrieb bleiben zu validieren. A/V-Optimierung zurückgestellt.
+[I2.1](I2.md) auf dem Pi mit zehn Starts, separater Vorbereitung und Ressourcenmessung prüfen. I2 zeigte Motion und VOX gleichzeitig, aber auch einen Startabbruch nach Opus-Timeout. Watchdog-Ausfall, Dauerlauf und Kalibrierung offen. A/V-Optimierung zurückgestellt.
 
   -----------------------------------------------------------------------------------------------------------------------------------
   ID                Priorität         Aufgabe                                                                       Status

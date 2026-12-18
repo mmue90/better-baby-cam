@@ -110,3 +110,78 @@ def test_core_reconnect(tmp_path, monkeypatch):
             await task
 
     asyncio.run(exercise())
+
+
+def test_local_ready_during_preparation_failure(monkeypatch):
+    sent = []
+    monkeypatch.setattr(service, "notify", sent.append)
+    progress = service.Progress()
+    for i, reason in enumerate(("opus_idle", "opus_preparing", "opus_prepare_timeout"), 1):
+        status = snapshot(i, i)
+        status["components"]["opus"].update(state="UNAVAILABLE", reason=reason, generation=None)
+        progress.update(status, i)
+    assert progress.monitoring
+    assert sent[-2:] == ["READY=1\nWATCHDOG=1", "WATCHDOG=1"]
+    stalled = snapshot(4, 4)
+    stalled["components"]["motion"]["progress_at"] = 3
+    progress.update(stalled, 4)
+    assert not progress.monitoring
+
+
+def test_lazy_retry_without_parallel_initialization():
+    jobs = []
+    now = 0
+
+    class Job:
+        reason = "opus_prepare_timeout"
+        alive = True
+
+        def __init__(self, prepare, *, clock):
+            jobs.append(self)
+            self.thread = self
+
+        def is_alive(self):
+            return self.alive
+
+        def poll(self, *, start_allowed):
+            return "FAILED" if len(jobs) == 1 else "READY"
+
+        def close(self):
+            assert not self.alive
+
+    preparation = service.LocalPreparation(None, clock=lambda: now, factory=Job)
+    assert preparation.poll(start_allowed=True) == "IDLE"
+    preparation.request()
+    assert preparation.poll(start_allowed=False) == "IDLE"
+    assert not jobs
+    assert preparation.poll(start_allowed=True) == "FAILED"
+    now = 3
+    assert preparation.poll(start_allowed=True) == "FAILED"
+    assert len(jobs) == 1
+    jobs[0].alive = False
+    assert preparation.poll(start_allowed=True) == "READY"
+    assert len(jobs) == 2
+
+
+def test_retry_limit():
+    now = 0
+
+    class Failed:
+        thread = None
+        reason = "opus_prepare_thread_error"
+
+        def __init__(self, prepare, *, clock):
+            pass
+
+        def poll(self, *, start_allowed):
+            return "FAILED"
+
+        def close(self):
+            pass
+
+    preparation = service.LocalPreparation(None, clock=lambda: now, factory=Failed)
+    preparation.request()
+    for timestamp, expected in ((0, 1), (1, 1), (2, 2), (5, 2), (6, 3), (60, 3)):
+        now = timestamp
+        assert preparation.poll(start_allowed=True) == "FAILED"
+        assert preparation.attempt == expected

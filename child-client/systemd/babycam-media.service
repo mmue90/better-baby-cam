@@ -6,13 +6,17 @@ StartLimitBurst=5
 
 [Service]
 Type=notify
+CPUAccounting=yes
+MemoryAccounting=yes
 NotifyAccess=main
 User=babycam-svc
 Group=babycam-svc
 SupplementaryGroups=audio video render
 RuntimeDirectory=babycam
 RuntimeDirectoryMode=0700
-Environment=GST_REGISTRY=/run/babycam/registry.bin
+CacheDirectory=babycam
+CacheDirectoryMode=0700
+Environment=GST_REGISTRY=/var/cache/babycam/registry.bin
 ExecStart=/opt/babycam/venv/bin/python -I -m babycam.local_service media
 TimeoutStartSec=60s
 TimeoutStopSec=30s
