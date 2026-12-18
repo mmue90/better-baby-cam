@@ -10,6 +10,7 @@ fi
 
 measure() {
     local unit
+    python3 -I "$root/scripts/i23.py" sample
     printf 'uptime_s=%s\n' "$(cut -d ' ' -f1 /proc/uptime)"
     for unit in "${units[@]}"; do
         systemctl show "$unit" -p Id -p ActiveState -p MainPID -p NRestarts \
@@ -65,11 +66,8 @@ case "${1:-}" in
         [[ "$(systemctl show babycam-media -p Environment --value)" == *GST_REGISTRY=/var/cache/babycam/registry.bin* ]]
         systemctl kill --kill-whom=main --signal=SIGUSR1 babycam-media
         ;;
-    monitor)
-        while true; do
-            measure
-            sleep 30
-        done
+    monitor|faults)
+        exec python3 -I "$root/scripts/i23.py" "$1"
         ;;
     cycles)
         for unit in "${units[@]}"; do
@@ -105,7 +103,7 @@ case "${1:-}" in
         journalctl -b -u babycam-core -u babycam-media -n 100 --no-pager -o short-monotonic
         ;;
     *)
-        echo "Aktion wählen: install|update|start|stop|restart|enable|disable|status|prepare|cycles|monitor" >&2
+        echo "Aktion wählen: install|update|start|stop|restart|enable|disable|status|prepare|cycles|monitor|faults" >&2
         exit 2
         ;;
 esac

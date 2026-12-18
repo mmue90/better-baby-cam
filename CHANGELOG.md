@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## I2.3 – Ressourcen und Ausfälle (18.12.2026)
+
+- [Diagnose](docs/I2.md) über /proc und systemd, Auswertung von Core- und Media-Neustart, IPC-Verlust und Watchdog. Nur auf ausdrücklichen Laboraufruf. Pi-Ausfalltests offen.
+
 ## I2.1 – unabhängiger Analysestart (18.12.2026)
 
 - [Lokale Dienste](docs/I2.md) warten nicht mehr auf Opus. Vorbereitung bei Bedarf mit begrenzten Wiederholungen, persistentem Registry-Cache, Startdiagnose, Zehnfachtest und Ressourcenmessung. Pi-Wiederholung offen.
