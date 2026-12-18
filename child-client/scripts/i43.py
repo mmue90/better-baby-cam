@@ -7,6 +7,7 @@ import runpy
 import signal
 import subprocess
 import sys
+from itertools import pairwise
 from pathlib import Path
 from time import monotonic, sleep, strftime
 from types import SimpleNamespace
@@ -72,7 +73,7 @@ def assess(phase, start, end, rows):
     kinds = [row[1] for row in rows]
     acks = [row for row in rows if row[1] == "ack"]
     times = [start, *(row[0] for row in acks), end]
-    gap = max(b - a for a, b in zip(times, times[1:]))
+    gap = max(b - a for a, b in pairwise(times))
     if phase == "C":
         return "closed" in kinds and not any(row[0] > end - 5 for row in acks)
     if phase == "G1":
@@ -80,16 +81,18 @@ def assess(phase, start, end, rows):
     if len(acks) < 2 or end - acks[-1][0] >= 4:
         return False
     if phase in ("D", "G2"):
-        if "open" not in kinds or ("closed" in kinds and kinds[-1] == "closed"):
+        if "open" not in kinds or kinds[-1] != "ack":
             return False
         if phase == "G2" and "ready" not in kinds:
             return False
     elif gap >= 4 or "closed" in kinds or "open" in kinds:
         return False
     checked = acks[-2:] if phase in ("D", "G2") else acks
-    if any(row[4] >= 4000 for row in checked):
+    if phase in ("D", "G2") and rows[-2:] != checked:
         return False
-    if any(b[2] <= a[2] or b[3] < a[3] for a, b in zip(checked, checked[1:])):
+    if any(row[4] >= 4000 for row in checked) or checked[-1][0] - checked[-2][0] >= 4:
+        return False
+    if any(b[2] <= a[2] or b[3] < a[3] for a, b in pairwise(checked)):
         return False
     if checked[-1][3] <= checked[0][3]:
         return False
