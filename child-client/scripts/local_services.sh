@@ -23,7 +23,7 @@ check_running() {
     for unit in "${units[@]}"; do
         [[ "$(systemctl show "$unit" -p ActiveState --value)" == active ]]
         [[ "$(systemctl show "$unit" -p NRestarts --value)" == 0 ]]
-        [[ "$(systemctl show "$unit" -p StatusText --value)" == "Lokale Analyse aktiv, Übertragung gesperrt" ]]
+        [[ "$(systemctl show "$unit" -p StatusText --value)" == "Lokale Analyse aktiv, Übertragung gesperrt"* ]]
     done
 }
 
@@ -66,6 +66,24 @@ case "${1:-}" in
         [[ "$(systemctl show babycam-media -p Environment --value)" == *GST_REGISTRY=/var/cache/babycam/registry.bin* ]]
         systemctl kill --kill-whom=main --signal=SIGUSR1 babycam-media
         ;;
+    soak30|soak120)
+        for unit in "${units[@]}"; do
+            if [[ "$(systemctl show "$unit" -p ActiveState --value)" != inactive ]]; then
+                echo "Beide Dienste vor dem Dauerlauf stoppen." >&2
+                exit 1
+            fi
+        done
+        trap 'systemctl stop "${units[@]}"' EXIT
+        systemctl start "${units[@]}"
+        python3 -I "$root/scripts/i23.py" "$1"
+        systemctl stop "${units[@]}"
+        trap - EXIT
+        for unit in "${units[@]}"; do
+            [[ "$(systemctl show "$unit" -p ActiveState --value)" == inactive ]]
+            [[ "$(systemctl show "$unit" -p Result --value)" == success ]]
+        done
+        echo "Dauerlauf beendet, beide Dienste geordnet gestoppt." >&2
+        ;;
     monitor|faults)
         exec python3 -I "$root/scripts/i23.py" "$1"
         ;;
@@ -103,7 +121,7 @@ case "${1:-}" in
         journalctl -b -u babycam-core -u babycam-media -n 100 --no-pager -o short-monotonic
         ;;
     *)
-        echo "Aktion wählen: install|update|start|stop|restart|enable|disable|status|prepare|cycles|monitor|faults" >&2
+        echo "Aktion wählen: install|update|start|stop|restart|enable|disable|status|prepare|cycles|monitor|faults|soak30|soak120" >&2
         exit 2
         ;;
 esac

@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## I2.3.1 – unabhängiger Core-Watchdog (18.12.2026)
+
+- Core meldet Steuerungsfortschritt und Unterbrechungen getrennt. Fünf Ausfalltests mit strenger Instanzprüfung. [I2.4-Dauerläufe](docs/I2.md) über 30 und 120 Minuten vorbereitet. Hardwareprüfung offen.
+
 ## I2.3 – Ressourcen und Ausfälle (18.12.2026)
 
 - [Diagnose](docs/I2.md) über /proc und systemd, Auswertung von Core- und Media-Neustart, IPC-Verlust und Watchdog. Nur auf ausdrücklichen Laboraufruf. Pi-Ausfalltests offen.

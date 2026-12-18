@@ -109,10 +109,12 @@ def cpu(old, new):
     return None
 
 
-def sample(previous, label):
+def sample(previous, label, history=None):
     state = units()
     now = monotonic()
     host = system()
+    if history is not None:
+        history.append(dict(time_s=now, host=host))
     emit(sample=label, time_s=now, system=host, memory_unit="KiB")
     for name, row in state.items():
         members, pss = processes(row)
@@ -132,14 +134,22 @@ def sample(previous, label):
             if pss is not None and old["pss_kib"] is not None:
                 change = pss - old["pss_kib"]
         emit(**data, cpu_pct=usage, pss_delta_kib=change, processes=members)
+        if history is not None:
+            history[-1][name] = dict(data, cpu_pct=usage)
         previous[name] = data
     return state
+
+
+def interruptions(row):
+    prefix = HEALTHY + " interruptions="
+    text = row["StatusText"]
+    return number(text[len(prefix) :]) if text.startswith(prefix) else None
 
 
 def healthy(row):
     return (
         row["ActiveState"] == "active"
-        and row["StatusText"] == HEALTHY
+        and (row["StatusText"] == HEALTHY or interruptions(row) is not None)
         and row["Result"] == "success"
         and int(row["MainPID"]) > 1
         and bool(row.get("InvocationID"))
@@ -160,18 +170,25 @@ def recovered(case, before, after, evidence):
     ):
         return False
     replaced = changed(before, after)
-    if case == "ipc":
-        return not replaced and evidence
-    if case == "core":
-        return replaced == {CORE}
-    if case == "media":
-        return MEDIA in replaced and evidence
-    return (
-        case == "watchdog"
-        and MEDIA in replaced
-        and evidence
-        and int(after[MEDIA]["NRestarts"]) > int(before[MEDIA]["NRestarts"])
-    )
+    expected = set() if case == "ipc" else {target_for(case)}
+    if replaced != expected:
+        return False
+    for name in UNITS:
+        delta = int(after[name]["NRestarts"]) - int(before[name]["NRestarts"])
+        if name not in replaced and delta != 0:
+            return False
+        if name in replaced and case.endswith("watchdog") and delta != 1:
+            return False
+    if case in ("ipc", "media", "watchdog"):
+        old = interruptions(before[CORE])
+        new = interruptions(after[CORE])
+        if old is None or new != old + 1:
+            return False
+    return case == "core" or evidence
+
+
+def target_for(case):
+    return CORE if case in ("ipc", "core", "core_watchdog") else MEDIA
 
 
 def disconnected(start):
@@ -200,9 +217,12 @@ def exercise(case):
             raise RuntimeError("Lokale I2-Dienste müssen gesund laufen")
         if row["WatchdogUSec"] not in ("10s", "10000000"):
             raise RuntimeError("Unerwartete Watchdog-Frist")
-    target = CORE if case in ("ipc", "core") else MEDIA
+    if interruptions(before[CORE]) is None:
+        raise RuntimeError("Core mit I2.3.1 erforderlich")
+    target = target_for(case)
     fd = None
     evidence = False
+    ipc_loss = False
     start = monotonic()
     try:
         if case in ("core", "media"):
@@ -221,10 +241,14 @@ def exercise(case):
         while monotonic() - start < 100:
             sleep(0.5)
             state = units()
-            if case == "watchdog" and state[MEDIA]["Result"] == "watchdog":
+            if case.endswith("watchdog") and state[target]["Result"] == "watchdog":
                 evidence = True
-            if case in ("media", "ipc") and not evidence:
-                evidence = disconnected(start)
+            if case in ("media", "ipc", "watchdog") and not ipc_loss:
+                ipc_loss = disconnected(start)
+                if case != "watchdog":
+                    evidence = ipc_loss
+            if case == "watchdog" and not ipc_loss:
+                continue
             if not recovered(case, before, state, evidence):
                 baseline = None
                 continue
@@ -256,21 +280,104 @@ def exercise(case):
         sample(previous, case + "_after")
 
 
+def metrics(values):
+    data = [v for v in values if v is not None]
+    if not data:
+        return None
+    return dict(
+        minimum=min(data),
+        maximum=max(data),
+        mean=round(sum(data) / len(data), 2),
+        delta=data[-1] - data[0],
+        samples=len(data),
+    )
+
+
+def summary(history):
+    result = {}
+    for unit in UNITS:
+        result[unit] = {
+            field: metrics([sample[unit][field] for sample in history])
+            for field in ("pss_kib", "cpu_pct")
+        }
+    for field in ("MemAvailable", "CmaFree", "temperature_c"):
+        result[field] = metrics([sample["host"][field] for sample in history])
+    return result
+
+
+def check_interval(first, previous, current):
+    if changed(first, current):
+        raise RuntimeError("Dienstinstanz gewechselt")
+    if any(not healthy(row) for row in current.values()):
+        raise RuntimeError("Überwachung oder Dienst gestört")
+    count = interruptions(current[CORE])
+    if count is None or count != interruptions(first[CORE]):
+        raise RuntimeError("Unterbrechungszähler verändert oder fehlt")
+    for name in UNITS:
+        if current[name]["NRestarts"] != first[name]["NRestarts"]:
+            raise RuntimeError(f"{name} neu gestartet")
+        if previous is not None:
+            key = "WatchdogTimestampMonotonic"
+            if previous[name][key] == current[name][key]:
+                raise RuntimeError(f"{name} ohne Watchdog-Fortschritt")
+
+
+def soak(seconds):
+    history = []
+    data = {}
+    previous = None
+    started = monotonic()
+    emit(result="START", duration_s=seconds)
+    for offset in range(0, seconds + 1, 30):
+        sleep(max(0, started + offset - monotonic()))
+        current = sample(data, "soak", history)
+        if previous is None:
+            first = current
+        if monotonic() - started - offset >= 30:
+            raise RuntimeError("Messintervall überschritten")
+        check_interval(first, previous, current)
+        host = history[-1]["host"]
+        if host["undervoltage"] or host["throttled"]:
+            raise RuntimeError("Unterspannung oder Drosselung aktiv")
+        previous = current
+    missing = set()
+    for i, row in enumerate(history):
+        for unit in UNITS:
+            if row[unit]["pss_kib"] is None:
+                missing.add(unit + ".pss_kib")
+            if i and row[unit]["cpu_pct"] is None:
+                missing.add(unit + ".cpu_pct")
+        for field in ("MemAvailable", "CmaFree", "temperature_c", "throttle_mask"):
+            if row["host"][field] is None:
+                missing.add(field)
+    emit(
+        result="OK" if not missing else "INCOMPLETE",
+        missing=sorted(missing),
+        samples=len(history),
+        duration_s=round(monotonic() - started, 2),
+        summary=summary(history),
+    )
+    if missing:
+        raise SystemExit(2)
+
+
 def terminate(signum, frame):
     raise SystemExit(128 + signum)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("sample", "monitor", "faults"))
+    parser.add_argument("action", choices=("sample", "monitor", "faults", "soak30", "soak120"))
     args = parser.parse_args()
-    if args.action == "faults":
+    if args.action in ("soak30", "soak120"):
+        soak(1800 if args.action == "soak30" else 7200)
+    elif args.action == "faults":
         signal.signal(signal.SIGTERM, terminate)
         signal.signal(signal.SIGHUP, terminate)
-        for case in ("core", "ipc", "media", "watchdog"):
+        for case in ("core", "ipc", "media", "watchdog", "core_watchdog"):
             emit(case=case, result="START")
             exercise(case)
-        emit(result="OK", tests=4)
+        emit(result="OK", tests=5)
     else:
         previous = {}
         while True:

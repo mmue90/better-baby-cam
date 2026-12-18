@@ -41,7 +41,7 @@ def test_cpu_boundaries():
     assert diag.cpu(old, dict(new, cpu_ns=None)) is None
 
 
-def state(tick, replaced=()):
+def state(tick, replaced=(), losses=0):
     result = {}
     for i, unit in enumerate(diag.UNITS):
         role = ("media", "core")[i]
@@ -49,7 +49,7 @@ def state(tick, replaced=()):
             MainPID=str(100 + i + 10 * (unit in replaced)),
             ActiveState="active",
             Result="success",
-            StatusText=diag.HEALTHY,
+            StatusText=diag.HEALTHY + (f" interruptions={losses}" if i else ""),
             InvocationID="new" if unit in replaced else "old",
             WatchdogTimestampMonotonic=str(tick),
             NRestarts=str(int(unit in replaced)),
@@ -60,7 +60,7 @@ def state(tick, replaced=()):
 
 
 def test_evidence():
-    before, after = state(1), state(2, [diag.MEDIA])
+    before, after = state(1), state(2, [diag.MEDIA], 1)
     assert not diag.recovered("watchdog", before, after, False)
     assert not diag.recovered("ipc", before, after, True)
     assert not diag.recovered("ipc", before, before, True)
@@ -71,7 +71,7 @@ def test_evidence():
     assert not diag.recovered("watchdog", before, after, True)
 
 
-@pytest.mark.parametrize("case", ["core", "media", "ipc", "watchdog"])
+@pytest.mark.parametrize("case", ["core", "media", "ipc", "watchdog", "core_watchdog"])
 def test_fault_sequence(monkeypatch, case):
     env = diag.exercise.__globals__
     now = 0
@@ -85,12 +85,13 @@ def test_fault_sequence(monkeypatch, case):
     def snapshot():
         if now == 0:
             return state(1)
-        if case == "watchdog" and now < 2:
+        target = diag.target_for(case)
+        if case.endswith("watchdog") and now < 2:
             rows = state(1)
-            rows[diag.MEDIA]["Result"] = "watchdog"
+            rows[target]["Result"] = "watchdog"
             return rows
-        target = diag.CORE if case == "core" else diag.MEDIA
-        return state(now + 2, [] if case == "ipc" else [target])
+        losses = int(case in ("ipc", "media", "watchdog"))
+        return state(now + 2, [] if case == "ipc" else [target], losses)
 
     monkeypatch.setitem(env, "os", SimpleNamespace(pidfd_open=int, close=lambda fd: None))
     fake = SimpleNamespace(
@@ -108,10 +109,58 @@ def test_fault_sequence(monkeypatch, case):
     monkeypatch.setitem(env, "emit", lambda **row: results.append(row))
     diag.exercise(case)
     assert results[-1]["result"] == "OK"
-    if case in ("ipc", "watchdog"):
+    if case in ("ipc", "watchdog", "core_watchdog"):
         assert signals[0] == signal.SIGSTOP and signals[-1] == signal.SIGCONT
         monkeypatch.setitem(env, "units", lambda: state(1))
         monkeypatch.setitem(env, "sample", lambda *args: state(1))
         with pytest.raises(RuntimeError, match="Erholung"):
             diag.exercise(case)
         assert signals[-1] == signal.SIGCONT
+
+
+def test_cascading_restart_rejected():
+    old, both = state(1), state(2, diag.UNITS, 1)
+    for case in ("media", "watchdog", "core_watchdog"):
+        assert not diag.recovered(case, old, both, True)
+    assert not diag.recovered("media", old, state(2, [diag.MEDIA]), True)
+
+
+def test_interval_rejects_transient_outage_and_stall():
+    first = state(1)
+    diag.check_interval(first, first, state(2))
+    with pytest.raises(RuntimeError, match="Unterbrechungszähler"):
+        diag.check_interval(first, first, state(2, losses=1))
+    with pytest.raises(RuntimeError, match="Watchdog"):
+        diag.check_interval(first, first, first)
+    with pytest.raises(RuntimeError, match="Dienstinstanz"):
+        diag.check_interval(first, first, state(2, [diag.CORE]))
+
+
+@pytest.mark.parametrize("duration", [1800, 7200])
+def test_soak(monkeypatch, duration):
+    env = diag.soak.__globals__
+    now = 0
+    logs = []
+
+    def advance(seconds):
+        nonlocal now
+        now += seconds
+
+    def snapshot(previous, label, history):
+        entry = dict(MemAvailable=1000, CmaFree=100, temperature_c=45, throttle_mask=0)
+        entry.update(throttled=False, undervoltage=False)
+        row = dict(host=entry)
+        for unit in diag.UNITS:
+            row[unit] = dict(pss_kib=100 + now, cpu_pct=5 if now else None)
+        history.append(row)
+        return state(now + 1)
+
+    monkeypatch.setitem(env, "monotonic", lambda: now)
+    monkeypatch.setitem(env, "sleep", advance)
+    monkeypatch.setitem(env, "sample", snapshot)
+    monkeypatch.setitem(env, "emit", lambda **row: logs.append(row))
+    diag.soak(duration)
+    assert logs[-1]["result"] == "OK"
+    assert logs[-1]["samples"] == duration // 30 + 1
+    assert logs[-1]["summary"][diag.MEDIA]["pss_kib"]["delta"] == duration
+    assert logs[-1]["summary"][diag.CORE]["cpu_pct"]["samples"] == duration // 30

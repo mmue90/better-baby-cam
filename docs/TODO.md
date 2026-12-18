@@ -1,6 +1,6 @@
 # Offene Aufgaben
 
-[I2.3](I2.md) auf dem Pi prüfen. Zehn I2.2-Zyklen erfolgreich. Opus-Timeout mit erfolgreicher Wiederholung und schnellere Folgestarts beobachtet. Speicherwerte, Wiederanlaufzeiten, Dauerlauf und Kalibrierung offen.
+[I2.3.1](I2.md) auf dem Pi prüfen. Im bisherigen I2.3-Test starteten beim Media-Stillstand beide Dienste neu. Nun fünf Einzeltests ohne Kaskadenneustart verlangen. Danach I2.4 mit 30 und 120 Minuten im Labor. Kalibrierung, Alarmkette und Systemwatchdog offen.
 
   -----------------------------------------------------------------------------------------------------------------------------------
   ID                Priorität         Aufgabe                                                                       Status

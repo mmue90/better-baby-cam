@@ -43,7 +43,8 @@ def notify(message):
 class Progress:
     """Nur Fortschritt aller vier Pfade seit der letzten Probe zählt."""
 
-    def __init__(self):
+    def __init__(self, *, core=False):
+        self.core = core
         self.started = monotonic()
         self.monitoring = False
         self.encoders = None
@@ -55,7 +56,8 @@ class Progress:
 
     def report(self, message):
         if self.last != message:
-            notify("STATUS=" + message)
+            if not self.core:
+                notify("STATUS=" + message)
             LOG.info("elapsed_ms=%.1f %s", (monotonic() - self.started) * 1000, message)
             self.last = message
 
@@ -93,13 +95,16 @@ class Progress:
         for name in LOCAL:
             if sample[name][1] <= self.previous[name][1]:
                 self.monitoring = False
+                if self.core:
+                    self.previous = None
                 self.report(f"{name} ohne Fortschritt")
                 return
         self.previous = sample
         self.next_check = now + 1
         self.monitoring = True
         self.report("Lokale Analyse aktiv, Übertragung gesperrt")
-        notify("WATCHDOG=1" if self.ready else "READY=1\nWATCHDOG=1")
+        if not self.core:
+            notify("WATCHDOG=1" if self.ready else "READY=1\nWATCHDOG=1")
         self.ready = True
         if now >= self.next_report:
             LOG.info("local_counts %s", " ".join(f"{n}={sample[n][1]}" for n in LOCAL))
@@ -132,7 +137,55 @@ def run_media(config, stop, progress, prepare):
                 server.close()
 
 
+class CoreHealth:
+    """Nur die Hauptschleife darf nach abgeschlossener Arbeit den Watchdog bedienen."""
+
+    def __init__(self, started):
+        self.started = started
+        self.ready = False
+        self.next_pulse = 0.0
+        self.state = None
+        self.outage = None
+        self.interruptions = 0
+
+    def complete(self, progress, connected, now):
+        if not connected:
+            state = "IPC_LOST"
+        elif progress.monitoring:
+            state = "MONITORING"
+        elif progress.previous is None:
+            state = "MEDIA_UNHEALTHY"
+        else:
+            state = "VERIFYING"
+        if state != self.state:
+            if state == "MONITORING" and self.outage is not None:
+                duration = now - self.outage
+                LOG.info("outage_end id=%d duration_s=%.3f", self.interruptions, duration)
+                self.outage = None
+            elif self.outage is None and (
+                self.state == "MONITORING" or state in ("IPC_LOST", "MEDIA_UNHEALTHY")
+            ):
+                self.interruptions += 1
+                self.outage = now
+                LOG.warning("outage_start id=%d cause=%s", self.interruptions, state)
+            self.state = state
+            LOG.info("core_loop=RUNNING supervision=%s", state)
+            detail = progress.last if state == "MONITORING" else state
+            notify(f"STATUS={detail} interruptions={self.interruptions}")
+        # Beim normalen Start zunächst die Vergleichsprobe abwarten. Bei Störung
+        # muss der Core trotzdem betriebsfähig bleiben und seinen Zustand melden.
+        if not self.ready and (progress.monitoring or now - self.started >= 4):
+            notify("READY=1\nWATCHDOG=1")
+            self.ready = True
+            self.next_pulse = now + 1
+        elif self.ready and now >= self.next_pulse:
+            notify("WATCHDOG=1")
+            self.next_pulse = now + 1
+
+
 async def run_core(config, stop, progress):
+    progress.core = True
+    health = CoreHealth(progress.started)
     client = ComponentClient(DEFAULT_SOCKET)
     state = ComponentState(config.hold_seconds)
     delay = POLL_INTERVAL
@@ -152,13 +205,16 @@ async def run_core(config, stop, progress):
                 if events != observed:
                     LOG.info("local_state=%s motion=%s vox=%s", *observed)
                     events = observed
+                connected = True
                 delay = POLL_INTERVAL
             except (OSError, EOFError, ValueError, RecursionError):
                 state = ComponentState(config.hold_seconds)
+                connected = False
                 events = None
                 progress.reset("IPC getrennt oder ungültig")
                 await client.close()
                 delay = min(2.0, delay * 2)
+            health.complete(progress, connected, monotonic())
             await asyncio.sleep(delay)
     finally:
         await client.close()
@@ -172,7 +228,7 @@ def main():
     stop = Event()
     for signum in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, lambda *_: stop.set())
-    progress = Progress()
+    progress = Progress(core=args.role == "core")
     progress.report("Lokaler Dienst startet")
     try:
         config = load_config()

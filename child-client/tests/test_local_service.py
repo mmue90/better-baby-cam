@@ -185,3 +185,45 @@ def test_retry_limit():
         now = timestamp
         assert preparation.poll(start_allowed=True) == "FAILED"
         assert preparation.attempt == expected
+
+
+def test_core_watchdog_independent_of_supervision(monkeypatch, caplog):
+    sent = []
+    monkeypatch.setattr(service, "notify", sent.append)
+    caplog.set_level("INFO")
+    progress = service.Progress(core=True)
+    health = service.CoreHealth(0)
+    progress.update(snapshot(1), 1)
+    health.complete(progress, True, 1)
+    assert not health.ready
+    progress.update(snapshot(2, 2), 2)
+    health.complete(progress, True, 2)
+    assert health.ready and health.state == "MONITORING"
+    progress.reset("IPC getrennt oder ungültig")
+    for now in range(3, 18):
+        health.complete(progress, False, now)
+    assert health.state == "IPC_LOST" and health.interruptions == 1
+    assert sent.count("WATCHDOG=1") == 15
+    broken = snapshot(18)
+    broken["components"]["motion"]["state"] = "FAILED"
+    progress.update(broken, 18)
+    health.complete(progress, True, 18)
+    assert health.state == "MEDIA_UNHEALTHY"
+    progress.update(snapshot(19), 19)
+    health.complete(progress, True, 19)
+    assert health.state == "VERIFYING" and health.outage == 3
+    progress.update(snapshot(20, 2), 20)
+    health.complete(progress, True, 20)
+    assert health.state == "MONITORING" and health.outage is None
+    assert "outage_end id=1 duration_s=17.000" in caplog.text
+    assert "interruptions=1" in sent[-2]
+
+
+def test_core_without_initial_connection(monkeypatch):
+    sent = []
+    monkeypatch.setattr(service, "notify", sent.append)
+    progress = service.Progress(core=True)
+    health = service.CoreHealth(0)
+    health.complete(progress, False, 5)
+    assert health.ready and not progress.monitoring
+    assert sent == ["STATUS=IPC_LOST interruptions=1", "READY=1\nWATCHDOG=1"]
