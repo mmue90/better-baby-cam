@@ -15,6 +15,7 @@ from babycam.media.analysis_timing import AnalysisTiming
 from babycam.media.audio import AlsaCapture
 from babycam.media.audio_health import AudioHealth
 from babycam.media.component_health import ComponentGeneration, ComponentHealth
+from babycam.media.event_trace import DetectorTrace, trace_enabled
 from babycam.media.pcm_handoff import BLOCK_SAMPLES, PcmBlock, PcmHandoff
 from babycam.media.recovery import CLEANUP_TIMEOUT, PathReport, RecoveryPath
 from babycam.media.sound_detector import SoundDetector
@@ -260,6 +261,7 @@ class VoxWorker(_Worker):
         try:
             self.timing.begin()
             detector = self._factory(absolute_dbfs=self._config.absolute_dbfs)
+            trace = DetectorTrace("vox", detector, monotonic()) if trace_enabled() else None
             self.timing.initialized()
             # Erst der lauffähige Verbraucher registriert sich an der gesunden Quelle.
             if self._stop.is_set() or self.snapshot().state == "FAILED":
@@ -286,6 +288,8 @@ class VoxWorker(_Worker):
                     self._active = bool(result.active) if result.initialized else None
                     if self._active:
                         self._last_event = now
+                if trace is not None:
+                    trace.observe(result, now)
                 del block
         except Exception:
             self.fail("vox_analysis_error")
