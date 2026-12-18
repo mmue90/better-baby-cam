@@ -82,6 +82,12 @@ int main(int argc, char **argv) {
     guint8 header[] = {0x80,97,0,1, 0,0,0,8, 0,0,0,9};
     buffer = gst_buffer_new_memdup(header, sizeof header);
     g_assert_cmpint(gst_pad_push(rtp, buffer), ==, GST_FLOW_OK);
+    uint64_t gap[4];
+    g_assert_true(bc_av_gap(1, 0, gap));
+    g_assert_cmpuint(gap[0], ==, 1);
+    g_assert_false(bc_av_gap(2, 0, gap));
+    g_assert_false(bc_av_gap(0, 80, gap));
+    g_assert_cmpint(bc_av_session(rtp, 0), ==, 0);
     gst_pad_unlink(rtp, sink);
     gst_pad_set_active(rtp, FALSE);
     gst_object_unref(rtp);

@@ -10,11 +10,12 @@ Der Ton kam beim bisherigen Versuch über den eingebauten Telefonlautsprecher gl
 
 ## Reproduzierbarer Versuch
 
-Als Laborbenutzer im Repository CONFIG auf die bisherige Labor-Konfiguration und PHONE_IPV4 auf die WLAN-Adresse des Telefons setzen. Wie im N4-Referenzlauf bleiben Bewegung und VOX während des Tests deaktiviert. Die App mit der passenden Dauer verbinden. Bei abweichendem Medienpfad zusätzlich die bisherige Option --media-config angeben.
+Als Laborbenutzer im Repository die vorhandene PKI und PHONE_IP verwenden. Wie im N4-Referenzlauf bleiben Bewegung und VOX während des Tests deaktiviert. Die App mit der passenden Dauer verbinden. Bei abweichendem Medienpfad zusätzlich die bisherige Option --media-config angeben.
 
 ```bash
-bash child-client/scripts/test_android_runtime.sh --confirm-real-media \
-  "${CONFIG:?D10c-Konfiguration fehlt}" "${PHONE_IPV4:?Telefonadresse fehlt}" \
+cd child-client
+bash scripts/test_android_runtime.sh --confirm-real-media \
+  "$HOME/babycam-a3b/server-1/config.json" "$PHONE_IP" \
   --interface wlan0 --seconds 60 --lab-no-motion --lab-no-vox --lab-reference-start \
   --rtp-gate native --native-audio --trace-av
 ```
@@ -53,3 +54,16 @@ Die 15-s-Referenz vom 18.12.2026 ergab 137,5 ms Audio- und 49,5 ms Video-Pufferz
 - AV1.9 je 60-s-Lauf die ersten und letzten zehn Mediensekunden getrennt vergleichen. Pro Fenster Puffer, Korrektursummen, Ausgabeverzögerung, SR-Zuordnung und externes Δ protokollieren. Fehlende Zähler und Quellenwechsel markieren. Zusätzlich Paketverluste, Freezes, CPU, Temperatur und regulären Abschluss prüfen. Bei Abbruch Lauf separat dokumentieren. Hardwarevalidierung offen.
 
 Mit `python3 child-client/scripts/av1_compare.py ANDROID_LOG.txt` die Android-Fenster auswerten. Nur vollständig im Fenster liegende Intervalle zählen. Zeiten sind ungewichtete Mittel, Samples Summen über verfügbare Werte, n ist deren Anzahl. Bei Kurzläufen können Fenster überlappen. Die beobachtete Zeitspanne ersetzt die Abschlussprüfung im D10c-Bericht nicht.
+
+## AV2.1–AV2.7 – Alpha 31
+
+Nur beaufsichtigtes D10c-Labor ohne Kind. Bestehende Provisionierung und PHONE_IP verwenden. Das Startskript baut die native Bibliothek. Für A und B gilt derselbe obige Pi-Befehl. Vor jeder neuen Sitzung vollständigen Abbau prüfen.
+
+1. In der App für A das normale 60-Sekunden-Performanceprofil wählen. B ist der zusätzliche 60-s-Eintrag mit 12 Paketen. Diese experimentelle Grenze entspricht bei 20 ms pro Paket nominell 240 ms Paketinhalt. Sie begrenzt weder die Ende-zu-Ende-Latenz noch erzwingt sie ein Pufferziel. Schnellere Beschleunigung bleibt unverändert. Im Export AV2 mode, default_packets, max_packets und fast prüfen. Bei fehlender Kennung keinen A/B-Vergleich werten.
+2. Gleicher Ort, WLAN, Lautsprecher und Lautstärke. A/B/B/A durchführen. Den externen Klappentest wie oben wiederholen. Bei Aussetzern Zeitpunkt und Wahrnehmung notieren. Bei Frischefehlern, Abbruch oder schlechterer Hörbarkeit B beenden und Ursache prüfen.
+3. Pro Lauf die beiden Logs sichern. Im Verzeichnis child-client mit python3 scripts/av2_compare.py piA.log androidA.txt piB.log androidB.txt auswerten. Weitere Paare möglich. Zusätzlich av1_compare.py für die Randfenster verwenden. Pro Variante Pufferverlauf, Freezes, verdeckte Samples, Hörbarkeit und externen Versatz vergleichen. Nur bei reproduzierbarer Verbesserung ohne zusätzliche Störungen eine Änderung des Standards erwägen.
+4. Dauerprüfung im D10c-Runtime-Pfad als zehn einzeln bestätigte 60-s-Läufe mit Standardprofil, danach bei unauffälligem Kurzvergleich identische Serie mit B. Ressourcen, Start und Cleanup je Sitzung prüfen. Das prüft Wiederanläufe, keine kontinuierliche Zehn-Minuten-Drift. Die längeren App-Profile sind für diesen Sender nicht freigegeben.
+
+AV2 session zeigt je interner Sitzung eine Bitmaske (1 Senden, 2 Empfangen, 3 beide, 0 kein Zugang). sending misst Sendeversuche vor möglicher Unterdrückung, receiving empfangene RTCP-Puffer, rr Receiver Reports, feedback RTP/PS-Feedback. session_video_sr und session_audio_sr verwenden dieselbe relative NTP-Basis wie die Pad-Messungen. Senderberichte beider Messpunkte nicht addieren. same_cname kann jetzt auch aus internem SDES stammen. Fehlender Signalzugang bedeutet unbekannt.
+
+AV2 audio/video zählt RTP-Pakete am rtpbin-Ausgang vor Verschlüsselung, nicht am WLAN-Adapter. max_gap_ns ist der größte Abstand mit Ende im jeweiligen Sekundenfenster ab erstem Ausgangspaket. Leere Fenster fehlen. Android erfasst Intervallzuwächse, letzte Paketzeit relativ zum Statistikbericht (wenn verfügbar), Freezes und Verdeckung. Null Pakete zeigt eine Empfangspause im Messintervall. Kurze Pausen zwischen Abfragen können verborgen bleiben. Android-Zeit ab erstem Sink-Fortschritt und Pi-Zeit nur näherungsweise über gemeinsame Ereignisse vergleichen. Keine absoluten Zeitstempel, Netzwerkkennungen oder Medieninhalte exportieren. Hardwarevalidierung offen.

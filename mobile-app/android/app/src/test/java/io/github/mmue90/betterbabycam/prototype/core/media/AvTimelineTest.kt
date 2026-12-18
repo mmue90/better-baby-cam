@@ -4,6 +4,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AvTimelineTest {
+    @Test fun av2ControlAndArrival() {
+        assertEquals(50, av2PacketLimit(50, false, 60))
+        assertEquals(12, av2PacketLimit(50, true, 60))
+        assertTrue(runCatching { av2PacketLimit(50, true, 15) }.isFailure)
+        assertTrue(runCatching { av2PacketLimit(10, true, 60) }.isFailure)
+        val trace = AvTimeline()
+        fun sample(t: Long, id: Int) = trace.sample(t, mapOf("a" to mapOf(
+            "kind" to "audio", "ssrc" to id, "packetsReceived" to 10,
+            "reportMs" to 12345678L+t, "lastPacketReceivedTimestamp" to 12345600L,
+            "concealedSamples" to t)), 1)
+        sample(0, 1)
+        sample(1000, 1)
+        sample(2000, 2)
+        val lines = trace.text().trim().lines()
+        assertTrue(lines[1].contains("last_arrival_age_ms=1078.00"))
+        assertTrue(lines[1].contains("packets_delta=0"))
+        assertTrue(lines[1].contains("concealed_samples=1000"))
+        assertTrue(lines[2].contains("packets_delta=?"))
+        assertFalse(trace.text().contains("123456"))
+    }
+
     @Test fun playoutAndCorrectionsAreIntervalValues() {
         val trace = AvTimeline()
         fun sample(t: Long, n: Int) = trace.sample(t, mapOf(

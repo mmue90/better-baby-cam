@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## Android 0.1.0-alpha.31 und AV2 (18.12.2026)
+
+- Versionscode 31. D10c erfasst RTCP-Sitzungssignale, RTP-Abstände und Empfangsintervalle. Optionaler 60-s-Vergleich mit zwölf Audiopaketen Kapazität. [Messplan](docs/AV1.md), Hardwareprüfung offen.
+
 ## Android 0.1.0-alpha.30 (18.12.2026)
 
 - Versionscode von 29 auf 30 erhöht. Damit erhält die erweiterte A/V-Diagnose aus PR #90 eine eigene App-Version für das nächste Obtainium-Update.

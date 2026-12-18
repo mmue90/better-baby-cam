@@ -14,7 +14,26 @@ static struct {
     guint32 id, base;
     guint8 cname[255], len;
 } tracks[2], outgoing[2];
-static guint64 counters[13];
+static guint64 counters[13], session_counts[12];
+static struct { guint64 peak, peak_at, count; } gaps[2][80];
+static guint64 gap_start, prior[2];
+
+int bc_av_gap(unsigned k, unsigned index, uint64_t *out) {
+    if (k > 1 || index >= 80) return 0;
+    g_mutex_lock(&lock);
+    out[0] = gaps[k][index].count;
+    out[1] = gaps[k][index].peak;
+    out[2] = gaps[k][index].peak_at;
+    out[3] = gap_start;
+    g_mutex_unlock(&lock);
+    return 1;
+}
+
+void bc_av_session_counts(uint64_t *out) {
+    g_mutex_lock(&lock);
+    memcpy(out, session_counts, sizeof session_counts);
+    g_mutex_unlock(&lock);
+}
 // Reihenfolge wie in av_trace.py. Keine Rohkennungen exportieren.
 enum { BUFFERS, LISTS, PACKETS, INVALID, SR, UNKNOWN_SR, SDES, UNKNOWN_NAME,
        VIDEO_SR, AUDIO_SR, VIDEO_RTP, AUDIO_RTP, REWRITES };
@@ -75,6 +94,16 @@ static void outgoing_rtp(GstBuffer *buffer) {
     uint64_t now = gst_util_get_timestamp();
     g_mutex_lock(&lock);
     counters[VIDEO_RTP + k]++;
+    if (!gap_start) gap_start = now;
+    guint64 bin = (now - gap_start) / GST_SECOND;
+    if (bin < 80) {
+        gaps[k][bin].count++;
+        if (prior[k] && now > prior[k] && now - prior[k] > gaps[k][bin].peak) {
+            gaps[k][bin].peak = now - prior[k];
+            gaps[k][bin].peak_at = now;
+        }
+    }
+    prior[k] = now;
     gboolean reset = !outgoing[k].known || outgoing[k].id != id;
     if (reset) {
         outgoing[k].known = TRUE;
@@ -180,6 +209,84 @@ static void inspect(GstBuffer *buffer, gboolean rtp) {
     if (pos != map.size || !pos) counters[INVALID]++;
     g_mutex_unlock(&lock);
     gst_buffer_unmap(buffer, &map);
+}
+
+// RTPSession meldet den Sendeversuch vor einer möglichen Unterdrückung.
+// FALSE lässt die Entscheidung beim RTP-Stack. Empfang nur zählen.
+static void session_packet(GstBuffer *buffer, gboolean incoming) {
+    GstMapInfo map;
+    if (!gst_buffer_map(buffer, &map, GST_MAP_READ)) return;
+    uint64_t now = gst_util_get_timestamp();
+    g_mutex_lock(&lock);
+    session_counts[incoming ? 1 : 0]++;
+    for (gsize pos = 0; map.size - pos >= 4;) {
+        const guint8 *p = map.data + pos;
+        gsize n = 4 * (1u + GST_READ_UINT16_BE(p + 2));
+        if ((p[0] >> 6) != 2 || n > map.size - pos) { session_counts[9]++; break; }
+        pos += n;
+        if (p[0] & 32) {
+            guint8 pad = p[n-1];
+            if (pos != map.size || !pad || pad > n-4) { session_counts[9]++; break; }
+            n -= pad;
+        }
+        unsigned count = p[0] & 31;
+        if (incoming) {
+            if (p[1] == 201 && n >= 8 + 24*count) session_counts[2]++;
+            if (p[1] == 205 || p[1] == 206) session_counts[3]++;
+            if (p[1] == 200 && n >= 28 + 24*count) session_counts[10]++;
+        } else if (p[1] == 200 && n >= 28 + 24*count) {
+            int k = track(GST_READ_UINT32_BE(p+4));
+            session_counts[k < 0 ? 6 : 4+k]++;
+            guint64 ntp = GST_READ_UINT64_BE(p+8);
+            if (k >= 0 && ntp) {
+                if (!ntp_base) ntp_base = ntp;
+                guint32 base = outgoing[k].known ? outgoing[k].base : tracks[k].base;
+                record(8+k, now, (int64_t)((int64_t)(ntp-ntp_base)*(1e9/4294967296.0)),
+                       (int32_t)(GST_READ_UINT32_BE(p+16)-base), outgoing[k].known);
+            }
+        } else if (p[1] == 202) {
+            session_counts[7]++;
+            guint64 before = counters[UNKNOWN_NAME];
+            sdes(p, n, count);
+            session_counts[11] += counters[UNKNOWN_NAME] - before;
+            counters[UNKNOWN_NAME] = before;
+        }
+    }
+    g_mutex_unlock(&lock);
+    gst_buffer_unmap(buffer, &map);
+}
+
+static gboolean sending(GObject *obj, GstBuffer *buf, gboolean early, gpointer data) {
+    (void)obj; (void)early; (void)data;
+    session_packet(buf, FALSE);
+    return FALSE;
+}
+
+static void receiving(GObject *obj, GstBuffer *buf, gpointer data) {
+    (void)obj; (void)data;
+    session_packet(buf, TRUE);
+}
+
+int bc_av_session(void *bin, unsigned index) {
+    GObject *obj = NULL;
+    if (!bin || !g_signal_lookup("get-internal-session", G_OBJECT_TYPE(bin))) return 0;
+    g_signal_emit_by_name(bin, "get-internal-session", index, &obj);
+    if (!obj) return 0;
+    g_mutex_lock(&lock);
+    session_counts[8]++;
+    g_mutex_unlock(&lock);
+    int mask = 0;
+    if (g_signal_lookup("on-sending-rtcp", G_OBJECT_TYPE(obj))) {
+        g_signal_connect(obj, "on-sending-rtcp", G_CALLBACK(sending), NULL);
+        mask |= 1;
+    }
+    if (g_signal_lookup("on-receiving-rtcp", G_OBJECT_TYPE(obj))) {
+        g_signal_connect(obj, "on-receiving-rtcp", G_CALLBACK(receiving), NULL);
+        mask |= 2;
+    }
+    // Signale leben mit der Sitzung im einmaligen Laborprozess.
+    g_object_unref(obj);
+    return mask;
 }
 
 static GstPadProbeReturn observe(GstPad *pad, GstPadProbeInfo *info, gpointer data) {
