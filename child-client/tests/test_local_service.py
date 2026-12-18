@@ -181,6 +181,7 @@ def test_retry_limit():
 
     preparation = service.LocalPreparation(None, clock=lambda: now, factory=Failed)
     preparation.request()
-    for now, expected in ((0, 1), (1, 1), (2, 2), (5, 2), (6, 3), (60, 3)):
+    for timestamp, expected in ((0, 1), (1, 1), (2, 2), (5, 2), (6, 3), (60, 3)):
+        now = timestamp
         assert preparation.poll(start_allowed=True) == "FAILED"
         assert preparation.attempt == expected
