@@ -5,7 +5,11 @@ import logging
 from time import monotonic_ns
 
 LOG = logging.getLogger(__name__)
-KINDS = ("video", "audio", "pcm", "video_sr", "audio_sr", "opus_in")
+KINDS = ("video", "audio", "pcm", "video_sr", "audio_sr", "opus_in", "video_out", "audio_out")
+COUNTERS = (
+    "buffers lists packets invalid sr unknown_sr sdes unknown_name "
+    "video_sr audio_sr video_rtp audio_rtp rewrites"
+).split()
 
 
 def same_stream(offer):
@@ -33,6 +37,9 @@ class AvTrace:
         self.lib = lib
         self.stream = same_stream(offer)
         self.pads = 0
+        self.rtp_pads = 0
+        lib.bc_av_counts.argtypes = [ct.POINTER(ct.c_uint64)]
+        lib.bc_av_counts.restype = None
         self.rows = {"video": [], "audio": []}
         lib.bc_av_enable.restype = None
         lib.bc_av_watch.argtypes = [ct.c_void_p]
@@ -49,12 +56,17 @@ class AvTrace:
             if factory is None or factory.get_name() != "rtpbin":
                 continue
             for session in range(2):
-                pad = child.get_static_pad(f"send_rtcp_src_{session}")
-                if pad is not None:
+                for protocol in ("rtcp", "rtp"):
+                    pad = child.get_static_pad(f"send_{protocol}_src_{session}")
+                    if pad is None:
+                        continue
                     probe = lib.bc_av_watch(pointer(pad))
                     if probe:
                         probes.append((pad, probe))
-                        self.pads += 1
+                        if protocol == "rtcp":
+                            self.pads += 1
+                        else:
+                            self.rtp_pads += 1
 
     def push(self, kind, unit, pts, before, reset):
         rows = self.rows[kind]
@@ -83,6 +95,10 @@ class AvTrace:
             self.pads,
             self.lib.bc_av_cname(),
         )
+        counts = (ct.c_uint64 * len(COUNTERS))()
+        self.lib.bc_av_counts(counts)
+        summary = " ".join(f"{key}={value}" for key, value in zip(COUNTERS, counts, strict=True))
+        LOG.info("AV1 rtcp rtp_pads=%d %s", self.rtp_pads, summary)
         for kind, rows in self.rows.items():
             first = rows[0][5] if rows else None
             for before, capture, received, codec, pts, sensor, seq, reset, cost in rows:
@@ -105,14 +121,15 @@ class AvTrace:
             if not self.lib.bc_av_copy(index, row):
                 break
             kind, now, a, b, c = row
-            if kind < 2:
-                values = f"rtp_pts={a - floor} ticks={b} reset={c}"
+            if kind < 2 or kind in (6, 7):
+                pts = a - floor if a >= 0 else "?"
+                values = f"rtp_pts={pts} ticks={b} reset={c}"
             elif kind == 2:
                 values = f"pcm_start={a - origin} pcm_end={a + 20000000 - origin} avail={b}"
             elif kind == 5:
                 values = f"pcm_start={a - origin} codec_pts={b} queue_age={c}"
             else:
-                values = f"ntp_delta={a} ticks={b}"
+                values = f"ntp_delta={a} ticks={b} outgoing={c}"
             LOG.info("AV1 %s t=%d %s", KINDS[kind], now - origin, values)
         else:
             LOG.info("AV1 native_limit=512")

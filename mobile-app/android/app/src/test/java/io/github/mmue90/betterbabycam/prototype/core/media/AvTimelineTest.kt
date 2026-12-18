@@ -4,6 +4,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AvTimelineTest {
+    @Test fun playoutAndCorrectionsAreIntervalValues() {
+        val trace = AvTimeline()
+        fun sample(t: Long, n: Int) = trace.sample(t, mapOf(
+            "a" to mapOf("kind" to "audio", "insertedSamplesForDeceleration" to n,
+                "removedSamplesForAcceleration" to 2*n, "estimatedPlayoutTimestamp" to t+1),
+            "p" to mapOf("kind" to "playout", "totalSamplesCount" to 100*n,
+                "totalPlayoutDelay" to 4.0*n)
+        ), 1)
+        sample(0, 1)
+        sample(1000, 3)
+        sample(2000, 0)
+        val rows = trace.text().trim().lines()
+        assertTrue(rows[1].contains("inserted_samples=2 removed_samples=4"))
+        assertTrue(rows[1].contains("device_playout_ms=40.00"))
+        assertTrue(rows[1].contains("playout_step_ms=1000.00"))
+        assertTrue(rows[2].contains("device_playout_ms=?"))
+        assertTrue(rows[2].contains("inserted_samples=?"))
+    }
+
     @Test fun renderProgressUsesActualCallbacks() {
         var time = 0L
         val gate = LabMediaFreshness { time }

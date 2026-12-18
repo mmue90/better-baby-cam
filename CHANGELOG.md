@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## AV1.5–AV1.9 (18.12.2026)
+
+- D10c-Labor um RTCP-Listen, ausgehende RTP-Zuordnung, Android-Audiokorrekturen und optionale Playout-Statistik erweitert. [60-s-Vergleich](docs/AV1.md) auf Hardware offen.
+
 ## AV1 – A/V-Diagnose (17.12.2026)
 
 - Optionale D10c-Zeitmessung vom Sensor und ALSA bis RTP und RTCP. Android erfasst Intervallwerte und Medienroute. Physischer Synchronitätstest offen, siehe [Messplan](docs/AV1.md).
