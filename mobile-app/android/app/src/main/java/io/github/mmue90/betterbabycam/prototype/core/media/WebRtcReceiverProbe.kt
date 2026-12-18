@@ -77,7 +77,9 @@ internal object WebRtcReceiverProbe {
     @Volatile var lastMediaReport: String? = null
         private set
     fun startMedia(context: Context,serverId: String,address: String,preview: LabVideoPreview? = null,
-                   realMedia: Boolean = false,profile: MediaLabProfile = MediaLabProfile.QUICK): Boolean {
+                   realMedia: Boolean = false,profile: MediaLabProfile = MediaLabProfile.QUICK,
+                   reduced: Boolean = false): Boolean {
+        require(!reduced || (realMedia && profile.seconds.toLong() == 60L))
         require(!realMedia || preview != null)
         require(realMedia || profile == MediaLabProfile.QUICK)
         if(!busy.compareAndSet(false,true)) return false
@@ -86,7 +88,7 @@ internal object WebRtcReceiverProbe {
             { android.os.SystemClock.elapsedRealtime() },profile.durationMs,profile.overallMs
         ) else null
         var report = MediaLabReport(stage,profile)
-        var receiver = MediaLabReceiver(context.applicationContext,preview,realMedia,profile,report,plan)
+        var receiver = MediaLabReceiver(context.applicationContext,preview,realMedia,profile,report,plan,reduced)
         fun attachReport() {
             if(realMedia) {
                 activeRuntimeDiagnostics = report.runtime
@@ -170,7 +172,7 @@ internal object WebRtcReceiverProbe {
                             report = MediaLabReport(stage,profile)
                             attachReport()
                             report.event("Neue authentifizierte Sitzung; Wiederverbindung $count/3")
-                            receiver = MediaLabReceiver(context.applicationContext,preview,realMedia,profile,report,plan)
+                            receiver = MediaLabReceiver(context.applicationContext,preview,realMedia,profile,report,plan,reduced)
                             media = receiver
                             true
                         }
