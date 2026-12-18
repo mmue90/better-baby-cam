@@ -19,7 +19,10 @@ def test_samples(caplog):
     trace.stream = None
     trace.pads = 0
     trace.rtp_pads = 1
+    trace.signals = [3]
     trace.lib = SimpleNamespace(
+        bc_av_session_counts=lambda counts: counts.__setitem__(2, 7),
+        bc_av_gap=lambda k, i, out: 0,
         bc_av_cname=lambda: -1,
         bc_av_copy=lambda i, row: 0,
         bc_av_counts=lambda counts: counts.__setitem__(4, 3),
@@ -40,5 +43,6 @@ def test_samples(caplog):
         trace.export(100, 10)
     assert "capture=1 encoded=7 codec_pts=4 app_pts=1 push=20" in caplog.text
     assert "rtp_pads=1 buffers=0 lists=0 packets=0 invalid=0 sr=3" in caplog.text
+    assert "AV2 session masks=[3] sending=0 receiving=0 rr=7" in caplog.text
     assert "private" not in caplog.text
     assert "987654321" not in caplog.text
