@@ -1,5 +1,11 @@
 # Änderungshistorie
 
+## I4.2 – Android 0.2.0 (Versionscode 32) und Kinderclient-Status (18.12.2026)
+
+- [Statuskanal](docs/I4.md) über mTLS mit eigener systemd-Instanz, getrennter Android-Modus und automatisierte Loopback-Prüfung. Hardwaretest offen.
+- Android zuvor 0.1.0-alpha.31 (31). Release-Prüfung akzeptiert dreiteilige Versionen. Labor-Prerelease bleibt manuell.
+- Native Pi-Bibliotheken bei Installation und Update bauen und prüfen. D10c verwendet installierte Dateien.
+
 ## I4.1.1 – Diagnose der Ereignisweitergabe (18.12.2026)
 
 - [I4-Test](docs/I4.md) erfasst aggregierte Detektorergebnisse und vergleicht Media- und Core-Zeitstempel. Hardwareursache offen. Keine Kalibrierung.
