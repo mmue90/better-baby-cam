@@ -24,6 +24,7 @@ from babycam.common.protocol_v5 import (
     validate_response,
 )
 from babycam.core.event_manager import EventManager
+from babycam.core.integration import IntegrationWindow
 from babycam.core.ipc_client import IpcClient
 from babycam.media.domain_policy import DomainDecision
 
@@ -299,6 +300,7 @@ async def run_core_v5(
     if lab_no_vox:
         log.warning("v5_core lab_no_vox=true; DEGRADED bleibt sichtbar")
     state = ComponentState(config.hold_seconds, video_first=lab_reference_start)
+    window = IntegrationWindow() if continuous and not (lab_no_motion or lab_no_vox) else None
     client = ComponentClient(path)
     deadline = None if duration is None else monotonic() + duration
     previous = None
@@ -315,6 +317,8 @@ async def run_core_v5(
                 )
                 now = monotonic()
                 state.update(status, now)
+                if window is not None:
+                    window.observe(status, now)
                 decision = state.decision(now, permitted=True, continuous=continuous)
                 signature = (
                     status["epoch"],
@@ -342,6 +346,8 @@ async def run_core_v5(
                 retry = 0.5
                 await asyncio.sleep(POLL_INTERVAL)
             except (OSError, EOFError, ValueError, TimeoutError, RecursionError):
+                if window is not None:
+                    window.interrupt("ipc")
                 state.reset()
                 await client.close()
                 if previous != ("DISCONNECTED",):
@@ -353,6 +359,13 @@ async def run_core_v5(
                         break
                     await asyncio.sleep(0.05)
                 retry = min(2.0, retry * 2)
+        if window is not None:
+            log.info(
+                "I1 best_ms=%d breaks=%d last_reason=%s",
+                window.best_ms,
+                window.breaks,
+                window.reason,
+            )
         # DEGRADED bleibt ein sichtbarer Teilausfall. Nur der explizite
         # Vergleich darf bei exakt erwarteter Analyse-Abschaltung erfolgreich enden.
         if lab_no_motion or lab_no_vox:
