@@ -123,7 +123,11 @@ class AvTrace:
                 if count:
                     LOG.info(
                         "AV2 %s second=%d packets=%d max_gap_ns=%d end_ns=%s",
-                        name, index, count, peak, when - start if when else "?",
+                        name,
+                        index,
+                        count,
+                        peak,
+                        when - start if when else "?",
                     )
         for kind, rows in self.rows.items():
             first = rows[0][5] if rows else None
