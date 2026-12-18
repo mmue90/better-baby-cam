@@ -1,6 +1,6 @@
 # Offene Aufgaben
 
-Priorität hat der [I1-Komponentenlauf](I1.md) mit beiden Analysen. Hardwareprüfung offen. [A/V-Optimierung](AV1.md) einschließlich Bildstillständen, Tonversatz und RTCP zurückgestellt.
+[I1.1](I1.md) auf dem Pi mit Motion und VOX erneut prüfen. Der erste gemeinsame Lauf scheiterte am VOX-Überlauf, die Isolation ohne VOX bestand. A/V-Optimierung zurückgestellt.
 
   -----------------------------------------------------------------------------------------------------------------------------------
   ID                Priorität         Aufgabe                                                                       Status
