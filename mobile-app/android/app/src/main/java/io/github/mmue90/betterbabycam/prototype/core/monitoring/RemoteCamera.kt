@@ -9,7 +9,7 @@ import io.github.mmue90.betterbabycam.prototype.core.security.LabPeer
 import io.github.mmue90.betterbabycam.prototype.core.testing.CameraReading
 import io.github.mmue90.betterbabycam.prototype.core.testing.SimulationMode
 
-internal data class RemoteEndpoint(val serverId: String, val address: String)
+internal data class RemoteEndpoint(val serverId: String, val address: String, val child: Boolean = false)
 
 // Je zugelassener Kamera eine getrennte Sitzung und ein eigener Transport.
 internal class RemoteCamera(
@@ -20,12 +20,13 @@ internal class RemoteCamera(
     private val transport = WebSocketTransport(identity,peer,address,
         { selector.select(address) },SystemClock::elapsedRealtime)
     private val supervisor = SessionSupervisor(transport,identity.manifest.clientId,bootId,peer.id,startedAt)
+        .apply { childMode = endpoint.child }
     private val batteryMonitor = BatteryMonitor(startedAt)
     fun tick(now: Long): CameraReading {
         val hb = supervisor.tick(now)
         return CameraReading(id,SimulationMode.NORMAL,hb,null,
             remote = true, endpoint = "${address.hostAddress}:${peer.port}", status = supervisor.confirmedStatus,
-            battery = batteryMonitor.observe(supervisor.confirmedStatus?.battery,now), diagnostics = supervisor.diagnostics)
+            battery = if (supervisor.childMode) null else batteryMonitor.observe(supervisor.confirmedStatus?.battery,now), diagnostics = supervisor.diagnostics)
     }
     fun retryNow(now: Long) = supervisor.retryNow(now)
     fun stop() = supervisor.stop()
