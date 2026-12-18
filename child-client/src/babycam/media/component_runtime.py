@@ -196,9 +196,7 @@ class ComponentRuntime:
         if opus_prepare is None and opus_factory is GstOpusPipeline:
             opus_prepare = prepare_gstreamer
         self.preparation = (
-            preparation_factory(opus_prepare)
-            if self.opus is not None and opus_prepare
-            else None
+            preparation_factory(opus_prepare) if self.opus is not None and opus_prepare else None
         )
         self.publisher = StatusPublisher()
         self.audio_started = False
