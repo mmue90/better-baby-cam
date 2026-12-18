@@ -1,10 +1,12 @@
 """I4.2 – dauerhafter, ausschließlich lesender Statuskanal im Labor-WLAN."""
 
+import argparse
 import asyncio
 import ipaddress
 import json
 import logging
 import os
+import stat
 import subprocess
 from pathlib import Path
 from time import monotonic
@@ -99,7 +101,32 @@ async def session(ws, server_id, read):
             await send("status", request_id=msg["request_id"], **read())
 
 
-def listener(config, network, read=snapshot):
+def credential_context(config, directory):
+    """Nur für die vom Dienstmanager bereitgestellten Credentials."""
+    for field, name in (
+        ("ca_cert", "ca.pem"),
+        ("server_cert", "server.pem"),
+        ("server_key", "server.key"),
+    ):
+        path = config[field]
+        if path != directory / name or not stat.S_ISREG(path.lstat().st_mode):
+            raise ValueError("credential_path_invalid")
+
+    # Bei systemd kann die ACL-Lesemaske als Gruppenbit 0440 erscheinen.
+    # Ausschließlich den festen Credential-Pfad lesen, niemals die Quelle ändern.
+    with config["server_key"].open("rb") as source:
+        mode = stat.S_IMODE(os.fstat(source.fileno()).st_mode)
+        if mode not in (0o400, 0o440):
+            raise ValueError(f"credential_key_permissions mode={mode:04o}")
+        with os.fdopen(os.memfd_create("babycam-tls"), "wb") as target:
+            os.fchmod(target.fileno(), 0o400)
+            target.write(source.read())
+            target.flush()
+            key = Path(f"/proc/self/fd/{target.fileno()}")
+            return tls_context(dict(config, server_key=key))
+
+
+def listener(config, network, context, read=snapshot):
     active = False
 
     def authenticate(ws, request):
@@ -140,7 +167,7 @@ def listener(config, network, read=snapshot):
         handle,
         config["bind_address"],
         config["port"],
-        ssl=tls_context(config),
+        ssl=context,
         ssl_handshake_timeout=4,
         process_request=authenticate,
         subprotocols=[SUBPROTOCOL],
@@ -156,19 +183,33 @@ def listener(config, network, read=snapshot):
     )
 
 
-async def main():
-    directory = Path(os.environ["CREDENTIALS_DIRECTORY"])
-    config = read_config(directory / "config.json")
-    for key in ("ca_cert", "server_cert", "server_key"):
-        if config[key].parent != directory:
-            raise ValueError("Unerwarteter Zertifikatspfad")
-    network = wifi_network(config["bind_address"])
-    async with listener(config, network) as server:
-        logging.info("control_ready mode=status_only")
-        await server.serve_forever()
+async def main(check):
+    stage = "credentials"
+    try:
+        directory = Path(os.environ["CREDENTIALS_DIRECTORY"])
+        config = read_config(directory / "config.json")
+        stage = "tls"
+        context = credential_context(config, directory)
+        if check:
+            logging.info("control_check=ok credentials=tls")
+            return
+        stage = "wlan0"
+        network = wifi_network(config["bind_address"])
+        stage = "listen"
+        async with listener(config, network, context) as server:
+            logging.info("control_ready mode=status_only")
+            await server.serve_forever()
+    except Exception as exc:
+        reason = type(exc).__name__
+        if isinstance(exc, ValueError) and str(exc).startswith("credential_"):
+            reason = str(exc)
+        logging.error("control_start_failed stage=%s reason=%s", stage, reason)
+        raise SystemExit(1) from None
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     logging.getLogger("websockets").setLevel(logging.CRITICAL)
-    asyncio.run(main())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    asyncio.run(main(parser.parse_args().check))
