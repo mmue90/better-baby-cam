@@ -11,6 +11,12 @@ internal class AvTimeline {
     private var discarded = 0
 
     private class Point(val id: String, val ssrc: Any?, val values: Map<String,Double>) {
+        fun change(old: Point?, key: String): Double? {
+            if (old == null || id != old.id || ssrc != old.ssrc) return null
+            val start = old.values[key] ?: return null
+            return values[key]?.minus(start)?.takeIf { it >= 0 }
+        }
+
         fun mean(old: Point?, name: String, count: String): Double? {
             if(old == null || id != old.id || ssrc != old.ssrc) return null
             fun delta(key: String) = values[key]?.let { now -> old.values[key]?.let { now-it } }
@@ -31,14 +37,16 @@ internal class AvTimeline {
         val row = buildString {
             append("AV1 t_ms=$at dt_ms=${elapsed ?: "?"} sink=$sink")
             append(" render_callbacks=${render?.first ?: "?"} render_age_ms=${render?.second ?: "?"}")
-            for(kind in listOf("audio","video")) {
+            for(kind in listOf("audio","video","playout")) {
                 val entry = inbound.entries.singleOrNull {
                     (it.value["kind"] ?: it.value["mediaType"]) == kind
                 }
                 val fields = entry?.value.orEmpty()
                 val keys = listOf("jitterBufferDelay","jitterBufferTargetDelay","jitterBufferMinimumDelay",
                     "jitterBufferEmittedCount","totalDecodeTime","totalProcessingDelay","framesDecoded",
-                    "framesRendered","estimatedPlayoutTimestamp")
+                    "framesRendered","estimatedPlayoutTimestamp","insertedSamplesForDeceleration",
+                    "removedSamplesForAcceleration","concealedSamples","concealmentEvents",
+                    "totalPlayoutDelay","totalSamplesCount","synthesizedSamplesEvents")
                 val numbers = keys.mapNotNull { key ->
                     (fields[key] as? Number)?.toDouble()?.takeIf { it.isFinite() && it >= 0 }?.let { key to it }
                 }.toMap()
@@ -46,8 +54,22 @@ internal class AvTimeline {
                 if(entry != null) current[kind] = point
                 fun avg(key: String, count: String = "jitterBufferEmittedCount") =
                     ms(point.mean(previous[kind],key,count))
+                fun count(key: String) = point.change(previous[kind], key)?.toLong()?.toString() ?: "?"
+                if (kind == "playout") {
+                    append(" device_playout_ms=${avg("totalPlayoutDelay","totalSamplesCount")}")
+                    append(" synthesized_events=${count("synthesizedSamplesEvents")}")
+                    continue
+                }
                 append(" $kind jb_ms=${avg("jitterBufferDelay")} target_ms=${avg("jitterBufferTargetDelay")}")
                 append(" min_ms=${avg("jitterBufferMinimumDelay")}")
+                if (kind == "audio") {
+                    append(" inserted_samples=${count("insertedSamplesForDeceleration")}")
+                    append(" removed_samples=${count("removedSamplesForAcceleration")}")
+                    append(" concealed_samples=${count("concealedSamples")}")
+                    append(" concealment_events=${count("concealmentEvents")}")
+                }
+                val estimateStep = point.change(previous[kind],"estimatedPlayoutTimestamp")
+                append(" playout_step_ms=${ms(estimateStep)}")
                 if(kind == "video") {
                     append(" decode_ms=${avg("totalDecodeTime","framesDecoded")}")
                     append(" processing_ms=${avg("totalProcessingDelay","framesDecoded")}")
