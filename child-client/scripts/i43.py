@@ -1,5 +1,6 @@
 """I4.3 – geführter Verbindungstest im beaufsichtigten Labor ohne Kind."""
 
+import argparse
 import json
 import os
 import re
@@ -97,6 +98,12 @@ def assess(phase, start, end, rows):
     if checked[-1][3] <= checked[0][3]:
         return False
     expected = {"E": "IPC_LOST", "H1": "CORE_UNAVAILABLE"}.get(phase, "MONITORING")
+    if phase in ("E", "F") and any(row[5] == "CORE_UNAVAILABLE" for row in checked):
+        return False
+    if phase in ("E", "H1"):
+        # Nach dem ersten bestätigten Ausfall darf die Ursache nicht mehr wechseln.
+        first = next((i for i, row in enumerate(checked) if row[5] == expected), len(checked))
+        return first <= len(checked) - 2 and all(row[5] == expected for row in checked[first:])
     states = checked if phase in ("Start", "A", "B") else checked[-2:]
     return all(row[5] == expected for row in states)
 
@@ -109,7 +116,7 @@ def interrupt(signum, frame):
     raise KeyboardInterrupt
 
 
-def run():
+def run(*, short=False):
     initial = diag.units(NAMES)
     if not all(diag.healthy(initial[name]) for name in diag.UNITS):
         raise RuntimeError("Core und Media müssen gesund laufen")
@@ -122,6 +129,8 @@ def run():
     MARKER.mkdir(mode=0o755)
     try:
         for phase, duration, prompt, target in PLAN:
+            if short and phase not in ("Start", "E", "F", "H1", "H2"):
+                continue
             start = monotonic()
             print(f"\n{strftime('%H:%M:%S')} [{phase}] {prompt} ({duration} s)", flush=True)
             if target:
@@ -181,8 +190,11 @@ if __name__ == "__main__":
         sys.exit("Über bash scripts/test_i43.sh starten")
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupt)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--short", action="store_true", help="Nur Start, E/F und H")
+    args = parser.parse_args()
     try:
-        sys.exit(run())
+        sys.exit(run(short=args.short))
     except KeyboardInterrupt:
         sys.exit("I4.3 abgebrochen")
     except (OSError, RuntimeError, subprocess.SubprocessError, KeyError, ValueError) as exc:
