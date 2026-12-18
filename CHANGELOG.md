@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## I4.3 – Geführter Verbindungs- und Ausfalltest (18.12.2026)
+
+- [Ablauf A bis H](docs/I4.md) mit zeitgesteuerten Ansagen, kontrollierten Dienstausfällen, Status- und Ressourcenprotokoll sowie Abbruchbehandlung. I4.2.1 auf dem Pi erfolgreich gestartet, Status auf Android sichtbar. I4.3-Hardwareprüfung offen. Keine Änderung an Android oder am Netzwerkprotokoll.
+
 ## I4.2.1 – TLS-Start unter systemd (18.12.2026)
 
 - [Control-Dienst](docs/I4.md) verarbeitet den Credential-Modus 0440 über einen anonymen Dateideskriptor. Strenge Prüfung normaler Schlüssel bleibt erhalten. TLS-Prüfung beim Update mit vorhandener Labor-PKI, Regressionstest und Startdiagnose. Android unverändert.
