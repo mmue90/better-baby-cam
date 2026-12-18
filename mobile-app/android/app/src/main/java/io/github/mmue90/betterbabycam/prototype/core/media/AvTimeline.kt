@@ -2,6 +2,13 @@ package io.github.mmue90.betterbabycam.prototype.core.media
 
 import java.util.Locale
 
+// Nur der explizite 60-s-Laborversuch darf die Paketkapazität verringern.
+internal fun av2PacketLimit(original: Int, reduced: Boolean, seconds: Long): Int {
+    if (!reduced) return original
+    require(seconds == 60L && original > 12)
+    return 12
+}
+
 // Nur Zähler und relative Zeiten exportieren. IDs dienen ausschließlich dem Quellenvergleich.
 internal class AvTimeline {
     private val rows = ArrayDeque<String>()
@@ -46,7 +53,9 @@ internal class AvTimeline {
                     "jitterBufferEmittedCount","totalDecodeTime","totalProcessingDelay","framesDecoded",
                     "framesRendered","estimatedPlayoutTimestamp","insertedSamplesForDeceleration",
                     "removedSamplesForAcceleration","concealedSamples","concealmentEvents",
-                    "totalPlayoutDelay","totalSamplesCount","synthesizedSamplesEvents")
+                    "totalPlayoutDelay","totalSamplesCount","synthesizedSamplesEvents",
+                    "packetsReceived","packetsLost","lastPacketReceivedTimestamp","reportMs",
+                    "freezeCount","totalFreezesDuration","jitter","packetsDiscarded")
                 val numbers = keys.mapNotNull { key ->
                     (fields[key] as? Number)?.toDouble()?.takeIf { it.isFinite() && it >= 0 }?.let { key to it }
                 }.toMap()
@@ -67,6 +76,19 @@ internal class AvTimeline {
                     append(" removed_samples=${count("removedSamplesForAcceleration")}")
                     append(" concealed_samples=${count("concealedSamples")}")
                     append(" concealment_events=${count("concealmentEvents")}")
+                }
+                append(" packets_delta=${count("packetsReceived")} lost_delta=${count("packetsLost")}")
+                append(" discarded_delta=${count("packetsDiscarded")}")
+                append(" jitter_ms=${ms(numbers["jitter"]?.times(1000))}")
+                val arrival = numbers["lastPacketReceivedTimestamp"]
+                val age = arrival?.let { numbers["reportMs"]?.minus(it) }
+                    ?.takeIf { it in 0.0..120000.0 }
+                append(" last_arrival_age_ms=${ms(age)}")
+                append(" arrival_step_ms=${ms(point.change(previous[kind],"lastPacketReceivedTimestamp"))}")
+                if (kind == "video") {
+                    append(" freezes_delta=${count("freezeCount")}")
+                    val frozen = point.change(previous[kind],"totalFreezesDuration")
+                    append(" freeze_ms=${ms(frozen?.times(1000))}")
                 }
                 val estimateStep = point.change(previous[kind],"estimatedPlayoutTimestamp")
                 append(" playout_step_ms=${ms(estimateStep)}")
