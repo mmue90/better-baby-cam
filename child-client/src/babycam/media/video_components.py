@@ -13,6 +13,7 @@ from time import monotonic
 from babycam.media.analysis_timing import AnalysisTiming
 from babycam.media.camera import Camera, copy_luma
 from babycam.media.component_health import ComponentGeneration, ComponentHealth
+from babycam.media.event_trace import DetectorTrace, trace_enabled
 from babycam.media.motion_detector import MotionDetector
 from babycam.media.recovery import (
     BACKOFF,
@@ -122,6 +123,7 @@ class MotionWorker:
         try:
             self.timing.begin()
             detector = self._factory(**asdict(self._config.motion))
+            trace = DetectorTrace("motion", detector, monotonic()) if trace_enabled() else None
             self.timing.initialized()
             while not self._stop.is_set():
                 try:
@@ -144,6 +146,8 @@ class MotionWorker:
                     self._active = bool(result.active) if result.initialized else None
                     if self._active:
                         self._last_event = now
+                if trace is not None:
+                    trace.observe(result, now)
                 del pixels
         except Exception:
             self.health.fail(self.token, "motion_analysis_error")
