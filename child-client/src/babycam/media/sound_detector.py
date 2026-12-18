@@ -3,6 +3,7 @@
 from collections import deque
 from dataclasses import dataclass
 from math import isfinite, log10
+from statistics import median
 
 import numpy as np
 
@@ -49,7 +50,8 @@ class SoundDetector:
             # Median statt Mittelwert: kurze Starttransienten nicht einlernen.
             if self._blocks > 10:
                 self._warmup_levels.append(level)
-            self._noise = float(np.median(self._warmup_levels)) if self._warmup_levels else level
+            # Maximal 90 skalare Werte. Keine verzögerte NumPy-Initialisierung in Block 11.
+            self._noise = float(median(self._warmup_levels)) if self._warmup_levels else level
             if self._blocks == 100:
                 self._warmup_levels.clear()
             threshold = max(self.absolute_dbfs, self._noise + 10)
