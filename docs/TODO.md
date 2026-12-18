@@ -1,6 +1,6 @@
 # Offene Aufgaben
 
-[I4.1](I4.md) am Pi prüfen. I2.3.1 mit fünf Fällen und I2.4 mit 30 und 120 Minuten im lokalen Betrieb bestanden. I3-Kalibrierung zurückgestellt, später über die App gemäß R22/R23. Nächster Schritt ist die authentifizierte Sitzung ohne zweiten Kamerabesitzer. Alarmierung, geplanter Stopp und Hardware-Watchdog bleiben offen.
+[I4.1](I4.md) am Pi mit I4.1.1 wiederholen. I2.3.1 mit fünf Fällen und I2.4 mit 30 und 120 Minuten im lokalen Betrieb bestanden. I3-Kalibrierung zurückgestellt, später über die App gemäß R22/R23. Nächster Schritt ist die authentifizierte Sitzung ohne zweiten Kamerabesitzer. Alarmierung, geplanter Stopp und Hardware-Watchdog bleiben offen.
 
   -----------------------------------------------------------------------------------------------------------------------------------
   ID                Priorität         Aufgabe                                                                       Status

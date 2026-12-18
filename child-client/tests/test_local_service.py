@@ -227,3 +227,63 @@ def test_core_without_initial_connection(monkeypatch):
     health.complete(progress, False, 5)
     assert health.ready and not progress.monitoring
     assert sent == ["STATUS=IPC_LOST interruptions=1", "READY=1\nWATCHDOG=1"]
+
+
+def test_detector_events_over_real_socket(tmp_path, caplog):
+    import numpy as np
+
+    from babycam.core.local_events import LocalEvents
+    from babycam.media.event_trace import DetectorTrace
+    from babycam.media.motion_detector import MotionDetector
+    from babycam.media.sound_detector import SoundDetector
+
+    caplog.set_level("INFO")
+    motion = MotionDetector()
+    vox = SoundDetector()
+    frame = np.zeros((240, 320), dtype=np.uint8)
+    block = np.zeros(960, dtype="<i4")
+    for index in range(120):
+        vox.update(block)
+        if index % 5 == 0:
+            motion.update(frame, index / 50)
+    block[::2] = 2**30
+    frame[:80] = 200
+    for index in range(120, 140):
+        sound = vox.update(block)
+        if index % 5 == 0:
+            movement = motion.update(frame, index / 50)
+    assert sound.active and movement.active
+    DetectorTrace("motion", motion, 0).observe(movement, 1)
+    DetectorTrace("vox", vox, 0).observe(sound, 1)
+    assert "peak_dbfs=" in caplog.text and "temporal_max=" in caplog.text
+
+    tmp_path.chmod(0o700)
+    path = tmp_path / "trace.sock"
+    bridge = service.MonitorBridge()
+    server = service.IpcServer(path, bridge)
+
+    async def verify():
+        client = service.ComponentClient(path)
+        await client.connect()
+        try:
+            now = monotonic()
+            data = snapshot(now)
+            for name, result in (("motion", movement), ("vox", sound)):
+                data["components"][name].update(active=result.active, last_event_at=now)
+            bridge.publish(data)
+            status = await client.exchange()
+            state = service.ComponentState(30)
+            state.update(status, monotonic())
+            events = LocalEvents(30, now - 1)
+            events.update(status["components"], monotonic(), monitoring=True)
+            assert events.current.state == "ACTIVE"
+            assert events.sources == {"motion", "vox"}
+            assert bridge.desired()[1:3] == (None, None)
+        finally:
+            await client.close()
+
+    server.start()
+    try:
+        asyncio.run(verify())
+    finally:
+        server.close()

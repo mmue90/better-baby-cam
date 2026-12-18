@@ -15,6 +15,7 @@ from babycam.common.protocol_v5 import ENCODERS, current, fresh
 from babycam.core.ipc_v5 import ComponentClient, ComponentState
 from babycam.core.local_events import LocalEvents
 from babycam.media.component_runtime import ComponentRuntime
+from babycam.media.event_trace import EventTrace
 from babycam.media.ipc_server import IpcServer
 from babycam.media.ipc_v5_bridge import ComponentBridge
 from babycam.media.local_preparation import LocalPreparation
@@ -114,6 +115,7 @@ class Progress:
 
 def run_media(config, stop, progress, prepare):
     runtime = ComponentRuntime(config, bridge=MonitorBridge(), preparation_factory=LocalPreparation)
+    trace = EventTrace("media")
     server = IpcServer(DEFAULT_SOCKET, runtime.bridge)
     try:
         runtime.start()
@@ -126,6 +128,7 @@ def run_media(config, stop, progress, prepare):
                 prepare.clear()
                 runtime.preparation.request()
             status = runtime.poll()
+            trace.observe(status["components"], monotonic())
             progress.update(status, monotonic())
             stop.wait(0.05)
     finally:
@@ -186,6 +189,7 @@ class CoreHealth:
 
 async def run_core(config, stop, progress):
     progress.core = True
+    trace = EventTrace("core")
     health = CoreHealth(progress.started)
     demand = LocalEvents(config.hold_seconds, progress.started)
     client = ComponentClient(DEFAULT_SOCKET)
@@ -202,6 +206,7 @@ async def run_core(config, stop, progress):
                 state.update(status, now)
                 progress.update(status, now)
                 records = status["components"]
+                trace.observe(records, now)
                 demand.update(records, now, monitoring=progress.monitoring)
                 local = "MONITORING" if progress.monitoring else "WAITING"
                 observed = (local, records["motion"]["active"], records["vox"]["active"])
