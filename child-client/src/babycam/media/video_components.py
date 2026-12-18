@@ -10,6 +10,7 @@ from queue import Empty, Full, Queue
 from threading import Event, Lock, Thread, get_ident
 from time import monotonic
 
+from babycam.media.analysis_timing import AnalysisTiming
 from babycam.media.camera import Camera, copy_luma
 from babycam.media.component_health import ComponentGeneration, ComponentHealth
 from babycam.media.motion_detector import MotionDetector
@@ -47,6 +48,7 @@ class MotionWorker:
         self._config = config
         self._factory = detector_factory
         self._queue = Queue(maxsize=2)
+        self.timing = AnalysisTiming()
         self._stop = Event()
         self.cleanup_safe = Event()
         self._thread = None
@@ -118,13 +120,18 @@ class MotionWorker:
 
     def _run(self):
         try:
+            self.timing.begin()
             detector = self._factory(**asdict(self._config.motion))
+            self.timing.initialized()
             while not self._stop.is_set():
                 try:
                     received, pixels = self._queue.get(timeout=0.05)
                 except Empty:
                     continue
+                depth = min(self._queue.maxsize, self._queue.qsize() + 1)
+                self.timing.measure(received, depth)
                 result = detector.update(pixels, received)
+                self.timing.finish(result.initialized)
                 with self._result_lock:
                     if self._stop.is_set():
                         break
@@ -149,6 +156,7 @@ class MotionWorker:
                 except Empty:
                     break
             self.cleanup_safe.set()
+            self.timing.report(LOG, "motion", self.token)
 
 
 class EncoderSession:

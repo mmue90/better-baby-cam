@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## I1.1 – VOX-Start (18.12.2026)
+
+- VOX registriert sich erst nach Detektorstart. Eigene Queue mit zehn Blöcken, skalarer Aufwärmmedian, Zeitdiagnose für VOX und Motion. [Hardware-Wiederholung](docs/I1.md) offen.
+
 ## I1 – Kinderclient-Integration (18.12.2026)
 
 - [Bestandsaufnahme und gemeinsamer Laborlauf](docs/I1.md) mit Motion, VOX und nativer Übertragung. IPC-Fortschritt und beide Freigaben werden gemeinsam bewertet. Hardwaretest offen.

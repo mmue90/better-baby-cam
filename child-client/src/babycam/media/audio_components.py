@@ -11,6 +11,7 @@ from time import monotonic
 
 import numpy as np
 
+from babycam.media.analysis_timing import AnalysisTiming
 from babycam.media.audio import AlsaCapture
 from babycam.media.audio_health import AudioHealth
 from babycam.media.component_health import ComponentGeneration, ComponentHealth
@@ -205,7 +206,8 @@ class VoxWorker(_Worker):
         self._source = source
         self._config = config
         self._factory = detector_factory
-        self.handoff = PcmHandoff(self.token)
+        self.handoff = PcmHandoff(self.token, vox=True)
+        self.timing = AnalysisTiming()
         self._result_lock = Lock()
         self._active = None
         self._last_event = None
@@ -243,14 +245,11 @@ class VoxWorker(_Worker):
         if self._attempted or self._stop.is_set():
             raise RuntimeError("VOX nicht erneut startbar")
         self._attempted = True
-        if not self._source.attach(self.handoff):
-            self.handoff.close()
-            self.cleanup_safe.set()
-            raise RuntimeError("PCM-Quelle nicht verfügbar")
         try:
             self._start_thread("babycam-vox")
         except BaseException:
-            self._source.detach(self.handoff)
+            self.handoff.close()
+            self.cleanup_safe.set()
             raise
 
     def request_stop(self):
@@ -259,12 +258,24 @@ class VoxWorker(_Worker):
 
     def _run(self):
         try:
+            self.timing.begin()
             detector = self._factory(absolute_dbfs=self._config.absolute_dbfs)
+            self.timing.initialized()
+            # Erst der lauffähige Verbraucher registriert sich an der gesunden Quelle.
+            if self._stop.is_set() or self.snapshot().state == "FAILED":
+                return
+            if not self._source.attach(self.handoff):
+                if not self._stop.is_set():
+                    self.fail("pcm_source_unavailable")
+                return
             while not self._stop.is_set() and self.snapshot().state != "FAILED":
                 block = self.handoff.take(self.token, timeout=0.05)
                 if block is None:
                     continue
+                received = block.received_ns
+                self.timing.measure(received / 1e9 if received is not None else None)
                 result = detector.update(np.frombuffer(block.data, dtype="<i4"))
+                self.timing.finish(result.initialized)
                 with self._result_lock:
                     # Auch ein bereits entnommener Block wird nach Widerruf nicht gültig.
                     if self._stop.is_set() or self.snapshot().state == "FAILED":
@@ -281,6 +292,7 @@ class VoxWorker(_Worker):
             LOG.exception("VOX-Analyse fehlgeschlagen")
         finally:
             self._source.detach(self.handoff)
+            self.timing.report(LOG, "vox", self.token, self.handoff.diagnostics())
             # Der Worker besitzt keine Hardware; Ende zusätzlich im Supervisor prüfen.
             self.cleanup_safe.set()
 

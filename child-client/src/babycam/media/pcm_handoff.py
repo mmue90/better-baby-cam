@@ -9,6 +9,7 @@ from babycam.media.component_health import ComponentGeneration
 BLOCK_SAMPLES = 960
 BLOCK_BYTES = BLOCK_SAMPLES * 4
 QUEUE_BLOCKS = 4
+VOX_QUEUE_BLOCKS = 10
 
 
 @dataclass(frozen=True)
@@ -46,7 +47,8 @@ class PcmBlock:
 class PcmHandoff:
     """Kein Warten auf freien Platz; Überlauf verriegelt nur diese Übergabe."""
 
-    def __init__(self, generation: ComponentGeneration):
+    def __init__(self, generation: ComponentGeneration, *, vox=False):
+        self._capacity = VOX_QUEUE_BLOCKS if vox else QUEUE_BLOCKS
         self.generation = generation
         self._lock = Lock()
         self._ready = Condition(self._lock)
@@ -92,7 +94,7 @@ class PcmHandoff:
             if self._next_sample is not None and block.sample_index != self._next_sample:
                 self._fail("pcm_sequence_gap")
                 return False
-            if len(self._blocks) >= QUEUE_BLOCKS:
+            if len(self._blocks) >= self._capacity:
                 self._fail("pcm_queue_overflow")
                 return False
             self._blocks.append(block)
