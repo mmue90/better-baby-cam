@@ -48,8 +48,8 @@ def memory(path, keys):
 
 
 def processes(unit, proc=Path("/proc"), groups=Path("/sys/fs/cgroup")):
-    group = unit["ControlGroup"]
-    pid = number(unit["MainPID"])
+    group = unit.get("ControlGroup", "")
+    pid = number(unit.get("MainPID"))
     if not pid:
         return [], None
     ids = set()
@@ -88,13 +88,13 @@ def system():
     )
 
 
-def units():
-    raw = command("systemctl", "show", *UNITS, "--property=" + PROPS)
+def units(names=UNITS):
+    raw = command("systemctl", "show", *names, "--property=" + PROPS)
     result = {}
     for block in raw.split("\n\n"):
         row = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
         result[row["Id"]] = row
-    if set(result) != set(UNITS):
+    if set(result) != set(names):
         raise RuntimeError("Unvollständige Dienstabfrage")
     return result
 
@@ -109,8 +109,8 @@ def cpu(old, new):
     return None
 
 
-def sample(previous, label, history=None):
-    state = units()
+def sample(previous, label, history=None, *, names=UNITS):
+    state = units(names)
     now = monotonic()
     host = system()
     if history is not None:
@@ -122,8 +122,8 @@ def sample(previous, label, history=None):
             unit=name,
             time_s=now,
             invocation=row.get("InvocationID"),
-            pid=number(row["MainPID"]),
-            restarts=number(row["NRestarts"]),
+            pid=number(row.get("MainPID")),
+            restarts=number(row.get("NRestarts")),
             cpu_ns=number(row.get("CPUUsageNSec")),
             pss_kib=pss,
         )
@@ -293,9 +293,9 @@ def metrics(values):
     )
 
 
-def summary(history):
+def summary(history, names=UNITS):
     result = {}
-    for unit in UNITS:
+    for unit in names:
         result[unit] = {
             field: metrics([sample[unit][field] for sample in history])
             for field in ("pss_kib", "cpu_pct")
