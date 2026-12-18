@@ -58,6 +58,7 @@ class MainActivity : Activity() {
     private lateinit var timing: TextView
     private lateinit var history: TextView
     private lateinit var start: Button
+    private lateinit var startChild: Button
     private lateinit var startNetwork: Button
     private lateinit var identityButton: Button
     private lateinit var identityStatus: TextView
@@ -156,7 +157,7 @@ class MainActivity : Activity() {
         root.addView(header)
         content = header
         label("Better Baby Cam · LABOR",22f)
-        label("Nur Simulation – nicht zur Überwachung eines Kindes",13f).setTextColor(0xFFEAB308.toInt())
+        label("Laborbetrieb – nicht zur Überwachung eines Kindes",13f).setTextColor(0xFFEAB308.toInt())
         summary = label("",16f).apply {
             maxLines = 4
             setOnClickListener { showAlarmOverview() }
@@ -177,6 +178,7 @@ class MainActivity : Activity() {
         newPage()
         label("Überwachung",24f)
         start = button("Interne Simulation starten") { startMonitoring() }
+        startChild = button("Kinderclient verbinden · Dauerbetrieb") { networkSetup(child = true) }
         startNetwork = button("WSS-Labortest / Geräte suchen") { networkSetup() }
         stop = button("Testüberwachung stoppen") { confirmStop() }
         gridButton = button("") {
@@ -575,7 +577,7 @@ class MainActivity : Activity() {
         render()
     }
 
-    private fun startMonitoring(ids: ArrayList<String>? = null, ips: ArrayList<String>? = null) {
+    private fun startMonitoring(ids: ArrayList<String>? = null, ips: ArrayList<String>? = null, child: Boolean = false) {
         if (WebRtcReceiverProbe.running) { Toast.makeText(this,"WebRTC-Prüfung zuerst beenden lassen.",Toast.LENGTH_SHORT).show(); return }
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -591,6 +593,7 @@ class MainActivity : Activity() {
             val intent = Intent(this, MonitoringService::class.java).setAction(
                 if (ids == null) MonitoringService.START else MonitoringService.START_NETWORK)
             if (ids != null) {
+                intent.putExtra(MonitoringService.CHILD_MODE,child)
                 intent.putStringArrayListExtra(MonitoringService.PEER_IDS,ids)
                 intent.putStringArrayListExtra(MonitoringService.PEER_ADDRESSES,ips)
             }
@@ -600,7 +603,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun networkSetup() {
+    private fun networkSetup(child: Boolean = false) {
         if (setupLoading || LabRuntime.state.running || WebRtcReceiverProbe.running) return
         setupLoading = true; render()
         Thread({
@@ -620,7 +623,7 @@ class MainActivity : Activity() {
                     orientation = LinearLayout.VERTICAL; setPadding(dp(20),dp(8),dp(20),dp(8))
                 }
                 panel.addView(TextView(this).apply {
-                    text = "Verbinde das Smartphone mit dem vorgesehenen WLAN. Nur numerische lokale IPv4-Adressen. Adressen werden beim Starten oder Speichern lokal gemerkt. Leere Felder werden nicht überwacht und beim Speichern entfernt; Ports stammen aus peers.json."
+                    text = "Verbinde das Smartphone mit dem vorgesehenen WLAN. Für I4.2 die Pi-Adresse manuell eintragen. Nur numerische lokale IPv4-Adressen. Adressen werden beim Starten oder Speichern lokal gemerkt. Leere Felder werden nicht überwacht und beim Speichern entfernt; Ports stammen aus peers.json."
                 })
                 val scanStatus = TextView(this).apply { text = "mDNS: noch nicht gesucht. Fundstellen sind keine Authentifizierung."; panel.addView(this) }
                 val entries = manifest.peers.mapIndexed { index, peer ->
@@ -661,7 +664,7 @@ class MainActivity : Activity() {
                     hints = emptyMap(); useButton.isEnabled = false
                     scanStatus.append("\nAdresshinweise übernommen. Erst Starten prüft mTLS.")
                 }
-                val dialog = AlertDialog.Builder(this).setTitle("WSS-Labortest konfigurieren")
+                val dialog = AlertDialog.Builder(this).setTitle(if (child) "Kinderclient · nur Status über WLAN" else "WSS-Labortest konfigurieren")
                     .setView(ScrollView(this).apply { addView(panel) })
                     .setNegativeButton("Abbrechen",null).setNeutralButton("Speichern",null)
                     .setPositiveButton("Starten",null).create()
@@ -709,7 +712,7 @@ class MainActivity : Activity() {
                                 }
                                 dialog.dismiss()
                                 if (startTest && !LabRuntime.state.running && lifecycleActive) {
-                                    startMonitoring(ArrayList(addresses.keys),ArrayList(addresses.values))
+                                    startMonitoring(ArrayList(addresses.keys),ArrayList(addresses.values),child)
                                 } else {
                                     Toast.makeText(this,"Serveradressen gespeichert.",Toast.LENGTH_SHORT).show()
                                 }
@@ -845,6 +848,7 @@ class MainActivity : Activity() {
             if (battery.isCharging) " · Laden" else ""
         start.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running
         startNetwork.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running
+        startChild.isEnabled = startNetwork.isEnabled
         connectionSettingsButton.isEnabled = startNetwork.isEnabled
         webRtcButton.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running
         mediaLabButton.isEnabled = webRtcButton.isEnabled
@@ -879,14 +883,14 @@ class MainActivity : Activity() {
             view.visibility = if (visible) android.view.View.VISIBLE else android.view.View.GONE
             cameraCards[index].visibility = view.visibility
             cameraTitles[index].visibility = view.visibility
-            cameraTitles[index].text = if (state.networkMode) "WSS-Testserver ${index+1}" else "Simulierte Kamera ${index+1}"
+            cameraTitles[index].text = if (state.childMode) "Kinderclient ${index+1}" else if (state.networkMode) "WSS-Testserver ${index+1}" else "Simulierte Kamera ${index+1}"
             if (camera == null) {
                 cameraDetails[index] = "Gestoppt – keine Kameraüberwachung"
                 view.text = "○ Inaktiv – keine Kameraüberwachung"
                 view.setTextColor(0xFF94A3B8.toInt())
             } else {
                 val hb = camera.heartbeat
-                val name = when (hb.state) {
+                val name = if (state.childMode) "Kinderclient · Status ohne Medien" else when (hb.state) {
                     LabState.SIMULATED_OK -> "SIMULIERT: Testnachrichten OK"
                     LabState.WAITING -> "SIMULIERT: Warte auf Nachrichten"
                     LabState.WARNING -> "SIMULIERTE WARNUNG"
@@ -899,7 +903,10 @@ class MainActivity : Activity() {
                     battery.capacityText + "\nExterne Stromversorgung: " + battery.externalPowerText +
                         "\nAkku wird geladen: " + battery.chargingText +
                         (battery.warning?.let { "\nAKKUWARNUNG: $it" } ?: "")
-                val eventText = camera.status?.event?.let { "\nBewegung: ${if(it.motion) "ja" else "nein"} · Geräusch: ${if(it.sound) "ja" else "nein"}" } ?: ""
+                val eventText = if (state.childMode) camera.status?.let {
+                    "\nCore: ${it.supervision} · Bildalter: ${it.health.lastFrameAgeMs ?: "–"} ms" +
+                        " · Tonalter: ${it.health.lastAudioAgeMs ?: "–"} ms"
+                } ?: "\nKein bestätigter Core-Status" else camera.status?.event?.let { "\nBewegung: ${if(it.motion) "ja" else "nein"} · Geräusch: ${if(it.sound) "ja" else "nein"}" } ?: ""
                 val tone = statusTone(camera)
                 cameraDetails[index] = "${tone.symbol} ${tone.label}\n$name\n$source · ${hb.reason}\n" +
                     "HB: ${seconds(hb.heartbeatAgeMs)}${if (hb.heartbeatSeen) "" else " (seit Start)"} · " +

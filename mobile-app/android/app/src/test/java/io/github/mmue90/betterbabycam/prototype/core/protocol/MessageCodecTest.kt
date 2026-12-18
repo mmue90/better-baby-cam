@@ -18,6 +18,18 @@ class MessageCodecTest {
         try { MessageCodec.decode(raw.toByteArray(),role); fail("Nachricht angenommen") }
         catch (e: ProtocolException) { assertEquals(code,e.closeCode) }
     }
+    @Test fun childRequiresRealStatusAndMatchingHealth() {
+        val simulated = text(LabMessage(Envelope(camera,boot,session),
+            LabBody.Status(null,health,Battery(null,false,null,null),LabEvent(false,false))))
+        val real = simulated.replace("\"simulated\":true","\"simulated\":false,\"supervision\":\"MONITORING\"")
+        fun child(raw: String) = MessageCodec.decode(raw.toByteArray(),LabRole.SIMULATOR,true)
+        reject(real)
+        assertEquals("MONITORING",(child(real).body as LabBody.Status).supervision)
+        for (invalid in listOf(simulated,real.replace("MONITORING","IPC_LOST"))) {
+            try { child(invalid); fail("Fremder oder inkonsistenter Status") }
+            catch (_: ProtocolException) { }
+        }
+    }
     @Test fun allMessageTypesRoundTrip() {
         val p = Envelope(parent,boot,session)
         val c = Envelope(camera,boot,session)

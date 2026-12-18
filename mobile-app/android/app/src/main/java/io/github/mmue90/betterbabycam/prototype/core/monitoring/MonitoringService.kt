@@ -32,6 +32,7 @@ class MonitoringService : Service() {
         private val labClientId = UUID.randomUUID().toString()
         private val labBootId = UUID.randomUUID().toString()
         const val START = "lab.start"
+        const val CHILD_MODE = "lab.child_mode"
         const val START_NETWORK = "lab.start_network"
         const val PEER_IDS = "peer_ids"
         const val PEER_ADDRESSES = "peer_addresses"
@@ -57,6 +58,7 @@ class MonitoringService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var cameras = emptyList<SimulatedCamera>()
     private var remoteCameras = emptyList<RemoteCamera>()
+    private var childMode = false
     private var networkMode = false
     private var initializing = false
     private var loadFailed = false
@@ -108,7 +110,7 @@ class MonitoringService : Service() {
                 val addresses = intent.getStringArrayListExtra(PEER_ADDRESSES).orEmpty()
                 if (ids.size != addresses.size || ids.size !in 1..4 || ids.distinct().size != ids.size) {
                     end("Start abgelehnt: Ungültige Serverauswahl.")
-                } else begin(ids.zip(addresses).map { RemoteEndpoint(it.first,it.second) })
+                } else begin(ids.zip(addresses).map { RemoteEndpoint(it.first,it.second,intent.getBooleanExtra(CHILD_MODE,false)) })
             }
             STOP -> end("Labortest durch Nutzer gestoppt. Keine Kameraüberwachung.")
             MODE -> if (running) {
@@ -144,10 +146,11 @@ class MonitoringService : Service() {
             return
         }
         try {
+            childMode = endpoints?.firstOrNull()?.child == true
             networkMode = endpoints != null
             initializing = networkMode
             loadFailed = false
-            val notification = statusNotification("Test startet – keine echten Kameras")
+            val notification = statusNotification(if (childMode) "Kinderclient wird verbunden" else "Test startet – keine echten Kameras")
             if (Build.VERSION.SDK_INT >= 34) {
                 startForeground(STATUS_ID, notification, if (networkMode)
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -173,8 +176,8 @@ class MonitoringService : Service() {
             diagnosticKeys.clear()
             batteryKeys.clear()
             record(startedAt,"Ausgabekategorie: ${AlarmSettings(this).category().label}")
-            record(startedAt, if (networkMode) "WSS-Labortest gestartet" else "Testlauf gestartet – interne Simulation")
-            LabRuntime.publish(LabRunState(running = true, networkMode = networkMode, initializing = initializing,
+            record(startedAt, if (childMode) "Kinderclient-Status gestartet" else if (networkMode) "WSS-Labortest gestartet" else "Testlauf gestartet – interne Simulation")
+            LabRuntime.publish(LabRunState(running = true, childMode = childMode, networkMode = networkMode, initializing = initializing,
                 message = "Test startet – keine echte Überwachung"))
             if (endpoints != null) {
                 watchWifi()
@@ -242,7 +245,7 @@ class MonitoringService : Service() {
         }
         val readings = if (networkMode) remoteCameras.map { it.tick(now) } else cameras.map { it.tick(now) }
         readings.forEach {
-            val newEvents = eventHistory.observe(it,(now-startedAt).coerceAtLeast(0))
+            val newEvents = if (childMode) emptyList() else eventHistory.observe(it,(now-startedAt).coerceAtLeast(0))
             if (newEvents.isNotEmpty()) notifyEvent(it.id,newEvents,now)
             val hb = it.heartbeat
             val d = it.diagnostics
@@ -317,13 +320,14 @@ class MonitoringService : Service() {
             batteryKey.isNotEmpty() -> "AKKUWARNUNG: $batteryKey"
             initializing -> "Laboridentität wird geprüft …"
             readings.any { it.heartbeat.state == LabState.WAITING } -> "Warte auf Testverbindung(en)"
+            childMode -> "${readings.size} Kinderclient(s) · nur Status, keine Medien"
             else -> "${readings.size} Testkameras – keine reale Überwachung"
         }
         val visibleStatus = if (batteryKey.isNotEmpty() && !status.startsWith("AKKUWARNUNG:")) "$status – AKKUWARNUNG: $batteryKey" else status
         updateNotifications(visibleStatus, key, batteryKey, issue)
         LabRuntime.publish(LabRunState(
             running = true,
-            networkMode = networkMode,
+            childMode = childMode, networkMode = networkMode,
             initializing = initializing,
             elapsedMs = now - startedAt,
             cameras = readings,
@@ -375,7 +379,7 @@ class MonitoringService : Service() {
     private fun statusNotification(message: String): Notification =
         Notification.Builder(this, AlarmChannels.STATUS)
             .setSmallIcon(R.drawable.ic_monitor)
-            .setContentTitle(if (networkMode) "Better Baby Cam – WSS-Labor" else "Better Baby Cam – interne Simulation")
+            .setContentTitle(if (childMode) "Kinderclient · Status im Labor" else if (networkMode) "Better Baby Cam – WSS-Labor" else "Better Baby Cam – interne Simulation")
             .setContentText(message)
             .setStyle(Notification.BigTextStyle().bigText(message))
             .setContentIntent(openApp())
@@ -427,7 +431,7 @@ class MonitoringService : Service() {
         wifiCallback?.let { callback -> runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(callback) } }
         wifiCallback = null
         remoteCameras.forEach { it.stop() }; remoteCameras = emptyList()
-        networkMode = false; initializing = false; loadFailed = false; runGeneration++
+        childMode = false; networkMode = false; initializing = false; loadFailed = false; runGeneration++
         lastPulse = null
         previousAlarmKey = ""
         previousPriority = AlarmPriority.NONE

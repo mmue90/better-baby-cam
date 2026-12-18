@@ -18,6 +18,7 @@ Quelle: [Installationsskript](child-client/scripts/install.sh), [Python-Projekt]
 | GStreamer base/good/bad/nice, libnice | LGPL/MPL und ggf. weitere Plugin-Lizenzen; tatsächlich installierte Plugins prüfen | https://gstreamer.freedesktop.org/ ; https://libnice.freedesktop.org/ |
 | Opus | BSD-3-Clause; Patentlizenzhinweise beachten | https://opus-codec.org/license/ |
 | OpenH264 (Labor) | BSD-2-Clause; Patent-/Binary-Vertrieb gesondert | https://github.com/cisco/openh264 ; https://www.openh264.org/ |
+| websockets 15.0.1 (I4.2) | BSD-3-Clause, GPLv3-kompatibel. Bei Weitergabe Copyright, Bedingungen und Haftungsausschluss einschließlich optionaler nativer Beschleunigung erhalten. Keine weiteren Laufzeitpakete des Wheels erforderlich. | https://pypi.org/project/websockets/15.0.1/ (Originaltext wie beim Simulator) |
 | cryptography | Apache-2.0 OR BSD-3-Clause; native Anteile prüfen | https://cryptography.io/ |
 | ALSA-Werkzeuge, i2c-tools, Git | GPL bzw. gemischte Paketlizenzen; eigenständige Programme | tatsächliche Debian-/Pi-Paketcopyrights |
 | Avahi | überwiegend LGPL-2.1-or-later; Paketdetails prüfen | https://avahi.org/ |

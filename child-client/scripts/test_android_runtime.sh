@@ -75,17 +75,17 @@ unset GST_DEBUG GST_DEBUG_FILE GST_DEBUG_DUMP_DOT_DIR SSLKEYLOGFILE
 ulimit -c 0
 export PYTHONPATH="$root/scripts/a3b_support:$root/src"
 export PYTHONNOUSERSITE=1
-if [[ "$gate" != python || -v 'seen[--trace-native-push]' ]]; then
-    trace_dir="$(mktemp -d)"
-    trap 'rm -rf "$trace_dir"' EXIT
-fi
+native=/opt/babycam/lib
+require_library() {
+    [[ -r "$1" ]] || { echo "Bibliothek fehlt: $1 – Installation aktualisieren." >&2; exit 1; }
+}
 if [[ "$gate" != python ]]; then
-    bash "$root/scripts/build_native.sh" "$trace_dir/gate" "$audio"
-    profile_args+=(--rtp-gate "$gate" --gate-library "$trace_dir/gate/libbabycam_gate.so")
+    require_library "$native/libbabycam_gate.so"
+    profile_args+=(--rtp-gate "$gate" --gate-library "$native/libbabycam_gate.so")
 fi
 if [[ -v 'seen[--trace-native-push]' ]]; then
-    bash "$root/scripts/build_d10c_push.sh" "$trace_dir/push.so"
-    profile_args+=(--native-push-library "$trace_dir/push.so")
+    require_library "$native/push.so"
+    profile_args+=(--native-push-library "$native/push.so")
 fi
 log="$(mktemp "$HOME/babycam-D10c-runtime.XXXXXXXX.log")"
 set +e

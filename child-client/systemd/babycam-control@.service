@@ -1,0 +1,27 @@
+[Unit]
+Description=Babycam I4.2 – authentifizierter Status im Labor
+After=network.target babycam-core.service
+
+[Service]
+DynamicUser=yes
+User=babycam-control
+SupplementaryGroups=babycam-status
+LoadCredential=config.json:/home/%i/babycam-a3b/server-1/config.json
+LoadCredential=server.pem:/home/%i/babycam-a3b/server-1/server.pem
+LoadCredential=server.key:/home/%i/babycam-a3b/server-1/server.key
+LoadCredential=ca.pem:/home/%i/babycam-a3b/server-1/ca.pem
+ExecStart=/opt/babycam/venv/bin/python -Es /opt/babycam/control/control_server.py
+Restart=on-failure
+RestartSec=10s
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateDevices=yes
+PrivateTmp=yes
+InaccessiblePaths=-/run/babycam
+RestrictAddressFamilies=AF_INET AF_NETLINK AF_UNIX
+CapabilityBoundingSet=
+UMask=0077
+LimitCORE=0
+MemoryMax=64M
+TasksMax=12

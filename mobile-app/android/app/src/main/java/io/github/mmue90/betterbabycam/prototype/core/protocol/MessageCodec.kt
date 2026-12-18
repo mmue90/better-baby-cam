@@ -16,7 +16,7 @@ internal object MessageCodec {
     private val integer = Regex("0|[1-9][0-9]*")
     private fun demand(ok: Boolean) { if (!ok) throw ProtocolException() }
 
-    fun decode(bytes: ByteArray, sender: LabRole): LabMessage {
+    fun decode(bytes: ByteArray, sender: LabRole, child: Boolean = false): LabMessage {
         if (bytes.size > MAX_MESSAGE_BYTES) throw ProtocolException(1009)
         val text = try {
             Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
@@ -27,7 +27,7 @@ internal object MessageCodec {
                 r.strictness = Strictness.STRICT
                 val obj = readObject(r, 1)
                 demand(r.peek() == JsonToken.END_DOCUMENT)
-                parse(obj, sender)
+                parse(obj, sender, child)
             }
         } catch (e: ProtocolException) { throw e }
         catch (_: Exception) { throw ProtocolException() }
@@ -85,7 +85,7 @@ internal object MessageCodec {
     private fun Map<String, Any?>.event(): LabEvent = obj("event").run {
         fields("motion","sound"); LabEvent(bool("motion"),bool("sound"))
     }
-    private fun parse(m: Map<String, Any?>, sender: LabRole): LabMessage {
+    private fun parse(m: Map<String, Any?>, sender: LabRole, child: Boolean = false): LabMessage {
         val common = setOf("profile","version","type","sender_id","boot_id","session_id")
         fun exact(vararg additional: String) = demand(m.keys == common + additional)
         fun role(expected: LabRole) = demand(sender == expected)
@@ -97,7 +97,7 @@ internal object MessageCodec {
         demand((env.sessionId == null) == (type == "hello_request"))
         val body = when (type) {
             "hello_request" -> { role(LabRole.PARENT); exact("target_id","nonce"); LabBody.HelloRequest(m.id("target_id"),nonce()) }
-            "hello_response" -> { role(LabRole.SIMULATOR); exact("target_id","nonce","simulated"); demand(m.bool("simulated")); LabBody.HelloResponse(m.id("target_id"),nonce()) }
+            "hello_response" -> { role(LabRole.SIMULATOR); exact("target_id","nonce","simulated"); demand(m.bool("simulated") != child); LabBody.HelloResponse(m.id("target_id"),nonce()) }
             "heartbeat" -> {
                 val health = if (sender == LabRole.SIMULATOR) {
                     exact("sequence","uptime_ms","state","health"); m.health()
@@ -110,9 +110,16 @@ internal object MessageCodec {
             "heartbeat_ack" -> { exact("sequence"); LabBody.Ack(sequence()) }
             "get_status" -> { role(LabRole.PARENT); exact("request_id"); LabBody.GetStatus(m.id("request_id")) }
             "status" -> {
-                role(LabRole.SIMULATOR); exact("request_id","simulated","health","battery","event")
-                demand(m.bool("simulated"))
-                LabBody.Status(m.nullableId("request_id"),m.health(),m.battery(),m.event())
+                role(LabRole.SIMULATOR)
+                if (child) exact("request_id","simulated","health","battery","event","supervision")
+                else exact("request_id","simulated","health","battery","event")
+                demand(m.bool("simulated") != child)
+                val health = m.health()
+                val supervision = if (child) m.str("supervision").also {
+                    demand(it in setOf("MONITORING","VERIFYING","IPC_LOST","MEDIA_UNHEALTHY","CORE_UNAVAILABLE"))
+                    demand((it == "MONITORING") == health.healthy)
+                } else null
+                LabBody.Status(m.nullableId("request_id"),health,m.battery(),m.event(),supervision)
             }
             "error" -> {
                 role(LabRole.SIMULATOR); exact("code","request_id")

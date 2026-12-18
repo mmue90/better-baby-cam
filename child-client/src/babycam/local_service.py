@@ -12,6 +12,7 @@ from time import monotonic
 from babycam.common.config import load_config
 from babycam.common.protocol import DEFAULT_SOCKET, POLL_INTERVAL
 from babycam.common.protocol_v5 import ENCODERS, current, fresh
+from babycam.core.control_status import Publisher
 from babycam.core.ipc_v5 import ComponentClient, ComponentState
 from babycam.core.local_events import LocalEvents
 from babycam.media.component_runtime import ComponentRuntime
@@ -191,6 +192,7 @@ async def run_core(config, stop, progress):
     progress.core = True
     trace = EventTrace("core")
     health = CoreHealth(progress.started)
+    publisher = Publisher()
     demand = LocalEvents(config.hold_seconds, progress.started)
     client = ComponentClient(DEFAULT_SOCKET)
     state = ComponentState(config.hold_seconds)
@@ -224,6 +226,7 @@ async def run_core(config, stop, progress):
                 await client.close()
                 delay = min(2.0, delay * 2)
             health.complete(progress, connected, monotonic())
+            publisher.publish(health.state, records if connected else None, monotonic())
             await asyncio.sleep(delay)
     finally:
         await client.close()
