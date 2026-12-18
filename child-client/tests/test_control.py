@@ -1,0 +1,129 @@
+"""I4.2 mit echter TLS-Verbindung auf Loopback und temporärer Labor-PKI."""
+
+import asyncio
+import ipaddress
+import json
+import ssl
+import sys
+from pathlib import Path
+from time import monotonic
+from uuid import uuid4
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.serialization import pkcs12
+from websockets.asyncio.client import connect
+from websockets.exceptions import InvalidStatus
+
+from babycam.core.control_status import Publisher, snapshot
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_snapshot(tmp_path):
+    path = tmp_path / "status"
+    writer = Publisher(path)
+    assert snapshot(path)["supervision"] == "CORE_UNAVAILABLE"
+    now = monotonic()
+    records = {key: {"progress_at": now} for key in ("camera", "capture")}
+    writer.publish("MONITORING", records, now)
+    assert snapshot(path)["health"]["camera"]
+    writer.publish("IPC_LOST", None, now)
+    assert not snapshot(path)["health"]["camera"]
+    writer.publish("VERIFYING", None, now - 2)
+    assert snapshot(path)["supervision"] == "CORE_UNAVAILABLE"
+    path.write_text("{")
+    assert snapshot(path)["supervision"] == "CORE_UNAVAILABLE"
+
+
+def test_control(tmp_path):
+    before = sys.path.copy()
+    try:
+        sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/a3b_support")]
+        asyncio.run(asyncio.wait_for(exercise(tmp_path), 12))
+    finally:
+        sys.path[:] = before
+
+
+async def exercise(tmp_path):
+    from control_server import listener
+    from lab.pki import generate
+    from lab.protocol import PATH, SUBPROTOCOL, envelope
+    from lab.security import dns_name, read_config
+
+    password = b"temporary-test-password"
+    folder = tmp_path / "pki"
+    generate(folder, "127.0.0.1", 8443, 1, [password], password, mdns=False)
+    config = read_config(folder / "server-1/config.json")
+    config["port"] = 0
+    peer = next(iter(config["allowed_clients"]))
+    key, cert, _ = pkcs12.load_key_and_certificates(
+        (folder / "client-1/client.p12").read_bytes(), password
+    )
+    pem = serialization.Encoding.PEM
+    bundle = tmp_path / "test.pem"
+    bundle.write_bytes(
+        cert.public_bytes(pem)
+        + key.private_bytes(pem, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+    )
+    tls = ssl.create_default_context(cafile=str(config["ca_cert"]))
+    tls.load_cert_chain(bundle)
+    state = tmp_path / "state"
+    publisher = Publisher(state)
+    network = ipaddress.ip_network("127.0.0.0/8")
+    async with listener(config, network, lambda: snapshot(state)) as srv:
+        port = srv.sockets[0].getsockname()[1]
+
+        def client():
+            return connect(
+                f"wss://127.0.0.1:{port}{PATH}",
+                ssl=tls,
+                server_hostname=dns_name(config["server_id"]),
+                subprotocols=[SUBPROTOCOL],
+                proxy=None,
+            )
+
+        pin = config["allowed_clients"].pop(peer)
+        try:
+            async with client():
+                raise AssertionError("Fehlender Pin akzeptiert")
+        except InvalidStatus as exc:
+            assert exc.response.status_code == 403
+        config["allowed_clients"][peer] = pin
+        sessions = set()
+        for expected in ("IPC_LOST", "MONITORING"):
+            async with client() as ws:
+                now = monotonic()
+                records = {k: {"progress_at": now} for k in ("camera", "capture")}
+                publisher.publish(expected, records, now)
+                boot = str(uuid4())
+                hello = envelope(
+                    "hello_request", peer, boot, None, target_id=config["server_id"], nonce="a" * 64
+                )
+                await ws.send(json.dumps(hello))
+                reply = json.loads(await ws.recv())
+                assert reply["simulated"] is False and reply["nonce"] == "a" * 64
+                sid = reply["session_id"]
+                sessions.add(sid)
+                pulse = json.loads(await ws.recv())
+                assert pulse["health"]["camera"] == (expected == "MONITORING")
+                assert json.loads(await ws.recv())["supervision"] == expected
+                rid = str(uuid4())
+                request = envelope("get_status", peer, boot, sid, request_id=rid)
+                await ws.send(json.dumps(request))
+                assert json.loads(await ws.recv())["request_id"] == rid
+                request["session_id"] = str(uuid4())
+                await ws.send(json.dumps(request))
+                await ws.wait_closed()
+                assert ws.close_code == 1002
+            await asyncio.sleep(0.05)
+        assert len(sessions) == 2
+
+
+def test_native_build_only_at_install():
+    scripts = ROOT / "scripts"
+    install = (scripts / "install.sh").read_text()
+    runtime = (scripts / "test_android_runtime.sh").read_text()
+    for name in ("build_native.sh", "build_d10c_push.sh"):
+        assert name in install and name not in runtime
+        for unit in (ROOT / "systemd").glob("babycam*.service"):
+            assert name not in unit.read_text()
