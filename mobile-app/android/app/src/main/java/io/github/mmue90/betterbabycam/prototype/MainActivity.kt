@@ -157,7 +157,7 @@ class MainActivity : Activity() {
         root.addView(header)
         content = header
         label("Better Baby Cam · LABOR",22f)
-        label("Nur Simulation – nicht zur Überwachung eines Kindes",13f).setTextColor(0xFFEAB308.toInt())
+        label("Laborbetrieb – nicht zur Überwachung eines Kindes",13f).setTextColor(0xFFEAB308.toInt())
         summary = label("",16f).apply {
             maxLines = 4
             setOnClickListener { showAlarmOverview() }
@@ -623,7 +623,7 @@ class MainActivity : Activity() {
                     orientation = LinearLayout.VERTICAL; setPadding(dp(20),dp(8),dp(20),dp(8))
                 }
                 panel.addView(TextView(this).apply {
-                    text = "Verbinde das Smartphone mit dem vorgesehenen WLAN. Nur numerische lokale IPv4-Adressen. Adressen werden beim Starten oder Speichern lokal gemerkt. Leere Felder werden nicht überwacht und beim Speichern entfernt; Ports stammen aus peers.json."
+                    text = "Verbinde das Smartphone mit dem vorgesehenen WLAN. Für I4.2 die Pi-Adresse manuell eintragen. Nur numerische lokale IPv4-Adressen. Adressen werden beim Starten oder Speichern lokal gemerkt. Leere Felder werden nicht überwacht und beim Speichern entfernt; Ports stammen aus peers.json."
                 })
                 val scanStatus = TextView(this).apply { text = "mDNS: noch nicht gesucht. Fundstellen sind keine Authentifizierung."; panel.addView(this) }
                 val entries = manifest.peers.mapIndexed { index, peer ->
