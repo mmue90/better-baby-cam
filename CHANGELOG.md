@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## Android 0.1.0-alpha.30 (18.12.2026)
+
+- Versionscode von 29 auf 30 erhöht. Damit erhält die erweiterte A/V-Diagnose aus PR #90 eine eigene App-Version für das nächste Obtainium-Update.
+
 ## AV1.5–AV1.9 (18.12.2026)
 
 - D10c-Labor um RTCP-Listen, ausgehende RTP-Zuordnung, Android-Audiokorrekturen und optionale Playout-Statistik erweitert. [60-s-Vergleich](docs/AV1.md) auf Hardware offen.
