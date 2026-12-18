@@ -96,7 +96,14 @@ async def session(ws, server_id, read):
             if progress.heartbeat(msg["sequence"], msg["uptime_ms"], now):
                 await send("heartbeat_ack", sequence=msg["sequence"])
         elif kind == "heartbeat_ack":
-            progress.ack(msg["sequence"], now)
+            if progress.ack(msg["sequence"], now) and Path("/run/babycam-i43").is_dir():
+                logging.info(
+                    "i43_ack seq=%d hb=%d age_ms=%d state=%s",
+                    msg["sequence"],
+                    progress.peer_sequence,
+                    int((now - progress.last_hb) * 1000),
+                    data["supervision"],
+                )
         elif kind == "get_status":
             await send("status", request_id=msg["request_id"], **read())
 
