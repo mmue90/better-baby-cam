@@ -26,7 +26,7 @@ internal sealed interface LabBody {
     data class Heartbeat(val sequence: Long, val uptimeMs: Long, val state: String, val health: Health?) : LabBody
     data class Ack(val sequence: Long) : LabBody
     data class GetStatus(val requestId: String) : LabBody
-    data class Status(val requestId: String?, val health: Health, val battery: Battery, val event: LabEvent) : LabBody
+    data class Status(val requestId: String?, val health: Health, val battery: Battery, val event: LabEvent, val supervision: String? = null) : LabBody
     data class Error(val code: String, val requestId: String?) : LabBody
 }
 internal data class LabMessage(val envelope: Envelope, val body: LabBody)
