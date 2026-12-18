@@ -198,6 +198,16 @@ async def run_core(config, stop, progress):
     state = ComponentState(config.hold_seconds)
     delay = POLL_INTERVAL
     events = None
+    loop = asyncio.get_running_loop()
+    loss_timer = None
+
+    def refresh_loss():
+        # Nur den bekannten Ausfall erneuern, auch während eines Verbindungsversuchs.
+        # Bei blockierter Ereignisschleife verfällt der Status weiterhin nach 1 s.
+        nonlocal loss_timer
+        publisher.publish("IPC_LOST", None, monotonic())
+        loss_timer = loop.call_later(0.4, refresh_loss)
+
     try:
         while not stop.is_set():
             try:
@@ -216,6 +226,9 @@ async def run_core(config, stop, progress):
                     LOG.info("local_state=%s motion=%s vox=%s", *observed)
                     events = observed
                 connected = True
+                if loss_timer is not None:
+                    loss_timer.cancel()
+                    loss_timer = None
                 delay = POLL_INTERVAL
             except (OSError, EOFError, ValueError, RecursionError):
                 state = ComponentState(config.hold_seconds)
@@ -223,12 +236,17 @@ async def run_core(config, stop, progress):
                 events = None
                 demand.update(None, monotonic(), monitoring=False)
                 progress.reset("IPC getrennt oder ungültig")
+                if loss_timer is None:
+                    refresh_loss()
                 await client.close()
                 delay = min(2.0, delay * 2)
             health.complete(progress, connected, monotonic())
-            publisher.publish(health.state, records if connected else None, monotonic())
+            if connected:
+                publisher.publish(health.state, records, monotonic())
             await asyncio.sleep(delay)
     finally:
+        if loss_timer is not None:
+            loss_timer.cancel()
         await client.close()
 
 

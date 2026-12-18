@@ -25,6 +25,10 @@ def test_progress():
     assert check("D", 0, 11, [(1, "open"), *pulses()])
     assert check("E", 0, 11, pulses("IPC_LOST"))
     assert not check("E", 0, 11, pulses())
+    for phase, state in (("E", "IPC_LOST"), ("F", "MONITORING")):
+        mixed = pulses(state)
+        mixed[1] = pulses("CORE_UNAVAILABLE")[1]
+        assert not check(phase, 0, 11, mixed)
     assert check("F", 0, 11, pulses())
     assert not check("G1", 0, 11, pulses())
     assert check("G2", 0, 11, [(0, "ready"), (1, "open"), *pulses()])
@@ -32,8 +36,13 @@ def test_progress():
     assert check("H2", 0, 11, pulses())
 
 
-@pytest.mark.parametrize("abort", [None, "E", "G1", "H1"])
-def test_sequence(monkeypatch, tmp_path, abort):
+@pytest.mark.parametrize(
+    "short,abort",
+    [(False, case) for case in (None, "E", "G1", "H1")]
+    + [(True, case) for case in (None, "E", "H1")],
+)
+def test_sequence(monkeypatch, tmp_path, abort, short):
+    phases = []
     env = testbed.run.__globals__
     marker = tmp_path / "trace"
     now = [0]
@@ -47,6 +56,8 @@ def test_sequence(monkeypatch, tmp_path, abort):
             state[unit]["InvocationID"] += "-new"
 
     def sample(previous, phase, history, names):
+        if phase not in phases:
+            phases.append(phase)
         if phase == abort:
             raise KeyboardInterrupt
         return state
@@ -70,13 +81,14 @@ def test_sequence(monkeypatch, tmp_path, abort):
     monkeypatch.setitem(env, "signal", signals)
     if abort:
         with pytest.raises(KeyboardInterrupt):
-            testbed.run()
+            testbed.run(short=short)
     else:
-        assert testbed.run() == 0
-        assert calls == [
-            (action, name)
-            for name in (testbed.diag.MEDIA, testbed.CONTROL, testbed.diag.CORE)
-            for action in ("stop", "start")
-        ]
+        assert testbed.run(short=short) == 0
+        targets = [testbed.diag.MEDIA, testbed.diag.CORE]
+        if short:
+            assert phases == ["Start", "E", "F", "H1", "H2"]
+        else:
+            targets.insert(1, testbed.CONTROL)
+        assert calls == [(action, name) for name in targets for action in ("stop", "start")]
     assert not marker.exists()
     assert all(row["ActiveState"] == "active" for row in state.values())

@@ -10,6 +10,7 @@ import pytest
 from babycam import local_service as service
 from babycam.common.config import MediaConfig
 from babycam.common.protocol_v5 import ANALYSES, ENCODERS, NAMES
+from babycam.core import control_status
 
 
 def snapshot(now, count=1, generation=1):
@@ -76,8 +77,37 @@ def test_notify(tmp_path, monkeypatch):
         assert receiver.recv(128) == b"WATCHDOG=1"
 
 
+def test_long_media_loss_and_core_stop(tmp_path, monkeypatch):
+    tmp_path.chmod(0o700)
+    path = tmp_path / "state.json"
+    monkeypatch.setattr(service, "DEFAULT_SOCKET", tmp_path / "missing.sock")
+    monkeypatch.setattr(service, "Publisher", lambda: control_status.Publisher(path))
+    monkeypatch.delenv("NOTIFY_SOCKET", raising=False)
+
+    async def exercise():
+        task = asyncio.create_task(service.run_core(MediaConfig(), Event(), service.Progress()))
+        try:
+            # Bis weit in die zweisekündigen Wiederholungsintervalle hinein prüfen.
+            for _ in range(56):
+                await asyncio.sleep(0.1)
+                assert not task.done()
+                data = control_status.snapshot(path)
+                assert data["supervision"] == "IPC_LOST"
+                assert not data["health"]["camera"]
+        finally:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        await asyncio.sleep(1.1)
+        assert control_status.snapshot(path)["supervision"] == "CORE_UNAVAILABLE"
+
+    asyncio.run(exercise())
+
+
 def test_core_reconnect(tmp_path, monkeypatch):
     path = tmp_path / "media.sock"
+    status_path = tmp_path / "state.json"
+    monkeypatch.setattr(service, "Publisher", lambda: control_status.Publisher(status_path))
     tmp_path.chmod(0o700)
     monkeypatch.setattr(service, "DEFAULT_SOCKET", path)
     monkeypatch.delenv("NOTIFY_SOCKET", raising=False)
@@ -102,6 +132,11 @@ def test_core_reconnect(tmp_path, monkeypatch):
                 try:
                     await wait_for(lambda: progress.previous is not None)
                     assert bridge.desired()[1:3] == (None, None)
+                    await asyncio.sleep(0.5)
+                    assert control_status.snapshot(status_path)["supervision"] in (
+                        "VERIFYING",
+                        "MEDIA_UNHEALTHY",
+                    )
                 finally:
                     server.close()
                 assert not path.exists()

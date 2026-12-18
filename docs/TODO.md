@@ -1,6 +1,6 @@
 # Offene Aufgaben
 
-[I4.3](I4.md) am Pi mit Android 0.2.0 durchführen. I4.2.1 mit erfolgreichem Dienststart und Statusanzeige bestätigt. I4.1.1 wiederholt. I2.3.1 und I2.4 lokal bestanden. Kalibrierung später über die App gemäß R22/R23. Offen bleiben Alarmvalidierung, Ereignisübertragung, Medienfreigabe, geplanter Stopp und Hardware-Watchdog.
+[I4.3.1](I4.md) mit --short am Pi nachprüfen. I4.3 mit funktionierender Alarmierung und Wiederherstellung, falscher Core-Meldung während Media-Ausfall. I4.2.1 auf Pi und Android 0.2.0 bestätigt. I4.1.1 wiederholt. I2.3.1 und I2.4 lokal bestanden. Kalibrierung später über die App gemäß R22/R23. Offen bleiben Alarmvalidierung im Dauerlauf, Ereignisübertragung, Medienfreigabe, geplanter Stopp und Hardware-Watchdog.
 
   -----------------------------------------------------------------------------------------------------------------------------------
   ID                Priorität         Aufgabe                                                                       Status
