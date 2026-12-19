@@ -22,7 +22,7 @@ check_control() {
     # Dieselben Credentials, Gruppen und Sandbox-Einstellungen wie beim Dauerbetrieb.
     while IFS= read -r line; do
         case "$line" in
-            DynamicUser=*|User=*|SupplementaryGroups=*|LoadCredential=*|NoNewPrivileges=*|Protect*=*|Private*=*|InaccessiblePaths=*|RestrictAddressFamilies=*|CapabilityBoundingSet=*|UMask=*|LimitCORE=*|MemoryMax=*|TasksMax=*)
+            DynamicUser=*|User=*|Group=*|SupplementaryGroups=*|LoadCredential=*|NoNewPrivileges=*|Protect*=*|Private*=*|InaccessiblePaths=*|RestrictAddressFamilies=*|CapabilityBoundingSet=*|UMask=*|LimitCORE=*|MemoryMax=*|TasksMax=*)
                 properties+=("--property=${line//%i/$account}")
                 ;;
         esac
@@ -81,7 +81,7 @@ case "${1:-}" in
         done
         systemctl daemon-reload
         check_control
-        echo "I4.2.1 installiert. Start separat ausführen. Bestehender Autostart bleibt erhalten."
+        echo "I4.5.1 installiert. Start separat ausführen. Bestehender Autostart bleibt erhalten."
         ;;
     start|stop|restart)
         systemctl "$1" "${units[@]}"

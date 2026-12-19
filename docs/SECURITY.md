@@ -170,3 +170,14 @@ bleiben die Prüfungen im Supervisor, bei der kodierten Ausgabe und am
 RTP-Pad wirksam. Die Quelle überschreibt die Mono-Ansicht beim nächsten
 Lesen. Nur die synchrone Gesundheitsprüfung darf die Ansicht verwenden.
 Auf dem Pi sind Aufnahmefehler, Generationstausch und STOP unter Last zu testen.
+
+### I4.5.1 – Grenzen der Sitzungsprüfung
+
+Die Laborsitzung darf ausschließlich Status lesen. Control erhält ein eigenes
+flüchtiges Schreibverzeichnis, keinen Schreibzugriff auf den Core-Status.
+Die lokale Kandidatenprüfung vertraut dem Control-Prozess und ist kein
+Berechtigungsnachweis gegenüber Media. Keine Peer- oder Sitzungskennungen
+im Journal. Eine kompromittierte Control-Instanz könnte Kandidaten vortäuschen.
+Deshalb darf der Nachweis allein weder Encoder noch Transport freigeben.
+Vor Medienausleitung müssen Empfängerrecht, Widerruf, frische Sitzung und
+Medienhandshake unabhängig geprüft werden. Keine neue Kryptografie.
