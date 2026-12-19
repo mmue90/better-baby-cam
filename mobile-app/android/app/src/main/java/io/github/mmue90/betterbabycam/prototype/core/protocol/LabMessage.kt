@@ -19,7 +19,15 @@ internal data class Battery(
     val percent: Long?, val measurementValid: Boolean,
     val externalPower: Boolean?, val charging: Boolean?,
 )
-internal data class LabEvent(val motion: Boolean, val sound: Boolean)
+internal data class LabEvent(val motion: Boolean, val sound: Boolean) {
+    fun windowLabel(confirmed: Boolean): String = when {
+        !confirmed -> "nicht bestätigt"
+        motion && sound -> "Bewegung und Geräusch"
+        motion -> "Bewegung"
+        sound -> "Geräusch"
+        else -> "kein Ereignis"
+    }
+}
 internal sealed interface LabBody {
     data class HelloRequest(val targetId: String, val nonce: String) : LabBody
     data class HelloResponse(val targetId: String, val nonce: String) : LabBody

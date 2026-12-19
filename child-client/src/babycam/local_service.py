@@ -242,7 +242,7 @@ async def run_core(config, stop, progress):
                 delay = min(2.0, delay * 2)
             health.complete(progress, connected, monotonic())
             if connected:
-                publisher.publish(health.state, records, monotonic())
+                publisher.publish(health.state, records, monotonic(), demand.sources)
             await asyncio.sleep(delay)
     finally:
         if loss_timer is not None:

@@ -24,6 +24,11 @@ class MessageCodecTest {
         val real = simulated.replace("\"simulated\":true","\"simulated\":false,\"supervision\":\"MONITORING\"")
         fun child(raw: String) = MessageCodec.decode(raw.toByteArray(),LabRole.SIMULATOR,true)
         reject(real)
+        val both = child(real.replace("\"motion\":false","\"motion\":true")
+            .replace("\"sound\":false","\"sound\":true")).body as LabBody.Status
+        assertEquals("Bewegung und Geräusch", both.event.windowLabel(true))
+        assertEquals("nicht bestätigt", both.event.windowLabel(false))
+        assertEquals("kein Ereignis", LabEvent(false,false).windowLabel(true))
         assertEquals("MONITORING",(child(real).body as LabBody.Status).supervision)
         for (invalid in listOf(simulated,real.replace("MONITORING","IPC_LOST"))) {
             try { child(invalid); fail("Fremder oder inkonsistenter Status") }
