@@ -35,6 +35,33 @@ def test_snapshot(tmp_path):
     assert snapshot(path)["supervision"] == "CORE_UNAVAILABLE"
 
 
+def test_event_window(tmp_path):
+    from babycam.core.local_events import LocalEvents
+
+    path = tmp_path / "state"
+    writer = Publisher(path)
+    now = monotonic()
+    events = LocalEvents(30, now - 60)
+    records = {k: {"progress_at": now} for k in ("camera", "capture")}
+    records["motion"] = {"active": False, "last_event_at": now - 1}
+    records["vox"] = {"active": False, "last_event_at": None}
+    events.update(records, now, monitoring=True)
+    assert events.current.state == "HOLD"
+    writer.publish("MONITORING", records, now, events.sources)
+    assert snapshot(path)["event"] == {"motion": True, "sound": False}
+    records["vox"].update(active=True, last_event_at=now)
+    events.update(records, now, monitoring=True)
+    writer.publish("MONITORING", records, now, events.sources)
+    assert all(snapshot(path)["event"].values())
+    records["vox"]["active"] = False
+    events.update(records, now + 31, monitoring=True)
+    assert not events.sources
+    writer.publish("MONITORING", records, now, events.sources)
+    assert not any(snapshot(path)["event"].values())
+    writer.publish("IPC_LOST", None, now, {"motion"})
+    assert not any(snapshot(path)["event"].values())
+
+
 def test_control(tmp_path):
     before = sys.path.copy()
     try:
@@ -118,7 +145,7 @@ async def exercise(tmp_path):
             async with client() as ws:
                 now = monotonic()
                 records = {k: {"progress_at": now} for k in ("camera", "capture")}
-                publisher.publish(expected, records, now)
+                publisher.publish(expected, records, now, {"motion"})
                 boot = str(uuid4())
                 hello = envelope(
                     "hello_request", peer, boot, None, target_id=config["server_id"], nonce="a" * 64
@@ -130,7 +157,13 @@ async def exercise(tmp_path):
                 sessions.add(sid)
                 pulse = json.loads(await ws.recv())
                 assert pulse["health"]["camera"] == (expected == "MONITORING")
-                assert json.loads(await ws.recv())["supervision"] == expected
+                initial = json.loads(await ws.recv())
+                assert initial["supervision"] == expected
+                assert initial["event"]["motion"] == (expected == "MONITORING")
+                if expected == "MONITORING":
+                    publisher.publish(expected, records, monotonic(), {"motion", "vox"})
+                    changed = json.loads(await asyncio.wait_for(ws.recv(), 1.5))
+                    assert changed["event"] == {"motion": True, "sound": True}
                 rid = str(uuid4())
                 request = envelope("get_status", peer, boot, sid, request_id=rid)
                 await ws.send(json.dumps(request))

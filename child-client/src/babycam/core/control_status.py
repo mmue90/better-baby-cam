@@ -19,13 +19,15 @@ class Publisher:
         self.next_write = 0.0
         self.failed = False
 
-    def publish(self, state, records, now):
-        if self.last == state and now < self.next_write:
+    def publish(self, state, records, now, sources=()):
+        key_state = (state, frozenset(sources) if state == "MONITORING" else frozenset())
+        if self.last == key_state and now < self.next_write:
             return
-        self.last = state
+        self.last = key_state
         self.next_write = now + 0.25
         data = {"state": state, "at": now}
         if state == "MONITORING":
+            data["sources"] = sorted(key_state[1])
             for key in ("camera", "capture"):
                 data[key] = records[key]["progress_at"]
         tmp = self.path.with_suffix(".tmp")
@@ -43,12 +45,16 @@ class Publisher:
 def snapshot(path=STATE):
     state = "CORE_UNAVAILABLE"
     frame = audio = None
+    sources = []
     try:
         data = json.loads(path.read_text(encoding="ascii"))
         now = monotonic()
         if data["state"] in STATES and 0 <= now - data["at"] <= 1:
             state = data["state"]
             if state == "MONITORING":
+                sources = data["sources"]
+                if not isinstance(sources, list) or not set(sources) <= {"motion", "vox"}:
+                    raise ValueError("Ungültige Ereignisquellen")
                 video_age = now - data["camera"]
                 audio_age = now - data["capture"]
                 if 0 <= video_age <= GAPS["camera"] and 0 <= audio_age <= GAPS["capture"]:
@@ -72,5 +78,5 @@ def snapshot(path=STATE):
         simulated=False,
         health=health,
         battery=dict(percent=None, measurement_valid=False, external_power=None, charging=None),
-        event=dict(motion=False, sound=False),
+        event=dict(motion=ok and "motion" in sources, sound=ok and "vox" in sources),
     )

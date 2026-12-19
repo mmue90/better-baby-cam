@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## I4.4 – Ereignisfenster, Android 0.2.1 (Versionscode 33), 19.12.2026
+
+- I4.3.1 im Kurztest bestanden. Core übergibt die Quellen an Control. Android zeigt das aktuelle Fenster inklusive Nachlauf. Keine Medienfreigabe. [Teststand und Abnahme](docs/I4.md).
+
 ## I4.3.1 – Status bei IPC-Ausfall (18.12.2026)
 
 - Core erneuert IPC_LOST unabhängig vom Wiederholungsintervall. Statusgültigkeit bleibt eine Sekunde. Strengere Auswertung, Regressionstests und [Kurztest für E/F und H](docs/I4.md). Android und Netzwerkprotokoll unverändert. Hardware-Nachtest offen.

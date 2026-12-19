@@ -79,9 +79,10 @@ async def session(ws, server_id, read):
             pulse = now + 2
         if now >= refresh:
             data = read()
-            if previous != data["supervision"] or now >= periodic:
+            current = (data["supervision"], data["event"]["motion"], data["event"]["sound"])
+            if previous != current or now >= periodic:
                 await send("status", request_id=None, **data)
-                previous = data["supervision"]
+                previous = current
                 periodic = now + 2
             refresh = now + 0.5
         try:

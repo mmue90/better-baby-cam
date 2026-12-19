@@ -905,7 +905,10 @@ class MainActivity : Activity() {
                         (battery.warning?.let { "\nAKKUWARNUNG: $it" } ?: "")
                 val eventText = if (state.childMode) camera.status?.let {
                     "\nCore: ${it.supervision} · Bildalter: ${it.health.lastFrameAgeMs ?: "–"} ms" +
-                        " · Tonalter: ${it.health.lastAudioAgeMs ?: "–"} ms"
+                        " · Tonalter: ${it.health.lastAudioAgeMs ?: "–"} ms" +
+                        "\nEreignis inkl. Nachlauf: " + it.event.windowLabel(
+                            it.supervision == "MONITORING" && hb.state == LabState.SIMULATED_OK
+                        )
                 } ?: "\nKein bestätigter Core-Status" else camera.status?.event?.let { "\nBewegung: ${if(it.motion) "ja" else "nein"} · Geräusch: ${if(it.sound) "ja" else "nein"}" } ?: ""
                 val tone = statusTone(camera)
                 cameraDetails[index] = "${tone.symbol} ${tone.label}\n$name\n$source · ${hb.reason}\n" +
