@@ -5,6 +5,7 @@ import logging
 import os
 from pathlib import Path
 from time import monotonic
+from uuid import uuid4
 
 from babycam.common.protocol_v5 import GAPS
 
@@ -16,6 +17,7 @@ class Publisher:
     def __init__(self, path=STATE):
         self.path = path
         self.last = None
+        self.event_id = None
         self.next_write = 0.0
         self.failed = False
 
@@ -23,10 +25,14 @@ class Publisher:
         key_state = (state, frozenset(sources) if state == "MONITORING" else frozenset())
         if self.last == key_state and now < self.next_write:
             return
+        # Neue Kennung auch bei Quellenwechsel und nach einem Core-Neustart.
+        if self.last != key_state:
+            self.event_id = str(uuid4()) if key_state[1] else None
         self.last = key_state
         self.next_write = now + 0.25
         data = {"state": state, "at": now}
         if state == "MONITORING":
+            data["event_id"] = self.event_id
             data["sources"] = sorted(key_state[1])
             for key in ("camera", "capture"):
                 data[key] = records[key]["progress_at"]
@@ -42,7 +48,7 @@ class Publisher:
             self.failed = True
 
 
-def snapshot(path=STATE):
+def snapshot(path=STATE, *, local=False):
     state = "CORE_UNAVAILABLE"
     frame = audio = None
     sources = []
@@ -73,10 +79,13 @@ def snapshot(path=STATE):
         last_frame_age_ms=frame,
         last_audio_age_ms=audio,
     )
-    return dict(
+    result = dict(
         supervision=state,
         simulated=False,
         health=health,
         battery=dict(percent=None, measurement_valid=False, external_power=None, charging=None),
         event=dict(motion=ok and "motion" in sources, sound=ok and "vox" in sources),
     )
+    if local:
+        result["_event_id"] = data.get("event_id") if ok and sources else None
+    return result

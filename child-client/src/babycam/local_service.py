@@ -15,6 +15,7 @@ from babycam.common.protocol_v5 import ENCODERS, current, fresh
 from babycam.core.control_status import Publisher
 from babycam.core.ipc_v5 import ComponentClient, ComponentState
 from babycam.core.local_events import LocalEvents
+from babycam.core.session_lease import SessionProbe
 from babycam.media.component_runtime import ComponentRuntime
 from babycam.media.event_trace import EventTrace
 from babycam.media.ipc_server import IpcServer
@@ -193,6 +194,7 @@ async def run_core(config, stop, progress):
     trace = EventTrace("core")
     health = CoreHealth(progress.started)
     publisher = Publisher()
+    probe = SessionProbe()
     demand = LocalEvents(config.hold_seconds, progress.started)
     client = ComponentClient(DEFAULT_SOCKET)
     state = ComponentState(config.hold_seconds)
@@ -206,6 +208,7 @@ async def run_core(config, stop, progress):
         # Bei blockierter Ereignisschleife verfällt der Status weiterhin nach 1 s.
         nonlocal loss_timer
         publisher.publish("IPC_LOST", None, monotonic())
+        probe.update(None, monotonic())
         loss_timer = loop.call_later(0.4, refresh_loss)
 
     try:
@@ -243,6 +246,7 @@ async def run_core(config, stop, progress):
             health.complete(progress, connected, monotonic())
             if connected:
                 publisher.publish(health.state, records, monotonic(), demand.sources)
+                probe.update(publisher.event_id, monotonic())
             await asyncio.sleep(delay)
     finally:
         if loss_timer is not None:

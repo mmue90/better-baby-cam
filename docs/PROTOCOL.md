@@ -68,3 +68,22 @@ Keine Änderung an IPC-v5-Wire-Schema oder D10c-Labor-ALPN babycam-real-media-la
 Nur explizit im Kinderclient-Modus. TLS 1.3 mit gegenseitiger Zertifikatsprüfung und SPKI-Freigabe, /lab/v1 und babycam.lab.v1 wie im [Android-Labor](ANDROID_NETWORK.md). In hello_response und status ist simulated zwingend false. Der Simulator verlangt weiter true. Status enthält zusätzlich supervision mit MONITORING, VERIFYING, MEDIA_UNHEALTHY, IPC_LOST oder CORE_UNAVAILABLE. Nur MONITORING darf gesunde Werte tragen. Die vier Health-Flags bestätigen den gemeinsamen Fortschritt, bei Ausfall sind alle unbestätigt und beide Alterswerte null. Keine individuelle Fehlerlokalisierung. Batterie unbekannt, ab I4.4 enthält event.motion die Bewegung und event.sound die VOX-Erkennung des laufenden Fensters einschließlich Nachlauf. Quellen bleiben bis zum Fensterende gesetzt. Nur bei MONITORING auswerten. Sonst sind beide false und die Erkennung unbestätigt. Änderungen werden beim nächsten Control-Abruf (500 ms) gemeldet. Keine Ereigniswarteschlange. Alte Server senden immer false, deshalb erst den Pi aktualisieren.
 
 Frische Sitzungs-UUID je Verbindung, Boot-ID je Control-Prozess. Getrennte Heartbeats alle zwei Sekunden, Abbruch nach sechs Sekunden ohne Fortschritt bei Heartbeat oder Bestätigung. Status als Antwort auf get_status mit request_id und spontan mit null bei Wechsel oder alle zwei Sekunden. Keine Freigabe-, Medien- oder Administrationskommandos. [Test und Laufzeitgrenzen](I4.md).
+
+### I4.5.1 – lokaler Sitzungsnachweis im Labor
+
+Keine Änderung am Netzwerkformat. Bei MONITORING erzeugt Core je nichtleerer
+Quellenkombination eine neue zufällige Kennung, sobald sich Zustand oder
+Quellen ändern. Sie bleibt während HOLD erhalten. Control liest sie nur lokal.
+Nach mTLS, Pinprüfung, Hello, beantwortetem get_status, eigenem bestätigtem
+Heartbeat und empfangenem Peer-Heartbeat erneuert Control beim Statusabruf
+(ca. 500 ms) einen Nachweis für Peer, Sitzung und Ereignis. Vor der ersten
+Erneuerung steht der Versand des zugehörigen Status. Dies bestätigt keinen
+Empfang durch Android. Die Datei /run/babycam-session/candidate.json
+(0640, Verzeichnis 0750) wird atomar ersetzt. Control schreibt, Core liest
+über babycam-status. Die Gegenrichtung bleibt /run/babycam-status.
+
+Gültig bis zum frühesten von Ausgabe plus 1 s, letztem Heartbeat plus
+4 s und letztem ACK plus 4 s, jeweils monotone Zeit. Sitzungsende löscht
+die Datei. Schreibfehler oder Prozessstillstand können den letzten Nachweis
+höchstens bis zum Ablauf bestehen lassen. Core akzeptiert nur die aktuelle
+Ereigniskennung. Keine Steuerung von IPC-v5 oder RTP durch diese Datei.

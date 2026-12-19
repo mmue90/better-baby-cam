@@ -15,6 +15,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus
 
 from babycam.core.control_status import Publisher, snapshot
+from babycam.core.session_lease import SessionLease, candidate
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -121,7 +122,12 @@ async def exercise(tmp_path):
     state = tmp_path / "state"
     publisher = Publisher(state)
     network = ipaddress.ip_network("127.0.0.0/8")
-    async with listener(config, network, context, lambda: snapshot(state)) as srv:
+    lease = SessionLease(tmp_path / "candidate")
+
+    def read():
+        return snapshot(state, local=True)
+
+    async with listener(config, network, context, read, lease=lease) as srv:
         port = srv.sockets[0].getsockname()[1]
 
         def client():
@@ -158,6 +164,7 @@ async def exercise(tmp_path):
                 pulse = json.loads(await ws.recv())
                 assert pulse["health"]["camera"] == (expected == "MONITORING")
                 initial = json.loads(await ws.recv())
+                assert "_event_id" not in initial
                 assert initial["supervision"] == expected
                 assert initial["event"]["motion"] == (expected == "MONITORING")
                 if expected == "MONITORING":
@@ -168,10 +175,32 @@ async def exercise(tmp_path):
                 request = envelope("get_status", peer, boot, sid, request_id=rid)
                 await ws.send(json.dumps(request))
                 assert json.loads(await ws.recv())["request_id"] == rid
+                assert not lease.path.exists()
+                ack = envelope("heartbeat_ack", peer, boot, sid, sequence=pulse["sequence"])
+                await ws.send(json.dumps(ack))
+                hb = envelope(
+                    "heartbeat", peer, boot, sid, sequence=1, uptime_ms=100, state="monitoring"
+                )
+                await ws.send(json.dumps(hb))
+                assert json.loads(await ws.recv())["type"] == "heartbeat_ack"
+                if expected == "MONITORING":
+                    for _ in range(25):
+                        now = monotonic()
+                        records = {k: {"progress_at": now} for k in ("camera", "capture")}
+                        publisher.publish(expected, records, now, {"motion", "vox"})
+                        if candidate(publisher.event_id, now, lease.path) == (peer, sid):
+                            break
+                        await asyncio.sleep(0.05)
+                    else:
+                        raise AssertionError("Sitzungsnachweis fehlt")
+                else:
+                    await asyncio.sleep(0.55)
+                    assert not lease.path.exists()
                 request["session_id"] = str(uuid4())
                 await ws.send(json.dumps(request))
                 await ws.wait_closed()
                 assert ws.close_code == 1002
+                assert not lease.path.exists()
             await asyncio.sleep(0.05)
         assert len(sessions) == 2
 
@@ -184,3 +213,41 @@ def test_native_build_only_at_install():
         assert name in install and name not in runtime
         for unit in (ROOT / "systemd").glob("babycam*.service"):
             assert name not in unit.read_text()
+
+
+def test_session_lease(tmp_path):
+    lease = SessionLease(tmp_path / "candidate")
+    peer, sid, event = (str(uuid4()) for _ in range(3))
+    lease.renew(peer, sid, event, 10.0, 10.0, 10.0)
+    assert candidate(event, 10.5, lease.path) == (peer, sid)
+    assert candidate(str(uuid4()), 10.5, lease.path) is None
+    assert candidate(event, 9.9, lease.path) is None
+    assert candidate(event, 11.0, lease.path) is None
+    for hb, ack in [(6.2, 10.0), (10.0, 6.2)]:
+        lease.renew(peer, sid, event, 10.0, hb, ack)
+        assert candidate(event, 10.1, lease.path) == (peer, sid)
+        assert candidate(event, 10.2, lease.path) is None
+        lease.renew(peer, sid, event, 10.3, hb, ack)
+        assert not lease.path.exists()
+    for raw in ("{", "null", "[]", "x" * 1025):
+        lease.path.write_text(raw)
+        assert candidate(event, 10.5, lease.path) is None
+
+
+def test_session_source_change(tmp_path):
+    writer = Publisher(tmp_path / "status")
+    lease = SessionLease(tmp_path / "candidate")
+    now = monotonic()
+    records = {k: {"progress_at": now} for k in ("camera", "capture")}
+    writer.publish("MONITORING", records, now, {"motion"})
+    first = writer.event_id
+    lease.renew(str(uuid4()), str(uuid4()), first, now, now, now)
+    assert candidate(first, now, lease.path)
+    writer.publish("MONITORING", records, now, {"motion", "vox"})
+    assert writer.event_id != first
+    assert candidate(writer.event_id, now, lease.path) is None
+    writer.publish("IPC_LOST", None, now)
+    assert writer.event_id is None
+    writer.publish("MONITORING", records, now, {"motion"})
+    assert first != writer.event_id
+    assert "_event_id" not in snapshot(writer.path)

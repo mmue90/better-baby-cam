@@ -1,5 +1,13 @@
 # Änderungshistorie
 
+## I4.5.1 – Sitzungsprüfung (19.12.2026)
+
+- Lokaler Abgleich von Ereignis und aktiver Sitzung im Dauerbetrieb. Encoder und Transport gesperrt. Android unverändert. [Hardwaretest offen](docs/I4.md).
+
+## I4.4 – Hardwareabnahme (19.12.2026)
+
+- A–G bestanden, F zweimal. [Messwerte und offene Beobachtung](docs/I4.md).
+
 ## I4.4 – Ereignisfenster, Android 0.2.1 (Versionscode 33), 19.12.2026
 
 - I4.3.1 im Kurztest bestanden. Core übergibt die Quellen an Control. Android zeigt das aktuelle Fenster inklusive Nachlauf. Keine Medienfreigabe. [Teststand und Abnahme](docs/I4.md).

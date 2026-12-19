@@ -1,11 +1,13 @@
 [Unit]
-Description=Babycam I4.2 – authentifizierter Status im Labor
+Description=Babycam I4.5.1 – Status und Sitzungsprüfung im Labor
 After=network.target babycam-core.service
 
 [Service]
 DynamicUser=yes
 User=babycam-control
-SupplementaryGroups=babycam-status
+Group=babycam-status
+RuntimeDirectory=babycam-session
+RuntimeDirectoryMode=0750
 LoadCredential=config.json:/home/%i/babycam-a3b/server-1/config.json
 LoadCredential=server.pem:/home/%i/babycam-a3b/server-1/server.pem
 LoadCredential=server.key:/home/%i/babycam-a3b/server-1/server.key

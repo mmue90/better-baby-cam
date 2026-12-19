@@ -28,6 +28,7 @@ from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
 from babycam.core.control_status import snapshot
+from babycam.core.session_lease import SessionLease
 
 BOOT = str(uuid4())
 START = monotonic()
@@ -42,7 +43,11 @@ def wifi_network(address):
     raise ValueError("Keine passende WLAN-Adresse")
 
 
-async def session(ws, server_id, read):
+def local_status():
+    return snapshot(local=True)
+
+
+async def session(ws, server_id, read, lease):
     peer = ws.client_id
     sid = str(uuid4())
     incoming, outgoing = Bucket(), Bucket()
@@ -61,6 +66,7 @@ async def session(ws, server_id, read):
     sequence = 0
     pulse = refresh = periodic = 0.0
     previous = None
+    synced = acknowledged = False
     while True:
         now = monotonic()
         if progress.severity(now) == "alarm":
@@ -79,11 +85,16 @@ async def session(ws, server_id, read):
             pulse = now + 2
         if now >= refresh:
             data = read()
-            current = (data["supervision"], data["event"]["motion"], data["event"]["sound"])
+            event = data.pop("_event_id", None)
+            current = (data["supervision"], event, *data["event"].values())
             if previous != current or now >= periodic:
                 await send("status", request_id=None, **data)
                 previous = current
                 periodic = now + 2
+            if synced and acknowledged and progress.peer_sequence and event:
+                lease.renew(peer, sid, event, now, progress.last_hb, progress.last_ack)
+            else:
+                lease.clear()
             refresh = now + 0.5
         try:
             raw = await asyncio.wait_for(ws.recv(), 0.25)
@@ -97,7 +108,9 @@ async def session(ws, server_id, read):
             if progress.heartbeat(msg["sequence"], msg["uptime_ms"], now):
                 await send("heartbeat_ack", sequence=msg["sequence"])
         elif kind == "heartbeat_ack":
-            if progress.ack(msg["sequence"], now) and Path("/run/babycam-i43").is_dir():
+            accepted = progress.ack(msg["sequence"], now)
+            acknowledged |= accepted
+            if accepted and Path("/run/babycam-i43").is_dir():
                 logging.info(
                     "i43_ack seq=%d hb=%d age_ms=%d state=%s",
                     msg["sequence"],
@@ -106,7 +119,10 @@ async def session(ws, server_id, read):
                     data["supervision"],
                 )
         elif kind == "get_status":
-            await send("status", request_id=msg["request_id"], **read())
+            data = read()
+            data.pop("_event_id", None)
+            await send("status", request_id=msg["request_id"], **data)
+            synced = True
 
 
 def credential_context(config, directory):
@@ -134,7 +150,10 @@ def credential_context(config, directory):
             return tls_context(dict(config, server_key=key))
 
 
-def listener(config, network, context, read=snapshot):
+def listener(config, network, context, read=local_status, *, lease=None):
+    if lease is None:
+        lease = SessionLease()
+    lease.clear()
     active = False
 
     def authenticate(ws, request):
@@ -160,7 +179,10 @@ def listener(config, network, context, read=snapshot):
             return
         active = True
         try:
-            await session(ws, config["server_id"], read)
+            try:
+                await session(ws, config["server_id"], read, lease)
+            finally:
+                lease.clear()
         except ProtocolError as exc:
             await ws.close(exc.code)
         except TimeoutError:
