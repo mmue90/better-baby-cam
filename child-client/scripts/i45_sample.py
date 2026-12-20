@@ -46,8 +46,15 @@ def sample(unit, history, clock=monotonic):
         except OSError:
             pass
     return [
-        round(now, 3), unit, fields["ActiveState"], pid, fields["NRestarts"], load,
-        mem.get("Rss:"), mem.get("Pss:"), mem.get("Swap:"),
+        round(now, 3),
+        unit,
+        fields["ActiveState"],
+        pid,
+        fields["NRestarts"],
+        load,
+        mem.get("Rss:"),
+        mem.get("Pss:"),
+        mem.get("Swap:"),
         read_number("/sys/class/thermal/thermal_zone0/temp"),
     ]
 

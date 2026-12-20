@@ -233,9 +233,7 @@ async def run_core(config, stop, progress):
     publisher = Publisher(window=True) if integrated else Publisher()
     requests = (None, None)
     probe = SessionProbe(network=progress.mode == "webrtc")
-    demand = LocalEvents(
-        config.hold_seconds, progress.started, network=progress.mode == "webrtc"
-    )
+    demand = LocalEvents(config.hold_seconds, progress.started, network=progress.mode == "webrtc")
     client = ComponentClient(DEFAULT_SOCKET)
     state = ComponentState(config.hold_seconds)
     delay = POLL_INTERVAL
