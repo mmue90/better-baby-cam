@@ -6,9 +6,11 @@ Netzwerk-Listener und keine Hardware. Es besitzt genau einen nativen Sender.
 
 import json
 import logging
+import sys
 from time import monotonic, process_time
 
 from babycam.media.av_trace import AvTrace
+from babycam.media.event_diagnostics import error_code
 from babycam.media.native.bindings import NativeGate
 from babycam.media.real_audio_diagnostics import START_TIMEOUT_NS
 from babycam.media.real_ice_diagnostics import RealIceDiagnostics
@@ -85,7 +87,7 @@ class RuntimeAndroidSession:
         self.started_at = monotonic()
         self.timeline = {}
         self.heartbeats = 0
-        self.failure = None
+        self.failure = "OK"
         self.failure_snapshot = None
         self.stage = "not_started"
         self.stopped = False
@@ -240,16 +242,17 @@ class RuntimeAndroidSession:
             self.stage = "live"
             LOG.info("v5_android_ready profile=%d sps=%s", self.lab.seconds, profile)
             self._stream(peer, tokens, ice, auth=auth)
-        except Exception as exc:
-            self.failure = exc
-            raise
         finally:
             # Niemals DONE aus diesem Thread; Hardware ist noch nicht freigegeben.
             if self.gate is not None:
                 self.gate.clear()
             try:
                 if hasattr(getattr(self.output, "bridge", None), "diagnostics"):
-                    self.failure_snapshot = self.output.bridge.diagnostics(self.stop)
+                    try:
+                        self.failure = error_code(sys.exception())
+                        self.failure_snapshot = self.output.bridge.diagnostics(self.stop)
+                    except Exception:
+                        LOG.warning("i45_diag snapshot=incomplete")
                 if self.live_started is not None:
                     wall, cpu = self.live_started
                     elapsed = monotonic() - wall

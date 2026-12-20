@@ -149,7 +149,7 @@ internal object WebRtcReceiverProbe {
                         report.finish(result)
                         if(realMedia) report.runtime.event("lab_session_finished")
                         val timing = if(attemptStart != null && plan != null)
-                            "D10c RUN attempt_start_ms=$attemptStart attempt_end_ms=${plan.elapsedMs()}\n" else ""
+                            "$stage RUN attempt_start_ms=$attemptStart attempt_end_ms=${plan.elapsedMs()}\n" else ""
                         attempts.add(timing + report.text())
                     }
                     val delay = if(reusable && nativeCleanupConfirmed)
@@ -157,13 +157,13 @@ internal object WebRtcReceiverProbe {
                     if(delay == null) break
                     val count = checkNotNull(plan).retryCount()
                     val prior = result
-                    result = "D10c: Verbindung verloren – keine Überwachung. Wiederverbindung $count/3."
+                    result = "$stage: Verbindung verloren – keine Überwachung. Wiederverbindung $count/3."
                     checkNotNull(preview).reconnectWarning(count)
                     val wake = android.os.SystemClock.elapsedRealtime()+delay
                     while(!plan.stopped() && android.os.SystemClock.elapsedRealtime() < wake &&
                         android.os.SystemClock.elapsedRealtime() < plan.deadline()) Thread.sleep(100)
                     if(plan.stopped() || android.os.SystemClock.elapsedRealtime() >= plan.deadline()) {
-                        result = if(plan.stopped()) "D10c abgebrochen: Wiederverbindung beendet." else prior
+                        result = if(plan.stopped()) "$stage abgebrochen: Wiederverbindung beendet." else prior
                         break
                     }
                     preview.prepareReconnect()
@@ -180,7 +180,7 @@ internal object WebRtcReceiverProbe {
                     }
                     if(!next) {
                         preview.release()
-                        result = "D10c abgebrochen: Wiederverbindung beendet."
+                        result = "$stage abgebrochen: Wiederverbindung beendet."
                         break
                     }
                 }
@@ -198,13 +198,13 @@ internal object WebRtcReceiverProbe {
                 result = "Native Bibliothek nicht verfügbar. App neu starten."
             } finally {
                 val count = plan?.retryCount() ?: 0
-                if(count > 0 && result.startsWith("D10c: Restmessung erfolgreich"))
-                    result = "D10c: Test mit Unterbrechung beendet; Wiederverbindung erfolgreich. Kein unterbrechungsfreier Dauertest.\n$result"
+                if(count > 0 && result.startsWith("$stage: Restmessung erfolgreich"))
+                    result = "$stage: Test mit Unterbrechung beendet; Wiederverbindung erfolgreich. Kein unterbrechungsfreier Dauertest.\n$result"
                 lastMediaReport = if(attempts.size <= 1 && count == 0) attempts.firstOrNull() ?: result else buildString {
                     appendLine("$stage Wiederverbindung · Versuche=${attempts.size} · Wiederholungen=$count · uninterrupted=false")
                     appendLine(result)
                     attempts.forEachIndexed { index,text ->
-                        appendLine("\nD10c SESSION attempt=${index+1}")
+                        appendLine("\n$stage SESSION attempt=${index+1}")
                         appendLine(text)
                     }
                 }

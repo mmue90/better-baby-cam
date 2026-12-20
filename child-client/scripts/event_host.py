@@ -130,6 +130,7 @@ class EventHost:
     def handle(self, conn):
         from lab.webrtc_sender import TlsChannel, local_sdp
 
+        from babycam.media.rtp_fragment_trace import FragmentTrace
         from babycam.media.runtime_android import RuntimeAndroidSession
 
         self.phase = "alpn"
@@ -139,9 +140,11 @@ class EventHost:
         if self.stop.is_set():
             return
         self.phase = "grant"
-        attempt = self.bridge.attach(peer, sid)
+        trace = FragmentTrace() if self.trace else None
+        attempt = self.bridge.attach(peer, sid, trace=trace)
         session = None
         try:
+            self.output.fragment_trace = trace
             self.phase = "native_begin"
             self.bridge.begin_native(attempt, self.output.native_audio.lib)
             attempt.trace_av = self.trace
@@ -157,7 +160,7 @@ class EventHost:
                 route_check=self.route,
                 sdp_check=local_sdp,
                 profile_transport=self.trace,
-                trace_fragments=self.trace,
+                fragment_trace=trace,
             )
             self.phase = "webrtc"
             LOG.info("i45_transport=authenticated attempt=%d trace=%s", self.number, self.trace)
@@ -166,6 +169,7 @@ class EventHost:
             self.bridge.detach(attempt)
             with self.output.lock:
                 self.output.native_gate = None
+                self.output.fragment_trace = None
             if session is not None:
                 self.failed = not session.cleanup_safe
                 self.phase = session.stage
@@ -175,7 +179,7 @@ class EventHost:
                     not self.failed,
                     self.number,
                     attempt.reason,
-                    error_code(session.failure),
+                    session.failure,
                     (monotonic() - session.started_at) * 1000,
                 )
                 log_report(self.number, session)

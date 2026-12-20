@@ -61,8 +61,9 @@ class EventBridge(ComponentBridge):
             stop.reason = stop.reason or ("expired" if self._clock() >= stop.until else "ipc")
             stop.set()
             self.attempt = None
+            self.fragment_trace = None
 
-    def attach(self, peer, session):
+    def attach(self, peer, session, *, trace=None):
         with self._lock:
             if (
                 not self.network
@@ -72,6 +73,7 @@ class EventBridge(ComponentBridge):
                 or self.attempt is not None
             ):
                 raise ValueError("Keine aktuelle Ereignissitzung")
+            self.fragment_trace = trace
             self.attempt = MediaStop(self.until)
             return self.attempt
 

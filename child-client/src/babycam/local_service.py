@@ -134,9 +134,10 @@ def run_media(config, stop, progress, prepare, transport=None):
         prepare_gstreamer()
         audio = NativeAudio(load_library("/opt/babycam/lib/libbabycam_gate.so"))
         bridge = EventBridge(network=transport is not None)
-        runtime = ComponentRuntime(
-            config, bridge=bridge, encoded_output=True, **audio.options(DEFAULT_BUFFER_MS)
-        )
+        options = audio.options(DEFAULT_BUFFER_MS)
+        # Bereits vor dem ersten ALSA-Block vorbereitet.
+        options["opus_prepare"] = None
+        runtime = ComponentRuntime(config, bridge=bridge, encoded_output=True, **options)
         runtime.output.native_audio = audio
         LOG.info("i45_native_audio=enabled buffer_ms=%d", DEFAULT_BUFFER_MS)
     else:

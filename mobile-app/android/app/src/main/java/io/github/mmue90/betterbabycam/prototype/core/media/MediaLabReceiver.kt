@@ -35,6 +35,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 // Nur sichtbarer, beaufsichtigter synthetischer Test. Keine Produktfreigabe,
 // kein Medienmitschnitt, keine Kameratracks, keine externe ICE-Infrastruktur.
+private class AnswerTimeout : IllegalStateException()
 internal class MediaCleanupException : IllegalStateException("Native Bereinigung nicht bestätigt")
 
 internal class MediaLabReceiver(
@@ -68,10 +69,11 @@ internal class MediaLabReceiver(
     private val socket = AtomicReference<Socket?>(null)
     private val stopReason = AtomicReference<WebRtcReceiverProbe.StopReason?>(null)
     fun cancel(reason: WebRtcReceiverProbe.StopReason = WebRtcReceiverProbe.StopReason.USER) {
-        if(stopReason.compareAndSet(null,reason)) report.event("cancel_requested=$reason")
+        val first = stopReason.compareAndSet(null,reason)
         cancelled.set(true)
         preview?.closeGate()
         runCatching { socket.get()?.close() }
+        if(first) report.event("cancel_requested=$reason")
     }
 
     @Suppress("DEPRECATION")
@@ -246,11 +248,11 @@ internal class MediaLabReceiver(
                 val deadline = minOf(SystemClock.elapsedRealtime()+ms,answerDeadline)
                 while (!predicate()) {
                     checkRun()
-                    check(SystemClock.elapsedRealtime()<deadline)
+                    if(SystemClock.elapsedRealtime() >= deadline) throw AnswerTimeout()
                     Thread.sleep(50)
                 }
                 checkRun()
-                check(SystemClock.elapsedRealtime()<answerDeadline)
+                if(SystemClock.elapsedRealtime() >= answerDeadline) throw AnswerTimeout()
             }
             phase = "Renderer-Vorbereitung"
             val previewContext = preview?.initialize()
@@ -409,7 +411,7 @@ internal class MediaLabReceiver(
                 if(realMedia && !isConstrainedBaselineLevel4(h264ProfileDiagnostic(published)))
                     throw NativeSdpFailure("REAL_H264_PUBLISHED_ANSWER_NOT_LEVEL4")
                 checkRun()
-                check(SystemClock.elapsedRealtime()<answerDeadline)
+                if(SystemClock.elapsedRealtime() >= answerDeadline) throw AnswerTimeout()
                 return connection to published
             }
             var attempt = 1
@@ -439,7 +441,7 @@ internal class MediaLabReceiver(
             val gatheredCounts = checkNotNull(candidateCounts)
             val publishedCounts = countLocalIceCandidates(published,setOf(local))
             checkRun()
-            check(SystemClock.elapsedRealtime()<answerDeadline)
+            if(SystemClock.elapsedRealtime() >= answerDeadline) throw AnswerTimeout()
             phase = "SDP-Answer senden"
             MediaLabSignaling.write(tls.outputStream,"answer",published)
             answerDeadline = Long.MAX_VALUE
@@ -728,9 +730,13 @@ internal class MediaLabReceiver(
             val reason = mediaIssue?.name ?: issue?.name ?: when {
                 actual is MediaSdpException -> actual.issue.name
                 actual is NativeSdpFailure -> actual.code
+                actual is AnswerTimeout -> "SDP_ANSWER_TIMEOUT"
                 actual is MediaSignalingEof -> "SIGNALING_EOF"
                 actual is java.util.concurrent.TimeoutException -> "OVERALL_TIMEOUT"
                 stopReason.get() != null -> "CANCEL_${stopReason.get()}"
+                actual is java.net.SocketTimeoutException -> "SOCKET_TIMEOUT"
+                actual is javax.net.ssl.SSLHandshakeException -> "TLS_HANDSHAKE"
+                actual is java.io.EOFException -> "SIGNALING_EOF"
                 else -> actual.javaClass.simpleName
             }
             val sinceReady = if(readyAt > 0) SystemClock.elapsedRealtime()-readyAt else -1L
@@ -753,14 +759,7 @@ internal class MediaLabReceiver(
             } else if(cancelled.get() && mediaIssue == null && preview == null) {
                 "$stageLabel abgebrochen (Netzwechsel, Frist oder Stop)."
             } else
-                    "$stageLabel fehlgeschlagen: $phase (" +
-                        (mediaIssue?.name ?: when(e) {
-                            is NativeSdpFailure -> e.code
-                            is MediaSdpException -> e.issue.name
-                            is MediaStatsException -> e.issue.name
-                            else -> e.javaClass.simpleName
-                        }) +
-                        ")." + (if(sdpDiagnostic.isNotEmpty()) "\n$sdpDiagnostic" else "") +
+                    "$stageLabel fehlgeschlagen: $phase ($reason)." + (if(sdpDiagnostic.isNotEmpty()) "\n$sdpDiagnostic" else "") +
                         (if(e is MediaSdpException && phase == "SDP-Answer-Prüfung")
                             " ICE-Callbacks: ${iceCallbacks.get()}; UDP-Lokaltest: " +
                                 (if(udpProbePassed) "OK" else "nicht bestätigt") +

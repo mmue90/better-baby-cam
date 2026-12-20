@@ -37,7 +37,7 @@ Geräte nur relativ zu READY vergleichen. i45_push zählt kumulativ die ersten
 können die Last erhöhen. Keine Dauerprüfung im Trace-Modus.
 Bei Fehlern C4 bis F weiter offen lassen und Abschnitt 7 durchführen.
 
-### Softwarestand vor dem Pi-Test
+### Ursprünglicher Softwarestand vor dem Pi-Test mit 0.2.2
 
 Sechs lokale Prüfungen mit echter IPC-v5-Logik und synthetischen Messwerten,
 ein separater mTLS-Test des Medienprofils mit temporärer PKI sowie fünf
