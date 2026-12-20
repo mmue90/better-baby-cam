@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <stdint.h>
+void bc_av_disable(void);
 void bc_av_enable(void);
 void bc_av_pcm(uint64_t capture, uint64_t received, uint64_t avail);
 void bc_av_rtp(unsigned kind, uint64_t pts, uint32_t ssrc, uint32_t ticks);

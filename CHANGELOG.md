@@ -1,5 +1,12 @@
 # Änderungshistorie
 
+## I4.5 – native Ereignismedien und Fehlerdiagnose (20.12.2026)
+
+- Android 0.2.3 (35) protokolliert Medienstart, fehlende Daten und Abbruchgrund.
+- D10c-Audiopfad und seriell wiederverwendbares natives RTP-Gate im Labor.
+- Fehlercodes, IPC-Fristen, RTP-Marker und optionale Transport-, Push- und A/V-Messung.
+- C2/C3 mit 0.2.2 fehlgeschlagen. [Wiederholung](docs/I45_TESTPLAN.md) offen.
+
 ## I4.5.1 – Hardwaretest (20.12.2026)
 
 - A–F auf Android bestätigt. [Pi-Ergebnisse und offene Beobachtungen](docs/I4.md).

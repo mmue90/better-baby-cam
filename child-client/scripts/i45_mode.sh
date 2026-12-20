@@ -10,7 +10,7 @@ media=/run/systemd/system/babycam-media.service.d/90-i45.conf
 case "$mode" in
     locked|discard) [[ $# == 1 ]] ;;
     webrtc)
-        [[ $# == 4 && $4 == --confirm-real-media ]] || exit 2
+        [[ ($# == 4 || ($# == 5 && $5 == --trace)) && $4 == --confirm-real-media ]] || exit 2
         [[ $2 =~ ^[0-9.]+$ && $3 =~ ^[0-9a-f-]{36}$ ]] || exit 2
         /usr/bin/python3 - "$2" "$3" <<'PY'
 import ipaddress
@@ -27,7 +27,7 @@ if (viewer != sys.argv[2] or config["port"] >= 65535
     raise SystemExit("Keine gültige Medienzuordnung")
 PY
         ;;
-    *) echo "locked | discard | webrtc TELEFON_IP CLIENT_UUID --confirm-real-media" >&2; exit 2 ;;
+    *) echo "locked | discard | webrtc TELEFON_IP CLIENT_UUID --confirm-real-media [--trace]" >&2; exit 2 ;;
 esac
 systemctl stop "$control" babycam-core.service babycam-media.service
 reset_mode() {
@@ -53,6 +53,7 @@ if [[ $mode != locked ]]; then
         cat >>"$media" <<EOF
 RestrictAddressFamilies=
 RestrictAddressFamilies=AF_INET AF_UNIX AF_NETLINK
+Environment=BABYCAM_I45_TRACE=${5:-off}
 Environment=BABYCAM_PHONE=$2
 Environment=BABYCAM_VIEWER=$3
 LoadCredential=config.json:/home/babycam/babycam-a3b/server-1/config.json

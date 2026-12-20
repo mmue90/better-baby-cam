@@ -12,6 +12,11 @@ kann er die Encoder aktivieren. Vor READY bleibt das Live-RTP-Gate zu.
 Ein einziger ComponentRuntime besitzt Kamera und Mikrofon, der bestehende
 Statuskanal bleibt unabhängig vom WebRTC-Thread. Android öffnet die Vorschau
 nur nach Zustimmung im Vordergrund. Der Moduswechsel startet die Dienste neu.
+In discard und webrtc startet die GStreamer-Vorbereitung vor ALSA.
+D10c liefert native Aufnahme, PCM-Übergabe, Opus und im Netzbetrieb
+Audio-appsrc und RTP-Gate. H.264 bleibt hardwarekodiert. Der einmalige
+D10c-Referenzstart mit verschobenem Quellenstart entfällt im Dauerbetrieb.
+Die Analyse läuft durch. Das Signaling bleibt unverändert.
 Keine Änderung an GPIO, Stückliste oder elektrischen Schnittstellen.
 
 Vorschlag für das Labor, keine neue Produktentscheidung. Grenzen sind der

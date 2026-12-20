@@ -42,6 +42,15 @@ def require_grants(bridge, tokens):
 class RuntimeAndroidSession:
     """Nur nach mTLS/ALPN/Pin-Prüfung aufrufen, keine Produkt-Sitzungsverwaltung."""
 
+    @property
+    def stage(self):
+        return self._stage
+
+    @stage.setter
+    def stage(self, value):
+        self._stage = value
+        self.timeline[value] = round((monotonic() - self.started_at) * 1000)
+
     def __init__(
         self,
         output,
@@ -73,6 +82,11 @@ class RuntimeAndroidSession:
         self.gate = None
         self.adapter = None
         self.deadline = 0
+        self.started_at = monotonic()
+        self.timeline = {}
+        self.heartbeats = 0
+        self.failure = None
+        self.failure_snapshot = None
         self.stage = "not_started"
         self.stopped = False
         self.cleanup_safe = False
@@ -226,11 +240,16 @@ class RuntimeAndroidSession:
             self.stage = "live"
             LOG.info("v5_android_ready profile=%d sps=%s", self.lab.seconds, profile)
             self._stream(peer, tokens, ice, auth=auth)
+        except Exception as exc:
+            self.failure = exc
+            raise
         finally:
             # Niemals DONE aus diesem Thread; Hardware ist noch nicht freigegeben.
             if self.gate is not None:
                 self.gate.clear()
             try:
+                if hasattr(getattr(self.output, "bridge", None), "diagnostics"):
+                    self.failure_snapshot = self.output.bridge.diagnostics(self.stop)
                 if self.live_started is not None:
                     wall, cpu = self.live_started
                     elapsed = monotonic() - wall
@@ -346,12 +365,16 @@ class RuntimeAndroidSession:
             if command != "alive":
                 raise LabError("RUNTIME_ANDROID_COMMAND")
             self.adapter.renew()
+            self.heartbeats += 1
             first = False
 
     def report(self):
         return {
             **self.report_data,
             "stage": self.stage,
+            "elapsed_ms": self.timeline,
+            "alive_received": self.heartbeats,
+            "ipc_at_close": self.failure_snapshot,
             "lab_reference_start": self.reference_start,
             "reference_start_complete": self.startup_complete if self.reference_start else None,
             "stop_received": self.stopped,

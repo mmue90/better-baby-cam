@@ -51,7 +51,7 @@ internal class MediaLabReceiver(
         require(!realMedia || preview != null)
         require(realMedia || profile == MediaLabProfile.QUICK)
     }
-    private val stageLabel = if(realMedia) "D10c" else if(preview == null) "A3b" else "A3c"
+    private val stageLabel = if(eventSession != null) "I4.5" else if(realMedia) "D10c" else if(preview == null) "A3b" else "A3c"
     private val cancelled = AtomicBoolean(false)
     private val userCancellation = MediaLabCancellation()
     private val stopDeadline = AtomicLong(Long.MAX_VALUE)
@@ -66,7 +66,9 @@ internal class MediaLabReceiver(
     var retryableFailure = false
         private set
     private val socket = AtomicReference<Socket?>(null)
-    fun cancel() {
+    private val stopReason = AtomicReference<WebRtcReceiverProbe.StopReason?>(null)
+    fun cancel(reason: WebRtcReceiverProbe.StopReason = WebRtcReceiverProbe.StopReason.USER) {
+        if(stopReason.compareAndSet(null,reason)) report.event("cancel_requested=$reason")
         cancelled.set(true)
         preview?.closeGate()
         runCatching { socket.get()?.close() }
@@ -116,7 +118,8 @@ internal class MediaLabReceiver(
             val now = SystemClock.elapsedRealtime()
             if(now >= stopDeadline.get()) throw MediaStopTimeout()
             if(now >= recheckDeadline.get()) throw MediaStatsException(MediaStatsIssue.PAIR_NOT_SUCCEEDED)
-            check(now<minOf(end,reconnect?.deadline() ?: Long.MAX_VALUE)) { "Gesamtfrist" }
+            if(now >= minOf(end,reconnect?.deadline() ?: Long.MAX_VALUE))
+                throw java.util.concurrent.TimeoutException()
             isolationIssue()?.let { throw MediaPreparationException(it) }
         }
         fun checkRun() {
@@ -148,7 +151,7 @@ internal class MediaLabReceiver(
                     })
                     if(failure is MediaPreparationException) guardIssue.compareAndSet(null,failure.issue)
                     if(failure is MediaStatsException) guardMediaIssue.compareAndSet(null,failure.issue)
-                    cancel()
+                    cancel(WebRtcReceiverProbe.StopReason.GUARD)
                     break
                 }
                 try { Thread.sleep(200) } catch (_: InterruptedException) { break }
@@ -169,6 +172,8 @@ internal class MediaLabReceiver(
         var sdpDiagnostic = ""
         var mediaDiagnostic = "Noch kein RTCStats-Report."
         var performanceDiagnostic = ""
+        var readyAt = 0L
+        var aliveCount = 0
         var lastAlive = 0L
         var mediaMissing = ""
         var rateDiagnostic = ""
@@ -579,6 +584,7 @@ internal class MediaLabReceiver(
                 lastAlive = SystemClock.elapsedRealtime()
                 readySent = true
                 report.network.event("ready_sent")
+                readyAt = SystemClock.elapsedRealtime()
                 report.event("READY ${profile.seconds}s; direktes Host-ICE-Paar und DTLS geprüft")
             }
             fun alive() {
@@ -589,6 +595,7 @@ internal class MediaLabReceiver(
                     report.network.event("alive_write_started")
                     MediaLabSignaling.write(tls.outputStream,"alive")
                     report.network.event("alive_write_completed")
+                    aliveCount++
                     lastAlive = now
                 }
             }
@@ -599,6 +606,11 @@ internal class MediaLabReceiver(
                 alive()
                 val missing = initial.missing(decoded.get())
                 mediaMissing = missing.joinToString(", ")
+                if(eventSession != null) report.event(
+                    "startup_ms=${SystemClock.elapsedRealtime()-readyAt} missing=[$mediaMissing] " +
+                    "frames=${initial.frames} sink=${decoded.get()} audio_packets=${initial.audioPackets} " +
+                    "samples=${initial.samples} alive=$aliveCount $mediaDiagnostic"
+                )
                 if(missing.isEmpty()) {
                     resumeCheckedMedia(true)
                     break
@@ -713,9 +725,20 @@ internal class MediaLabReceiver(
                 !userFinishing && !reconnectForbidden(e) && !reconnectForbidden(actual) &&
                 (reconnectPreparation(issue) || reconnectMedia(mediaIssue) ||
                     (issue == null && mediaIssue == null && reconnectIo(actual,tlsSocket != null)))
-            report.event("Abbruchphase: $phase; " + (mediaIssue?.name ?: issue?.name ?: actual.javaClass.simpleName))
-            if(realMedia) report.network.event("terminal " + (mediaIssue?.name ?: issue?.name ?: "OTHER_FAILURE"))
-            if(realMedia) report.ice.terminal(mediaIssue?.name ?: issue?.name ?: "OTHER_FAILURE",
+            val reason = mediaIssue?.name ?: issue?.name ?: when {
+                actual is MediaSdpException -> actual.issue.name
+                actual is NativeSdpFailure -> actual.code
+                actual is MediaSignalingEof -> "SIGNALING_EOF"
+                actual is java.util.concurrent.TimeoutException -> "OVERALL_TIMEOUT"
+                stopReason.get() != null -> "CANCEL_${stopReason.get()}"
+                else -> actual.javaClass.simpleName
+            }
+            val sinceReady = if(readyAt > 0) SystemClock.elapsedRealtime()-readyAt else -1L
+            report.event("Abbruchphase: $phase; $reason cause=${actual.javaClass.simpleName} " +
+                "cancel=${stopReason.get()} ready_ms=$sinceReady alive=$aliveCount " +
+                "sink=${decoded.get()} missing=[$mediaMissing] retry=$retryableFailure")
+            if(realMedia) report.network.event("terminal $reason")
+            if(realMedia) report.ice.terminal(reason,
                 (SystemClock.elapsedRealtime()-lastAlive).takeIf { lastAlive > 0 })
             return if(issue != null) {
                 val label = if(preview == null) "abgebrochen" else "fehlgeschlagen"

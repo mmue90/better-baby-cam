@@ -1,5 +1,6 @@
 """I4.5 – expliziter WLAN-Labortest mit der bereits laufenden Medienquelle."""
 
+import ctypes
 import logging
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ from uuid import UUID
 from control_server import credential_context
 from lab.security import authorize, read_config
 
+from babycam.media.event_diagnostics import error_code, log_report
 from babycam.media.real_lab_profile import RealLabProfile
 
 LOG = logging.getLogger(__name__)
@@ -49,6 +51,9 @@ class EventHost:
         self.stop = Event()
         self.thread = Thread(target=self.serve, name="event-webrtc", daemon=True)
         self.failed = False
+        self.number = 0
+        self.trace = os.environ.get("BABYCAM_I45_TRACE") == "--trace"
+        self.tracer = None
 
     def route(self):
         from lab.real_sender import check_direct_route
@@ -57,6 +62,11 @@ class EventHost:
 
     def start(self, output, bridge):
         self.output, self.bridge = output, bridge
+        if self.trace:
+            self.tracer = ctypes.CDLL("/opt/babycam/lib/push.so")
+            self.tracer.d10c_summary.restype = None
+            if not self.tracer.d10c_start():
+                raise RuntimeError("GStreamer-Tracer nicht verfügbar")
         self.thread.start()
 
     def check(self):
@@ -87,12 +97,21 @@ class EventHost:
                     with raw:
                         if remote[0] != self.client:
                             continue
+                        self.number += 1
+                        self.phase = "tls"
+                        started = monotonic()
                         try:
                             raw.settimeout(4)
                             with self.context.wrap_socket(raw, server_side=True) as conn:
                                 self.handle(conn)
                         except Exception as exc:
-                            LOG.warning("i45_closed reason=%s", type(exc).__name__)
+                            LOG.warning(
+                                "i45_closed attempt=%d phase=%s ms=%d reason=%s",
+                                self.number,
+                                self.phase,
+                                (monotonic() - started) * 1000,
+                                error_code(exc),
+                            )
                         if self.failed:
                             return
         except Exception as exc:
@@ -102,7 +121,9 @@ class EventHost:
     def authenticate(self, conn):
         if conn.selected_alpn_protocol() != ALPN:
             raise ValueError("ALPN")
+        self.phase = "certificate"
         peer, _ = authorize(conn.getpeercert(binary_form=True), self.allowed)
+        self.phase = "session"
         sid = read_session(conn)
         return peer, sid
 
@@ -111,13 +132,20 @@ class EventHost:
 
         from babycam.media.runtime_android import RuntimeAndroidSession
 
+        self.phase = "alpn"
         peer, sid = self.authenticate(conn)
+        self.phase = "route"
         self.route()
         if self.stop.is_set():
             return
+        self.phase = "grant"
         attempt = self.bridge.attach(peer, sid)
         session = None
         try:
+            self.phase = "native_begin"
+            self.bridge.begin_native(attempt, self.output.native_audio.lib)
+            attempt.trace_av = self.trace
+            self.phase = "channel"
             channel = TlsChannel(conn)
             session = RuntimeAndroidSession(
                 self.output,
@@ -128,16 +156,35 @@ class EventHost:
                 client=self.client,
                 route_check=self.route,
                 sdp_check=local_sdp,
+                profile_transport=self.trace,
+                trace_fragments=self.trace,
             )
-            LOG.info("i45_transport=authenticated")
+            self.phase = "webrtc"
+            LOG.info("i45_transport=authenticated attempt=%d trace=%s", self.number, self.trace)
             session.run()
         finally:
             self.bridge.detach(attempt)
+            with self.output.lock:
+                self.output.native_gate = None
             if session is not None:
                 self.failed = not session.cleanup_safe
-                LOG.info("i45_transport=closed stage=%s safe=%s", session.stage, not self.failed)
+                self.phase = session.stage
+                LOG.info(
+                    "i45_transport=closed stage=%s safe=%s attempt=%d stop=%s cause=%s ms=%d",
+                    session.stage,
+                    not self.failed,
+                    self.number,
+                    attempt.reason,
+                    error_code(session.failure),
+                    (monotonic() - session.started_at) * 1000,
+                )
+                log_report(self.number, session)
+                if self.tracer is not None:
+                    self.tracer.d10c_summary()
         if session.stopped and session.cleanup_safe:
+            self.phase = "done"
             channel.send("done")
+            LOG.info("i45_done attempt=%d", self.number)
 
 
 if __name__ == "__main__":

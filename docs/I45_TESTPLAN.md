@@ -1,6 +1,41 @@
 # I4.5 – integrierter Prüfplan für Pi und Android
 
-Stand 19.12.2026 · Labor · I4.5.1 bis I4.5.6 · I4.5.1 separat bestanden, Gesamtprüfung offen
+Stand 20.12.2026 · Labor · I4.5 · Gesamtprüfung offen
+
+### Befund und Wiederholung mit nativem Transport
+
+Mit 0.2.2 waren A, B und C1 auf Android erfolgreich. Bei C2/C3 erschien
+einmal kurz ein Bild. Abbruch nach C3. Zwei PCM-Überläufe und kurze
+READY-Phasen auf dem Pi. Der letzte Android-Bericht enthält 45 Video-RTP-Pakete,
+kein vollständiges Bild, 16 Audiopakete und Lautstärke 0/25. Ursache offen.
+
+1. Abschnitt 1 einschließlich Update der nativen Bibliotheken durchführen.
+   A und B wiederholen, in B auf i45_native_audio=enabled und Überläufe prüfen.
+2. C1 bis C3 zuerst ohne Zusatzmessung. Hörbare Lautstärke mit Abstand einstellen.
+   Erstes Ereignis und mindestens zwei Folgeereignisse ohne Neustart prüfen.
+   Ein Ereignis für C3 mindestens 20 s aufrechterhalten. Bei Bildausfall
+   Android-Medienbericht sofort vor dem nächsten Versuch exportieren.
+3. Bei Fehler mit den Variablen aus Abschnitt 4 einen einzelnen Vergleich starten.
+
+```bash
+cd ~/child-client
+START=$(date --iso-8601=seconds)
+sudo bash scripts/i45_mode.sh webrtc "$PHONE" "$VIEWER" --confirm-real-media --trace
+# C1 und den betroffenen Fall wiederholen, dann den Bericht sichern
+sudo journalctl -b --since "$START" -o short-monotonic --no-pager -u babycam-media -u babycam-core > ~/i45-native.log
+sudo bash scripts/i45_mode.sh locked
+```
+
+Pro Versuch i45_transport, i45_closed und i45_diag nach attempt gruppieren.
+elapsed_ms zeigt die Phasen ab Sitzungsstart. ipc_at_close, stop, cause,
+worker, native_reason und shutdown mit ICE/DTLS und Überläufen abgleichen.
+Video packets und markers zählen die Freigabe vor WebRTC. Mit Android
+startup_ms, fehlenden Medien, Frames, Sink, ICE und cancel_requested vergleichen.
+Marker beweisen weder Zustellung noch Dekodierung. Monotone Uhren beider
+Geräte nur relativ zu READY vergleichen. i45_push zählt kumulativ die ersten
+4096 Messpunkte des Dienstlaufs, overflow zeigt den Rest. Zusatzmessungen
+können die Last erhöhen. Keine Dauerprüfung im Trace-Modus.
+Bei Fehlern C4 bis F weiter offen lassen und Abschnitt 7 durchführen.
 
 ### Softwarestand vor dem Pi-Test
 
@@ -45,15 +80,16 @@ im Checkout zusätzlich:
 ```bash
 git rev-parse HEAD
 grep prototypeVersion mobile-app/android/gradle.properties
-(cd child-client && python -m pytest tests/test_i45.py tests/test_control.py tests/test_ipc_v5.py tests/test_real_rtp_gate.py tests/test_runtime_android.py)
+(cd child-client && python -m pytest tests/test_i45.py tests/test_event_native.py tests/test_control.py tests/test_ipc_v5.py tests/test_real_rtp_gate.py tests/test_runtime_android.py)
 ```
 
-Android 0.2.2 (34) mit derselben Signatur installieren, vorhandene Identität
+Android 0.2.3 (35) mit derselben Signatur installieren, vorhandene Identität
 behalten. Den aktualisierten Ordner child-client auf den Pi übertragen.
 Überwachung in der App beenden. Am Pi als babycam in Terminal 2:
 
 ```bash
 cd ~/child-client
+sudo bash scripts/i45_mode.sh locked
 sudo systemctl stop babycam-control@babycam
 sudo bash scripts/local_services.sh stop
 sudo bash scripts/local_services.sh update

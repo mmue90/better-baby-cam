@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicReference
 // Native Empfängerbasis; nur explizit und bei gestoppter Überwachung.
 // A3a bleibt lokal; A3b nutzt ausschließlich das getrennte synthetische Medienprofil.
 internal object WebRtcReceiverProbe {
+    enum class StopReason { USER, DIALOG, PAGE, BACKGROUND, CONTROL, GUARD }
     private val busy = AtomicBoolean(false)
     private var initialized = false
     @Volatile private var media: MediaLabReceiver? = null
@@ -30,10 +31,10 @@ internal object WebRtcReceiverProbe {
     private val mediaLock = Any()
     private var reconnectRun: LabReconnectRun? = null
     val mediaRunning: Boolean get() = media != null || iceProbe != null
-    fun cancelMedia() {
+    fun cancelMedia(reason: StopReason = StopReason.USER) {
         synchronized(mediaLock) {
             reconnectRun?.stop()
-            media?.cancel()
+            media?.cancel(reason)
             iceProbe?.cancel()
         }
     }
@@ -200,7 +201,7 @@ internal object WebRtcReceiverProbe {
                 if(count > 0 && result.startsWith("D10c: Restmessung erfolgreich"))
                     result = "D10c: Test mit Unterbrechung beendet; Wiederverbindung erfolgreich. Kein unterbrechungsfreier Dauertest.\n$result"
                 lastMediaReport = if(attempts.size <= 1 && count == 0) attempts.firstOrNull() ?: result else buildString {
-                    appendLine("D10c Wiederverbindung · Versuche=${attempts.size} · Wiederholungen=$count · uninterrupted=false")
+                    appendLine("$stage Wiederverbindung · Versuche=${attempts.size} · Wiederholungen=$count · uninterrupted=false")
                     appendLine(result)
                     attempts.forEachIndexed { index,text ->
                         appendLine("\nD10c SESSION attempt=${index+1}")
