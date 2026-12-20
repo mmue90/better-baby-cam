@@ -114,3 +114,24 @@ void d10c_report(void) {
            n,complete,n>LIMIT?n-LIMIT:0,atomic_load(&errors));
     fflush(stdout);
 }
+
+// Kumulativ pro Dienstlauf. Nur abgeschlossene Einträge sind unveränderlich.
+void d10c_summary(void) {
+    unsigned n=atomic_load(&count);
+    for(unsigned s=0;s<sizeof stages/sizeof stages[0];s++) {
+        unsigned complete=0, failed=0;
+        uint64_t peak=0, cpu=0;
+        for(unsigned i=0;i<n && i<LIMIT;i++) {
+            Row *r=&rows[i];
+            if(!atomic_load(&r->done) || r->stage!=(int)s) continue;
+            complete++;
+            if(r->result<0) failed++;
+            if(r->wall>peak) peak=r->wall;
+            cpu+=r->used;
+        }
+        printf("i45_push stage=%s total=%u failed=%u peak_ns=%llu cpu_ns=%llu overflow=%u\n",
+               stages[s],complete,failed,(unsigned long long)peak,(unsigned long long)cpu,
+               n>LIMIT?n-LIMIT:0);
+    }
+    fflush(stdout);
+}

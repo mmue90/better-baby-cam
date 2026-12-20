@@ -2,6 +2,7 @@
 
 import unittest
 from time import monotonic
+from unittest.mock import Mock
 
 from babycam.common.protocol_v5 import ANALYSES, ENCODERS, NAMES
 from babycam.core.ipc_v5 import ComponentState
@@ -44,6 +45,25 @@ class EventTests(unittest.TestCase):
     def request(self, pair=BOTH):
         data = self.bridge.exchange(self.epoch, pair)
         return tuple(bool(data["granted"][k]) for k in ("video", "audio"))
+
+    def test_native_binding_after_prime(self):
+        self.setup_bridge()
+        attempt = self.bridge.attach(*OWNER[:2])
+        lib = Mock()
+        self.bridge.begin_native(attempt, lib)
+        self.assertEqual(self.request(), (True, True))
+        gate = Mock()
+        self.bridge.bind_gate(attempt, gate)
+        calls = gate.grant.call_args_list
+        self.assertEqual({call.args[0] for call in calls}, {"video", "audio"})
+        for call in calls:
+            self.assertEqual(call.args[1:3], (self.epoch, PAIR))
+            self.assertGreater(call.args[3], 0)
+        self.bridge.disconnect()
+        self.assertTrue(attempt.is_set())
+        lib.bc_close.assert_called_once()
+        self.bridge.detach(attempt)
+        self.assertIsNone(self.bridge.native_gate)
 
     def test_discard(self):
         self.setup_bridge(False)

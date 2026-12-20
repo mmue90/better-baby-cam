@@ -19,7 +19,38 @@ int main(int argc,char **argv) {
     int race=CASE(capacity)||CASE(late)||CASE(other)||CASE(changed)||CASE(both);
     int shadow=race||CASE(mismatch)||CASE(order)||CASE(size)||CASE(match);
     U pts[2]={0,0};
+    if(CASE(cycles)) {
+        for(int i=0;i<100;i++) {
+            assert(bc_event_begin(300000000));
+            assert(!bc_stat(0,6) && !bc_stat(0,7) && !bc_stat(0,1));
+            assert(bc_probe_hold() && bc_probe_hold());
+            assert(!bc_event_begin(300000000));
+            Packet start={0,2,96,1};
+            assert(!bc_check(0,&start,1) && bc_stat(0,1));
+            Packet sound={0,2,97,0};
+            assert(!bc_check(1,&sound,1));
+            assert(!bc_stat(0,22) && !bc_stat(0,23));
+            assert(bc_open(1,now,limit,limit));
+            assert(bc_grant(0,1,1,1,limit));
+            assert(bc_register(0,1,1,1,1,now));
+            Packet frame[2]={{1,2,96,0},{1,2,96,1}};
+            assert(bc_check(0,frame,2));
+            assert(bc_stat(0,22)==2 && bc_stat(0,23)==1);
+            assert(bc_stat(0,24)>=now && bc_stat(0,25)>=bc_stat(0,24));
+            bc_close();
+            assert(!bc_event_begin(300000000));
+            bc_probe_release();
+            assert(!bc_event_begin(300000000));
+            bc_probe_release();
+        }
+        return 0;
+    }
     assert(bc_init(shadow,300000000));
+    if(CASE(legacy)) {
+        bc_close();
+        assert(!bc_event_begin(300000000));
+        return 0;
+    }
     Packet p[2]={{0,2,96,1},{0,2,97,0}};
     for(U i=0;i<2;i++){
         assert(bc_check(i,p+i,1)==shadow);

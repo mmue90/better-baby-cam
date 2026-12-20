@@ -44,7 +44,20 @@ void bc_av_counts(uint64_t *out) {
     g_mutex_unlock(&lock);
 }
 
-void bc_av_enable(void) { g_atomic_int_set(&enabled, 1); }
+void bc_av_enable(void) {
+    g_mutex_lock(&lock);
+    used=0; ntp_base=0; gap_start=0;
+    memset(last,0,sizeof last);
+    memset(tracks,0,sizeof tracks);
+    memset(outgoing,0,sizeof outgoing);
+    memset(counters,0,sizeof counters);
+    memset(session_counts,0,sizeof session_counts);
+    memset(gaps,0,sizeof gaps);
+    memset(prior,0,sizeof prior);
+    g_atomic_int_set(&enabled, 1);
+    g_mutex_unlock(&lock);
+}
+void bc_av_disable(void) { g_atomic_int_set(&enabled, 0); }
 
 static void record(unsigned type, uint64_t now, int64_t a, int64_t b, int64_t c) {
     if (used >= G_N_ELEMENTS(rows)) return;

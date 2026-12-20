@@ -1,5 +1,6 @@
 """D10c-Runtime: vorhandene Encoder-AUs in die echte WebRTC-Pipeline einspeisen."""
 
+import logging
 from collections import OrderedDict
 from threading import Event, Lock, Thread
 from time import monotonic, monotonic_ns
@@ -473,13 +474,16 @@ class RuntimeWebRtcOutput:
                             if self.stop_requested_ns is None:
                                 raise LabError("RUNTIME_TRANSPORT_LEASE")
                     self._snapshot_track(kind)
-        except BaseException:
+        except BaseException as exc:
             # Keine fremden nativen Fehlertexte/Medien ins Log übernehmen.
             with self.worker_lock:
                 self.worker_errors[kind] = "RUNTIME_TRANSPORT_WORKER_" + kind.upper()
             self.worker_stop.set()
             self.gate.clear()
             self.output.wake_waiters()
+            from babycam.media.event_diagnostics import error_code
+
+            logging.getLogger(__name__).error("worker=%s cause=%s", kind, error_code(exc))
         finally:
             self.worker_exit_ns[kind] = monotonic_ns()
             self.pending[kind] = self.wait_started[kind] = None

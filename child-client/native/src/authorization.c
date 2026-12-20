@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Genau eine Sitzung pro Laborprozess. Nach Widerruf niemals wieder öffnen.
+// D10c bleibt einmalig. I4.5 beginnt erst nach Abbau aller Proben einen neuen Kontext.
 #define _POSIX_C_SOURCE 200809L
 #include "babycam_rtp_gate.h"
 #include <pthread.h>
 #include <time.h>
 #include <stdbool.h>
+#include <string.h>
 
 typedef struct { U epoch,source,generation; } Token;
 typedef struct { U pts,earliest; Token token; } Entry;
@@ -15,12 +16,13 @@ typedef struct {
     U prime,primed,allowed,dropped,compared,mismatches,pending,decision;
     // Nur im Shadow-Modus befüllt. Keine Medieninhalte speichern.
     U pts[4096],size,checked,oldest,reason,identity;
+    U packets,markers,first_packet,first_marker;
     U check_version,compare_version,transitions;
 } Track;
 static Track tracks[2];
 static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
 static U initialized,shadow,max_age,floor_ns,start,lease,deadline,session_epoch,closed,fault;
-static U version,closed_at,capacity_track;
+static U version,closed_at,capacity_track,probes,event_mode;
 #define ENTER pthread_mutex_lock(&lock)
 #define RETURN(x) do {int result=(x); pthread_mutex_unlock(&lock); return result;} while(0)
 static U now_ns(void);
@@ -50,6 +52,30 @@ int bc_init(U compare,U age) {
     if(initialized || closed || !age || compare>1) RETURN(fail(1));
     initialized=1; shadow=compare; max_age=age;
     RETURN(1);
+}
+// Nur der serialisierte Besitzer darf nach Join und Probe-Abbau wechseln.
+// Bei einem blockierten alten Callback bleibt die nächste Sitzung gesperrt.
+int bc_event_begin(U age) {
+    ENTER;
+    if(!age || probes || (initialized && (!event_mode || !closed))) RETURN(0);
+    memset(tracks,0,sizeof tracks);
+    initialized=event_mode=1;
+    shadow=floor_ns=start=lease=deadline=session_epoch=closed=fault=0;
+    version=closed_at=capacity_track=0;
+    max_age=age;
+    RETURN(1);
+}
+int bc_probe_hold(void) {
+    ENTER;
+    if(!initialized || closed || probes>=2) RETURN(0);
+    probes++;
+    RETURN(1);
+}
+void bc_probe_release(void) {
+    ENTER;
+    if(probes) probes--;
+    else fail(17);
+    pthread_mutex_unlock(&lock);
 }
 void bc_close(void) {
     ENTER; revoke_locked(0); pthread_mutex_unlock(&lock);
@@ -151,7 +177,15 @@ int bc_check(U k,const Packet *p,U n) {
         if(p && n<=4096) for(U i=0;i<n;i++) t->pts[i]=p[i].pts;
     }
     int ok=decide(t,k,p,n);
-    if(ok) t->allowed++;
+    if(ok) {
+        t->allowed++;
+        t->packets+=n;
+        if(!t->first_packet) t->first_packet=now_ns();
+        for(U i=0;i<n;i++) if(p[i].marker) {
+            t->markers++;
+            if(!t->first_marker) t->first_marker=now_ns();
+        }
+    }
     else if(floor_ns) t->dropped+=n;
     if(shadow) {t->pending=1; t->decision=ok; t->reason=fault;}
     // Im Vergleichsmodus folgt zwingend das Python-Gate am selben Pad.
@@ -185,7 +219,7 @@ U bc_stat(U k,U field) {
                 closed,fault,t->pending,t->checked,t->oldest,t->decision,
                 t->reason,t->size,t->identity,t->size?t->pts[0]:0,
                 version,closed_at,capacity_track,t->check_version,t->compare_version,
-                t->transitions};
+                t->transitions,t->packets,t->markers,t->first_packet,t->first_marker};
     U v=field<sizeof(values)/sizeof(*values)?values[field]:0;
     pthread_mutex_unlock(&lock);
     return v;

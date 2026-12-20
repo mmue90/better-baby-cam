@@ -142,6 +142,8 @@ def install_rtp_gate(peer, gate, probes, *, profile=None):
                 raise LabError("RUNTIME_NATIVE_PROBE")
             probes.append((pad, native_id))
             if not gate.shadow:
+                if kind == "video" and gate.fragments is not None:
+                    install_fragment_sink(peer, gate, sink, probes, gate.fragments)
                 continue
 
         def guard(_pad, info, media=kind):

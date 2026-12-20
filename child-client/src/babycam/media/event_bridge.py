@@ -14,6 +14,14 @@ class MediaStop(Event):
     def __init__(self, until):
         super().__init__()
         self.until = until
+        self.native = None
+        self.shadow = False
+        self.reason = None
+
+    def set(self):
+        if self.native is not None:
+            self.native.bc_close()
+        super().set()
 
     def is_set(self):
         return super().is_set() or monotonic() >= self.until
@@ -36,6 +44,8 @@ class EventBridge(ComponentBridge):
     def update_owner(self, owner, until):
         with self._lock:
             if owner != self.owner or (self.owner and self._clock() >= self.until):
+                if self.attempt is not None:
+                    self.attempt.reason = "owner_changed" if owner != self.owner else "expired"
                 self._revoke_all()
             self.owner, self.until = owner, until
             if self.attempt is not None and not self.attempt.is_set():
@@ -47,10 +57,13 @@ class EventBridge(ComponentBridge):
 
     def _stop_attempt(self):
         if self.attempt is not None:
-            self.attempt.set()
+            stop = self.attempt
+            stop.reason = stop.reason or ("expired" if self._clock() >= stop.until else "ipc")
+            stop.set()
             self.attempt = None
+            self.fragment_trace = None
 
-    def attach(self, peer, session):
+    def attach(self, peer, session, *, trace=None):
         with self._lock:
             if (
                 not self.network
@@ -60,13 +73,54 @@ class EventBridge(ComponentBridge):
                 or self.attempt is not None
             ):
                 raise ValueError("Keine aktuelle Ereignissitzung")
+            self.fragment_trace = trace
             self.attempt = MediaStop(self.until)
             return self.attempt
+
+    def diagnostics(self, attempt):
+        with self._lock:
+            now = self._clock()
+            return {
+                "attached": self.attempt is attempt,
+                "connected": self._connected,
+                "proof_remaining_ms": round((attempt.until - now) * 1000),
+                "ipc_remaining_ms": round((self._expires - now) * 1000) if self._expires else 0,
+                "grants": {kind: token is not None for kind, token in self._granted.items()},
+            }
+
+    def begin_native(self, attempt, lib):
+        from ctypes import c_int, c_uint64
+
+        from babycam.media.encoded_handoff import MAX_AGE_NS
+
+        with self._lock:
+            if attempt is not self.attempt or attempt.is_set():
+                raise RuntimeError("Ereignis abgelaufen")
+            lib.bc_event_begin.argtypes = [c_uint64]
+            lib.bc_event_begin.restype = c_int
+            lib.bc_av_disable.restype = None
+            if not lib.bc_event_begin(MAX_AGE_NS):
+                raise RuntimeError("Native Sitzung belegt")
+            attempt.native = lib
+
+    def bind_gate(self, attempt, gate):
+        with self._lock:
+            if attempt is not self.attempt or attempt.is_set():
+                gate.clear()
+                raise RuntimeError("Ereignis widerrufen")
+            self.native_gate = gate
+            self._sync_native()
 
     def detach(self, attempt):
         with self._lock:
             if attempt is self.attempt:
+                attempt.reason = "transport"
                 self._revoke_all()
+            if attempt.native is not None:
+                attempt.native.bc_close()
+                attempt.native.bc_av_disable()
+                attempt.native = None
+                self.native_gate = None
 
     def _allowed(self, now):
         if self.owner is None or now >= self.until:

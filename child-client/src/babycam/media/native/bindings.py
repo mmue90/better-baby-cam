@@ -99,7 +99,10 @@ class NativeGate(RealRtpGate):
         self.shadow = owner.stop.shadow
         self.output = owner.output
         self.output.native_gate = self
-        self.output.bridge.native_gate = self
+        if hasattr(self.output.bridge, "bind_gate"):
+            self.output.bridge.bind_gate(owner.stop, self)
+        else:
+            self.output.bridge.native_gate = self
 
     def attach(self, pad, kind):
         pointer = ct.pythonapi.PyCapsule_GetPointer
@@ -114,6 +117,8 @@ class NativeGate(RealRtpGate):
             if any(not 0 < n < 2**64 for n in (epoch, *token)):
                 self.clear()
                 raise LabError("RUNTIME_NATIVE_TOKEN")
+            if hasattr(self.owner.stop, "until"):
+                until = min(until, int(self.owner.stop.until * 1_000_000_000))
             self.lib.bc_grant(KINDS.index(kind), epoch, *token, until)
 
     def queue(self, kind, earliest):
@@ -217,6 +222,17 @@ class NativeGate(RealRtpGate):
             kind: self.lib.bc_stat(i, 21) for i, kind in enumerate(KINDS)
         }
         result["native_fault"] = self.lib.bc_stat(0, 7)
+        reasons = (
+            "none init open renew channel grant queue_channel register token "
+            "packet_group header_or_pts lease_grant_or_queue age_or_token unknown_pts "
+            "compare_pending compare_mode mismatch probe_release"
+        ).split()
+        fault = result["native_fault"]
+        result["native_reason"] = reasons[fault] if fault < len(reasons) else "unknown"
+        if not self.shadow:
+            names = ("packets", "markers", "first_packet_ns", "first_marker_ns")
+            for field, name in enumerate(names, 22):
+                result[name] = {kind: self.lib.bc_stat(i, field) for i, kind in enumerate(KINDS)}
         for field, name in enumerate(
             (
                 "prime_packets_discarded",

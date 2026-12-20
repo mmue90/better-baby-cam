@@ -424,7 +424,23 @@ class Peer:
             if msg is None:
                 break
             if msg.type in (self.gst.MessageType.ERROR, self.gst.MessageType.EOS):
-                raise LabError("GStreamer-Busfehler oder EOS")
+                failure = LabError("GStreamer-Busfehler oder EOS")
+                eos = msg.type == self.gst.MessageType.EOS
+                failure.bus_code = "GST_EOS" if eos else "GST_ERROR"
+                if failure.bus_code == "GST_ERROR":
+                    try:
+                        error, _ = msg.parse_error()
+                        domain = str(error.domain)
+                        if domain in {
+                            "gst-stream-error-quark",
+                            "gst-resource-error-quark",
+                            "gst-core-error-quark",
+                            "gst-library-error-quark",
+                        }:
+                            failure.bus_code = f"{domain}_{int(error.code)}"
+                    except Exception:
+                        pass
+                raise failure
         with self.lock:
             callback_error = self.callback_error
         if callback_error:

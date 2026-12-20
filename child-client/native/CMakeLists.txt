@@ -11,7 +11,7 @@ target_link_libraries(babycam_gate PRIVATE Threads::Threads PkgConfig::GST)
 enable_testing()
 add_executable(test_gate tests/test_gate.c)
 target_link_libraries(test_gate PRIVATE babycam_gate Threads::Threads)
-foreach(case valid expired revoke stale unknown group wrong zero mismatch queue lease order size match capacity late other changed both)
+foreach(case valid expired revoke stale unknown group wrong zero mismatch queue lease order size match capacity late other changed both cycles legacy)
   add_test(NAME ${case} COMMAND test_gate ${case})
 endforeach()
 

@@ -321,7 +321,7 @@ class MainActivity : Activity() {
 
     private fun showPage(index: Int) {
         if(index != 2) {
-            WebRtcReceiverProbe.cancelMedia()
+            WebRtcReceiverProbe.cancelMedia(WebRtcReceiverProbe.StopReason.PAGE)
             livePreviewDialog?.dismiss()
         }
         page = index
@@ -527,7 +527,7 @@ class MainActivity : Activity() {
                 if(eventSession != null) playback.finish(android.os.SystemClock.elapsedRealtime())
                 if(!preview.completed) {
                     preview.closeGate()
-                    WebRtcReceiverProbe.cancelMedia()
+                    WebRtcReceiverProbe.cancelMedia(WebRtcReceiverProbe.StopReason.DIALOG)
                 }
                 livePreview = null
                 livePreviewDialog = null
@@ -874,7 +874,7 @@ class MainActivity : Activity() {
         playbackButton.text = if (playback.enabled) "I4.5 · Ereignisvorschau ausschalten" else "I4.5 · Ereignisvorschau aktivieren"
         if (playback.playing && (!playback.accepts(target) || !WebRtcReceiverProbe.running)) {
             livePreview?.closeGate()
-            if (WebRtcReceiverProbe.running) WebRtcReceiverProbe.cancelMedia()
+            if (WebRtcReceiverProbe.running) WebRtcReceiverProbe.cancelMedia(WebRtcReceiverProbe.StopReason.CONTROL)
             livePreviewDialog?.dismiss()
         }
         if (lifecycleActive && previewForeground && !WebRtcReceiverProbe.running && livePreview == null &&
@@ -1012,7 +1012,7 @@ class MainActivity : Activity() {
         // A3c ist bewusst nur im sichtbaren Vordergrund zulässig.
         if(livePreview != null) {
             livePreview?.closeGate()
-            WebRtcReceiverProbe.cancelMedia()
+            WebRtcReceiverProbe.cancelMedia(WebRtcReceiverProbe.StopReason.BACKGROUND)
             livePreviewDialog?.dismiss()
         }
         super.onPause()
@@ -1022,7 +1022,7 @@ class MainActivity : Activity() {
         WebRtcReceiverProbe.noteMediaLifecycle("activity_stop")
         lifecycleActive = false
         identityCheckGeneration++
-        WebRtcReceiverProbe.cancelMedia()
+        WebRtcReceiverProbe.cancelMedia(WebRtcReceiverProbe.StopReason.BACKGROUND)
         discovery?.cancel()
         networkDialog?.dismiss()
         detailDialog?.dismiss()

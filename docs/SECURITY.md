@@ -2,6 +2,12 @@
 
 ### I4.5 – ausdrücklich aktivierter Medienversuch
 
+Das native Ereignis-Gate beschränkt die IPC-Frist zusätzlich auf den
+Empfängernachweis. Widerruf schließt das Gate synchron. Erst nach
+Worker-Ende, Pipeline-Abbau und Freigabe beider RTP-Probes darf ein neuer
+Versuch mit geleerten Token- und PTS-Tabellen beginnen. Kein automatischer
+Rückfall auf das Python-Gate. Trace nur im Labor, ohne SDP oder Nutzdaten.
+
 In webrtc hat der Media-Dienst zusätzliche Rechte für AF_INET, lesenden Zugriff
 auf Status und Sitzungsnachweis und eigene systemd-Kopien der Labor-Credentials.
 Der Zugriff vergrößert die Vertrauensgrenze auf Media. Kein Schlüssel im Core-

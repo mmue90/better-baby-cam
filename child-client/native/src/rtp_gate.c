@@ -32,8 +32,12 @@ static GstPadProbeReturn probe(GstPad *pad,GstPadProbeInfo *info,gpointer data) 
     if(p!=&single) g_free(p);
     return pass ? GST_PAD_PROBE_OK : GST_PAD_PROBE_DROP;
 }
+static void release_probe(gpointer data) {
+    (void)data;
+    bc_probe_release();
+}
 U bc_attach(void *pad,U k) {
-    if(!GST_IS_PAD(pad) || k>1) return 0;
+    if(!GST_IS_PAD(pad) || k>1 || !bc_probe_hold()) return 0;
     return gst_pad_add_probe(pad,GST_PAD_PROBE_TYPE_BUFFER|GST_PAD_PROBE_TYPE_BUFFER_LIST,
-                             probe,GUINT_TO_POINTER((guint)k),NULL);
+                             probe,GUINT_TO_POINTER((guint)k),release_probe);
 }
