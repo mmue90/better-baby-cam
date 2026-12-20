@@ -47,7 +47,7 @@ class SessionLease:
             self.clear()
 
 
-def candidate(event, now, path=LEASE):
+def candidate(event, now, path=LEASE, *, with_expiry=False):
     if not event:
         return None
     try:
@@ -66,14 +66,16 @@ def candidate(event, now, path=LEASE):
                 return None
         start, end = data["issued"], data["until"]
         if type(start) is float and type(end) is float and 0 <= start <= now < end <= start + TTL:
-            return data["peer"], data["session"]
+            owner = data["peer"], data["session"]
+            return (*owner, end) if with_expiry else owner
     except (OSError, KeyError, ValueError, TypeError, RecursionError):
         pass
     return None
 
 
 class SessionProbe:
-    def __init__(self):
+    def __init__(self, *, network=False):
+        self.network = network
         self.previous = None
 
     def update(self, event, now):
@@ -81,6 +83,7 @@ class SessionProbe:
         state = "CANDIDATE" if owner else "BLOCKED"
         current = (state, owner, event)
         if current != self.previous:
-            LOG.info("session_probe=%s transmission=LOCKED", state)
+            mode = "GATED" if self.network else "LOCKED"
+            LOG.info("session_probe=%s transmission=%s", state, mode)
             self.previous = current
         return owner

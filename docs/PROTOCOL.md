@@ -87,3 +87,23 @@ Gültig bis zum frühesten von Ausgabe plus 1 s, letztem Heartbeat plus
 die Datei. Schreibfehler oder Prozessstillstand können den letzten Nachweis
 höchstens bis zum Ablauf bestehen lassen. Core akzeptiert nur die aktuelle
 Ereigniskennung. Keine Steuerung von IPC-v5 oder RTP durch diese Datei.
+
+### I4.5.2–6 – Ereignismedien im Labor
+
+WSS und IPC v5 bleiben unverändert. Im integrierten Modus bleibt die lokale
+Fensterkennung beim Hinzukommen einer zweiten Quelle bis IDLE oder Ausfall
+erhalten. Zusätzliche Quellen werden weiter im Status gemeldet. Die
+Sitzungsdatei wird ohne Übernahme in die Netzwerkdaten erneut geprüft.
+
+Eigener TCP-Listener auf der WLAN-Adresse, Statusport plus eins, TLS 1.3
+mit beidseitiger Identitätsprüfung und ALPN babycam-event-lab/1. Das
+Telefon sendet nach erfolgreichem Handshake genau 36 ASCII-Bytes der
+aktuellen Control-UUID in kanonischer Form, ohne Zeilenumbruch. Lesezeit
+maximal 2 s. Die Kennung ist keine eigenständige Berechtigung. Media
+bindet sie an den geprüften Peer und das aktuelle Ereignis. Anschließend
+D10c offer/answer, direkte ICE-Paarprüfung, DTLS und ready60, alive und
+stop/done. DONE bestätigt hier Transportbereinigung und Entzug der
+Encoderanforderung, nicht das Ende der lokalen Analyse. Bei Entzug kann
+die Verbindung ohne DONE enden. Neue Versuche authentifizieren sich erneut.
+Der lokal geprüfte Nachweis wird für höchstens 350 ms zwischengespeichert,
+nie über seine eigene Gültigkeit hinaus. Keine Produktfreigabe.

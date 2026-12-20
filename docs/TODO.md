@@ -1,6 +1,6 @@
 # Offene Aufgaben
 
-[I4.5.1](I4.md) auf Pi mit Android 0.2.1 prüfen. Danach I4.5.2 mit isolierten Encoderzyklen vorsehen.
+[I4.5.1 bis I4.5.6](I45_TESTPLAN.md) I4.5.1 separat funktional bestanden. Kurze Sitzungswechsel untersuchen, integrierte Hardwareprüfung offen. R20 und R21, Neuaufbau bei langen Ereignissen, Latenz, thermische Daten und 8-h-Test offen.
 
 [I4.3.1](I4.md) im Kurztest bestanden. I4.4 A–G mit Android 0.2.1 bestanden, F zweimal. Kurzen Sitzungsabbruch (1,264 s) im Dauerlauf verfolgen. I4.3 mit funktionierender Alarmierung und Wiederherstellung, falscher Core-Meldung während Media-Ausfall. I4.2.1 auf Pi und Android 0.2.0 bestätigt. I4.1.1 wiederholt. I2.3.1 und I2.4 lokal bestanden. Kalibrierung später über die App gemäß R22/R23. Offen bleiben Alarmvalidierung im Dauerlauf, Ereignisverlauf, Medienfreigabe, geplanter Stopp und Hardware-Watchdog.
 

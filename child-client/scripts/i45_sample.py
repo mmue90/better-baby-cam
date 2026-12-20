@@ -1,0 +1,79 @@
+"""Intervallmessung ohne Zugriff auf Medien, Zertifikate oder Sitzungsdateien."""
+
+import argparse
+import csv
+import subprocess
+import sys
+from pathlib import Path
+from time import monotonic, sleep
+
+UNITS = ("babycam-core", "babycam-media", "babycam-control@babycam")
+
+
+def read_number(path):
+    try:
+        return int(Path(path).read_text().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def sample(unit, history, clock=monotonic):
+    result = subprocess.run(
+        ["systemctl", "show", unit, "-p", "MainPID,CPUUsageNSec,NRestarts,ActiveState"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=5,
+    )
+    fields = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
+    now = clock()
+    pid = int(fields["MainPID"])
+    raw = fields.get("CPUUsageNSec", "")
+    cpu = int(raw) if raw.isdigit() else None
+    load = None
+    old = history.get(unit)
+    if old and pid and old[0] == pid and cpu is not None and old[1] is not None:
+        if now > old[2] and cpu >= old[1]:
+            load = round((cpu - old[1]) / (now - old[2]) / 1e7, 2)
+    history[unit] = pid, cpu, now
+    mem = {}
+    if pid:
+        try:
+            for line in Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines():
+                if line.startswith(("Rss:", "Pss:", "Swap:")):
+                    name, amount, _ = line.split()
+                    mem[name] = int(amount)
+        except OSError:
+            pass
+    return [
+        round(now, 3), unit, fields["ActiveState"], pid, fields["NRestarts"], load,
+        mem.get("Rss:"), mem.get("Pss:"), mem.get("Swap:"),
+        read_number("/sys/class/thermal/thermal_zone0/temp"),
+    ]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--minutes", type=int, default=120)
+    parser.add_argument("--interval", type=int, default=30)
+    args = parser.parse_args()
+    if not 1 <= args.minutes <= 1440 or not 5 <= args.interval <= 300:
+        parser.error("Dauer 1–1440 min, Intervall 5–300 s")
+    writer = csv.writer(sys.stdout)
+    columns = "mono_s unit state pid restarts cpu_pct rss_kib pss_kib swap_kib temp_mc"
+    writer.writerow(columns.split())
+    start = monotonic()
+    history = {}
+    for offset in range(0, args.minutes * 60 + 1, args.interval):
+        sleep(max(0, start + offset - monotonic()))
+        for unit in UNITS:
+            try:
+                writer.writerow(sample(unit, history))
+            except (KeyError, OSError, ValueError, subprocess.SubprocessError):
+                history.pop(unit, None)
+                writer.writerow([round(monotonic(), 3), unit, "missing"] + [""] * 7)
+        sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    main()

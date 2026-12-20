@@ -1,4 +1,4 @@
-"""Lokaler Dauerbetrieb ohne Empfänger, Medienfreigabe oder Netzwerktransport."""
+"""Lokaler Dauerbetrieb, standardmäßig ohne Encoder- oder Netzwerkfreigabe."""
 
 import argparse
 import asyncio
@@ -17,6 +17,7 @@ from babycam.core.ipc_v5 import ComponentClient, ComponentState
 from babycam.core.local_events import LocalEvents
 from babycam.core.session_lease import SessionProbe
 from babycam.media.component_runtime import ComponentRuntime
+from babycam.media.event_bridge import EventBridge
 from babycam.media.event_trace import EventTrace
 from babycam.media.ipc_server import IpcServer
 from babycam.media.ipc_v5_bridge import ComponentBridge
@@ -49,6 +50,7 @@ class Progress:
 
     def __init__(self, *, core=False):
         self.core = core
+        self.mode = os.getenv("BABYCAM_I45", "locked")
         self.started = monotonic()
         self.monitoring = False
         self.encoders = None
@@ -73,14 +75,18 @@ class Progress:
 
     def update(self, status, now):
         records = status["components"]
-        if any(records[n]["state"] in ("STARTING", "ACTIVE", "STOPPING") for n in ENCODERS):
+        active = any(records[n]["state"] in ("STARTING", "ACTIVE", "STOPPING") for n in ENCODERS)
+        if self.mode not in ("discard", "webrtc") and active:
             raise RuntimeError("Unerwartete Encoderaktivität")
         if not current(status, now):
             self.reset("Status veraltet")
             return
         encoders = tuple(records[n]["reason"] or records[n]["state"] for n in ENCODERS)
         if self.encoders != encoders:
-            LOG.info("local_encoder h264=%s opus=%s transmission=LOCKED", *encoders)
+            if self.mode == "locked":
+                LOG.info("local_encoder h264=%s opus=%s transmission=LOCKED", *encoders)
+            else:
+                LOG.info("i45_encoder h264=%s opus=%s mode=%s", *encoders, self.mode)
             self.encoders = encoders
         for name in LOCAL:
             record = records[name]
@@ -106,7 +112,7 @@ class Progress:
         self.previous = sample
         self.next_check = now + 1
         self.monitoring = True
-        self.report("Lokale Analyse aktiv, Übertragung gesperrt")
+        self.report("Lokale Analyse aktiv, Modus " + self.mode)
         if not self.core:
             notify("WATCHDOG=1" if self.ready else "READY=1\nWATCHDOG=1")
         self.ready = True
@@ -115,18 +121,41 @@ class Progress:
             self.next_report = now + 30
 
 
-def run_media(config, stop, progress, prepare):
-    runtime = ComponentRuntime(config, bridge=MonitorBridge(), preparation_factory=LocalPreparation)
+def run_media(config, stop, progress, prepare, transport=None):
+    integrated = progress.mode in ("discard", "webrtc")
+    if (progress.mode == "webrtc") != (transport is not None):
+        raise ValueError("Transportkonfiguration widersprüchlich")
+    if integrated:
+        bridge = EventBridge(network=transport is not None)
+        runtime = ComponentRuntime(config, bridge=bridge, encoded_output=True)
+    else:
+        runtime = ComponentRuntime(
+            config, bridge=MonitorBridge(), preparation_factory=LocalPreparation
+        )
+    sink = None
     trace = EventTrace("media")
     server = IpcServer(DEFAULT_SOCKET, runtime.bridge)
     try:
         runtime.start()
         runtime.poll()
         server.start()
+        if transport is not None:
+            transport.start(runtime.output, bridge)
+        elif integrated:
+            from babycam.media.runtime_encoded_lab import LocalRuntimeSink
+
+            sink = LocalRuntimeSink(runtime.output)
+            sink.start()
         while not stop.is_set():
             if server.failed.is_set():
                 raise RuntimeError("IPC-Server fehlgeschlagen")
-            if prepare.is_set() and progress.monitoring:
+            if integrated:
+                bridge.poll_owner()
+                if transport is not None:
+                    transport.check()
+                if sink is not None and sink.failed:
+                    raise RuntimeError("Lokale Prüfsenke ausgefallen")
+            elif prepare.is_set() and progress.monitoring:
                 prepare.clear()
                 runtime.preparation.request()
             status = runtime.poll()
@@ -136,6 +165,13 @@ def run_media(config, stop, progress, prepare):
     finally:
         try:
             server.revoke()
+            if integrated:
+                bridge.update_owner(None, monotonic())
+            if transport is not None:
+                transport.close()
+            if sink is not None:
+                sink.close()
+                LOG.info("i45_discard counts=%s", sink.counts)
         finally:
             try:
                 runtime.close()
@@ -193,9 +229,13 @@ async def run_core(config, stop, progress):
     progress.core = True
     trace = EventTrace("core")
     health = CoreHealth(progress.started)
-    publisher = Publisher()
-    probe = SessionProbe()
-    demand = LocalEvents(config.hold_seconds, progress.started)
+    integrated = progress.mode in ("discard", "webrtc")
+    publisher = Publisher(window=True) if integrated else Publisher()
+    requests = (None, None)
+    probe = SessionProbe(network=progress.mode == "webrtc")
+    demand = LocalEvents(
+        config.hold_seconds, progress.started, network=progress.mode == "webrtc"
+    )
     client = ComponentClient(DEFAULT_SOCKET)
     state = ComponentState(config.hold_seconds)
     delay = POLL_INTERVAL
@@ -216,7 +256,7 @@ async def run_core(config, stop, progress):
             try:
                 if client.writer is None:
                     await client.connect()
-                status = await client.exchange()
+                status = await client.exchange(*requests)
                 now = monotonic()
                 state.update(status, now)
                 progress.update(status, now)
@@ -235,6 +275,7 @@ async def run_core(config, stop, progress):
                 delay = POLL_INTERVAL
             except (OSError, EOFError, ValueError, RecursionError):
                 state = ComponentState(config.hold_seconds)
+                requests = (None, None)
                 connected = False
                 events = None
                 demand.update(None, monotonic(), monitoring=False)
@@ -246,7 +287,11 @@ async def run_core(config, stop, progress):
             health.complete(progress, connected, monotonic())
             if connected:
                 publisher.publish(health.state, records, monotonic(), demand.sources)
-                probe.update(publisher.event_id, monotonic())
+                owner = probe.update(publisher.event_id, monotonic())
+                if integrated:
+                    requests = state.requests(
+                        monotonic(), permitted=owner is not None and progress.monitoring
+                    )
             await asyncio.sleep(delay)
     finally:
         if loss_timer is not None:
@@ -254,7 +299,7 @@ async def run_core(config, stop, progress):
         await client.close()
 
 
-def main():
+def main(transport=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("role", choices=("media", "core"))
     args = parser.parse_args()
@@ -269,7 +314,7 @@ def main():
         if args.role == "media":
             prepare = Event()
             signal.signal(signal.SIGUSR1, lambda *_: prepare.set())
-            run_media(config, stop, progress, prepare)
+            run_media(config, stop, progress, prepare, transport)
         else:
             asyncio.run(run_core(config, stop, progress))
     finally:

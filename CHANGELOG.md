@@ -1,5 +1,17 @@
 # Änderungshistorie
 
+## I4.5.1 – Hardwaretest (20.12.2026)
+
+- A–F auf Android bestätigt. [Pi-Ergebnisse und offene Beobachtungen](docs/I4.md).
+
+## I4.5.2–I4.5.6 – Laborintegration (19.12.2026)
+
+- Android 0.2.2 (34), freiwillige Ereignisvorschau im Vordergrund.
+- Neue flüchtige Betriebsarten discard und webrtc mit demselben Analyseprozess,
+  eigener Medienauthentifizierung und IPC-v5-Freigaben. Standard locked.
+- [Integrierter Prüfplan](docs/I45_TESTPLAN.md) ab I4.5.1 und Ressourcensampler.
+  Geräteabnahme offen. Keine Freigabe für unbeaufsichtigten Einsatz.
+
 ## I4.5.1 – Sitzungsprüfung (19.12.2026)
 
 - Lokaler Abgleich von Ereignis und aktiver Sitzung im Dauerbetrieb. Encoder und Transport gesperrt. Android unverändert. [Hardwaretest offen](docs/I4.md).

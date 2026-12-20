@@ -42,8 +42,8 @@ for lib in "$build/gate/libbabycam_gate.so" "$build/push.so"; do
     install -m 0644 "$lib" "$dest.new"
     mv -f "$dest.new" "$dest"
 done
-install -m 0644 "$root/scripts/a3b_support/lab/"{__init__,protocol,security}.py /opt/babycam/control/lab/
-install -m 0644 "$root/scripts/control_server.py" /opt/babycam/control/
+install -m 0644 "$root/scripts/a3b_support/lab/"{__init__,protocol,security,webrtc_sender,real_sender}.py /opt/babycam/control/lab/
+install -m 0644 "$root/scripts/"{control_server,event_host}.py /opt/babycam/control/
 (cd /opt/babycam/control && /opt/babycam/venv/bin/python -Es -c 'import control_server')
 install -d -m 0755 /etc/babycam
 if [[ ! -e /etc/babycam/config.yaml ]]; then
