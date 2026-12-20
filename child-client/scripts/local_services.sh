@@ -55,6 +55,10 @@ case "${1:-}" in
         check_control
         ;;
     install|update)
+        if [[ -e /run/systemd/system/babycam-media.service.d/90-i45.conf ]]; then
+            echo "Vor dem Update mit i45_mode.sh locked den Labormodus beenden." >&2
+            exit 1
+        fi
         if systemctl is-active --quiet "${units[@]}" 'babycam-control@*.service'; then
             echo "Vor dem Update Control, Core und Media anhalten." >&2
             exit 1
@@ -81,7 +85,7 @@ case "${1:-}" in
         done
         systemctl daemon-reload
         check_control
-        echo "I4.5.1 installiert. Start separat ausführen. Bestehender Autostart bleibt erhalten."
+        echo "I4.5 installiert. Start separat ausführen. Bestehender Autostart bleibt erhalten."
         ;;
     start|stop|restart)
         systemctl "$1" "${units[@]}"

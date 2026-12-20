@@ -1,5 +1,22 @@
 # Sicherheitskonzept -- Entwurf
 
+### I4.5 – ausdrücklich aktivierter Medienversuch
+
+In webrtc hat der Media-Dienst zusätzliche Rechte für AF_INET, lesenden Zugriff
+auf Status und Sitzungsnachweis und eigene systemd-Kopien der Labor-Credentials.
+Der Zugriff vergrößert die Vertrauensgrenze auf Media. Kein Schlüssel im Core-
+oder Android-Status. Die Berechtigung erfordert genau eine bewusst konfigurierte
+Client-ID, die zugehörige Pinprüfung, Telefon-IP, direkte WLAN-Route, eigene
+ALPN, die aktuelle Control-Sitzung und das Ereignis. Ein Neustart des Geräts
+entfernt die Laufzeitkonfiguration. Ein Dienstneustart allein widerruft die
+konfigurierte Laborberechtigung nicht. Widerruf durch Rückbau auf locked.
+Bei Identitätswechsel müssen auch die Credential-Kopien neu geladen werden.
+
+Das ist kein universelles Pairing und kein Nachweis der Produktsicherheit.
+Eine bereits ausgelieferte Nachricht kann nicht zurückgerufen werden.
+Kein automatischer Start der Vorschau im Hintergrund. Negative Prüfungen
+und Freigabegrenzen stehen im [Prüfplan](I45_TESTPLAN.md).
+
 R06/R07/R18/R19. Bedrohungen: fremde WLAN-Teilnehmer, manipuliertes mDNS/Signaling, Replay, gestohlene Geräte, kompromittierter Relay-Server, unberechtigte Konfigurationsänderungen und Dienstblockade.
 
 -   Individuelle Ed25519-Identität; privater Schlüssel nur für berechtigten Dienst lesbar. Kein Standardpasswort. QR mit Geräte-ID, öffentlichem Schlüssel und zufälligem 128-Bit-Kopplungsgeheimnis; Provisionierung und QR-Erzeugung abstimmen.

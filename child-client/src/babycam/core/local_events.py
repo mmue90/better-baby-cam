@@ -9,7 +9,8 @@ LOG = logging.getLogger(__name__)
 
 
 class LocalEvents:
-    def __init__(self, hold_seconds, started):
+    def __init__(self, hold_seconds, started, *, network=False):
+        self.network = network
         self.manager = EventManager(hold_seconds)
         self.since = started
         self.window = 0
@@ -58,11 +59,12 @@ class LocalEvents:
         key = (demand.state, active, tuple(sorted(self.sources)))
         if key != self.previous:
             LOG.info(
-                "event_demand state=%s window=%d active=%s remaining_s=%.3f transmission=LOCKED",
+                "event_demand state=%s window=%d active=%s remaining_s=%.3f transmission=%s",
                 demand.state,
                 self.window if demand.requested else 0,
                 ",".join(active) or "none",
                 demand.hold_remaining,
+                "GATED" if self.network else "LOCKED",
             )
             self.previous = key
         self.current = demand

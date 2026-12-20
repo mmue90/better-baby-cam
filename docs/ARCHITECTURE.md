@@ -1,5 +1,23 @@
 # Systemarchitektur
 
+### I4.5 – explizite Laborintegration
+
+Im Standardmodus bleiben die bisherigen Dienste ohne Netzwerkzugriff für Media.
+Der Betreiber kann im Labor zwei Laufzeitkonfigurationen aktivieren. Core bildet
+bei aktuellem Ereignis und Sitzungsnachweis IPC-v5-Anfragen. Media prüft den
+Nachweis unabhängig, einschließlich Ereigniskennung, Empfänger und Sitzung.
+In discard zählt die Prüfsenke kodierte Daten im RAM. In webrtc prüft der
+Media-Dienst zusätzlich die festgelegte Android-Identität per mTLS. Nur dann
+kann er die Encoder aktivieren. Vor READY bleibt das Live-RTP-Gate zu.
+Ein einziger ComponentRuntime besitzt Kamera und Mikrofon, der bestehende
+Statuskanal bleibt unabhängig vom WebRTC-Thread. Android öffnet die Vorschau
+nur nach Zustimmung im Vordergrund. Der Moduswechsel startet die Dienste neu.
+Keine Änderung an GPIO, Stückliste oder elektrischen Schnittstellen.
+
+Vorschlag für das Labor, keine neue Produktentscheidung. Grenzen sind der
+einzelne Empfänger, gemeinsames A/V-Profil und erneuter Aufbau nach 60 s.
+Siehe [Prüfplan](I45_TESTPLAN.md).
+
 Version 0.2.1-dev -- Entwurf (D01--D19).
 
 ## System

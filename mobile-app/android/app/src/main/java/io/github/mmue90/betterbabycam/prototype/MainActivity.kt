@@ -88,6 +88,8 @@ class MainActivity : Activity() {
     private lateinit var realLabButton: Button
     private lateinit var mediaReportExportButton: Button
     private lateinit var mediaReportCopyButton: Button
+    private val playback = io.github.mmue90.betterbabycam.prototype.core.media.EventPlayback()
+    private lateinit var playbackButton: Button
     private var livePreview: LabVideoPreview? = null
     private var livePreviewDialog: Dialog? = null
     private var livePreviewStop: Button? = null
@@ -179,6 +181,18 @@ class MainActivity : Activity() {
         label("Überwachung",24f)
         start = button("Interne Simulation starten") { startMonitoring() }
         startChild = button("Kinderclient verbinden · Dauerbetrieb") { networkSetup(child = true) }
+        playbackButton = button("I4.5 · Ereignisvorschau aktivieren") {
+            if (playback.enabled) {
+                playback.disable()
+                render()
+            } else {
+                val id = LabRuntime.state.cameras.singleOrNull()?.childServer ?: return@button
+                AlertDialog.Builder(this).setTitle("I4.5 · beaufsichtigtes Labor ohne Kind")
+                    .setMessage("Bei Ereignissen Kamera und Mikrofon automatisch wiedergeben? Nur im Vordergrund mit einem ausdrücklich freigegebenen Pi. Bis zum Verlassen der App oder Abschalten. Keine Aufzeichnung.")
+                    .setPositiveButton("Aktivieren") { _,_ -> playback.arm(id); render() }
+                    .setNegativeButton("Abbrechen",null).show()
+            }
+        }
         startNetwork = button("WSS-Labortest / Geräte suchen") { networkSetup() }
         stop = button("Testüberwachung stoppen") { confirmStop() }
         gridButton = button("") {
@@ -447,8 +461,10 @@ class MainActivity : Activity() {
     }
 
     private fun startLivePreview(serverId: String,address: String,realMedia: Boolean = false,
-                                 profile: MediaLabProfile = MediaLabProfile.QUICK, reduced: Boolean = false) {
-        if(!lifecycleActive || !previewForeground || page != 2 || LabRuntime.state.running || WebRtcReceiverProbe.running) return
+                                 profile: MediaLabProfile = MediaLabProfile.QUICK, reduced: Boolean = false,
+                                 eventSession: String? = null) {
+        if(!lifecycleActive || !previewForeground || WebRtcReceiverProbe.running) return
+        if(eventSession == null && (page != 2 || LabRuntime.state.running)) return
         val preview = LabVideoPreview(this,realMedia,profile)
         val dialog = object : Dialog(this,android.R.style.Theme_Material_NoActionBar) {
             override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -460,7 +476,7 @@ class MainActivity : Activity() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(TextView(this@MainActivity).apply {
-                text = if(reduced) "D10c · AV2 B · 60 s" else if(realMedia) "D10c · ${profile.label}" else "A3c · synthetisches Livebild"
+                text = if(eventSession != null) "I4.5 · Ereignis · Kamera und Mikrofon" else if(reduced) "D10c · AV2 B · 60 s" else if(realMedia) "D10c · ${profile.label}" else "A3c · synthetisches Livebild"
                 textSize = 20f
                 setPadding(dp(12),dp(8),dp(12),dp(8))
             },LinearLayout.LayoutParams(-1,-2))
@@ -473,6 +489,7 @@ class MainActivity : Activity() {
             setOnClickListener { action() }
         }
         val stopButton = dialogButton("Abbrechen") {
+            if(eventSession != null) playback.disable()
             if(preview.completed) dialog.dismiss()
             else {
                 livePreviewStop?.isEnabled = false
@@ -507,6 +524,7 @@ class MainActivity : Activity() {
         dialog.setOnDismissListener {
             WebRtcReceiverProbe.noteMediaLifecycle("dialog_dismiss")
             if(livePreview === preview) {
+                if(eventSession != null) playback.finish(android.os.SystemClock.elapsedRealtime())
                 if(!preview.completed) {
                     preview.closeGate()
                     WebRtcReceiverProbe.cancelMedia()
@@ -530,7 +548,7 @@ class MainActivity : Activity() {
         dialog.show()
         dialog.window?.setLayout(-1,-1)
         panel.requestApplyInsets()
-        if(!WebRtcReceiverProbe.startMedia(applicationContext,serverId,address,preview,realMedia,profile,reduced)) {
+        if(!WebRtcReceiverProbe.startMedia(applicationContext,serverId,address,preview,realMedia,profile,reduced,eventSession)) {
             dialog.dismiss()
         }
     }
@@ -849,6 +867,20 @@ class MainActivity : Activity() {
         start.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running
         startNetwork.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running
         startChild.isEnabled = startNetwork.isEnabled
+        val cameraForMedia = state.cameras.singleOrNull()
+        val target = cameraForMedia?.eventTarget
+        if (!state.running || !state.childMode || !previewForeground) playback.disable()
+        playbackButton.isEnabled = playback.enabled || (state.childMode && cameraForMedia?.childServer != null)
+        playbackButton.text = if (playback.enabled) "I4.5 · Ereignisvorschau ausschalten" else "I4.5 · Ereignisvorschau aktivieren"
+        if (playback.playing && (!playback.accepts(target) || !WebRtcReceiverProbe.running)) {
+            livePreview?.closeGate()
+            if (WebRtcReceiverProbe.running) WebRtcReceiverProbe.cancelMedia()
+            livePreviewDialog?.dismiss()
+        }
+        if (lifecycleActive && previewForeground && !WebRtcReceiverProbe.running && livePreview == null &&
+            target != null && playback.start(target,android.os.SystemClock.elapsedRealtime())) {
+            startLivePreview(target.server,target.address,true,MediaLabProfile.PERFORMANCE,false,target.session)
+        }
         connectionSettingsButton.isEnabled = startNetwork.isEnabled
         webRtcButton.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running
         mediaLabButton.isEnabled = webRtcButton.isEnabled
@@ -976,6 +1008,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         WebRtcReceiverProbe.noteMediaLifecycle("activity_pause")
         previewForeground = false
+        playback.disable()
         // A3c ist bewusst nur im sichtbaren Vordergrund zulässig.
         if(livePreview != null) {
             livePreview?.closeGate()

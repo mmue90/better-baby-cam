@@ -137,6 +137,9 @@ class ComponentBridge:
             self._acked[channel] = generation
             return True
 
+    def _permit_requests(self, now):
+        return True
+
     def exchange(self, epoch, requested):
         with self._lock:
             now = self._clock()
@@ -162,6 +165,8 @@ class ComponentBridge:
                 raise
             if self._expires is None and requested != (None, None):
                 raise ValueError("IPC-v5-Erstabgleich erforderlich")
+            if not self._permit_requests(now):
+                requested = (None, None)
             for channel, value in zip(CHANNELS, requested, strict=True):
                 if value is None:
                     # Eine noch ungenutzte OFF-Quittierung muss zum Core gelangen.

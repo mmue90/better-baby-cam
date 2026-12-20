@@ -78,17 +78,17 @@ internal object WebRtcReceiverProbe {
         private set
     fun startMedia(context: Context,serverId: String,address: String,preview: LabVideoPreview? = null,
                    realMedia: Boolean = false,profile: MediaLabProfile = MediaLabProfile.QUICK,
-                   reduced: Boolean = false): Boolean {
+                   reduced: Boolean = false,eventSession: String? = null): Boolean {
         require(!reduced || (realMedia && profile.seconds.toLong() == 60L))
         require(!realMedia || preview != null)
         require(realMedia || profile == MediaLabProfile.QUICK)
         if(!busy.compareAndSet(false,true)) return false
-        val stage = if(realMedia) "D10c" else if(preview == null) "A3b" else "A3c"
+        val stage = if(eventSession != null) "I4.5" else if(realMedia) "D10c" else if(preview == null) "A3b" else "A3c"
         val plan = if(realMedia) LabReconnectRun(
             { android.os.SystemClock.elapsedRealtime() },profile.durationMs,profile.overallMs
         ) else null
         var report = MediaLabReport(stage,profile)
-        var receiver = MediaLabReceiver(context.applicationContext,preview,realMedia,profile,report,plan,reduced)
+        var receiver = MediaLabReceiver(context.applicationContext,preview,realMedia,profile,report,plan,reduced,eventSession)
         fun attachReport() {
             if(realMedia) {
                 activeRuntimeDiagnostics = report.runtime
@@ -172,7 +172,7 @@ internal object WebRtcReceiverProbe {
                             report = MediaLabReport(stage,profile)
                             attachReport()
                             report.event("Neue authentifizierte Sitzung; Wiederverbindung $count/3")
-                            receiver = MediaLabReceiver(context.applicationContext,preview,realMedia,profile,report,plan,reduced)
+                            receiver = MediaLabReceiver(context.applicationContext,preview,realMedia,profile,report,plan,reduced,eventSession)
                             media = receiver
                             true
                         }

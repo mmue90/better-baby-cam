@@ -45,6 +45,7 @@ internal class MediaLabReceiver(
     private val report: MediaLabReport,
     private val reconnect: LabReconnectRun? = null,
     private val reduced: Boolean = false,
+    private val eventSession: String? = null,
 ) {
     init {
         require(!realMedia || preview != null)
@@ -200,9 +201,19 @@ internal class MediaLabReceiver(
         try {
             checkRun()
             progress("$stageLabel: authentifiziere Labor-Sender …")
-            raw.connect(InetSocketAddress(ip,tlsContext.peer.port),5000)
-            val tls = tlsContext.authenticate(raw,if(realMedia) REAL_MEDIA_LAB_ALPN else MEDIA_LAB_ALPN)
+            val port = tlsContext.peer.port + if (eventSession == null) 0 else 1
+            raw.connect(InetSocketAddress(ip,port),5000)
+            val tls = tlsContext.authenticate(raw,when {
+                eventSession != null -> "babycam-event-lab/1"
+                realMedia -> REAL_MEDIA_LAB_ALPN
+                else -> MEDIA_LAB_ALPN
+            })
             tlsSocket = tls
+            eventSession?.let {
+                require(realMedia && java.util.UUID.fromString(it).toString() == it)
+                tls.outputStream.write(it.toByteArray(Charsets.US_ASCII))
+                tls.outputStream.flush()
+            }
             report.event("mTLS / ALPN bestätigt")
             if(realMedia) runCatching { report.network.startWifi(cm,wifi) }
             tls.soTimeout = 10000

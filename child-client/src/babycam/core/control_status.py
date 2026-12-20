@@ -14,7 +14,8 @@ STATES = {"MONITORING", "VERIFYING", "IPC_LOST", "MEDIA_UNHEALTHY"}
 
 
 class Publisher:
-    def __init__(self, path=STATE):
+    def __init__(self, path=STATE, *, window=False):
+        self.window = window
         self.path = path
         self.last = None
         self.event_id = None
@@ -25,8 +26,8 @@ class Publisher:
         key_state = (state, frozenset(sources) if state == "MONITORING" else frozenset())
         if self.last == key_state and now < self.next_write:
             return
-        # Neue Kennung auch bei Quellenwechsel und nach einem Core-Neustart.
-        if self.last != key_state:
+        # Im integrierten Modus bleibt die Kennung während desselben Fensters stabil.
+        if self.last != key_state and not (self.window and self.event_id and key_state[1]):
             self.event_id = str(uuid4()) if key_state[1] else None
         self.last = key_state
         self.next_write = now + 0.25

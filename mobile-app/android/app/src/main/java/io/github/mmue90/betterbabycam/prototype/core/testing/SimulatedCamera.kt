@@ -19,6 +19,8 @@ internal data class CameraReading(
     val endpoint: String? = null,
     val status: io.github.mmue90.betterbabycam.prototype.core.protocol.LabBody.Status? = null,
     val battery: io.github.mmue90.betterbabycam.prototype.core.monitoring.BatteryReading? = null,
+    val eventTarget: io.github.mmue90.betterbabycam.prototype.core.media.EventTarget? = null,
+    val childServer: String? = null,
     val diagnostics: io.github.mmue90.betterbabycam.prototype.core.monitoring.SessionDiagnostics = io.github.mmue90.betterbabycam.prototype.core.monitoring.SessionDiagnostics(),
 )
 // Bedienelemente der Alpha-1-Simulation bleiben erhalten; Nachrichten laufen jetzt
