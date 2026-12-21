@@ -193,7 +193,8 @@ class StandbyBridge(ComponentBridge):
             for viewer in self.viewers:
                 viewer.dead = True
                 viewer.change(None, 0)
-        self.worker.join(3)
+        if self.worker.ident is not None:
+            self.worker.join(3)
 
     def _revoke(self, channel):
         for viewer in self.viewers:
@@ -221,7 +222,7 @@ class StandbyBridge(ComponentBridge):
                 if now >= v.until and v.event:
                     v.change(None, 0)
                 v.change(event if until else None, min(now + 0.35, until))
-            if not self._permit_requests(now):
+            if any(self._granted.values()) and not self._permit_requests(now):
                 self._revoke_all()
 
     def dispatch(self):
@@ -373,9 +374,7 @@ def negotiate(host, channel, owner, number, ip, route, local_sdp):
                 window = viewer.acknowledge(ack, monotonic())
                 if viewer.confirmed and not previous:
                     bridge.request_idr.set()
-                    LOG.info(
-                        "i46 grant run=%s window=%s mono_ns=%s", number, window, viewer.floor
-                    )
+                    LOG.info("i46 grant run=%s window=%s mono_ns=%s", number, window, viewer.floor)
                 mask = sum(1 << i for i, k in enumerate(KINDS) if k in viewer.started)
                 if now >= next_log:
                     for kind, lane in viewer.lanes.items():
