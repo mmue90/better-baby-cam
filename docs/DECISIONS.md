@@ -1,6 +1,10 @@
 # Entscheidungsregister
 
-D02, D11, D12 und D16 sind beschlossen; übrige Entscheidungen sind vorgeschlagen. Implementierung und Tests werden getrennt erfasst. Anforderungen stehen in REQUIREMENTS.md.
+D02, D11, D12, D16 und die Betriebsart für I4.6 sind beschlossen; übrige Entscheidungen sind vorgeschlagen. Implementierung und Tests werden getrennt erfasst. Anforderungen stehen in REQUIREMENTS.md.
+
+## I4.6 – Betriebsart beschlossen am 21.12.2026
+
+Während aktiver Überwachung gilt „ICE/DTLS verbunden, Medien gesperrt“. Der vorbereitete Transport gewährt keine Medienberechtigung. Ziel ist ein schneller Ereignisstart im laufenden Betrieb. Die bisherige Zurückstellung der Geräteboot-Optimierung bleibt bestehen. [Arbeitspakete und vorgeschlagene Zeiten](I4.md#i46--webrtc-bereitschaft-und-schneller-ereignisstart) sind offen.
 
   ---------------------------------------------------------------------------------------------------------------------------------
   ID                      Vorschlag                                      Begründung / Risiko

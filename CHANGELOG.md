@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## I4.6 – Planung (21.12.2026)
+
+- WebRTC-Bereitschaft beschlossen, acht Arbeitspakete und vorläufige Latenzziele dokumentiert. Weitere native C-Umsetzungen bei nachgewiesenen Ressourcenproblemen vorgesehen. Keine Laufzeitänderung.
+
 ## I4.5 – native Ereignismedien und Fehlerdiagnose (20.12.2026)
 
 - Android 0.2.3 (35) protokolliert Medienstart, fehlende Daten und Abbruchgrund.
