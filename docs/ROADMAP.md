@@ -1,5 +1,7 @@
 # Entwicklungsplanung
 
+[I4.6 – WebRTC-Bereitschaft](I4.md#i46--webrtc-bereitschaft-und-schneller-ereignisstart) folgt auf I4.5. Während aktiver Überwachung bleibt ICE/DTLS verbunden. Bild und Ton bleiben bis zur jeweiligen Freigabe gesperrt. Die Zeitziele sind Vorschläge.
+
 Keine Termine festgelegt. Alle Phasen offen.
 
 1.  Hardwarevalidierung: Pi, Kamera, I²S, UPS-Revision, mechanische Passprobe der beschlossenen Direktmontage (T20), Strommessung und GPIO. Gate: bestandene Passprobe, stabile Versorgung und Sensorzugriffe.
