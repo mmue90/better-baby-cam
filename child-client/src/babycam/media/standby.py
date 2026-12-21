@@ -1,0 +1,357 @@
+"""I4.6 – ein Encoderpaar, je Empfänger eigene RTP-Sperren und Fristen."""
+
+import ctypes as ct
+import logging
+import struct
+from threading import Event, Thread
+from time import monotonic, monotonic_ns
+
+from babycam.core.control_status import snapshot
+from babycam.core.session_lease import candidate, slots
+from babycam.media.encoded_handoff import MAX_AGE_NS
+from babycam.media.ipc_v5_bridge import ComponentBridge
+from babycam.media.native.bindings import expiry
+from babycam.media.real_media_profile import (
+    real_caps,
+    sender_pipeline,
+    sps_profile,
+    validate_real_sdp,
+)
+from babycam.media.real_media_sources import pipeline_running_time
+from babycam.media.webrtc_lab import LabError, Peer
+
+LOG = logging.getLogger(__name__)
+KINDS = ("video", "audio")
+PROFILE = "42c028"
+ALPN = "babycam-event-lab/2"
+
+
+def proof(owner, now, event=None):
+    for path in slots():
+        result = candidate(event, now, path, with_expiry=True, transport=event is None)
+        if result and result[:2] == owner:
+            return result[2]
+    return 0.0
+
+
+def configure(lib):
+    u, ptr = ct.c_uint64, ct.c_void_p
+    for name, result, *args in (
+        ("new", ptr, ptr, u),
+        ("close", None, ptr),
+        ("free", None, ptr),
+        ("stat", u, ptr, u),
+        ("push", ct.c_int, ptr, ptr, ct.c_char_p, u, u, u, u, u, u),
+    ):
+        fn = getattr(lib, "bc_lane_" + name)
+        fn.argtypes = args
+        fn.restype = result
+
+
+class Viewer:
+    def __init__(self, lib, peer, number, owner):
+        from babycam.media.native.audio import pointer
+
+        self.lib = lib
+        self.number = number
+        self.owner = owner
+        self.event = None
+        self.sequence = self.confirmed = self.floor = 0
+        self.until = self.heartbeat = 0.0
+        self.lanes = {}
+        self.sources = {}
+        self.started = set()
+        self.tokens = {}
+        self.dead = False
+        try:
+            for index, kind in enumerate(KINDS):
+                pad = peer.pipeline.get_by_name(kind + "_rtp").get_static_pad("src")
+                if pad.get_peer() != peer.peer.get_static_pad(f"sink_{index}"):
+                    raise RuntimeError("RTP-Verknüpfung")
+                lane = lib.bc_lane_new(pointer(pad), index)
+                if not lane:
+                    raise RuntimeError("RTP-Sperre")
+                self.lanes[kind] = lane
+                self.sources[kind] = peer.pipeline.get_by_name(kind + "_encoded")
+        except Exception:
+            self.release()
+            raise
+
+    def close_path(self, kind):
+        self.lib.bc_lane_close(self.lanes[kind])
+        self.started.discard(kind)
+        self.tokens.pop(kind, None)
+
+    def release(self):
+        for kind, lane in self.lanes.items():
+            self.close_path(kind)
+            self.lib.bc_lane_free(lane)
+        self.lanes.clear()
+
+    def change(self, event, until):
+        if event != self.event:
+            for kind in KINDS:
+                self.close_path(kind)
+            self.event = event
+            self.confirmed = 0
+            if event:
+                self.sequence += 1
+            LOG.info("i46 event run=%s window=%s", self.number, self.sequence if event else 0)
+        self.until = until
+
+    def permitted(self, now):
+        return (
+            not self.dead
+            and self.event is not None
+            and self.confirmed == self.sequence
+            and now < min(self.until, self.heartbeat)
+        )
+
+    def acknowledge(self, number, now):
+        if number > self.sequence or self.dead or now >= self.heartbeat:
+            raise RuntimeError("Ungültige Transportbestätigung")
+        self.heartbeat = now + 1.5
+        if self.event and number == self.sequence and now < self.until:
+            if not self.confirmed:
+                self.floor = monotonic_ns()
+            self.confirmed = number
+        elif self.confirmed:
+            raise RuntimeError("Veraltete Bestätigung")
+        return self.sequence if self.event and now < self.until else 0
+
+    def send(self, kind, token, unit, earliest, limit):
+        from babycam.media.native.audio import pointer
+
+        if earliest < self.floor:
+            return
+        if self.tokens.get(kind) != token:
+            self.close_path(kind)
+            self.tokens[kind] = token
+        if kind == "video":
+            if not unit.keyframe and kind not in self.started:
+                return
+            if unit.keyframe and sps_profile(unit) != PROFILE:
+                self.close_path(kind)
+                return
+        pts = unit.capture_ns - self.origin
+        end = min(limit, int(min(self.until, self.heartbeat) * 1e9))
+        if pts <= 0 or not self.lib.bc_lane_push(
+            self.lanes[kind],
+            pointer(self.sources[kind]),
+            unit.data,
+            len(unit.data),
+            pts,
+            unit.duration_ns,
+            int(unit.keyframe),
+            end,
+            earliest + MAX_AGE_NS,
+        ):
+            self.close_path(kind)
+            LOG.warning("i46 path_reset run=%s kind=%s", self.number, kind)
+            return
+        self.started.add(kind)
+
+
+class StandbyBridge(ComponentBridge):
+    def __init__(self):
+        super().__init__()
+        self.viewers = set()
+        self.stop = Event()
+        self.worker = Thread(target=self.dispatch, name="i46-encoder", daemon=True)
+
+    def start(self, output):
+        self.output = output
+        configure(output.native_audio.lib)
+        self.worker.start()
+
+    def update_owner(self, owner, until):
+        self.stop.set()
+        with self._lock:
+            for viewer in self.viewers:
+                viewer.dead = True
+                viewer.change(None, 0)
+        self.worker.join(3)
+
+    def _revoke(self, channel):
+        for viewer in self.viewers:
+            viewer.close_path(channel)
+        super()._revoke(channel)
+
+    def _permit_requests(self, now):
+        return any(v.permitted(now) for v in self.viewers)
+
+    def poll_owner(self):
+        if not self.worker.is_alive():
+            raise RuntimeError("Medienverteiler beendet")
+        state = snapshot(local=True)
+        event = state["_event_id"]
+        with self._lock:
+            now = monotonic()
+            for v in self.viewers:
+                if (
+                    not proof(v.owner, now)
+                    or state["supervision"] != "MONITORING"
+                    or now >= v.heartbeat
+                ):
+                    v.dead = True
+                until = proof(v.owner, now, event) if event and not v.dead else 0
+                if now >= v.until and v.event:
+                    v.change(None, 0)
+                v.change(event if until else None, min(now + 0.35, until))
+            if not self._permit_requests(now):
+                self._revoke_all()
+
+    def dispatch(self):
+        session = None
+        try:
+            while not self.stop.wait(0.004 if session else 0.025):
+                with self._lock:
+                    wanted = self._permit_requests(monotonic())
+                if not wanted:
+                    if session:
+                        self.output.end(session)
+                        session = None
+                    continue
+                if not session:
+                    session = self.output.begin()
+                    renew = monotonic() + 1
+                if monotonic() >= renew:
+                    if not self.output.renew(session):
+                        self.output.end(session)
+                        session = None
+                        continue
+                    renew = monotonic() + 1
+                for kind in KINDS:
+                    item = self.output.take(session, kind)
+                    if item is None:
+                        continue
+                    token, unit = item
+                    if not self.output.current(session, kind, token, unit):
+                        continue
+                    earliest = self.output._earliest(unit)
+                    with self._lock:
+                        now = monotonic()
+                        self._prune(now)
+                        if token != (self._epoch, self._granted[kind]):
+                            continue
+                        limit = expiry(self._status, kind, self._expires)
+                        for viewer in self.viewers:
+                            if viewer.permitted(now):
+                                try:
+                                    viewer.send(kind, token, unit, earliest, limit)
+                                except Exception as exc:
+                                    viewer.close_path(kind)
+                                    LOG.warning("i46 path=%s fault=%s", kind, type(exc).__name__)
+        finally:
+            if session:
+                self.output.end(session)
+
+
+def read_ack(channel, tick):
+    # Nach READY ausschließlich feste Binärrahmen, keine unbeschränkten Puffer.
+    end = monotonic() + 1.5
+    while len(channel.pending) < 4:
+        tick()
+        if monotonic() >= end:
+            raise TimeoutError
+        channel.conn.settimeout(0.1)
+        try:
+            data = channel.conn.recv(4 - len(channel.pending))
+        except TimeoutError:
+            continue
+        if not data:
+            raise EOFError
+        channel.pending.extend(data)
+    if len(channel.pending) != 4:
+        raise LabError("STANDBY_PIPELINED_ACK")
+    value = int.from_bytes(channel.pending, "big")
+    channel.pending.clear()
+    return value
+
+
+def negotiate(host, channel, owner, number, ip, route, local_sdp):
+    bridge = host.bridge
+    start = monotonic()
+    if not proof(owner, start):
+        raise LabError("STANDBY_NO_CONTROL")
+    lib = host.output.native_audio.lib
+    peer = Peer(True, sender_pipeline=sender_pipeline(PROFILE))
+    viewer = None
+
+    def phase(name):
+        LOG.info("i46 run=%d stage=%s ms=%d", number, name, (monotonic() - start) * 1000)
+
+    def tick():
+        if host.stop.is_set() or not proof(owner, monotonic()):
+            raise LabError("STANDBY_CONTROL_LOST")
+        peer.tick()
+
+    try:
+        viewer = Viewer(lib, peer, number, owner)
+        peer.bind_local_ice(host.bind)
+        caps = real_caps(PROFILE)
+        caps["video"] += ",packetization-mode=(string)1,profile-level-id=(string)" + PROFILE
+        for index, kind in enumerate(KINDS):
+            pad = peer.peer.get_static_pad(f"sink_{index}")
+            transceiver = pad.get_property("transceiver")
+            transceiver.set_property("codec-preferences", peer.gst.Caps.from_string(caps[kind]))
+            if transceiver.find_property("do-nack"):
+                transceiver.set_property("do-nack", False)
+        phase("authenticated")
+        peer.start()
+        offer = local_sdp(peer.local("offer", prepared=True), host.bind, "sendonly")
+        validate_real_sdp(offer, PROFILE)
+        tick()
+        phase("offer")
+        channel.send("offer", offer)
+        answer = local_sdp(channel.receive("answer", 30, tick), ip, "recvonly")
+        validate_real_sdp(answer, PROFILE)
+        phase("answer")
+        peer.remote("answer", answer)
+        peer.wait(peer.connected, 15, "REAL_NOT_CONNECTED")
+        phase("connected")
+        channel.receive("ready60", 8, tick)
+        tick()
+        if not peer.connected():
+            raise LabError("STANDBY_DISCONNECTED")
+        viewer.origin = monotonic_ns() - pipeline_running_time(peer)
+        viewer.heartbeat = monotonic() + 1.5
+        with bridge._lock:
+            bridge.viewers.add(viewer)
+        phase("ready")
+        next_route = next_log = 0
+        while not host.stop.is_set():
+            ack = read_ack(channel, tick)
+            now = monotonic()
+            if now >= next_route:
+                route()
+                next_route = now + 1
+            tick()
+            if not peer.connected():
+                raise LabError("STANDBY_DISCONNECTED")
+            with bridge._lock:
+                window = viewer.acknowledge(ack, monotonic())
+                mask = sum(1 << i for i, k in enumerate(KINDS) if k in viewer.started)
+                if now >= next_log:
+                    for kind, lane in viewer.lanes.items():
+                        counters = [lib.bc_lane_stat(lane, i) for i in range(5)]
+                        LOG.info(
+                            "i46 run=%s window=%s kind=%s counters=%s",
+                            number,
+                            window,
+                            kind,
+                            counters,
+                        )
+                    next_log = now + 5
+            channel.conn.settimeout(0.5)
+            channel.conn.sendall(struct.pack("!IIB", number, window, mask))
+    finally:
+        if viewer is not None:
+            with bridge._lock:
+                bridge.viewers.discard(viewer)
+                viewer.release()
+        try:
+            peer.close()
+        except Exception:
+            host.failed = True
+            raise

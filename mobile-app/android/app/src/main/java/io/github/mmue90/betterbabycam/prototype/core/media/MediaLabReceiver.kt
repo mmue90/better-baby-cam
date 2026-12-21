@@ -47,12 +47,13 @@ internal class MediaLabReceiver(
     private val reconnect: LabReconnectRun? = null,
     private val reduced: Boolean = false,
     private val eventSession: String? = null,
+    private val standby: Boolean = false,
 ) {
     init {
         require(!realMedia || preview != null)
         require(realMedia || profile == MediaLabProfile.QUICK)
     }
-    private val stageLabel = if(eventSession != null) "I4.5" else if(realMedia) "D10c" else if(preview == null) "A3b" else "A3c"
+    private val stageLabel = if(standby) "I4.6" else if(eventSession != null) "I4.5" else if(realMedia) "D10c" else if(preview == null) "A3b" else "A3c"
     private val cancelled = AtomicBoolean(false)
     private val userCancellation = MediaLabCancellation()
     private val stopDeadline = AtomicLong(Long.MAX_VALUE)
@@ -113,7 +114,7 @@ internal class MediaLabReceiver(
             }.filterNotNull()
             return mediaIsolationIssue(route.stillValid(),default,competitors,useUnfilteredIce)
         }
-        val end = SystemClock.elapsedRealtime()+profile.overallMs
+        val end = if(standby) Long.MAX_VALUE else SystemClock.elapsedRealtime()+profile.overallMs
         fun checkSafety() {
             preview?.checkFreshness()
             check(!cancelled.get()) { "Abgebrochen" }
@@ -211,6 +212,7 @@ internal class MediaLabReceiver(
             val port = tlsContext.peer.port + if (eventSession == null) 0 else 1
             raw.connect(InetSocketAddress(ip,port),5000)
             val tls = tlsContext.authenticate(raw,when {
+                standby -> "babycam-event-lab/2"
                 eventSession != null -> "babycam-event-lab/1"
                 realMedia -> REAL_MEDIA_LAB_ALPN
                 else -> MEDIA_LAB_ALPN
@@ -456,6 +458,7 @@ internal class MediaLabReceiver(
             var recoveryPath: IcePath? = null
             var captured = false
             val remoteAudio = if(realMedia) checkNotNull(receiverTracks.current?.audio) else null
+            if(standby) remoteAudio?.setVolume(0.0)
             fun readStats(limitMs: Long = 3000): Map<String,org.webrtc.RTCStats> {
                 checkRun()
                 val beforeState = connection.connectionState()
@@ -588,6 +591,13 @@ internal class MediaLabReceiver(
                 report.network.event("ready_sent")
                 readyAt = SystemClock.elapsedRealtime()
                 report.event("READY ${profile.seconds}s; direktes Host-ICE-Paar und DTLS geprüft")
+            }
+            if(standby) {
+                phase = "I4.6 Bereitschaft"
+                val audio = checkNotNull(remoteAudio)
+                tls.soTimeout = 1000
+                val monitor = StandbyMonitor(checkNotNull(preview),report)
+                return monitor.run(tls,decoded,::checkRun,{ stats() }) { audio.setVolume(it) }
             }
             fun alive() {
                 if(!realMedia || recovering || preview?.videoDelayed() == true) return

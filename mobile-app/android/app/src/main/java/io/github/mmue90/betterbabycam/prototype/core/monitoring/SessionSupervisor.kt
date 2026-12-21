@@ -59,11 +59,11 @@ internal class SessionSupervisor(
     var status: LabBody.Status? = null
         private set
     // Kein unkorrelierter Push vor dem initialen bzw. erneuten Snapshot als Akku-Nachweis.
-    fun eventSession(now: Long): String? {
+    fun eventSession(now: Long, standby: Boolean = false): String? {
         val current = confirmedStatus ?: return null
         val received = statusAt ?: return null
         if (!childMode || phase != Phase.ACTIVE || now - received !in 0L until 4000L ||
-            current.supervision != "MONITORING" || !(current.event.motion || current.event.sound)) return null
+            current.supervision != "MONITORING" || !(standby || current.event.motion || current.event.sound)) return null
         return session
     }
     val confirmedStatus: LabBody.Status? get() = if (snapshot) status else null

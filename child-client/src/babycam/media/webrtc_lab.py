@@ -494,8 +494,8 @@ class Peer:
         kind = self.rtc.WebRTCSDPType.OFFER if kind == "offer" else self.rtc.WebRTCSDPType.ANSWER
         self.promise("set-remote-description", self.rtc.WebRTCSessionDescription.new(kind, msg))
 
-    def local(self, kind):
-        if kind == "offer":
+    def local(self, kind, *, prepared=False):
+        if kind == "offer" and not prepared:
             self.wait(
                 lambda: all(
                     self.peer.get_static_pad(f"sink_{i}").get_current_caps() is not None

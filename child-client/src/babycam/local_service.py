@@ -133,7 +133,12 @@ def run_media(config, stop, progress, prepare, transport=None):
 
         prepare_gstreamer()
         audio = NativeAudio(load_library("/opt/babycam/lib/libbabycam_gate.so"))
-        bridge = EventBridge(network=transport is not None)
+        if transport is not None and os.getenv("BABYCAM_I46") == "1":
+            from babycam.media.standby import StandbyBridge
+
+            bridge = StandbyBridge()
+        else:
+            bridge = EventBridge(network=transport is not None)
         options = audio.options(DEFAULT_BUFFER_MS)
         # Bereits vor dem ersten ALSA-Block vorbereitet.
         options["opus_prepare"] = None
@@ -247,7 +252,7 @@ async def run_core(config, stop, progress):
     probe = SessionProbe(network=progress.mode == "webrtc")
     demand = LocalEvents(config.hold_seconds, progress.started, network=progress.mode == "webrtc")
     client = ComponentClient(DEFAULT_SOCKET)
-    state = ComponentState(config.hold_seconds)
+    state = ComponentState(config.hold_seconds, independent=os.getenv("BABYCAM_I46") == "1")
     delay = POLL_INTERVAL
     events = None
     loop = asyncio.get_running_loop()

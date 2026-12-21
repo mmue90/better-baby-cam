@@ -61,9 +61,7 @@ class V5EncoderSlot(EncoderSlot):
         if self._phase == "STOPPING":
             if self._output is not None and self._closing is None:
                 # Der Besitzer pollt Kamera und VOX weiter. Kein paralleler Neustart.
-                self._closing = Thread(
-                    target=self._finish_native, name="h264-stop", daemon=True
-                )
+                self._closing = Thread(target=self._finish_native, name="h264-stop", daemon=True)
                 self._closing.start()
                 return self.report()
             if self._closing is not None:

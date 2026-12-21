@@ -84,12 +84,13 @@ internal object WebRtcReceiverProbe {
         require(!realMedia || preview != null)
         require(realMedia || profile == MediaLabProfile.QUICK)
         if(!busy.compareAndSet(false,true)) return false
-        val stage = if(eventSession != null) "I4.5" else if(realMedia) "D10c" else if(preview == null) "A3b" else "A3c"
-        val plan = if(realMedia) LabReconnectRun(
+        val standby = eventSession != null && EventPlayback.standbyServer == serverId
+        val stage = if(standby) "I4.6" else if(eventSession != null) "I4.5" else if(realMedia) "D10c" else if(preview == null) "A3b" else "A3c"
+        val plan = if(realMedia && !standby) LabReconnectRun(
             { android.os.SystemClock.elapsedRealtime() },profile.durationMs,profile.overallMs
         ) else null
         var report = MediaLabReport(stage,profile)
-        var receiver = MediaLabReceiver(context.applicationContext,preview,realMedia,profile,report,plan,reduced,eventSession)
+        var receiver = MediaLabReceiver(context.applicationContext,preview,realMedia,profile,report,plan,reduced,eventSession,standby)
         fun attachReport() {
             if(realMedia) {
                 activeRuntimeDiagnostics = report.runtime
