@@ -237,6 +237,8 @@ internal class MediaLabReceiver(
             }
             udpProbePassed = true
             checkRun()
+            // EGL vorbereiten, während der Pi noch lokale ICE-Kandidaten sammelt.
+            val warmContext = if(standby) preview?.initialize() else null
             phase = "Offer"
             val offer = checkNotNull(MediaLabSignaling.read(tls.inputStream,"offer",::checkRun))
             // Pi wartet 30 s auf die Answer. Lokales Budget kürzer halten,
@@ -257,7 +259,7 @@ internal class MediaLabReceiver(
                 if(SystemClock.elapsedRealtime() >= answerDeadline) throw AnswerTimeout()
             }
             phase = "Renderer-Vorbereitung"
-            val previewContext = preview?.initialize()
+            val previewContext = warmContext ?: preview?.initialize()
             checkRun()
             fun prepareAnswer(): Pair<PeerConnection,String> {
                 phase = "Native Empfängerinitialisierung"
@@ -373,6 +375,7 @@ internal class MediaLabReceiver(
                     read = { connection.receivers.mapNotNull { it.track() } },
                     video = { it as? VideoTrack },
                     audio = { it as? AudioTrack })
+                if(standby) tracks.audio?.setVolume(0.0)
                 tracks.video.addSink(sink)
                 if(realMedia) report.runtime.event("receiver_tracks_bound video=1 audio=1")
                 phase = "SDP-Answer erzeugen"

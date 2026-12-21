@@ -289,7 +289,9 @@ async def run_core(config, stop, progress):
                     loss_timer = None
                 delay = POLL_INTERVAL
             except (OSError, EOFError, ValueError, RecursionError):
-                state = ComponentState(config.hold_seconds)
+                state = ComponentState(
+                    config.hold_seconds, independent=os.getenv("BABYCAM_I46") == "1"
+                )
                 requests = (None, None)
                 connected = False
                 events = None

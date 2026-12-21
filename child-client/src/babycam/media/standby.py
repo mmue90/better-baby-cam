@@ -156,6 +156,7 @@ class StandbyBridge(ComponentBridge):
     def __init__(self):
         super().__init__()
         self.viewers = set()
+        self.request_idr = Event()
         self.stop = Event()
         self.worker = Thread(target=self.dispatch, name="i46-encoder", daemon=True)
 
@@ -334,7 +335,11 @@ def negotiate(host, channel, owner, number, ip, route, local_sdp):
             if not peer.connected():
                 raise LabError("STANDBY_DISCONNECTED")
             with bridge._lock:
+                previous = viewer.confirmed
                 window = viewer.acknowledge(ack, monotonic())
+                if viewer.confirmed and not previous:
+                    bridge.request_idr.set()
+                    phase("grant")
                 mask = sum(1 << i for i, k in enumerate(KINDS) if k in viewer.started)
                 if now >= next_log:
                     for kind, lane in viewer.lanes.items():

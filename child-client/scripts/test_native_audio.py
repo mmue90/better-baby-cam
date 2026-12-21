@@ -104,8 +104,26 @@ def check_av_trace(lib, gst):
         rtp.release_request_pad(pad)
 
 
+def synthetic_idr(gst):
+    pipeline = gst.parse_launch(
+        "videotestsrc num-buffers=1 pattern=black ! "
+        "video/x-raw,format=I420,width=320,height=240,framerate=25/1 ! "
+        "openh264enc gop-size=1 ! h264parse ! "
+        "video/x-h264,stream-format=byte-stream,alignment=au ! "
+        "appsink name=encoded sync=false"
+    )
+    try:
+        assert pipeline.set_state(gst.State.PLAYING) != gst.StateChangeReturn.FAILURE
+        sample = pipeline.get_by_name("encoded").emit("try-pull-sample", 5 * gst.SECOND)
+        assert sample is not None
+        buffer = sample.get_buffer()
+        return buffer.extract_dup(0, buffer.get_size())
+    finally:
+        assert pipeline.set_state(gst.State.NULL) != gst.StateChangeReturn.FAILURE
+
+
 def check_standby(lib):
-    """Echte ICE/DTLS-Aushandlung ohne Vorlauf und zwei getrennte Audiofenster."""
+    """Echte ICE/DTLS-Aushandlung ohne Vorlauf und zwei getrennte A/V-Fenster."""
     from babycam.media.native.audio import pointer
     from babycam.media.real_media_profile import receiver_codec_preferences, sender_pipeline
     from babycam.media.real_media_sources import pipeline_running_time, probe_audio_prime
@@ -130,12 +148,28 @@ def check_standby(lib):
         sender.wait(lambda: sender.connected() and receiver.connected(), 12, "ICE_TIMEOUT")
         assert receiver.rtp_counts() == {"audio": 0, "video": 0}
         data = probe_audio_prime()
+        video = synthetic_idr(sender.gst)
+        video_lane = viewer.lanes["video"]
+        video_src = pointer(viewer.sources["video"])
         src = pointer(viewer.sources["audio"])
         lane = viewer.lanes["audio"]
         for window in (1, 2):
+            dropped = {t: lib.bc_lane_stat(t, 2) for t in viewer.lanes.values()}
             now = monotonic_ns()
             pts = pipeline_running_time(sender)
             for i in range(10):
+                if i % 2 == 0:
+                    assert lib.bc_lane_push(
+                        video_lane,
+                        video_src,
+                        video,
+                        len(video),
+                        pts + i * 20_000_000,
+                        40_000_000,
+                        1,
+                        now + 500_000_000,
+                        now + 500_000_000,
+                    )
                 assert lib.bc_lane_push(
                     lane,
                     src,
@@ -150,14 +184,25 @@ def check_standby(lib):
                 sleep(0.02)
             target = window * 10
             sender.wait(lambda t=target: lib.bc_lane_stat(lane, 0) >= t, 2, "LANE_TIMEOUT")
+            sender.wait(lambda w=window: lib.bc_lane_stat(video_lane, 1) >= w * 5, 2, "IDR")
             viewer.close_path("audio")
+            viewer.close_path("video")
+            for kind, payload in (("audio", data), ("video", video)):
+                buffer = sender.gst.Buffer.new_allocate(None, len(payload), None)
+                buffer.fill(0, payload)
+                buffer.pts = buffer.dts = pts + 200_000_000
+                viewer.sources[kind].emit("push-buffer", buffer)
+            for track in viewer.lanes.values():
+                before = dropped[track]
+                sender.wait(lambda t=track, b=before: lib.bc_lane_stat(t, 2) > b, 2, "DROP")
             assert lib.bc_lane_stat(lane, 0) == target
             assert not lib.bc_lane_push(lane, src, data, len(data), pts, 1, 0, now, now)
             sleep(0.1)
             assert lib.bc_lane_stat(lane, 0) == target
-            assert lib.bc_lane_stat(viewer.lanes["video"], 0) == 0
+            assert lib.bc_lane_stat(video_lane, 1) == window * 5
         sender.wait(lambda: receiver.rtp_counts()["audio"] > 10, 3, "RECEIVER_TIMEOUT")
-        print("I4.6 Bereitschaft und zwei Audiofenster bestanden", flush=True)
+        sender.wait(lambda: receiver.rtp_counts()["video"] > 5, 3, "VIDEO_TIMEOUT")
+        print("I4.6 Bereitschaft, Sperrprobe und zwei A/V-Fenster bestanden", flush=True)
     finally:
         viewer.release()
         sender.close()

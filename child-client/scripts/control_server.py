@@ -65,6 +65,7 @@ async def session(ws, server_id, read, lease):
     progress = Progress(monotonic(), monotonic())
     sequence = 0
     pulse = refresh = periodic = 0.0
+    standby = os.getenv("BABYCAM_I46") == "1"
     previous = None
     synced = acknowledged = False
     while True:
@@ -100,9 +101,9 @@ async def session(ws, server_id, read, lease):
                 lease.renew(peer, sid, event, now, progress.last_hb, progress.last_ack)
             else:
                 lease.clear()
-            refresh = now + 0.5
+            refresh = now + (0.1 if standby else 0.5)
         try:
-            raw = await asyncio.wait_for(ws.recv(), 0.25)
+            raw = await asyncio.wait_for(ws.recv(), 0.1 if standby else 0.25)
         except TimeoutError:
             continue
         now = monotonic()
