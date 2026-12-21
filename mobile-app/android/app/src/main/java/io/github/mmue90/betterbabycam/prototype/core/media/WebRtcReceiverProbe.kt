@@ -98,7 +98,8 @@ internal object WebRtcReceiverProbe {
             }
         }
         attachReport()
-        lastMediaReport = null
+        val previous = if(eventSession != null) lastMediaReport else null
+        lastMediaReport = previous
         synchronized(mediaLock) {
             reconnectRun = plan
             media = receiver
@@ -200,13 +201,18 @@ internal object WebRtcReceiverProbe {
                 val count = plan?.retryCount() ?: 0
                 if(count > 0 && result.startsWith("$stage: Restmessung erfolgreich"))
                     result = "$stage: Test mit Unterbrechung beendet; Wiederverbindung erfolgreich. Kein unterbrechungsfreier Dauertest.\n$result"
-                lastMediaReport = if(attempts.size <= 1 && count == 0) attempts.firstOrNull() ?: result else buildString {
+                val currentReport = if(attempts.size <= 1 && count == 0) attempts.firstOrNull() ?: result else buildString {
                     appendLine("$stage Wiederverbindung · Versuche=${attempts.size} · Wiederholungen=$count · uninterrupted=false")
                     appendLine(result)
                     attempts.forEachIndexed { index,text ->
                         appendLine("\n$stage SESSION attempt=${index+1}")
                         appendLine(text)
                     }
+                }
+                lastMediaReport = if(previous == null) currentReport else {
+                    val separator = "\n--- Ereignisbericht ---\n"
+                    (listOf(currentReport) + previous.split(separator).take(9))
+                        .joinToString(separator).take(2_000_000)
                 }
                 activeRuntimeDiagnostics = null
                 preview?.finishResult(result)

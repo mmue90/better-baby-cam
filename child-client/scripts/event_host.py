@@ -159,7 +159,7 @@ class EventHost:
                 client=self.client,
                 route_check=self.route,
                 sdp_check=local_sdp,
-                profile_transport=self.trace,
+                profile_transport=False,
                 fragment_trace=trace,
             )
             self.phase = "webrtc"

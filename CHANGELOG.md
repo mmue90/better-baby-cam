@@ -1,5 +1,12 @@
 # Änderungshistorie
 
+## I4.5.7 und I4.6 – Labor (21.12.2026)
+
+- Android 0.2.4 (36), bis zu zehn Ereignisberichte im Arbeitsspeicher.
+- Native Videokopie, Fragmentmessung ohne Python-Pad-Probes im Ereignisprofil,
+  begrenzte Opus-Wiederholung und asynchroner H.264-Stopp.
+- Separate Transportbereitschaft im Labor. Hardwareprüfung ausstehend.
+
 ## I4.6 – Planung (21.12.2026)
 
 - WebRTC-Bereitschaft beschlossen, acht Arbeitspakete und vorläufige Latenzziele dokumentiert. Weitere native C-Umsetzungen bei nachgewiesenen Ressourcenproblemen vorgesehen. Keine Laufzeitänderung.

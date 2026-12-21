@@ -309,6 +309,20 @@ class RuntimeWebRtcOutput:
         max_items, max_bytes = LIMITS[kind]
         if self.stop_requested_ns is not None:
             return
+        # Beim IDR-Anlauf den Produzenten schon vor der harten Grenze bremsen.
+        # Ein Platz bleibt für die laufende Paketierung reserviert.
+        startup = kind == "video" and not getattr(self.gate, "shadow", True)
+        if (
+            startup
+            and self.counts[kind] < 6
+            and items == max_items - 1
+            and now - earliest < MAX_RETRY_AGE_NS // 2
+        ):
+            if self.wait_started[kind] is None:
+                self.wait_started[kind] = now
+            if now - self.wait_started[kind] < WAIT_NS[kind] // 4:
+                return False
+            self.wait_started[kind] = None
         full = items >= max_items or size + len(unit.data) > max_bytes
         started = self.wait_started[kind]
         if full and started is None:
@@ -360,7 +374,9 @@ class RuntimeWebRtcOutput:
         if not self._active(kind, token, unit):
             return
         audio = getattr(self.output, "native_audio", None) if kind == "audio" else None
-        if audio is None:
+        native = getattr(self.output, "native_audio", None)
+        video = getattr(native, "video", None) if kind == "video" else None
+        if audio is None and video is None:
             gst = self.peer.gst
             buffer = gst.Buffer.new_allocate(None, len(unit.data), None)
             if buffer.fill(0, unit.data) != len(unit.data):
@@ -395,6 +411,8 @@ class RuntimeWebRtcOutput:
                 if self.stop_requested_ns is None:
                     raise LabError("RUNTIME_NATIVE_CLOSED")
                 return
+        elif video is not None:
+            video(src, unit, pts)
         elif src.emit("push-buffer", buffer) != gst.FlowReturn.OK:
             raise LabError("RUNTIME_APPSRC_PUSH")
         metrics["push_max_ns"] = max(metrics["push_max_ns"], monotonic_ns() - before)

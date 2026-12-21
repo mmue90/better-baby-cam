@@ -16,6 +16,7 @@ typedef struct {
     U prime,primed,allowed,dropped,compared,mismatches,pending,decision;
     // Nur im Shadow-Modus befüllt. Keine Medieninhalte speichern.
     U pts[4096],size,checked,oldest,reason,identity;
+    U fragments,peak_fragments,first_ns,max_span,max_gap,prior_ns,partial,frame_pts;
     U packets,markers,first_packet,first_marker;
     U check_version,compare_version,transitions;
 } Track;
@@ -181,7 +182,23 @@ int bc_check(U k,const Packet *p,U n) {
         t->allowed++;
         t->packets+=n;
         if(!t->first_packet) t->first_packet=now_ns();
-        for(U i=0;i<n;i++) if(p[i].marker) {
+        // Keine Python-Probe pro Fragment. Nur aggregierte Zeitwerte.
+        for(U i=0;i<n;i++) {
+            if(t->fragments && p[i].pts!=t->frame_pts) {
+                t->partial++;
+                t->fragments=0;
+            }
+            if(!t->fragments) {
+                t->first_ns=t->checked;
+                t->frame_pts=p[i].pts;
+            } else if(t->checked-t->prior_ns>t->max_gap)
+                t->max_gap=t->checked-t->prior_ns;
+            t->prior_ns=t->checked;
+            if(++t->fragments>t->peak_fragments) t->peak_fragments=t->fragments;
+            if(t->checked-t->first_ns>t->max_span) t->max_span=t->checked-t->first_ns;
+            if(!p[i].marker && !k) continue;
+            t->fragments=0;
+            if(!p[i].marker) continue;
             t->markers++;
             if(!t->first_marker) t->first_marker=now_ns();
         }
@@ -219,7 +236,8 @@ U bc_stat(U k,U field) {
                 closed,fault,t->pending,t->checked,t->oldest,t->decision,
                 t->reason,t->size,t->identity,t->size?t->pts[0]:0,
                 version,closed_at,capacity_track,t->check_version,t->compare_version,
-                t->transitions,t->packets,t->markers,t->first_packet,t->first_marker};
+                t->transitions,t->packets,t->markers,t->first_packet,t->first_marker,
+                t->peak_fragments,t->max_span,t->max_gap,t->partial,t->fragments};
     U v=field<sizeof(values)/sizeof(*values)?values[field]:0;
     pthread_mutex_unlock(&lock);
     return v;

@@ -75,6 +75,7 @@ class NativeAudio:
             ("audio_read", Result, P, ct.c_uint, U, frame),
             ("opus_push", Result, P, P, frame, U, ct.POINTER(U)),
             ("opus_pull", Result, P, P, ct.POINTER(Packet), U),
+            ("video_submit", Result, P, ct.c_char_p, U, U, U, U),
             ("audio_submit", Result, P, ct.c_char_p, U, U),
         ):
             fn = getattr(lib, "bc_" + name)
@@ -90,6 +91,13 @@ class NativeAudio:
 
     def handoff(self, token):
         return NativeQueue(self.lib, token)
+
+    def video(self, src, unit, pts):
+        rc = self.lib.bc_video_submit(
+            pointer(src), unit.data, len(unit.data), pts, unit.duration_ns, int(unit.keyframe)
+        )
+        if rc != 1:
+            raise LabError("RUNTIME_VIDEO_PUSH")
 
     def submit(self, src, data, pts):
         if type(data) is not bytes or not 0 <= pts < 2**63:
