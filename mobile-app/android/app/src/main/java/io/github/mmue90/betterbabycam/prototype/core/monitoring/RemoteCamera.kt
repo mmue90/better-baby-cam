@@ -27,7 +27,9 @@ internal class RemoteCamera(
         return CameraReading(id,SimulationMode.NORMAL,hb,null,
             remote = true, endpoint = "${address.hostAddress}:${peer.port}", status = supervisor.confirmedStatus,
             childServer = if (supervisor.childMode) peer.id else null,
-            eventTarget = supervisor.eventSession(now)?.takeIf { hb.state == LabState.SIMULATED_OK }?.let {
+            eventTarget = supervisor.eventSession(now,
+                io.github.mmue90.betterbabycam.prototype.core.media.EventPlayback.standbyServer == peer.id
+            )?.takeIf { hb.state == LabState.SIMULATED_OK }?.let {
                 io.github.mmue90.betterbabycam.prototype.core.media.EventTarget(peer.id,checkNotNull(address.hostAddress),it)
             },
             battery = if (supervisor.childMode) null else batteryMonitor.observe(supervisor.confirmedStatus?.battery,now), diagnostics = supervisor.diagnostics)

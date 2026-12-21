@@ -1,5 +1,20 @@
 # Sicherheitskonzept -- Entwurf
 
+## I4.6 – abgestimmtes Laborprofil vom 21.12.2026
+
+Transport und befristete Freigabe sind getrennt. Nur konfigurierte
+mTLS-Peers im direkten WLAN. Ein gültiger Steuerungsnachweis ohne Ereignis
+gestattet ausschließlich Verbindungsbereitschaft. Für Nutzdaten müssen
+Empfänger, Steuerungssitzung, Ereignis, bestätigtes Fenster, IPC-Generation,
+Spur und Zeitgrenzen zusammenpassen. Das native Gate prüft PTS-Einträge
+vor webrtcbin, auch bei Pufferlisten. Beim Schließen werden die Einträge
+gelöscht. Sperren wirken ab Prüfung, bereits weitergereichte Pakete können
+noch unterwegs sein. NACK am Sender deaktivieren, falls unterstützt.
+Reste im Netz und Empfängerpuffer gesondert messen. Android verdeckt die
+Vorschau und schaltet stumm. Bei Widerruf des Steuerungsnachweises wird
+der betreffende Transport beendet. Keine Freigabe für Produktbetrieb.
+[Negativtests](I46_TESTPLAN.md) einschließlich Sitzungswechsel sind offen.
+
 ### I4.5 – ausdrücklich aktivierter Medienversuch
 
 Das native Ereignis-Gate beschränkt die IPC-Frist zusätzlich auf den

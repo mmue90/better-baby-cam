@@ -1,6 +1,21 @@
 # I4.5 – integrierter Prüfplan für Pi und Android
 
-Stand 20.12.2026 · Labor · I4.5 · Gesamtprüfung offen
+### I4.5.7 – Wiederholung erforderlich
+
+Die letzten Pi-Versuche zeigten auch ohne PCM-Überlauf zeitweise vollen
+Opus-Eingang und veraltete Videodaten. Unter Trace füllten sich alle vier
+Videoplätze, mit beobachteten Altern von 151 bis 203 ms. Bei dauerhaftem
+Bild war der Ton laut Rückmeldung fehlerfrei. Damit ist die Ursache offen.
+
+A bis C3 zuerst ohne Trace durchführen. Anschließend die gleichen Ereignisse
+mit Trace vergleichen. Für jeden Wechsel erste IDR, vollständige Marker,
+Fragmentabstände, Staus, Altersabbrüche, Encoder-Stopp und neue Generation
+prüfen. Die Fragmentzähler laufen jetzt nativ auch ohne Trace. Mehrere
+Android-Berichte sind gemeinsam exportierbar, spätestens nach zehn Versuchen
+sichern. Bei Erfolg den Rest des Plans einschließlich R20 wiederholen.
+[I4.6 separat prüfen](I46_TESTPLAN.md).
+
+Stand 21.12.2026 · Labor · I4.5 · Gesamtprüfung offen
 
 ### Befund und Wiederholung mit nativem Transport
 
@@ -83,7 +98,7 @@ grep prototypeVersion mobile-app/android/gradle.properties
 (cd child-client && python -m pytest tests/test_i45.py tests/test_event_native.py tests/test_control.py tests/test_ipc_v5.py tests/test_real_rtp_gate.py tests/test_runtime_android.py)
 ```
 
-Android 0.2.3 (35) mit derselben Signatur installieren, vorhandene Identität
+Android 0.2.4 (36) mit derselben Signatur installieren, vorhandene Identität
 behalten. Den aktualisierten Ordner child-client auf den Pi übertragen.
 Überwachung in der App beenden. Am Pi als babycam in Terminal 2:
 

@@ -231,6 +231,7 @@ class NativeGate(RealRtpGate):
         result["native_reason"] = reasons[fault] if fault < len(reasons) else "unknown"
         if not self.shadow:
             names = ("packets", "markers", "first_packet_ns", "first_marker_ns")
+            names += ("max_fragments", "span_ns", "gap_ns", "partial", "pending_fragments")
             for field, name in enumerate(names, 22):
                 result[name] = {kind: self.lib.bc_stat(i, field) for i, kind in enumerate(KINDS)}
         for field, name in enumerate(

@@ -84,12 +84,13 @@ internal object WebRtcReceiverProbe {
         require(!realMedia || preview != null)
         require(realMedia || profile == MediaLabProfile.QUICK)
         if(!busy.compareAndSet(false,true)) return false
-        val stage = if(eventSession != null) "I4.5" else if(realMedia) "D10c" else if(preview == null) "A3b" else "A3c"
-        val plan = if(realMedia) LabReconnectRun(
+        val standby = eventSession != null && EventPlayback.standbyServer == serverId
+        val stage = if(standby) "I4.6" else if(eventSession != null) "I4.5" else if(realMedia) "D10c" else if(preview == null) "A3b" else "A3c"
+        val plan = if(realMedia && !standby) LabReconnectRun(
             { android.os.SystemClock.elapsedRealtime() },profile.durationMs,profile.overallMs
         ) else null
         var report = MediaLabReport(stage,profile)
-        var receiver = MediaLabReceiver(context.applicationContext,preview,realMedia,profile,report,plan,reduced,eventSession)
+        var receiver = MediaLabReceiver(context.applicationContext,preview,realMedia,profile,report,plan,reduced,eventSession,standby)
         fun attachReport() {
             if(realMedia) {
                 activeRuntimeDiagnostics = report.runtime
@@ -98,7 +99,8 @@ internal object WebRtcReceiverProbe {
             }
         }
         attachReport()
-        lastMediaReport = null
+        val previous = if(eventSession != null) lastMediaReport else null
+        lastMediaReport = previous
         synchronized(mediaLock) {
             reconnectRun = plan
             media = receiver
@@ -200,7 +202,7 @@ internal object WebRtcReceiverProbe {
                 val count = plan?.retryCount() ?: 0
                 if(count > 0 && result.startsWith("$stage: Restmessung erfolgreich"))
                     result = "$stage: Test mit Unterbrechung beendet; Wiederverbindung erfolgreich. Kein unterbrechungsfreier Dauertest.\n$result"
-                lastMediaReport = if(attempts.size <= 1 && count == 0) attempts.firstOrNull() ?: result else buildString {
+                val currentReport = if(attempts.size <= 1 && count == 0) attempts.firstOrNull() ?: result else buildString {
                     appendLine("$stage Wiederverbindung · Versuche=${attempts.size} · Wiederholungen=$count · uninterrupted=false")
                     appendLine(result)
                     attempts.forEachIndexed { index,text ->
@@ -208,8 +210,19 @@ internal object WebRtcReceiverProbe {
                         appendLine(text)
                     }
                 }
+                lastMediaReport = if(previous == null) currentReport else {
+                    val separator = "\n--- Ereignisbericht ---\n"
+                    (listOf(currentReport) + previous.split(separator).take(9))
+                        .joinToString(separator).take(2_000_000)
+                }
                 activeRuntimeDiagnostics = null
                 preview?.finishResult(result)
+                if(standby) android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    if(EventPlayback.standbyServer == serverId)
+                        android.widget.Toast.makeText(context.applicationContext,
+                            "I4.6 · Medientransport unterbrochen. Bereitschaft verloren.",
+                            android.widget.Toast.LENGTH_LONG).show()
+                }
                 synchronized(mediaLock) {
                     media = null
                     reconnectRun = null

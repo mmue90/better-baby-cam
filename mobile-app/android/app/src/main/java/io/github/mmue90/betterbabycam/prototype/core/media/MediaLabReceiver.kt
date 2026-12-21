@@ -47,12 +47,13 @@ internal class MediaLabReceiver(
     private val reconnect: LabReconnectRun? = null,
     private val reduced: Boolean = false,
     private val eventSession: String? = null,
+    private val standby: Boolean = false,
 ) {
     init {
         require(!realMedia || preview != null)
         require(realMedia || profile == MediaLabProfile.QUICK)
     }
-    private val stageLabel = if(eventSession != null) "I4.5" else if(realMedia) "D10c" else if(preview == null) "A3b" else "A3c"
+    private val stageLabel = if(standby) "I4.6" else if(eventSession != null) "I4.5" else if(realMedia) "D10c" else if(preview == null) "A3b" else "A3c"
     private val cancelled = AtomicBoolean(false)
     private val userCancellation = MediaLabCancellation()
     private val stopDeadline = AtomicLong(Long.MAX_VALUE)
@@ -113,7 +114,7 @@ internal class MediaLabReceiver(
             }.filterNotNull()
             return mediaIsolationIssue(route.stillValid(),default,competitors,useUnfilteredIce)
         }
-        val end = SystemClock.elapsedRealtime()+profile.overallMs
+        val end = if(standby) Long.MAX_VALUE else SystemClock.elapsedRealtime()+profile.overallMs
         fun checkSafety() {
             preview?.checkFreshness()
             check(!cancelled.get()) { "Abgebrochen" }
@@ -211,6 +212,7 @@ internal class MediaLabReceiver(
             val port = tlsContext.peer.port + if (eventSession == null) 0 else 1
             raw.connect(InetSocketAddress(ip,port),5000)
             val tls = tlsContext.authenticate(raw,when {
+                standby -> "babycam-event-lab/2"
                 eventSession != null -> "babycam-event-lab/1"
                 realMedia -> REAL_MEDIA_LAB_ALPN
                 else -> MEDIA_LAB_ALPN
@@ -235,12 +237,15 @@ internal class MediaLabReceiver(
             }
             udpProbePassed = true
             checkRun()
+            // EGL vorbereiten, während der Pi noch lokale ICE-Kandidaten sammelt.
+            val warmContext = if(standby) preview?.initialize() else null
             phase = "Offer"
             val offer = checkNotNull(MediaLabSignaling.read(tls.inputStream,"offer",::checkRun))
             // Pi wartet 30 s auf die Answer. Lokales Budget kürzer halten,
             // damit der einmalige Wiederholungsversuch die Frist nicht verlängert.
             answerDeadline = SystemClock.elapsedRealtime()+A3B_ANSWER_BUDGET_MS
             phase = "SDP-Offer-Prüfung"
+            if(standby) report.event("offer_received")
             MediaLabSignaling.validateSdp(offer,address,"sendonly")
             if(realMedia) sdpDiagnostic = "H264-Offer: " + h264ProfileDiagnostic(offer)
             progress("$stageLabel: authentifiziertes Offer, ICE/DTLS …")
@@ -255,7 +260,7 @@ internal class MediaLabReceiver(
                 if(SystemClock.elapsedRealtime() >= answerDeadline) throw AnswerTimeout()
             }
             phase = "Renderer-Vorbereitung"
-            val previewContext = preview?.initialize()
+            val previewContext = warmContext ?: preview?.initialize()
             checkRun()
             fun prepareAnswer(): Pair<PeerConnection,String> {
                 phase = "Native Empfängerinitialisierung"
@@ -371,6 +376,7 @@ internal class MediaLabReceiver(
                     read = { connection.receivers.mapNotNull { it.track() } },
                     video = { it as? VideoTrack },
                     audio = { it as? AudioTrack })
+                if(standby) tracks.audio?.setVolume(0.0)
                 tracks.video.addSink(sink)
                 if(realMedia) report.runtime.event("receiver_tracks_bound video=1 audio=1")
                 phase = "SDP-Answer erzeugen"
@@ -398,6 +404,7 @@ internal class MediaLabReceiver(
                 phase = "SDP-Local-Answer setzen"
                 setDescription(createdAnswer,false)
                 phase = "ICE-Gathering"
+                if(standby) report.event("ice_gathering")
                 waitFor({ connection.iceGatheringState() == PeerConnection.IceGatheringState.COMPLETE },10000)
                 phase = "SDP-Answer-Prüfung"
                 val localSdp = checkNotNull(connection.localDescription).description
@@ -443,6 +450,7 @@ internal class MediaLabReceiver(
             checkRun()
             if(SystemClock.elapsedRealtime() >= answerDeadline) throw AnswerTimeout()
             phase = "SDP-Answer senden"
+            if(standby) report.event("answer_send")
             MediaLabSignaling.write(tls.outputStream,"answer",published)
             answerDeadline = Long.MAX_VALUE
             phase = "ICE/DTLS"
@@ -456,6 +464,7 @@ internal class MediaLabReceiver(
             var recoveryPath: IcePath? = null
             var captured = false
             val remoteAudio = if(realMedia) checkNotNull(receiverTracks.current?.audio) else null
+            if(standby) remoteAudio?.setVolume(0.0)
             fun readStats(limitMs: Long = 3000): Map<String,org.webrtc.RTCStats> {
                 checkRun()
                 val beforeState = connection.connectionState()
@@ -587,7 +596,27 @@ internal class MediaLabReceiver(
                 readySent = true
                 report.network.event("ready_sent")
                 readyAt = SystemClock.elapsedRealtime()
-                report.event("READY ${profile.seconds}s; direktes Host-ICE-Paar und DTLS geprüft")
+                if(standby) report.event("READY Bereitschaft · Host-ICE und DTLS geprüft")
+                else report.event("READY ${profile.seconds}s; direktes Host-ICE-Paar und DTLS geprüft")
+            }
+            if(standby) {
+                phase = "I4.6 Bereitschaft"
+                val audio = checkNotNull(remoteAudio)
+                tls.soTimeout = 1000
+                val monitor = StandbyMonitor(checkNotNull(preview),report)
+                return monitor.run(tls,decoded,::checkRun,{
+                    val sample = stats()
+                    if(recovering) {
+                        // Die neue Pfadprüfung öffnet selbst keine Audioausgabe.
+                        audioMutedForRecheck = false
+                        recovering = false
+                        recoveryPath = null
+                        recheckDeadline.set(Long.MAX_VALUE)
+                        checkNotNull(preview).setIceRechecking(false)
+                        monitor.rechecked()
+                    }
+                    sample
+                }) { audio.setVolume(it) }
             }
             fun alive() {
                 if(!realMedia || recovering || preview?.videoDelayed() == true) return

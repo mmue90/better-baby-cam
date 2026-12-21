@@ -45,9 +45,24 @@ internal class LabMediaFreshness(private val clock: () -> Long) {
         if(failure != null && firstFailure == null) firstFailure = snapshotAt(now)
     }
 
+    private var videoOnly = false
+
+    @Synchronized fun pauseVideo() {
+        if(closed || failure != null) return
+        started = false
+        renders = 0
+        acceptedFrames = 0
+        previous = null
+    }
+
+    @Synchronized fun beginVideo(initial: MediaProgress) {
+        videoOnly = true
+        begin(initial)
+    }
+
     @Synchronized fun begin(initial: MediaProgress) {
         check(!started && !closed && failure == null)
-        check(initial.frames > 0 && initial.samples > 0 && initial.audioPackets > 0)
+        check(initial.frames > 0 && (videoOnly || (initial.samples > 0 && initial.audioPackets > 0)))
         val now = clock()
         started = true
         previous = initial
@@ -68,8 +83,8 @@ internal class LabMediaFreshness(private val clock: () -> Long) {
             now - renderAt >= RENDER_LIMIT_MS -> MediaStatsIssue.RENDER_STALE
             now - statsAt >= STATS_LIMIT_MS -> MediaStatsIssue.MEDIA_STATS_STALE
             now - videoAt >= STATS_LIMIT_MS -> MediaStatsIssue.VIDEO_STATS_STALE
-            now - packetsAt >= STATS_LIMIT_MS -> MediaStatsIssue.AUDIO_PACKETS_STALE
-            now - samplesAt >= STATS_LIMIT_MS -> MediaStatsIssue.AUDIO_SAMPLES_STALE
+            !videoOnly && now - packetsAt >= STATS_LIMIT_MS -> MediaStatsIssue.AUDIO_PACKETS_STALE
+            !videoOnly && now - samplesAt >= STATS_LIMIT_MS -> MediaStatsIssue.AUDIO_SAMPLES_STALE
             else -> null
         }
         freezeFailure(now)

@@ -39,6 +39,7 @@ class VideoEncoder:
         self.frames = Queue(maxsize=queue_size)
         self.failed = Event()
         self._encoder = None
+        self._detached = False
         self._accepting = Event()
         self._broken = False
         self._detach_before_stop = detach_before_stop
@@ -124,6 +125,14 @@ class VideoEncoder:
             # Teilweise gestarteter Encoder wird durch close/stop bereinigt.
             raise
 
+    def request_idr(self):
+        # Auf Geräten ohne explizite Anforderung bleibt der nächste periodische IDR.
+        request = getattr(self._encoder, "request_key_frame", None)
+        if callable(request) and self._accepting.is_set():
+            request()
+            return True
+        return False
+
     def read(self, timeout=0.2):
         if not self._accepting.is_set() or self.failed.is_set():
             raise RuntimeError("Encoder nicht verfügbar oder Ausgabequeue überlaufen")
@@ -131,6 +140,20 @@ class VideoEncoder:
         if not self._accepting.is_set() or self.failed.is_set():
             raise RuntimeError("Encoder-Ausgabefehler oder Stopp")
         return frame
+
+    def detach(self):
+        # Nur im Kamera-Besitzerthread. Danach keine Kameraoperation im Cleanup.
+        encoder = self._encoder
+        if not self._detach_before_stop or encoder is None:
+            return False
+        self._accepting.clear()
+        registered = self._validated_registry()
+        with self.camera.device.lock:
+            if encoder not in registered:
+                raise RuntimeError("Encoder nicht in Kamera registriert")
+            registered.remove(encoder)
+        self._detached = True
+        return True
 
     def stop(self):
         # Steuerthread: Consumer vorher beenden; keine Medien mehr annehmen.
@@ -140,12 +163,8 @@ class VideoEncoder:
             return
         try:
             if self._detach_before_stop:
-                registered = self._validated_registry()
-                # Kamera nicht während der V4L2-Bereinigung sperren.
-                with self.camera.device.lock:
-                    if encoder not in registered:
-                        raise RuntimeError("Encoder nicht in Kamera registriert")
-                    registered.remove(encoder)
+                if not self._detached:
+                    self.detach()
                 encoder.stop()
                 if encoder.running:
                     raise RuntimeError("Encoder nach Stopp noch aktiv")
@@ -158,5 +177,6 @@ class VideoEncoder:
             raise
         else:
             self._encoder = None
+            self._detached = False
         finally:
             self._clear()

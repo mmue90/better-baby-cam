@@ -1,0 +1,118 @@
+package io.github.mmue90.betterbabycam.prototype.core.media
+
+import android.os.SystemClock
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.util.concurrent.atomic.AtomicLong
+import javax.net.ssl.SSLSocket
+
+// Jede Bestätigung gehört zu genau einem Fenster dieser mTLS-Verbindung.
+internal class StandbyMonitor(private val preview: LabVideoPreview, private val report: MediaLabReport) {
+    private var resetAudio = false
+    fun rechecked() { resetAudio = true }
+
+    fun run(tls: SSLSocket, decoded: AtomicLong, checkRun: () -> Unit,
+            stats: () -> MediaProgress, volume: (Double) -> Unit): String {
+        val input = DataInputStream(tls.inputStream)
+        val output = DataOutputStream(tls.outputStream)
+        var run = 0
+        var window = 0
+        var highest = 0
+        var baseline = stats()
+        var sink = decoded.get()
+        var video = false
+        var sound = false
+        var lastAudio = 0L
+        var lastVideo = 0L
+        var started = 0L
+        var lastLog = 0L
+        var rendered = false
+        var previous = baseline
+        var state = ""
+        try {
+            while(true) {
+                checkRun()
+                val current = stats()
+                if(resetAudio) {
+                    resetAudio = false
+                    sound = false
+                    baseline = baseline.copy(audioPackets=current.audioPackets,samples=current.samples)
+                }
+                output.writeInt(window)
+                output.flush()
+                val number = input.readInt()
+                val next = input.readInt()
+                val paths = input.readUnsignedByte()
+                check(number > 0 && (run == 0 || run == number) && paths in 0..3)
+                check(next >= 0 && (next == 0 || next == window || next > highest))
+                checkRun()
+                run = number
+                val now = SystemClock.elapsedRealtime()
+                if(next != window) {
+                    rendered = false
+                    volume(0.0)
+                    preview.pauseVideo()
+                    video = false
+                    sound = false
+                    highest = maxOf(highest,next)
+                    window = next
+                    baseline = current
+                    sink = decoded.get()
+                    started = now
+                    report.event("run=$run window=$window grant_ms=$now")
+                } else if(window > 0) {
+                    if(current.audioPackets > previous.audioPackets) lastAudio = now
+                    if(current.frames > previous.frames) lastVideo = now
+                    val audible = paths and 2 != 0 && current.audioPackets > baseline.audioPackets &&
+                        current.samples > baseline.samples && now-lastAudio < 1000
+                    if(sound != audible) {
+                        sound = audible
+                        volume(if(sound) 1.0 else 0.0)
+                        report.event("run=$run window=$window audio=$sound after_ms=${now-started}")
+                    }
+                    val visible = preview.surfaceAvailable() && paths and 1 != 0 && current.frames > baseline.frames &&
+                        decoded.get() > sink && now-lastVideo < 750
+                    if(visible && !video) {
+                        preview.beginVideo(current)
+                        video = true
+                        report.event("run=$run window=$window decoded_ms=${now-started}")
+                    } else if(video && !visible) {
+                        preview.pauseVideo()
+                        video = false
+                        rendered = false
+                        baseline = baseline.copy(frames=current.frames)
+                        sink = decoded.get()
+                    } else if(video) {
+                        if(preview.videoActive()) preview.observeStats(current)
+                        else video = false
+                    }
+                    val progress = preview.renderProgress()
+                    if(video && !rendered && progress.first > 0) {
+                        rendered = true
+                        report.event("run=$run window=$window render_ms=${now-started-(progress.second ?: 0L)}")
+                    }
+                }
+                previous = current
+                val nextState = when {
+                    window == 0 -> "Bereit · ICE/DTLS verbunden · Medien gesperrt"
+                    video && rendered && sound -> "Ereignis · Bild und Ton"
+                    now-started < 1000 -> "Ereignis · Medienstart"
+                    video && rendered -> "Eingeschränkt · Ton fehlt"
+                    sound -> "Eingeschränkt · Bild fehlt"
+                    else -> "Störung · keine frischen Medien"
+                }
+                if(nextState != state || now-lastLog > 30000) {
+                    state = nextState
+                    lastLog = now
+                    preview.standbyStatus(state)
+                    report.event("run=$run window=$window $state sink=${decoded.get()} " +
+                        "frames=${current.frames} audio=${current.audioPackets}")
+                }
+                Thread.sleep(if(window == 0) 100 else 60)
+            }
+        } finally {
+            volume(0.0)
+            preview.closeGate()
+        }
+    }
+}

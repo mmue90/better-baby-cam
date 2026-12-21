@@ -43,7 +43,15 @@ int bc_opus_push(void *src, void *bus, const BcPcm *pcm, uint64_t origin, uint64
     int error = check_bus(bus);
     if (error) return error;
     *level = gst_app_src_get_current_level_buffers(src);
-    if (*level >= 2) return -6;
+    // Nur einen kurzen Scheduler-Versatz ausgleichen, niemals unbegrenzt warten.
+    if (*level >= 2) {
+        gint64 end=g_get_monotonic_time()+4000;
+        do {
+            g_usleep(250);
+            *level=gst_app_src_get_current_level_buffers(src);
+        } while (*level>=2 && g_get_monotonic_time()<end);
+        if (*level>=2) return -6;
+    }
     uint64_t pts = pcm->index / BC_FRAMES * BC_FRAME_NS;
     if (pts < origin) return -1;
     bc_av_opus(pcm->capture, pcm->received, pts - origin);
@@ -84,4 +92,19 @@ int bc_audio_submit(void *src, const unsigned char *data, uint64_t size, uint64_
     if (!GST_IS_APP_SRC(src) || !data || !size || size > BC_PACKET || pts > INT64_MAX)
         return -1;
     return submit(src, data, size, pts, TRUE);
+}
+
+int bc_video_submit(void *src,const unsigned char *data,uint64_t size,uint64_t pts,
+                    uint64_t duration,uint64_t key) {
+    if(!GST_IS_APP_SRC(src) || !data || !size || size>4194304 || pts>INT64_MAX) return -1;
+    GstBuffer *b=gst_buffer_new_allocate(NULL,size,NULL);
+    if(!b) return -4;
+    if(gst_buffer_fill(b,0,data,size)!=size || bc_stat(0,6)) {
+        gst_buffer_unref(b);
+        return -4;
+    }
+    GST_BUFFER_PTS(b)=GST_BUFFER_DTS(b)=pts;
+    GST_BUFFER_DURATION(b)=duration;
+    if(!key) GST_BUFFER_FLAG_SET(b,GST_BUFFER_FLAG_DELTA_UNIT);
+    return gst_app_src_push_buffer(src,b)==GST_FLOW_OK ? 1 : -5;
 }

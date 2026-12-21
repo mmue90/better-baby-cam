@@ -104,6 +104,121 @@ def check_av_trace(lib, gst):
         rtp.release_request_pad(pad)
 
 
+def synthetic_idr(gst):
+    pipeline = gst.parse_launch(
+        "videotestsrc num-buffers=1 pattern=black ! "
+        "video/x-raw,format=I420,width=320,height=240,framerate=25/1 ! "
+        "openh264enc gop-size=1 ! h264parse ! "
+        "video/x-h264,stream-format=byte-stream,alignment=au ! "
+        "appsink name=encoded sync=false"
+    )
+    try:
+        assert pipeline.set_state(gst.State.PLAYING) != gst.StateChangeReturn.FAILURE
+        sample = pipeline.get_by_name("encoded").emit("try-pull-sample", 5 * gst.SECOND)
+        assert sample is not None
+        buffer = sample.get_buffer()
+        # Der kleine Teststrom muss das vorab ausgehandelte Pi-Level signalisieren.
+        data = bytearray(buffer.extract_dup(0, buffer.get_size()))
+        start = data.index(b"\x00\x00\x01\x67") + 4
+        assert data[start] == 66
+        data[start : start + 3] = bytes.fromhex("42c028")
+        return bytes(data)
+    finally:
+        assert pipeline.set_state(gst.State.NULL) != gst.StateChangeReturn.FAILURE
+
+
+def check_standby(lib):
+    """Echte ICE/DTLS-Aushandlung ohne Vorlauf und zwei getrennte A/V-Fenster."""
+    from babycam.media.native.audio import pointer
+    from babycam.media.real_media_profile import receiver_codec_preferences, sender_pipeline
+    from babycam.media.real_media_sources import pipeline_running_time, probe_audio_prime
+    from babycam.media.runtime_webrtc_lab import loopback_sdp
+    from babycam.media.standby import PROFILE, Viewer, configure, prepare_sender
+    from babycam.media.webrtc_lab import Peer
+
+    configure(lib)
+    sender = Peer(True, sender_pipeline=sender_pipeline(PROFILE))
+    receiver = Peer(False, rtp_only=True)
+    viewer = Viewer(lib, sender, 1, ("test", "test"))
+    try:
+        sender.bind_local_ice("127.0.0.1")
+        receiver.bind_local_ice("127.0.0.1")
+        prepare_sender(sender)
+        sender.start()
+        offer = loopback_sdp(sender.local("offer", prepared=True), "sendonly")
+        receiver.configure_rtp_receiver(receiver_codec_preferences(offer, PROFILE))
+        receiver.start()
+        receiver.remote("offer", offer)
+        sender.remote("answer", loopback_sdp(receiver.local("answer"), "recvonly"))
+        sender.wait(lambda: sender.connected() and receiver.connected(), 12, "ICE_TIMEOUT")
+        assert receiver.rtp_counts() == {"audio": 0, "video": 0}
+        data = probe_audio_prime()
+        video = synthetic_idr(sender.gst)
+        video_lane = viewer.lanes["video"]
+        video_src = pointer(viewer.sources["video"])
+        src = pointer(viewer.sources["audio"])
+        lane = viewer.lanes["audio"]
+        for window in (1, 2):
+            dropped = {t: lib.bc_lane_stat(t, 2) for t in viewer.lanes.values()}
+            now = monotonic_ns()
+            pts = pipeline_running_time(sender)
+            for i in range(10):
+                if i % 2 == 0:
+                    assert lib.bc_lane_push(
+                        video_lane,
+                        video_src,
+                        video,
+                        len(video),
+                        pts + i * 20_000_000,
+                        40_000_000,
+                        1,
+                        now + 500_000_000,
+                        now + 500_000_000,
+                    )
+                assert lib.bc_lane_push(
+                    lane,
+                    src,
+                    data,
+                    len(data),
+                    pts + i * 20_000_000,
+                    20_000_000,
+                    0,
+                    now + 500_000_000,
+                    now + 500_000_000,
+                )
+                sleep(0.02)
+            target = window * 10
+            sender.wait(lambda t=target: lib.bc_lane_stat(lane, 0) >= t, 2, "LANE_TIMEOUT")
+            sender.wait(lambda w=window: lib.bc_lane_stat(video_lane, 1) >= w * 5, 2, "IDR")
+            viewer.close_path("audio")
+            viewer.close_path("video")
+            for kind, payload in (("audio", data), ("video", video)):
+                buffer = sender.gst.Buffer.new_allocate(None, len(payload), None)
+                buffer.fill(0, payload)
+                buffer.pts = buffer.dts = pts + 200_000_000
+                viewer.sources[kind].emit("push-buffer", buffer)
+            for track in viewer.lanes.values():
+                before = dropped[track]
+                sender.wait(lambda t=track, b=before: lib.bc_lane_stat(t, 2) > b, 2, "DROP")
+            assert lib.bc_lane_stat(lane, 0) == target
+            assert not lib.bc_lane_push(lane, src, data, len(data), pts, 1, 0, now, now)
+            sleep(0.1)
+            assert lib.bc_lane_stat(lane, 0) == target
+            assert lib.bc_lane_stat(video_lane, 1) == window * 5
+        sender.wait(lambda: receiver.rtp_counts()["audio"] > 10, 3, "RECEIVER_TIMEOUT")
+        sender.wait(lambda: receiver.rtp_counts()["video"] > 5, 3, "VIDEO_TIMEOUT")
+        print("I4.6 Bereitschaft, Sperrprobe und zwei A/V-Fenster bestanden", flush=True)
+    except Exception:
+        for msg in iter(sender.bus.pop, None):
+            if msg.type == sender.gst.MessageType.ERROR:
+                print(msg.parse_error())
+        raise
+    finally:
+        viewer.release()
+        sender.close()
+        receiver.close()
+
+
 def main():
     lib = load_library(sys.argv[1])
     audio = NativeAudio(lib)
@@ -112,6 +227,7 @@ def main():
     options = audio.options(80)
     options["opus_prepare"]()
     check_workers(audio, options)
+    check_standby(lib)
     opus = options["opus_factory"]()
     opus.start()
     gst = opus.gst

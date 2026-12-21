@@ -1,5 +1,8 @@
 """IPC-v5-H.264-Slot: reservierter Token, kein Wiederanlauf unter alter Freigabe."""
 
+import logging
+from threading import Thread
+
 from babycam.media.recovery import STABLE_SECONDS
 from babycam.media.video_components import EncoderSlot
 
@@ -7,6 +10,7 @@ from babycam.media.video_components import EncoderSlot
 class V5EncoderSlot(EncoderSlot):
     def __init__(self, source, factory, clock, bridge, *, output=None):
         super().__init__(source, factory, clock)
+        self._closing = None
         self._bridge = bridge
         self._output = output
         self._generation = 1
@@ -34,6 +38,21 @@ class V5EncoderSlot(EncoderSlot):
         self._epoch = None
         self._retry_reserved = retry
 
+    def _finish_native(self):
+        try:
+            self._session.close()
+        except Exception:
+            logging.getLogger(__name__).error("h264_stop_failed")
+            # Der Besitzer prüft den Abschluss erneut, bevor er OFF quittiert.
+            self._session.cleanup_safe = False
+
+    def close(self):
+        if self._closing is not None:
+            self._closing.join(3)
+            if self._closing.is_alive():
+                raise RuntimeError("Encoder-Stopp ausstehend")
+        super().close()
+
     def poll(self, permitted):
         # Der alte boolesche Laborauftrag ist für v5 grundsätzlich irrelevant.
         if self._phase in ("BLOCKED", "EXHAUSTED"):
@@ -42,6 +61,20 @@ class V5EncoderSlot(EncoderSlot):
         token = self._token()
         valid = grant == token and self._permitted(epoch, token)
         if self._phase == "STOPPING":
+            if (
+                self._output is not None
+                and self._closing is None
+                and self._session.detach_for_cleanup()
+            ):
+                # Der Besitzer pollt Kamera und VOX weiter. Kein paralleler Neustart.
+                self._closing = Thread(target=self._finish_native, name="h264-stop", daemon=True)
+                self._closing.start()
+                return self.report()
+            if self._closing is not None:
+                if self._closing.is_alive():
+                    return self.report()
+                self._closing.join()
+                self._closing = None
             if self._stop_session():
                 self._reserve()
             return self.report()
@@ -55,6 +88,14 @@ class V5EncoderSlot(EncoderSlot):
                 # Vor dem blockierenden nativen Stopp einen Status publizieren.
                 self._phase = "STOPPING"
             elif snapshot.state == "HEALTHY":
+                request = getattr(self._bridge, "request_idr", None)
+                if request is not None and request.is_set():
+                    request.clear()
+                    try:
+                        sent = self._session._encoder.request_idr()
+                    except Exception:
+                        sent = False
+                    logging.getLogger(__name__).info("i46 request_idr=%s", sent)
                 self._phase = "ACTIVE"
                 now = self._clock()
                 if self._healthy_since is None:

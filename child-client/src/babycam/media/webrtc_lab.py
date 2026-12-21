@@ -494,8 +494,8 @@ class Peer:
         kind = self.rtc.WebRTCSDPType.OFFER if kind == "offer" else self.rtc.WebRTCSDPType.ANSWER
         self.promise("set-remote-description", self.rtc.WebRTCSessionDescription.new(kind, msg))
 
-    def local(self, kind):
-        if kind == "offer":
+    def local(self, kind, *, prepared=False, phase=None):
+        if kind == "offer" and not prepared:
             self.wait(
                 lambda: all(
                     self.peer.get_static_pad(f"sink_{i}").get_current_caps() is not None
@@ -505,6 +505,8 @@ class Peer:
                 "RTP-Caps vor Offer fehlen",
             )
         desc = self.promise("create-" + kind, None, key=kind)
+        if phase:
+            phase("offer_created")
         self.promise("set-local-description", desc)
         self.wait(
             lambda: (
@@ -514,6 +516,8 @@ class Peer:
             10,
             "ICE-Gathering-Zeitlimit",
         )
+        if phase:
+            phase("gathered")
         local = self.peer.get_property("local-description")
         if local is None:
             raise LabError("Lokale SDP fehlt")

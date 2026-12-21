@@ -187,9 +187,10 @@ class MainActivity : Activity() {
                 render()
             } else {
                 val id = LabRuntime.state.cameras.singleOrNull()?.childServer ?: return@button
-                AlertDialog.Builder(this).setTitle("I4.5 · beaufsichtigtes Labor ohne Kind")
-                    .setMessage("Bei Ereignissen Kamera und Mikrofon automatisch wiedergeben? Nur im Vordergrund mit einem ausdrücklich freigegebenen Pi. Bis zum Verlassen der App oder Abschalten. Keine Aufzeichnung.")
-                    .setPositiveButton("Aktivieren") { _,_ -> playback.arm(id); render() }
+                AlertDialog.Builder(this).setTitle("Ereignisvorschau · beaufsichtigtes Labor ohne Kind")
+                    .setMessage("Bei Ereignissen Kamera und Mikrofon automatisch wiedergeben? I4.6 hält ICE/DTLS bereits in Ruhe verbunden und benötigt den Pi-Modus standby. Nur im Vordergrund mit einem ausdrücklich freigegebenen Pi. Bis zum Verlassen der App oder Abschalten. Keine Aufzeichnung.")
+                    .setPositiveButton("I4.5") { _,_ -> playback.arm(id); render() }
+                    .setNeutralButton("I4.6 · Bereitschaft") { _,_ -> playback.arm(id,true); render() }
                     .setNegativeButton("Abbrechen",null).show()
             }
         }
@@ -476,7 +477,7 @@ class MainActivity : Activity() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(TextView(this@MainActivity).apply {
-                text = if(eventSession != null) "I4.5 · Ereignis · Kamera und Mikrofon" else if(reduced) "D10c · AV2 B · 60 s" else if(realMedia) "D10c · ${profile.label}" else "A3c · synthetisches Livebild"
+                text = if(eventSession != null && playback.standby) "I4.6 · Ereignisbereitschaft" else if(eventSession != null) "I4.5 · Ereignis · Kamera und Mikrofon" else if(reduced) "D10c · AV2 B · 60 s" else if(realMedia) "D10c · ${profile.label}" else "A3c · synthetisches Livebild"
                 textSize = 20f
                 setPadding(dp(12),dp(8),dp(12),dp(8))
             },LinearLayout.LayoutParams(-1,-2))
@@ -494,7 +495,8 @@ class MainActivity : Activity() {
             else {
                 livePreviewStop?.isEnabled = false
                 livePreviewStop?.text = "Wird beendet …"
-                WebRtcReceiverProbe.requestUserMediaCancellation()
+                if(eventSession != null) WebRtcReceiverProbe.cancelMedia()
+                else WebRtcReceiverProbe.requestUserMediaCancellation()
             }
         }
         val copyButton = dialogButton("Kopieren") { copyMediaReport() }.apply { isEnabled = false }
@@ -871,7 +873,7 @@ class MainActivity : Activity() {
         val target = cameraForMedia?.eventTarget
         if (!state.running || !state.childMode || !previewForeground) playback.disable()
         playbackButton.isEnabled = playback.enabled || (state.childMode && cameraForMedia?.childServer != null)
-        playbackButton.text = if (playback.enabled) "I4.5 · Ereignisvorschau ausschalten" else "I4.5 · Ereignisvorschau aktivieren"
+        playbackButton.text = if (playback.enabled) "Ereignisvorschau ausschalten" else "I4.5 / I4.6 · Ereignisvorschau aktivieren"
         if (playback.playing && (!playback.accepts(target) || !WebRtcReceiverProbe.running)) {
             livePreview?.closeGate()
             if (WebRtcReceiverProbe.running) WebRtcReceiverProbe.cancelMedia(WebRtcReceiverProbe.StopReason.CONTROL)

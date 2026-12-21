@@ -159,7 +159,7 @@ class EventHost:
                 client=self.client,
                 route_check=self.route,
                 sdp_check=local_sdp,
-                profile_transport=self.trace,
+                profile_transport=False,
                 fragment_trace=trace,
             )
             self.phase = "webrtc"
@@ -191,7 +191,82 @@ class EventHost:
             LOG.info("i45_done attempt=%d", self.number)
 
 
+class StandbyHost(EventHost):
+    def __init__(self):
+        from babycam.media.standby import ALPN as standby_alpn
+
+        viewers = os.environ["BABYCAM_VIEWER"].split(",")
+        phones = os.environ["BABYCAM_PHONE"].split(",")
+        self.peers = dict(zip(phones, viewers, strict=True))
+        if not 1 <= len(self.peers) <= 2 or len(set(viewers)) != len(phones):
+            raise ValueError("Empfängerzuordnung")
+        os.environ["BABYCAM_VIEWER"] = viewers[0]
+        super().__init__()
+        self.context.set_alpn_protocols([standby_alpn])
+        directory = Path(os.environ["CREDENTIALS_DIRECTORY"])
+        config = read_config(directory / "config.json")
+        self.allowed = {key: config["allowed_clients"][key] for key in viewers}
+        self.workers = {}
+
+    def start(self, output, bridge):
+        bridge.start(output)
+        super().start(output, bridge)
+
+    def serve(self):
+        from lab.webrtc_sender import listening_socket
+
+        try:
+            with listening_socket(self.bind, self.port) as listener:
+                listener.settimeout(0.25)
+                LOG.info("i46_listener=ready")
+                while not self.stop.is_set():
+                    try:
+                        raw, remote = listener.accept()
+                    except TimeoutError:
+                        continue
+                    ip = remote[0]
+                    if ip not in self.peers or (ip in self.workers and self.workers[ip].is_alive()):
+                        raw.close()
+                        continue
+                    self.number += 1
+                    worker = Thread(target=self.run_peer, args=(raw, ip, self.number), daemon=True)
+                    self.workers[ip] = worker
+                    worker.start()
+        finally:
+            for worker in self.workers.values():
+                worker.join(3)
+                if worker.is_alive():
+                    os._exit(1)
+
+    def run_peer(self, raw, ip, number):
+        from lab.real_sender import check_direct_route
+        from lab.webrtc_sender import TlsChannel, local_sdp
+
+        from babycam.media.standby import ALPN as standby_alpn
+        from babycam.media.standby import negotiate
+
+        def route():
+            check_direct_route(self.bind, ip, "wlan0")
+
+        try:
+            with raw:
+                start = monotonic()
+                raw.settimeout(4)
+                with self.context.wrap_socket(raw, server_side=True) as conn:
+                    if conn.selected_alpn_protocol() != standby_alpn:
+                        raise ValueError("ALPN")
+                    peer, _ = authorize(conn.getpeercert(binary_form=True), self.allowed)
+                    if peer != self.peers[ip]:
+                        raise ValueError("Identität")
+                    owner = peer, read_session(conn)
+                    route()
+                    LOG.info("i46 run=%s auth_ms=%d", number, (monotonic() - start) * 1000)
+                    negotiate(self, TlsChannel(conn), owner, number, ip, route, local_sdp)
+        except Exception as exc:
+            LOG.warning("i46_alarm run=%s reason=%s", number, error_code(exc))
+
+
 if __name__ == "__main__":
     from babycam.local_service import main
 
-    main(EventHost())
+    main(StandbyHost() if os.getenv("BABYCAM_I46") == "1" else EventHost())

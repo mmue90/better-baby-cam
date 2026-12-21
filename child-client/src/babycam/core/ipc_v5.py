@@ -45,7 +45,8 @@ class ComponentClient(IpcClient):
 
 
 class ComponentState:
-    def __init__(self, hold_seconds, *, video_first=False):
+    def __init__(self, hold_seconds, *, video_first=False, independent=False):
+        self.independent = independent
         self.video_first = video_first
         self._events = EventManager(hold_seconds)
         self.reset()
@@ -257,6 +258,8 @@ class ComponentState:
         # Neue gemeinsame Zyklen beginnen mit Video. Audio wartet nur auf einen
         # verfügbaren Videopfad, nicht auf dessen Recovery. Bestehende Grants bleiben.
         video, audio = result
+        if self.independent:
+            return video, audio
         if (
             audio is not None
             and self.status["granted"]["audio"] is None

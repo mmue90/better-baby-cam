@@ -245,6 +245,17 @@ class EncoderSession:
             self.health.fail(self.token, "encoder_output_error")
         return self.health.snapshot()
 
+    def detach_for_cleanup(self):
+        detach = getattr(self._encoder, "detach", None)
+        if not self._attempted or self._stop_attempted or not callable(detach):
+            return False
+        self._stop.set()
+        if self._thread is not None and self._thread.ident is not None:
+            self._thread.join(timeout=1)
+            if self._thread.is_alive():
+                return False
+        return detach()
+
     def close(self):
         if self._stop_attempted:
             if not self.cleanup_safe:

@@ -142,6 +142,12 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
                 status.text = if(reconnectPending) "Verbindung verloren – prüfe neue Sitzung." else "Kein freigegebenes Livebild."
                 status.setTextColor(if(reconnectPending) 0xFFFF7070.toInt() else 0xFF94A3B8.toInt())
             }
+            readiness?.takeUnless { rechecking.get() }?.let {
+                status.text = it
+                if(it.startsWith("Störung") || it.startsWith("Eingeschränkt"))
+                    status.setTextColor(0xFFFF7070.toInt())
+                if(!gate.isLive()) cover.text = it
+            }
             main.postDelayed(this,100)
         }
     }
@@ -218,7 +224,8 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
                 surfaceReady.set(false)
                 noteRuntime("surface_destroyed")
                 if(gate.active()) {
-                    gate.invalidate(MediaStatsIssue.RENDER_SURFACE_LOST)
+                    if(readiness == null) gate.invalidate(MediaStatsIssue.RENDER_SURFACE_LOST)
+                    else if(gate.issue() == null) gate.pauseVideo()
                     hide("Kein Livebild\nRenderfläche verloren")
                 }
             }
@@ -256,6 +263,20 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
             completed = true
         }
     }
+
+    @Volatile private var readiness: String? = null
+    fun videoActive(): Boolean = gate.active()
+    fun surfaceAvailable(): Boolean = surfaceReady.get()
+    fun standbyStatus(message: String) {
+        readiness = message
+    }
+
+    fun pauseVideo() = onMain {
+        gate.pauseVideo()
+        hide("Medien gesperrt")
+    }
+
+    fun beginVideo(initial: MediaProgress) = gate.beginVideo(initial)
 
     fun begin(initial: MediaProgress) {
         checkFreshness()

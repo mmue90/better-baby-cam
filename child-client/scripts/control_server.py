@@ -28,7 +28,7 @@ from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
 from babycam.core.control_status import snapshot
-from babycam.core.session_lease import SessionLease
+from babycam.core.session_lease import SessionLease, slots
 
 BOOT = str(uuid4())
 START = monotonic()
@@ -65,6 +65,7 @@ async def session(ws, server_id, read, lease):
     progress = Progress(monotonic(), monotonic())
     sequence = 0
     pulse = refresh = periodic = 0.0
+    standby = os.getenv("BABYCAM_I46") == "1"
     previous = None
     synced = acknowledged = False
     while True:
@@ -91,13 +92,18 @@ async def session(ws, server_id, read, lease):
                 await send("status", request_id=None, **data)
                 previous = current
                 periodic = now + 2
-            if synced and acknowledged and progress.peer_sequence and event:
+            if (
+                synced
+                and acknowledged
+                and progress.peer_sequence
+                and (event or os.getenv("BABYCAM_I46") == "1")
+            ):
                 lease.renew(peer, sid, event, now, progress.last_hb, progress.last_ack)
             else:
                 lease.clear()
-            refresh = now + 0.5
+            refresh = now + (0.1 if standby else 0.5)
         try:
-            raw = await asyncio.wait_for(ws.recv(), 0.25)
+            raw = await asyncio.wait_for(ws.recv(), 0.1 if standby else 0.25)
         except TimeoutError:
             continue
         now = monotonic()
@@ -154,7 +160,12 @@ def listener(config, network, context, read=local_status, *, lease=None):
     if lease is None:
         lease = SessionLease()
     lease.clear()
-    active = False
+    leases = [lease]
+    if os.getenv("BABYCAM_I46") == "1":
+        leases = [SessionLease(path, standby=True) for path in slots()]
+        for item in leases:
+            item.clear()
+    active = {}
 
     def authenticate(ws, request):
         if request.path != PATH or request.headers.get_all("Sec-WebSocket-Protocol") != [
@@ -168,21 +179,21 @@ def listener(config, network, context, read=local_status, *, lease=None):
             ws.client_id, _ = authorize(tls.getpeercert(True), config["allowed_clients"])
         except ValueError:
             return ws.respond(403, "Forbidden")
-        if active:
+        if len(active) >= len(leases) or ws.client_id in active:
             return ws.respond(409, "Busy")
         return None
 
     async def handle(ws):
-        nonlocal active
-        if active:
+        if len(active) >= len(leases) or ws.client_id in active:
             await ws.close(1008)
             return
-        active = True
+        selected = next(item for item in leases if item not in active.values())
+        active[ws.client_id] = selected
         try:
             try:
-                await session(ws, config["server_id"], read, lease)
+                await session(ws, config["server_id"], read, selected)
             finally:
-                lease.clear()
+                selected.clear()
         except ProtocolError as exc:
             await ws.close(exc.code)
         except TimeoutError:
@@ -190,7 +201,7 @@ def listener(config, network, context, read=local_status, *, lease=None):
         except ConnectionClosed:
             pass
         finally:
-            active = False
+            del active[ws.client_id]
             logging.info("control_session=closed")
 
     return serve(

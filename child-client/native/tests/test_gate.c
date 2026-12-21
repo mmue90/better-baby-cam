@@ -35,6 +35,7 @@ int main(int argc,char **argv) {
             assert(bc_register(0,1,1,1,1,now));
             Packet frame[2]={{1,2,96,0},{1,2,96,1}};
             assert(bc_check(0,frame,2));
+            assert(bc_stat(0,26)==2 && !bc_stat(0,30));
             assert(bc_stat(0,22)==2 && bc_stat(0,23)==1);
             assert(bc_stat(0,24)>=now && bc_stat(0,25)>=bc_stat(0,24));
             bc_close();
