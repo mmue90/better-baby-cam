@@ -269,6 +269,17 @@ def read_ack(channel, tick):
     return value
 
 
+def prepare_sender(peer):
+    caps = real_caps(PROFILE)
+    caps["video"] += ",packetization-mode=(string)1,profile-level-id=(string)" + PROFILE
+    for index, kind in enumerate(KINDS):
+        pad = peer.peer.get_static_pad(f"sink_{index}")
+        transceiver = pad.get_property("transceiver")
+        transceiver.set_property("codec-preferences", peer.gst.Caps.from_string(caps[kind]))
+        if transceiver.find_property("do-nack"):
+            transceiver.set_property("do-nack", False)
+
+
 def negotiate(host, channel, owner, number, ip, route, local_sdp):
     bridge = host.bridge
     start = monotonic()
@@ -289,14 +300,7 @@ def negotiate(host, channel, owner, number, ip, route, local_sdp):
     try:
         viewer = Viewer(lib, peer, number, owner)
         peer.bind_local_ice(host.bind)
-        caps = real_caps(PROFILE)
-        caps["video"] += ",packetization-mode=(string)1,profile-level-id=(string)" + PROFILE
-        for index, kind in enumerate(KINDS):
-            pad = peer.peer.get_static_pad(f"sink_{index}")
-            transceiver = pad.get_property("transceiver")
-            transceiver.set_property("codec-preferences", peer.gst.Caps.from_string(caps[kind]))
-            if transceiver.find_property("do-nack"):
-                transceiver.set_property("do-nack", False)
+        prepare_sender(peer)
         phase("authenticated")
         peer.start()
         offer = local_sdp(peer.local("offer", prepared=True), host.bind, "sendonly")

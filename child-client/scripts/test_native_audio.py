@@ -104,6 +104,66 @@ def check_av_trace(lib, gst):
         rtp.release_request_pad(pad)
 
 
+def check_standby(lib):
+    """Echte ICE/DTLS-Aushandlung ohne Vorlauf und zwei getrennte Audiofenster."""
+    from babycam.media.native.audio import pointer
+    from babycam.media.real_media_profile import receiver_codec_preferences, sender_pipeline
+    from babycam.media.real_media_sources import pipeline_running_time, probe_audio_prime
+    from babycam.media.runtime_webrtc_lab import loopback_sdp
+    from babycam.media.standby import PROFILE, Viewer, configure, prepare_sender
+    from babycam.media.webrtc_lab import Peer
+
+    configure(lib)
+    sender = Peer(True, sender_pipeline=sender_pipeline(PROFILE))
+    receiver = Peer(False, rtp_only=True)
+    viewer = Viewer(lib, sender, 1, ("test", "test"))
+    try:
+        sender.bind_local_ice("127.0.0.1")
+        receiver.bind_local_ice("127.0.0.1")
+        prepare_sender(sender)
+        sender.start()
+        offer = loopback_sdp(sender.local("offer", prepared=True), "sendonly")
+        receiver.configure_rtp_receiver(receiver_codec_preferences(offer, PROFILE))
+        receiver.start()
+        receiver.remote("offer", offer)
+        sender.remote("answer", loopback_sdp(receiver.local("answer"), "recvonly"))
+        sender.wait(lambda: sender.connected() and receiver.connected(), 12, "ICE_TIMEOUT")
+        assert receiver.rtp_counts() == {"audio": 0, "video": 0}
+        data = probe_audio_prime()
+        src = pointer(viewer.sources["audio"])
+        lane = viewer.lanes["audio"]
+        for window in (1, 2):
+            now = monotonic_ns()
+            pts = pipeline_running_time(sender)
+            for i in range(10):
+                assert lib.bc_lane_push(
+                    lane,
+                    src,
+                    data,
+                    len(data),
+                    pts + i * 20_000_000,
+                    20_000_000,
+                    0,
+                    now + 500_000_000,
+                    now + 500_000_000,
+                )
+                sleep(0.02)
+            target = window * 10
+            sender.wait(lambda t=target: lib.bc_lane_stat(lane, 0) >= t, 2, "LANE_TIMEOUT")
+            viewer.close_path("audio")
+            assert lib.bc_lane_stat(lane, 0) == target
+            assert not lib.bc_lane_push(lane, src, data, len(data), pts, 1, 0, now, now)
+            sleep(0.1)
+            assert lib.bc_lane_stat(lane, 0) == target
+            assert lib.bc_lane_stat(viewer.lanes["video"], 0) == 0
+        sender.wait(lambda: receiver.rtp_counts()["audio"] > 10, 3, "RECEIVER_TIMEOUT")
+        print("I4.6 Bereitschaft und zwei Audiofenster bestanden", flush=True)
+    finally:
+        viewer.release()
+        sender.close()
+        receiver.close()
+
+
 def main():
     lib = load_library(sys.argv[1])
     audio = NativeAudio(lib)
@@ -112,6 +172,7 @@ def main():
     options = audio.options(80)
     options["opus_prepare"]()
     check_workers(audio, options)
+    check_standby(lib)
     opus = options["opus_factory"]()
     opus.start()
     gst = opus.gst

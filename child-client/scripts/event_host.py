@@ -225,9 +225,7 @@ class StandbyHost(EventHost):
                     except TimeoutError:
                         continue
                     ip = remote[0]
-                    if ip not in self.peers or (
-                        ip in self.workers and self.workers[ip].is_alive()
-                    ):
+                    if ip not in self.peers or (ip in self.workers and self.workers[ip].is_alive()):
                         raw.close()
                         continue
                     self.number += 1

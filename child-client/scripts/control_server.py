@@ -91,8 +91,11 @@ async def session(ws, server_id, read, lease):
                 await send("status", request_id=None, **data)
                 previous = current
                 periodic = now + 2
-            if synced and acknowledged and progress.peer_sequence and (
-                event or os.getenv("BABYCAM_I46") == "1"
+            if (
+                synced
+                and acknowledged
+                and progress.peer_sequence
+                and (event or os.getenv("BABYCAM_I46") == "1")
             ):
                 lease.renew(peer, sid, event, now, progress.last_hb, progress.last_ack)
             else:
