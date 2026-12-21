@@ -1,5 +1,28 @@
 # Kommunikationsprotokoll v1 -- Entwurf
 
+## I4.6 – freiwilliges lokales Laborprofil
+
+Beide Seiten wählen ausdrücklich mTLS mit ALPN `babycam-event-lab/2`.
+Kein Versionsrückfall. Der Empfänger sendet die kanonische UUID der aktuellen
+Steuerungssitzung als 36 ASCII-Bytes. Der Pi prüft Zertifikatsidentität,
+konfigurierte Gegenstelle und aktuellen Steuerungsnachweis. Offer, Answer und
+ready60 übernehmen das bisherige Framing. Hier bezeichnet ready60 nur den
+erfolgreichen Verbindungsaufbau. Es gibt keine feste 60-s-Laufzeit.
+
+Danach alternierend in Netzwerkbytefolge, ohne Zeilentrenner.
+
+| Richtung | Felder |
+|---|---|
+| Android → Pi | uint32 zuletzt gesehenes Fenster, initial 0 |
+| Pi → Android | uint32 Versuch, uint32 Fenster, uint8 Einlieferung (Bit 0 Video, Bit 1 Audio) |
+
+Fenster 0 sperrt beide Spuren. Der Pi erhöht die Nummer je neuer Freigabe
+innerhalb der Verbindung. Erst die Rückbestätigung des aktuellen Fensters
+setzt die Untergrenze der Aufnahmezeit. Bits belegen keine Zustellung.
+Der Pi wartet höchstens 1,5 s auf eine vollständige Bestätigung, Android
+mit 1 s Lese-Timeout auf Antwort. Bei Verlust authentifiziert neu aufbauen.
+Die Steuerung bleibt separat. Keine Sitzungs-UUID in den Diagnosebericht.
+
 mDNS \_babycam.\_tcp.local., TCP 8443 TLS; TXT id, protocol, model ohne Geheimnisse. WSS extern TCP 443; TURN UDP/TCP 3478, TLS 5349 oder 443. ICE dynamische Ports. Lokaler Versuch 5 s, Retry 1--15 s mit Jitter. LOCAL_ONLY ohne externe Kontakte; AUTO mit explizit eingerichtetem Relay; DIRECT mit gesichertem AP.
 
 ## Nachrichten

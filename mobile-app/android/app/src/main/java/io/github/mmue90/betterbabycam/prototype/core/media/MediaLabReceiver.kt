@@ -596,7 +596,8 @@ internal class MediaLabReceiver(
                 readySent = true
                 report.network.event("ready_sent")
                 readyAt = SystemClock.elapsedRealtime()
-                report.event("READY ${profile.seconds}s; direktes Host-ICE-Paar und DTLS geprüft")
+                if(standby) report.event("READY Bereitschaft · Host-ICE und DTLS geprüft")
+                else report.event("READY ${profile.seconds}s; direktes Host-ICE-Paar und DTLS geprüft")
             }
             if(standby) {
                 phase = "I4.6 Bereitschaft"

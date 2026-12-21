@@ -1,5 +1,18 @@
 # Systemarchitektur
 
+## I4.6 – experimentelle Transportbereitschaft
+
+Bei ausdrücklicher Auswahl hält babycam-media pro Empfänger eine eigene
+WebRTC-Pipeline. Bis zu zwei Empfänger teilen die bedarfsgesteuerten Encoder.
+Ein Verteiler prüft pro Übergabe Spur und Generation. Je Empfänger existieren
+eigene Fristen und native RTP-Sperren. Die Erkennung läuft lokal weiter.
+Android hält Factory, PeerConnection und Vorschau im Vordergrund bereit.
+Lokale UDP-Kandidaten werden vor dem Ereignis gesammelt. Trickle ICE wurde
+bewertet und zurückgestellt, weil nachgereichte Kandidaten eine zusätzliche
+authentifizierte, sitzungsgebundene Adressprüfung erfordern und beim warmen
+Start keine Aushandlung mehr anfällt. Kein STUN/TURN in diesem Laborprofil.
+Keine Änderung an GPIO, Stückliste oder dediziertem Elternclient.
+
 ### I4.5 – explizite Laborintegration
 
 Im Standardmodus bleiben die bisherigen Dienste ohne Netzwerkzugriff für Media.

@@ -39,7 +39,8 @@ internal class MediaLabReport(
     @Synchronized fun finish(message: String) { final = message.take(16000) }
 
     @Synchronized fun text(): String = buildString {
-        appendLine("Babycam $stage · Profil ${profile.seconds}s · Diagnose v1")
+        if(stage == "I4.6") appendLine("Babycam I4.6 · Bereitschaft · Diagnose v2")
+        else appendLine("Babycam $stage · Profil ${profile.seconds}s · Diagnose v1")
         appendLine(final.ifEmpty { "Test noch nicht abgeschlossen." })
         appendLine()
         appendLine("Zeitreihe (monotone relative Zeit; keine Bild-/Toninhalte)")

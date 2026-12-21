@@ -1,5 +1,7 @@
 # Testplan
 
+[I4.5.7 und I4.6](I46_TESTPLAN.md) getrennt prüfen. Hardwareabnahme offen.
+
 [I4.5 – Integrierter Ablauf, Tests A bis L und Rückbau](I45_TESTPLAN.md). I4.5.1 separat bestanden. Gesamtprüfung offen.
 
 Für die A/V-Synchronität im D10c-Labor gilt der [AV1-Messplan](AV1.md). Der Hardwaretest steht aus.

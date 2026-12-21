@@ -37,7 +37,7 @@ if (len(addresses) != len(viewers) or len(viewers) > 1 + int(sys.argv[3])
     raise SystemExit("Keine gültige Medienzuordnung")
 PY
         ;;
-    *) echo "locked | discard | webrtc TELEFON_IP CLIENT_UUID --confirm-real-media [--trace]" >&2; exit 2 ;;
+    *) echo "locked | discard | standby TELEFON_IP CLIENT_UUID --confirm-real-media | webrtc TELEFON_IP CLIENT_UUID --confirm-real-media [--trace]" >&2; exit 2 ;;
 esac
 systemctl stop "$control" babycam-core.service babycam-media.service
 reset_mode() {

@@ -250,6 +250,7 @@ class StandbyHost(EventHost):
 
         try:
             with raw:
+                start = monotonic()
                 raw.settimeout(4)
                 with self.context.wrap_socket(raw, server_side=True) as conn:
                     if conn.selected_alpn_protocol() != standby_alpn:
@@ -259,6 +260,7 @@ class StandbyHost(EventHost):
                         raise ValueError("Identität")
                     owner = peer, read_session(conn)
                     route()
+                    LOG.info("i46 run=%s auth_ms=%d", number, (monotonic() - start) * 1000)
                     negotiate(self, TlsChannel(conn), owner, number, ip, route, local_sdp)
         except Exception as exc:
             LOG.warning("i46_alarm run=%s reason=%s", number, error_code(exc))

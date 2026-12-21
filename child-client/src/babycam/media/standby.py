@@ -105,7 +105,12 @@ class Viewer:
             self.confirmed = 0
             if event:
                 self.sequence += 1
-            LOG.info("i46 event run=%s window=%s", self.number, self.sequence if event else 0)
+            LOG.info(
+                "i46 event run=%s window=%s mono_ns=%s",
+                self.number,
+                self.sequence if event else 0,
+                monotonic_ns(),
+            )
         self.until = until
 
     def permitted(self, now):
@@ -321,7 +326,8 @@ def negotiate(host, channel, owner, number, ip, route, local_sdp):
         prepare_sender(peer)
         phase("authenticated")
         peer.start()
-        offer = local_sdp(peer.local("offer", prepared=True), host.bind, "sendonly")
+        description = peer.local("offer", prepared=True, phase=phase)
+        offer = local_sdp(description, host.bind, "sendonly")
         validate_real_sdp(offer, PROFILE)
         tick()
         phase("offer")
@@ -330,7 +336,18 @@ def negotiate(host, channel, owner, number, ip, route, local_sdp):
         validate_real_sdp(answer, PROFILE)
         phase("answer")
         peer.remote("answer", answer)
-        peer.wait(peer.connected, 15, "REAL_NOT_CONNECTED")
+        ice_ready = False
+
+        def connected():
+            nonlocal ice_ready
+            tick()
+            state = peer.peer.get_property("ice-connection-state")
+            if not ice_ready and state.value_nick in ("connected", "completed"):
+                ice_ready = True
+                phase("ice")
+            return peer.connected()
+
+        peer.wait(connected, 15, "REAL_NOT_CONNECTED")
         phase("connected")
         channel.receive("ready60", 8, tick)
         tick()
@@ -356,7 +373,9 @@ def negotiate(host, channel, owner, number, ip, route, local_sdp):
                 window = viewer.acknowledge(ack, monotonic())
                 if viewer.confirmed and not previous:
                     bridge.request_idr.set()
-                    phase("grant")
+                    LOG.info(
+                        "i46 grant run=%s window=%s mono_ns=%s", number, window, viewer.floor
+                    )
                 mask = sum(1 << i for i, k in enumerate(KINDS) if k in viewer.started)
                 if now >= next_log:
                     for kind, lane in viewer.lanes.items():
