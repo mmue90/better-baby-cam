@@ -8,6 +8,9 @@ import javax.net.ssl.SSLSocket
 
 // Jede Bestätigung gehört zu genau einem Fenster dieser mTLS-Verbindung.
 internal class StandbyMonitor(private val preview: LabVideoPreview, private val report: MediaLabReport) {
+    private var resetAudio = false
+    fun rechecked() { resetAudio = true }
+
     fun run(tls: SSLSocket, decoded: AtomicLong, checkRun: () -> Unit,
             stats: () -> MediaProgress, volume: (Double) -> Unit): String {
         val input = DataInputStream(tls.inputStream)
@@ -23,12 +26,18 @@ internal class StandbyMonitor(private val preview: LabVideoPreview, private val 
         var lastVideo = 0L
         var started = 0L
         var lastLog = 0L
+        var rendered = false
         var previous = baseline
         var state = ""
         try {
             while(true) {
                 checkRun()
                 val current = stats()
+                if(resetAudio) {
+                    resetAudio = false
+                    sound = false
+                    baseline = baseline.copy(audioPackets=current.audioPackets,samples=current.samples)
+                }
                 output.writeInt(window)
                 output.flush()
                 val number = input.readInt()
@@ -40,6 +49,7 @@ internal class StandbyMonitor(private val preview: LabVideoPreview, private val 
                 run = number
                 val now = SystemClock.elapsedRealtime()
                 if(next != window) {
+                    rendered = false
                     volume(0.0)
                     preview.pauseVideo()
                     video = false
@@ -60,7 +70,7 @@ internal class StandbyMonitor(private val preview: LabVideoPreview, private val 
                         volume(if(sound) 1.0 else 0.0)
                         report.event("run=$run window=$window audio=$sound after_ms=${now-started}")
                     }
-                    val visible = paths and 1 != 0 && current.frames > baseline.frames &&
+                    val visible = preview.surfaceAvailable() && paths and 1 != 0 && current.frames > baseline.frames &&
                         decoded.get() > sink && now-lastVideo < 750
                     if(visible && !video) {
                         preview.beginVideo(current)
@@ -69,16 +79,25 @@ internal class StandbyMonitor(private val preview: LabVideoPreview, private val 
                     } else if(video && !visible) {
                         preview.pauseVideo()
                         video = false
+                        rendered = false
                         baseline = baseline.copy(frames=current.frames)
                         sink = decoded.get()
-                    } else if(video) preview.observeStats(current)
+                    } else if(video) {
+                        if(preview.videoActive()) preview.observeStats(current)
+                        else video = false
+                    }
+                    val progress = preview.renderProgress()
+                    if(video && !rendered && progress.first > 0) {
+                        rendered = true
+                        report.event("run=$run window=$window render_ms=${now-started-(progress.second ?: 0L)}")
+                    }
                 }
                 previous = current
                 val nextState = when {
                     window == 0 -> "Bereit · ICE/DTLS verbunden · Medien gesperrt"
-                    video && sound -> "Ereignis · Bild und Ton"
+                    video && rendered && sound -> "Ereignis · Bild und Ton"
                     now-started < 1000 -> "Ereignis · Medienstart"
-                    video -> "Eingeschränkt · Ton fehlt"
+                    video && rendered -> "Eingeschränkt · Ton fehlt"
                     sound -> "Eingeschränkt · Bild fehlt"
                     else -> "Störung · keine frischen Medien"
                 }

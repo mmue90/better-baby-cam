@@ -217,6 +217,12 @@ internal object WebRtcReceiverProbe {
                 }
                 activeRuntimeDiagnostics = null
                 preview?.finishResult(result)
+                if(standby) android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    if(EventPlayback.standbyServer == serverId)
+                        android.widget.Toast.makeText(context.applicationContext,
+                            "I4.6 · Medientransport unterbrochen. Bereitschaft verloren.",
+                            android.widget.Toast.LENGTH_LONG).show()
+                }
                 synchronized(mediaLock) {
                     media = null
                     reconnectRun = null

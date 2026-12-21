@@ -117,7 +117,12 @@ def synthetic_idr(gst):
         sample = pipeline.get_by_name("encoded").emit("try-pull-sample", 5 * gst.SECOND)
         assert sample is not None
         buffer = sample.get_buffer()
-        return buffer.extract_dup(0, buffer.get_size())
+        # Der kleine Teststrom muss das vorab ausgehandelte Pi-Level signalisieren.
+        data = bytearray(buffer.extract_dup(0, buffer.get_size()))
+        start = data.index(b"\x00\x00\x01\x67") + 4
+        assert data[start] == 66
+        data[start : start + 3] = bytes.fromhex("42c028")
+        return bytes(data)
     finally:
         assert pipeline.set_state(gst.State.NULL) != gst.StateChangeReturn.FAILURE
 
@@ -203,6 +208,11 @@ def check_standby(lib):
         sender.wait(lambda: receiver.rtp_counts()["audio"] > 10, 3, "RECEIVER_TIMEOUT")
         sender.wait(lambda: receiver.rtp_counts()["video"] > 5, 3, "VIDEO_TIMEOUT")
         print("I4.6 Bereitschaft, Sperrprobe und zwei A/V-Fenster bestanden", flush=True)
+    except Exception:
+        for msg in iter(sender.bus.pop, None):
+            if msg.type == sender.gst.MessageType.ERROR:
+                print(msg.parse_error())
+        raise
     finally:
         viewer.release()
         sender.close()

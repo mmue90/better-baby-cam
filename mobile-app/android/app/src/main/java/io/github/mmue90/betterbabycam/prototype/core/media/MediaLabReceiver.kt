@@ -245,6 +245,7 @@ internal class MediaLabReceiver(
             // damit der einmalige Wiederholungsversuch die Frist nicht verlängert.
             answerDeadline = SystemClock.elapsedRealtime()+A3B_ANSWER_BUDGET_MS
             phase = "SDP-Offer-Prüfung"
+            if(standby) report.event("offer_received")
             MediaLabSignaling.validateSdp(offer,address,"sendonly")
             if(realMedia) sdpDiagnostic = "H264-Offer: " + h264ProfileDiagnostic(offer)
             progress("$stageLabel: authentifiziertes Offer, ICE/DTLS …")
@@ -403,6 +404,7 @@ internal class MediaLabReceiver(
                 phase = "SDP-Local-Answer setzen"
                 setDescription(createdAnswer,false)
                 phase = "ICE-Gathering"
+                if(standby) report.event("ice_gathering")
                 waitFor({ connection.iceGatheringState() == PeerConnection.IceGatheringState.COMPLETE },10000)
                 phase = "SDP-Answer-Prüfung"
                 val localSdp = checkNotNull(connection.localDescription).description
@@ -448,6 +450,7 @@ internal class MediaLabReceiver(
             checkRun()
             if(SystemClock.elapsedRealtime() >= answerDeadline) throw AnswerTimeout()
             phase = "SDP-Answer senden"
+            if(standby) report.event("answer_send")
             MediaLabSignaling.write(tls.outputStream,"answer",published)
             answerDeadline = Long.MAX_VALUE
             phase = "ICE/DTLS"
@@ -600,7 +603,19 @@ internal class MediaLabReceiver(
                 val audio = checkNotNull(remoteAudio)
                 tls.soTimeout = 1000
                 val monitor = StandbyMonitor(checkNotNull(preview),report)
-                return monitor.run(tls,decoded,::checkRun,{ stats() }) { audio.setVolume(it) }
+                return monitor.run(tls,decoded,::checkRun,{
+                    val sample = stats()
+                    if(recovering) {
+                        // Die neue Pfadprüfung öffnet selbst keine Audioausgabe.
+                        audioMutedForRecheck = false
+                        recovering = false
+                        recoveryPath = null
+                        recheckDeadline.set(Long.MAX_VALUE)
+                        checkNotNull(preview).setIceRechecking(false)
+                        monitor.rechecked()
+                    }
+                    sample
+                }) { audio.setVolume(it) }
             }
             fun alive() {
                 if(!realMedia || recovering || preview?.videoDelayed() == true) return

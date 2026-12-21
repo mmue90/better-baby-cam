@@ -78,6 +78,15 @@ class Viewer:
             raise
 
     def close_path(self, kind):
+        if kind in self.started:
+            counters = [self.lib.bc_lane_stat(self.lanes[kind], i) for i in range(5)]
+            LOG.info(
+                "i46 closed run=%s window=%s kind=%s counters=%s",
+                self.number,
+                self.sequence,
+                kind,
+                counters,
+            )
         self.lib.bc_lane_close(self.lanes[kind])
         self.started.discard(kind)
         self.tokens.pop(kind, None)
@@ -149,6 +158,14 @@ class Viewer:
             self.close_path(kind)
             LOG.warning("i46 path_reset run=%s kind=%s", self.number, kind)
             return
+        if kind not in self.started:
+            LOG.info(
+                "i46 first_submit run=%s window=%s kind=%s capture_age_ms=%d",
+                self.number,
+                self.sequence,
+                kind,
+                (monotonic_ns() - earliest) // 1_000_000,
+            )
         self.started.add(kind)
 
 

@@ -48,7 +48,7 @@ internal class LabMediaFreshness(private val clock: () -> Long) {
     private var videoOnly = false
 
     @Synchronized fun pauseVideo() {
-        check(!closed && failure == null)
+        if(closed || failure != null) return
         started = false
         renders = 0
         acceptedFrames = 0
