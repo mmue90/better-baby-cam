@@ -1,6 +1,6 @@
 # Testplan
 
-[I4.5.7 und I4.6](I46_TESTPLAN.md) getrennt prüfen. Hardwareabnahme offen.
+[I4.6.9 – vollständiger Pi- und Android-Test mit Befehlen, Kurzprüfung, Fehlerfällen und Rückbau](I46_TESTPLAN.md). Hardwareabnahme offen.
 
 [I4.5 – Integrierter Ablauf, Tests A bis L und Rückbau](I45_TESTPLAN.md). I4.5.1 separat bestanden. Gesamtprüfung offen.
 
