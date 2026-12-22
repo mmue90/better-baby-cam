@@ -195,6 +195,27 @@ marktest "A4 Geräusch und neue Anmeldung"
 
 **A5/A6** Im vollständigen Lauf bei jeweils neuem `CANDIDATE` die Befehle F1 und F2 aus Abschnitt 7 ausführen. Nach Wiederanlauf erneut A1 prüfen.
 
+### F1 – Control sieben Sekunden anhalten
+
+```bash
+marktest "F1 Control Pause 7 s"
+sudo systemd-run --on-active=7s --timer-property=AccuracySec=100ms \
+  /usr/bin/systemctl kill --signal=CONT babycam-control@babycam.service &&
+sudo systemctl kill --signal=STOP babycam-control@babycam.service
+```
+
+Der vorherige Nachweis ist spätestens eine Sekunde nach der letzten Erneuerung ungültig. Keine Fortsetzung aufgrund des Nachlaufs. Warnung ab 4 s, Alarm ab 6 s seit letztem Fortschritt prüfen. Wenn die automatische Fortsetzung ausbleibt, `sudo systemctl kill --signal=CONT babycam-control@babycam.service` ausführen.
+
+### F2 – Media zweimal stoppen
+
+```bash
+marktest "F2.1 Media 20 s"
+sudo systemctl stop babycam-media.service && sleep 20
+sudo systemctl start babycam-media.service
+```
+
+`IPC_LOST`, Sperre, Android-Alarm und Rückkehr zu MONITORING prüfen. Kein falscher Core-Ausfall. Erst nach neuem Ereignis den zweiten Versuch starten.
+
 ## 3. B – Encoderzyklen ohne Medienversand
 
 Android trennen.
