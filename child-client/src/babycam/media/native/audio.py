@@ -73,6 +73,9 @@ class NativeAudio:
             ("audio_open", Result, ct.c_char_p, U, ct.POINTER(P)),
             ("audio_close", Result, P),
             ("audio_read", Result, P, ct.c_uint, U, frame),
+            ("feed_start", P, P, P, P, P),
+            ("feed_stats", Result, P, ct.POINTER(U)),
+            ("feed_stop", None, P),
             ("opus_push", Result, P, P, frame, U, ct.POINTER(U)),
             ("opus_pull", Result, P, P, ct.POINTER(Packet), U),
             ("video_submit", Result, P, ct.c_char_p, U, U, U, U),
@@ -202,6 +205,29 @@ class NativeOpus(GstOpusPipeline):
         super().__init__()
         self.lib = lib
         self.packet = Packet()
+        self.feed = None
+        self.queue = None
+        self.stats = (U * 7)()
+
+    def start_feed(self, handoff):
+        self.queue = handoff
+        self.feed = self.lib.bc_feed_start(
+            handoff.queue, self.source_ptr, self.bus_ptr, self.sink_ptr
+        )
+        if not self.feed:
+            raise OpusPipelineError("opus_feed_start", "PCM-Worker fehlt")
+
+    def read_feed(self):
+        check_opus(self.lib.bc_feed_stats(self.feed, self.stats))
+        self.origin, capture, received = self.stats[:3]
+        self.appsrc_peak = self.stats[4]
+        return self.origin, capture, received
+
+    def close(self):
+        if self.feed:
+            self.lib.bc_feed_stop(self.feed)
+            self.feed = self.queue = None
+        super().close()
 
     def start(self):
         super().start()
@@ -221,6 +247,8 @@ class NativeOpus(GstOpusPipeline):
         packet = self.packet
         rc = self.lib.bc_opus_pull(self.sink_ptr, self.bus_ptr, packet, timeout_ns)
         check_opus(rc)
+        if self.feed:
+            self.read_feed()
         if not rc:
             return None
         if self.origin is None:

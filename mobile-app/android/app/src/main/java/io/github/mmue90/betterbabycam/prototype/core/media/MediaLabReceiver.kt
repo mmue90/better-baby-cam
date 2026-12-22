@@ -474,13 +474,17 @@ internal class MediaLabReceiver(
                 val report = AtomicReference<RTCStatsReport?>()
                 val statsRequestedAt = SystemClock.elapsedRealtime()
                 if(realMedia) this@MediaLabReceiver.report.network.event("rtc_requested")
-                connection.getStats { report.set(it) }
+                val received = CountDownLatch(1)
+                connection.getStats {
+                    report.set(it)
+                    received.countDown()
+                }
                 val deadline = SystemClock.elapsedRealtime()+limitMs
                 while(report.get()==null) {
                     checkRun()
                     if(SystemClock.elapsedRealtime()>=deadline)
                         throw MediaStatsException(MediaStatsIssue.STATS_TIMEOUT)
-                    Thread.sleep(50)
+                    received.await(50,java.util.concurrent.TimeUnit.MILLISECONDS)
                 }
                 checkRun()
                 val values = checkNotNull(report.get()).statsMap

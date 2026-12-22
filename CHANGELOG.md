@@ -1,5 +1,14 @@
 # Änderungshistorie
 
+## I4.6.9 – Labor (22.12.2026)
+
+- Android 0.2.5 (37) wartet auf den Stats-Callback und bestätigt ein neues
+  Fenster ohne zusätzliches Schlafintervall nach erneuter Prüfung.
+- Pi liest pro Empfänger einen konsistenten Nachweis, protokolliert
+  Sperrgründe und hält die letzte gültige Auslösezeit im Nachlauf.
+- Acht PCM-Blöcke Reserve, nativer Opus-Zulauf und Picamera2-Schlüsselbildanforderung.
+- E4 auf Hardware wiederholen. Keine Änderung an GPIO, Stückliste oder ALPN.
+
 ## I4.5.7 und I4.6 – Labor (21.12.2026)
 
 - Android 0.2.4 (36), bis zu zehn Ereignisberichte im Arbeitsspeicher.

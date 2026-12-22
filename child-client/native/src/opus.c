@@ -45,7 +45,7 @@ int bc_opus_push(void *src, void *bus, const BcPcm *pcm, uint64_t origin, uint64
     *level = gst_app_src_get_current_level_buffers(src);
     // Nur einen kurzen Scheduler-Versatz ausgleichen, niemals unbegrenzt warten.
     if (*level >= 2) {
-        gint64 end=g_get_monotonic_time()+4000;
+        gint64 end=g_get_monotonic_time()+20000;
         do {
             g_usleep(250);
             *level=gst_app_src_get_current_level_buffers(src);
@@ -107,4 +107,95 @@ int bc_video_submit(void *src,const unsigned char *data,uint64_t size,uint64_t p
     GST_BUFFER_DURATION(b)=duration;
     if(!key) GST_BUFFER_FLAG_SET(b,GST_BUFFER_FLAG_DELTA_UNIT);
     return gst_app_src_push_buffer(src,b)==GST_FLOW_OK ? 1 : -5;
+}
+
+// Pro Generation genau ein Leser. Er speist ausschließlich die lokale
+// Opus-Pipeline und besitzt weder Netzrechte noch eine RTP-Freigabe.
+typedef struct {
+    BcQueue *queue;
+    GstAppSrc *src;
+    GstBus *bus;
+    GThread *thread;
+    GMutex lock;
+    int error;
+    uint64_t origin, capture, received, pushes, peak, max_us, gap_us;
+} Feed;
+
+static gpointer feed_pcm(gpointer data) {
+    Feed *f = data;
+    gint64 previous = 0;
+    int rc = 0;
+    while (!bc_pcm_stat(f->queue, 0) && !bc_pcm_stat(f->queue, 1)) {
+        BcPcm pcm;
+        rc = bc_pcm_take(f->queue, &pcm, BC_FRAME_NS);
+        if (rc < 0) break;
+        if (!rc) continue;
+        gint64 start = g_get_monotonic_time();
+        uint64_t level = 0;
+        g_mutex_lock(&f->lock);
+        if (!f->pushes) {
+            f->origin = pcm.index / BC_FRAMES * BC_FRAME_NS;
+            f->capture = pcm.capture;
+        }
+        f->received = pcm.received;
+        g_mutex_unlock(&f->lock);
+        if (bc_pcm_stat(f->queue, 0)) break;
+        rc = bc_opus_push(f->src, f->bus, &pcm, f->origin, &level);
+        uint64_t elapsed = g_get_monotonic_time() - start;
+        g_mutex_lock(&f->lock);
+        f->peak = MAX(f->peak, level);
+        f->max_us = MAX(f->max_us, elapsed);
+        if (previous) f->gap_us = MAX(f->gap_us, (uint64_t)(start - previous));
+        previous = start;
+        if (rc > 0) f->pushes++;
+        g_mutex_unlock(&f->lock);
+        if (rc < 0) break;
+    }
+    if (rc < 0) {
+        g_mutex_lock(&f->lock);
+        f->error = rc;
+        g_mutex_unlock(&f->lock);
+    }
+    return NULL;
+}
+
+void *bc_feed_start(BcQueue *q, GstAppSrc *src, GstBus *bus, GstAppSink *sink) {
+    if (!q || !GST_IS_APP_SRC(src) || !GST_IS_BUS(bus) || !GST_IS_APP_SINK(sink))
+        return NULL;
+    Feed *f = g_new0(Feed, 1);
+    f->queue = q;
+    f->src = src;
+    f->bus = bus;
+    // Reserve bei verspäteter Python-Abholung. Kein Vorfüllen und kein Dropping.
+    gst_app_sink_set_max_buffers(sink, BC_DEPTH);
+    g_mutex_init(&f->lock);
+    f->thread = g_thread_try_new("bc-opus-feed", feed_pcm, f, NULL);
+    if (!f->thread) {
+        g_mutex_clear(&f->lock);
+        g_free(f);
+        return NULL;
+    }
+    return f;
+}
+
+int bc_feed_stats(Feed *f, uint64_t out[7]) {
+    g_mutex_lock(&f->lock);
+    out[0] = f->origin;
+    out[1] = f->capture;
+    out[2] = f->received;
+    out[3] = f->pushes;
+    out[4] = f->peak;
+    out[5] = f->max_us;
+    out[6] = f->gap_us;
+    int error = f->error;
+    g_mutex_unlock(&f->lock);
+    return error;
+}
+
+// Vor dem Freigeben der Pipeline und der PCM-Queue auf den Leser warten.
+void bc_feed_stop(Feed *f) {
+    bc_pcm_close(f->queue);
+    g_thread_join(f->thread);
+    g_mutex_clear(&f->lock);
+    g_free(f);
 }

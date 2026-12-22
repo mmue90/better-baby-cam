@@ -178,7 +178,7 @@ def run_media(config, stop, progress, prepare, transport=None):
             status = runtime.poll()
             trace.observe(status["components"], monotonic())
             progress.update(status, monotonic())
-            stop.wait(0.05)
+            stop.wait(0.025 if os.getenv("BABYCAM_I46") == "1" else 0.05)
     finally:
         try:
             server.revoke()
@@ -253,7 +253,8 @@ async def run_core(config, stop, progress):
     demand = LocalEvents(config.hold_seconds, progress.started, network=progress.mode == "webrtc")
     client = ComponentClient(DEFAULT_SOCKET)
     state = ComponentState(config.hold_seconds, independent=os.getenv("BABYCAM_I46") == "1")
-    delay = POLL_INTERVAL
+    interval = 0.04 if os.getenv("BABYCAM_I46") == "1" else POLL_INTERVAL
+    delay = interval
     events = None
     loop = asyncio.get_running_loop()
     loss_timer = None
@@ -287,7 +288,7 @@ async def run_core(config, stop, progress):
                 if loss_timer is not None:
                     loss_timer.cancel()
                     loss_timer = None
-                delay = POLL_INTERVAL
+                delay = interval
             except (OSError, EOFError, ValueError, RecursionError):
                 state = ComponentState(
                     config.hold_seconds, independent=os.getenv("BABYCAM_I46") == "1"
@@ -307,7 +308,9 @@ async def run_core(config, stop, progress):
                 owner = probe.update(publisher.event_id, monotonic())
                 if integrated:
                     requests = state.requests(
-                        monotonic(), permitted=owner is not None and progress.monitoring
+                        monotonic(),
+                        permitted=owner is not None and progress.monitoring,
+                        trigger=demand.last_trigger,
                     )
             await asyncio.sleep(delay)
     finally:

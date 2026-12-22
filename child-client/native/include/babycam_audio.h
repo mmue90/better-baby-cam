@@ -2,7 +2,7 @@
 #pragma once
 #include <stdint.h>
 
-enum { BC_FRAMES = 960, BC_DEPTH = 4, BC_PACKET = 4096 };
+enum { BC_FRAMES = 960, BC_DEPTH = 8, BC_PACKET = 4096 };
 #define BC_FRAME_NS UINT64_C(20000000)
 typedef struct {
     uint64_t index, capture, received;

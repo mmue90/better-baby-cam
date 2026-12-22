@@ -157,7 +157,7 @@ class ComponentState:
             self._degraded = False
             self._recovered_at = now
 
-    def decision(self, now, *, permitted, continuous=False):
+    def decision(self, now, *, permitted, continuous=False, trigger=None):
         if not current(self.status, now):
             return DomainDecision("UNKNOWN", "UNAVAILABLE", False, False)
         if self._starting(now):
@@ -193,7 +193,7 @@ class ComponentState:
         )
         event = self._events.decide(
             now=now,
-            last_event_at=last,
+            last_event_at=last if trigger is None else max(last or 0, trigger),
             event_active=any(records[name]["active"] for name in ANALYSES),
             healthy=True,
             permitted=permitted,
@@ -237,8 +237,8 @@ class ComponentState:
     def motionless_lab_pass(self, now):
         return self.isolation_lab_pass(now, no_motion=True)
 
-    def requests(self, now, *, permitted, continuous=False):
-        decision = self.decision(now, permitted=permitted, continuous=continuous)
+    def requests(self, now, *, permitted, continuous=False, trigger=None):
+        decision = self.decision(now, permitted=permitted, continuous=continuous, trigger=trigger)
         wanted = (decision.video_requested, decision.audio_requested)
         if not current(self.status, now):
             return None, None

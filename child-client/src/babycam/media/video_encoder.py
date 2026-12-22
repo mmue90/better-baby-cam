@@ -127,10 +127,13 @@ class VideoEncoder:
 
     def request_idr(self):
         # Auf Geräten ohne explizite Anforderung bleibt der nächste periodische IDR.
-        request = getattr(self._encoder, "request_key_frame", None)
-        if callable(request) and self._accepting.is_set():
-            request()
-            return True
+        if not self._accepting.is_set() or self.failed.is_set():
+            return False
+        # Picamera2 0.3.39 löst den V4L2-Befehl beim nächsten Encoderauftrag aus.
+        for method in ("force_key_frame", "request_key_frame"):
+            request = getattr(self._encoder, method, None)
+            if callable(request):
+                return request() is not False
         return False
 
     def read(self, timeout=0.2):

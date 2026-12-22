@@ -33,7 +33,7 @@ int main(void) {
         block.index = i*BC_FRAMES;
         assert(bc_pcm_offer(q, 3, 4, &block) == (i<BC_DEPTH));
     }
-    assert(bc_pcm_stat(q, 1)==2 && bc_pcm_stat(q, 2)==4);
+    assert(bc_pcm_stat(q, 1)==2 && bc_pcm_stat(q, 2)==BC_DEPTH);
     assert(!bc_pcm_take(q, &out, 0));
     bc_pcm_free(q);
     q = bc_pcm_new(5, 6);

@@ -1,5 +1,13 @@
 # Sicherheitskonzept -- Entwurf
 
+### I4.6.9 – Laufzeitprüfung
+
+Die monotone Prüfzeit folgt dem Dateilesen. Zukunftszeit, Ablauf und
+abweichende Ereignisse werden weiterhin abgewiesen. Kein Rückgriff auf
+alte Nachweise. Der Nachlauf bewahrt lediglich den lokalen Bedarf. Ein
+fehlender Steuerungsnachweis sperrt den Transport auch im Nachlauf.
+Zusätzlicher PCM-Speicher im RAM verlängert keine Medienberechtigung.
+
 ## I4.6 – abgestimmtes Laborprofil vom 21.12.2026
 
 Transport und befristete Freigabe sind getrennt. Nur konfigurierte

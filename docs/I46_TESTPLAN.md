@@ -1,5 +1,42 @@
 # I4.5.7 und I4.6 – Medienpfad und Abnahme im Labor
 
+## I4.6.9 – Wiederholung mit Android 0.2.5 (37)
+
+Stand 22.12.2026. Nur beaufsichtigt ohne Kind. Pi und App gemeinsam
+aktualisieren, die native Bibliothek mit local_services.sh update neu bauen.
+Die unten genannten 0.2.4-Messwerte dienen als Vergleich. Vor E4 die
+Sperrtests aus A, den ersten Opus-Start und zehn Zyklen in B wiederholen.
+C2.1 und C2.2 auf pcm_queue_overflow und RUNTIME_NATIVE_CLOSED prüfen.
+Anschließend auf standby wechseln wie unten beschrieben.
+
+1. Zehn Minuten Bereitschaft ohne neue Nutzpakete. Danach für 90 Sekunden
+   bewegen, mit 2 bis 10 Sekunden Pause. Ein run, ein positives window,
+   keine Schwarzbilder, keine Encoderneustarts. Letzten Reiz markieren.
+2. Im Nachlauf nach 20 Sekunden ein Geräusch auslösen. Dasselbe Fenster
+   muss bis zum Ablauf des Nachlaufs nach dem letzten erkannten Reiz offen
+   bleiben. Danach window=0, Bild verdeckt und Ton stumm.
+3. Während HOLD getrennt Kontrolle verlieren und Berechtigung entziehen.
+   Keine Verlängerung durch den Nachlauf. Auf i46 revoke und i46_alarm
+   achten. Ein neues Fenster braucht eine neue Bestätigung.
+4. In 20 unabhängigen Zyklen request_idr, verified_idr after_ms,
+   first_submit, decoded_ms, render_ms und erste Audiofreigabe erfassen.
+   request_idr=True allein beweist kein IDR. Ausfälle extra zählen.
+   Vom Reiz bis zum sichtbaren Bild und hörbaren Ton extern messen.
+5. In opus_diagnostics native_feed, pcm_peak_blocks, push_gap_max_ms
+   und Fehler prüfen. Kein pcm_queue_overflow oder opus_appsrc_full.
+   Last und Temperatur in Ruhe und bei Übertragung mit gleichem Aufbau
+   vergleichen. Danach wie unten zurückbauen.
+
+Softwaretest im Checkout mit Testabhängigkeiten ausführbar.
+
+```bash
+cd child-client
+python3 -m pytest tests/test_i469.py tests/test_standby.py tests/test_i45.py
+build=$(mktemp -d)
+bash scripts/build_native.sh "$build" ON
+PYTHONPATH=src python3 scripts/test_native_audio.py "$build/libbabycam_gate.so"
+```
+
 Stand 21.12.2026 · Android 0.2.4 (36) · Geräteprüfung offen.
 Nur beaufsichtigte Versuche ohne Kind und ohne private Inhalte. Keine
 Aufzeichnung von Bild oder Ton. Der dedizierte Elternclient bleibt unverändert.

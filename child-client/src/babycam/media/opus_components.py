@@ -103,6 +103,11 @@ class OpusWorker:
                 )
             if not self.allowed():
                 return
+            native_feed = getattr(pipeline, "start_feed", None)
+            if native_feed is not None and hasattr(self.handoff, "queue"):
+                native_feed(self.handoff)
+            else:
+                native_feed = None
             stage = "attach"
             if not self.source.attach(self.handoff, consumer="opus"):
                 if self.allowed():
@@ -117,7 +122,7 @@ class OpusWorker:
                     break
                 if self.handoff.closed or self.health.snapshot().state == "FAILED":
                     break
-                block = self.handoff.take(self.token, timeout=0.01)
+                block = None if native_feed else self.handoff.take(self.token, timeout=0.01)
                 if not self.allowed():
                     break
                 if block is not None:
@@ -137,7 +142,7 @@ class OpusWorker:
                     finally:
                         maximum("push_max_ms", (monotonic() - now) * 1000)
                 # Auch verzögerte Pakete abholen; kein 1:1-Verhältnis beim Preroll voraussetzen.
-                for _ in range(4):
+                for attempt in range(4):
                     if not self.allowed():
                         break
                     stage = "pull"
@@ -148,7 +153,21 @@ class OpusWorker:
                         if self.output is None:
                             packet = pipeline.pull()
                         else:
-                            encoded = pipeline.pull_encoded()
+                            if native_feed:
+                                encoded = pipeline.pull_encoded(0 if attempt else 10_000_000)
+                                first_pcm_origin, first_capture_ns, last_pcm_received = (
+                                    pipeline.stats[:3]
+                                )
+                                pushes, _, duration, gap = pipeline.stats[3:]
+                                metrics.update(
+                                    native_feed=True,
+                                    push_ok=pushes,
+                                    push_calls=pushes,
+                                    push_max_ms=duration / 1000,
+                                    push_gap_max_ms=gap / 1000,
+                                )
+                            else:
+                                encoded = pipeline.pull_encoded()
                             packet = None if encoded is None else encoded.info
                     finally:
                         maximum("pull_max_ms", (monotonic() - now) * 1000)
