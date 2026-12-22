@@ -13,6 +13,7 @@ class LocalEvents:
         self.network = network
         self.manager = EventManager(hold_seconds)
         self.since = started
+        self.last_trigger = None
         self.window = 0
         self.opened = None
         self.previous = None
@@ -22,6 +23,7 @@ class LocalEvents:
     def update(self, records, now, *, monitoring):
         active = ()
         if not monitoring:
+            self.last_trigger = None
             if self.current.state != "UNAVAILABLE":
                 self.since = now
             demand = EventDemand("UNAVAILABLE", 0.0)
@@ -34,8 +36,13 @@ class LocalEvents:
                 if records[n]["last_event_at"] is not None
                 and records[n]["last_event_at"] >= self.since
             }
+            # Ein fehlender Einzelwert darf den Nachlauf nicht verkürzen.
+            # Nur echte, neuere Analysezeitpunkte verlängern das Fenster.
+            latest = max(recent.values(), default=None)
+            if latest is not None and (self.last_trigger is None or latest > self.last_trigger):
+                self.last_trigger = latest
             demand = self.manager.demand(
-                now=now, last_event_at=max(recent.values(), default=None), event_active=bool(active)
+                now=now, last_event_at=self.last_trigger, event_active=bool(active)
             )
             if demand.requested:
                 if self.opened is None:

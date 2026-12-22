@@ -48,7 +48,7 @@ class SessionLease:
             self.clear()
 
 
-def candidate(event, now, path=LEASE, *, with_expiry=False, transport=False):
+def candidate(event, now, path=LEASE, *, with_expiry=False, transport=False, snapshot=False):
     if not event and not transport:
         return None
     try:
@@ -68,9 +68,14 @@ def candidate(event, now, path=LEASE, *, with_expiry=False, transport=False):
             value = data[key]
             if not isinstance(value, str) or str(UUID(value, version=4)) != value:
                 return None
+        # Beim atomaren Dateitausch kann der Schreiber den Leser überholen.
+        # Die Prüfzeit erst hinter dem Lesen erfassen, niemals Toleranz addieren.
+        now = now() if callable(now) else now
         start, end = data["issued"], data["until"]
         if type(start) is float and type(end) is float and 0 <= start <= now < end <= start + TTL:
             owner = data["peer"], data["session"]
+            if snapshot:
+                return (*owner, end, data["event"])
             return (*owner, end) if with_expiry else owner
     except (OSError, KeyError, ValueError, TypeError, RecursionError):
         pass
@@ -88,7 +93,11 @@ class SessionProbe:
 
     def update(self, event, now):
         if os.getenv("BABYCAM_I46") == "1":
-            owner = next(filter(None, (candidate(event, now, path) for path in slots())), None)
+            from time import monotonic
+
+            owner = next(
+                filter(None, (candidate(event, monotonic, path) for path in slots())), None
+            )
         else:
             owner = candidate(event, now)
         state = "CANDIDATE" if owner else "BLOCKED"

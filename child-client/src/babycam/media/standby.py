@@ -34,6 +34,15 @@ def proof(owner, now, event=None):
     return 0.0
 
 
+def current_proof(owner):
+    # Transport und aktuelle Ereignisbindung aus derselben Dateiversion prüfen.
+    for path in slots():
+        result = candidate(None, monotonic, path, transport=True, snapshot=True)
+        if result and result[:2] == owner:
+            return result[2:]
+    return 0.0, None
+
+
 def configure(lib):
     u, ptr = ct.c_uint64, ct.c_void_p
     for name, result, *args in (
@@ -147,6 +156,13 @@ class Viewer:
             if unit.keyframe and sps_profile(unit) != PROFILE:
                 self.close_path(kind)
                 return
+            if kind not in self.started:
+                LOG.info(
+                    "i46 verified_idr run=%s window=%s after_ms=%d",
+                    self.number,
+                    self.sequence,
+                    (monotonic_ns() - self.floor) // 1_000_000,
+                )
         pts = unit.capture_ns - self.origin
         end = min(limit, int(min(self.until, self.heartbeat) * 1e9))
         if pts <= 0 or not self.lib.bc_lane_push(
@@ -210,19 +226,32 @@ class StandbyBridge(ComponentBridge):
         state = snapshot(local=True)
         event = state["_event_id"]
         with self._lock:
-            now = monotonic()
             for v in self.viewers:
-                if (
-                    not proof(v.owner, now)
-                    or state["supervision"] != "MONITORING"
-                    or now >= v.heartbeat
-                ):
+                expires, bound = current_proof(v.owner)
+                now = monotonic()
+                reason = None
+                if v.dead or not expires or expires <= now:
+                    reason = "control"
+                elif state["supervision"] != "MONITORING":
+                    reason = "supervision"
+                elif now >= v.heartbeat:
+                    reason = "heartbeat"
+                if reason:
                     v.dead = True
-                until = proof(v.owner, now, event) if event and not v.dead else 0
-                if now >= v.until and v.event:
+                elif not event:
+                    reason = "event_end"
+                elif bound != event:
+                    reason = "event_mismatch"
+                elif v.event and now >= v.until:
+                    reason = "expired"
+                elif v.event and event != v.event:
+                    reason = "event_changed"
+                if reason and v.event:
+                    LOG.info("i46 revoke run=%s window=%s reason=%s", v.number, v.sequence, reason)
                     v.change(None, 0)
-                v.change(event if until else None, min(now + 0.35, until))
-            if any(self._granted.values()) and not self._permit_requests(now):
+                if not v.dead and event and bound == event:
+                    v.change(event, min(now + 0.35, expires))
+            if any(self._granted.values()) and not self._permit_requests(monotonic()):
                 self._revoke_all()
 
     def dispatch(self):
@@ -307,7 +336,7 @@ def prepare_sender(peer):
 def negotiate(host, channel, owner, number, ip, route, local_sdp):
     bridge = host.bridge
     start = monotonic()
-    if not proof(owner, start):
+    if not current_proof(owner)[0]:
         raise LabError("STANDBY_NO_CONTROL")
     lib = host.output.native_audio.lib
     peer = Peer(True, sender_pipeline=sender_pipeline(PROFILE))
@@ -317,7 +346,7 @@ def negotiate(host, channel, owner, number, ip, route, local_sdp):
         LOG.info("i46 run=%d stage=%s ms=%d", number, name, (monotonic() - start) * 1000)
 
     def tick():
-        if host.stop.is_set() or not proof(owner, monotonic()):
+        if host.stop.is_set() or not current_proof(owner)[0] or (viewer and viewer.dead):
             raise LabError("STANDBY_CONTROL_LOST")
         peer.tick()
 

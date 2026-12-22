@@ -1,5 +1,11 @@
 # Kommunikationsprotokoll v1 -- Entwurf
 
+### I4.6.9 – unverändertes Laborformat
+
+Die App bestätigt ein neues Fenster nach erneuter Pfadprüfung ohne feste
+Wartepause. Beim Pi stammen Transport- und Ereignisprüfung je Poll aus
+derselben Version des Sitzungsnachweises. Keine Änderung der Fristen.
+
 ## I4.6 – freiwilliges lokales Laborprofil
 
 Beide Seiten wählen ausdrücklich mTLS mit ALPN `babycam-event-lab/2`.

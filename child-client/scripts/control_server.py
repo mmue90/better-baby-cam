@@ -101,9 +101,9 @@ async def session(ws, server_id, read, lease):
                 lease.renew(peer, sid, event, now, progress.last_hb, progress.last_ack)
             else:
                 lease.clear()
-            refresh = now + (0.1 if standby else 0.5)
+            refresh = now + (0.05 if standby else 0.5)
         try:
-            raw = await asyncio.wait_for(ws.recv(), 0.1 if standby else 0.25)
+            raw = await asyncio.wait_for(ws.recv(), 0.05 if standby else 0.25)
         except TimeoutError:
             continue
         now = monotonic()

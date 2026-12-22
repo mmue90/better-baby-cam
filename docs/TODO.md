@@ -1,5 +1,9 @@
 # Offene Aufgaben
 
+[I4.6.9](I46_TESTPLAN.md) E4 auf dem Pi wiederholen. Schwarze Fenster,
+PCM- und Opus-Fehler, Latenzen sowie CPU und Energie mit 0.2.4 vergleichen.
+Einzelpfadtests, zwei Empfänger und Dauerlauf bleiben offen.
+
 [I4.6 – WebRTC-Bereitschaft](I4.md#i46--webrtc-bereitschaft-und-schneller-ereignisstart) als [Laborprofil](I46_TESTPLAN.md) integriert. C2/C3 erneut prüfen, danach Sperren, R20/R21 und Dauerverbrauch auf beiden Geräten validieren. Latenzvorschläge prüfen und bei gemessenen Ressourcenproblemen weitere Komponenten nativ in C umsetzen.
 
 [I4.5.1 bis I4.5.6](I45_TESTPLAN.md) I4.5.1 separat funktional bestanden. A/B/C1 auf Android bestanden. C2/C3 fehlgeschlagen. Native Wiederholung einschließlich PCM-Überläufen, H.264-Stoppzeiten und Sitzungswechseln offen. R20 und R21, Neuaufbau bei langen Ereignissen, Latenz, thermische Daten und 8-h-Test offen.

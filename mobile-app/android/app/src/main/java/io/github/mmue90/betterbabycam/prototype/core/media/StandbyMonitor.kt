@@ -48,7 +48,8 @@ internal class StandbyMonitor(private val preview: LabVideoPreview, private val 
                 checkRun()
                 run = number
                 val now = SystemClock.elapsedRealtime()
-                if(next != window) {
+                val changed = next != window
+                if(changed) {
                     rendered = false
                     volume(0.0)
                     preview.pauseVideo()
@@ -108,7 +109,12 @@ internal class StandbyMonitor(private val preview: LabVideoPreview, private val 
                     report.event("run=$run window=$window $state sink=${decoded.get()} " +
                         "frames=${current.frames} audio=${current.audioPackets}")
                 }
-                Thread.sleep(if(window == 0) 100 else 60)
+                // Ein neues Fenster nach erneuter Pfadprüfung unmittelbar bestätigen.
+                if(!changed) Thread.sleep(when {
+                    window == 0 -> 40L
+                    !rendered && now-started < 1000 -> 15L
+                    else -> 60L
+                })
             }
         } finally {
             volume(0.0)

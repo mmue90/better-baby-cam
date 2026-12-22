@@ -72,6 +72,7 @@ def check_workers(audio, options):
         worker.start()
         try:
             assert delivered.wait(3), worker.health.snapshot()
+            assert worker.handoff.diagnostics()["pcm_taken"] >= 5
             assert worker.health.snapshot().state == "HEALTHY"
         finally:
             permit.clear()
@@ -82,6 +83,34 @@ def check_workers(audio, options):
         assert sequences == list(range(len(sequences)))
     finally:
         source.close()
+
+
+def check_native_feed(audio, options):
+    """120 ms ohne Python-Abholung dürfen den PCM-Leser nicht blockieren."""
+    token = SimpleNamespace(source=2, component=1)
+    queue = audio.handoff(token)
+    opus = options["opus_factory"]()
+    try:
+        opus.start()
+        opus.start_feed(queue)
+        frame = Frame()
+        for i in range(6):
+            frame.received_ns = monotonic_ns()
+            frame.capture_ns = frame.received_ns - 20_000_000
+            assert queue.offer_frame(2, (i + 1) * 960, frame)
+            sleep(0.02)
+        until = monotonic() + 1
+        while queue.diagnostics()["pcm_taken"] < 6:
+            assert monotonic() < until
+            sleep(0.005)
+        assert not queue.fault
+        for _ in range(6):
+            packet = opus.pull_encoded(500_000_000)
+            assert packet and packet.pcm_origin_ns == 20_000_000
+    finally:
+        opus.close()
+    assert queue.closed
+    assert not queue.offer_frame(2, 7 * 960, frame)
 
 
 def check_av_trace(lib, gst):
@@ -226,6 +255,7 @@ def main():
     queue = audio.handoff(token)
     options = audio.options(80)
     options["opus_prepare"]()
+    check_native_feed(audio, options)
     check_workers(audio, options)
     check_standby(lib)
     opus = options["opus_factory"]()
