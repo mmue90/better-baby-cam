@@ -136,3 +136,12 @@ Encoderanforderung, nicht das Ende der lokalen Analyse. Bei Entzug kann
 die Verbindung ohne DONE enden. Neue Versuche authentifizieren sich erneut.
 Der lokal geprüfte Nachweis wird für höchstens 350 ms zwischengespeichert,
 nie über seine eigene Gültigkeit hinaus. Keine Produktfreigabe.
+
+### I4.6.10 – Zeitdiagnose ohne Formatwechsel
+
+Nach READY bleiben die 4 Byte Bestätigung und die 9 Byte Antwort unverändert.
+Android sammelt Teilantworten innerhalb einer gemeinsamen Frist von 1000 ms
+mit höchstens 200 ms je Leseversuch. Keine ACK-Wiederholung im selben
+Austausch. Bei Fehler wird die Sitzung beendet, die nächste Verbindung
+muss sämtliche Prüfungen erneut bestehen. Die lokale Nummer seq zählt je
+Verbindung ab 1 und wird nicht auf der Leitung übertragen.

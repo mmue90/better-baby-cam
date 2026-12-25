@@ -272,3 +272,22 @@ Der kurze synthetische Vorlauf bleibt unverändert.
 
 Der Pfad verwendet Kopien an den Besitzgrenzen. Es gibt keine Garantie für
 eine geringere CPU-Zeit oder Latenz. Die Messung erfolgt gegen N3.1.
+
+### I4.6.10 – Netzwerk- und Transportdiagnose im Labor
+
+Der Kinderclient protokolliert je Bestätigung Warte-, Prüf-, Sperr- und
+Schreibzeiten. Die Routenprüfung läuft nach READY in einem eigenen Thread.
+Der Medienverteiler nutzt weiterhin die gemeinsame Sperre für den
+Freigabezustand. Die Signalisierung wartet darauf begrenzt. Die native
+Videospur teilt RTP-Listen auf und strebt 400 µs Paketabstand an.
+Das ist keine garantierte Rate auf dem Funkkanal. Audio nutzt eine eigene
+Spur und bis zu vier 20-ms-Blöcke im nativen Opus-Eingang. Die Messung
+auf dem Zero 2 W muss Latenz, Last und Auswirkungen großer IDRs prüfen.
+
+Android protokolliert je Kinderclient-Lauf von der Anwahl bis zum
+Überwachungsende. Der asynchrone Schreiber bündelt alle 250 ms,
+die Warteschlange fasst 512 Einträge. Messlücken werden bei erneut
+erfolgreichem Schreiben markiert. Prozessabbruch kann den letzten
+Block verlieren. WLAN und Systemwerte werden sekündlich abgetastet,
+RTCStats bei verfügbaren Messungen ungefähr zweimal pro Sekunde.
+Der Einzelexport im RAM bleibt für eigenständige Labortests verfügbar.

@@ -227,3 +227,21 @@ im Journal. Eine kompromittierte Control-Instanz könnte Kandidaten vortäuschen
 Deshalb darf der Nachweis allein weder Encoder noch Transport freigeben.
 Vor Medienausleitung müssen Empfängerrecht, Widerruf, frische Sitzung und
 Medienhandshake unabhängig geprüft werden. Keine neue Kryptografie.
+
+### I4.6.10 – Verbindungsdiagnose im Android-Labor
+
+Der explizite Verbindungsversuch startet die Aufzeichnung. Automatische
+Wiederverbindungen gehören zum selben Lauf. Das Beenden der Überwachung
+schließt die Erfassung. Lokale Daten bleiben in noBackupFilesDir bis zur
+Rotation, manuellen Löschung oder Entfernung der App-Daten. Vier Segmente
+mit je etwa 8 MiB, temporäre Kopie für den vom Nutzer ausgelösten Export.
+Exportierte Dateien separat schützen und löschen. Zeitpunkte und
+Bewegungs- und Geräuschereignisse können Anwesenheit erkennen lassen.
+Keine Bild-, Ton- oder Paketaufzeichnung, SSIDs, BSSIDs, Adressen,
+Sitzungs-UUIDs, SDP oder Zugangsdaten ins Journal übernehmen.
+
+Die Routenprüfung läuft nach der ersten synchronen Prüfung separat.
+Ein negativer oder mindestens eine Sekunde alter Nachweis stoppt die
+Signalisierung. Bei blockiertem Freigabezugriff nach 150 ms abbrechen.
+Die bestehende Mikrofreigabe, Heartbeats und Altersgrenzen bleiben
+unverändert. Videopakete nach dem Warten einzeln erneut prüfen.

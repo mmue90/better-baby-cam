@@ -1,6 +1,6 @@
-# I4.6.9 – Hardwaretest für Raspberry Pi und Android
+# I4.6.10 – Hardwaretest für Raspberry Pi und Android
 
-Stand 22.12.2026 · Android **0.2.5 (37)** · Geräteabnahme offen
+Stand 25.12.2026 · Android **0.2.6 (38)** · Geräteabnahme offen
 
 **Kurzprüfung nach dem Update** – Vorbereitung → A1–A4 → B1–B6 → C1 bis C2.2 → E1–E5 → F1 und F3 im Nachlauf → E9 → Rückbau und Archiv. Für einen ersten Zwischenstand nach E4 direkt zu Abschnitt 10 gehen.
 
@@ -13,7 +13,7 @@ Stand 22.12.2026 · Android **0.2.5 (37)** · Geräteabnahme offen
 | 3 · B | PCM, Opus und H.264 ohne Medienversand | `discard` |
 | 4 · C | I4.5.7 als Vergleich | `webrtc` |
 | 5 · D | Vergleich mit Zusatzdiagnose | `webrtc --trace` |
-| 6 · E | I4.6.9, Nachlauf, Schwarzbilder und Latenz | `standby` |
+| 6 · E | I4.6.10, Nachlauf, Schwarzbilder und Latenz | `standby` |
 | 7 · F | Ausfälle, Widerruf und Wiederanlauf | je nach Fall |
 | 8 · G/H | 100 Zyklen und zwei Empfänger | `standby` |
 | 9 · L | Ressourcen und Dauerlauf | `standby` |
@@ -31,7 +31,7 @@ sudo systemctl stop babycam-media.service
 
 ### 1.1 Softwarestand
 
-Vorausgesetzt sind der bereits provisionierte Benutzer `babycam`, Server 1 und eine eingerichtete Android-Identität. Android-Überwachung beenden. App 0.2.5 (37) mit derselben Signatur aktualisieren und die vorhandene Identität behalten. Keine App-Daten löschen.
+Vorausgesetzt sind der bereits provisionierte Benutzer `babycam`, Server 1 und eine eingerichtete Android-Identität. Android-Überwachung beenden. App 0.2.6 (38) mit derselben Signatur aktualisieren und die vorhandene Identität behalten. Keine App-Daten löschen.
 
 Falls `~/child-client` auf dem Pi bereits den neuen Stand enthält, direkt zu 1.2. Sonst im Projektverzeichnis auf dem Entwicklungsrechner unter Linux oder WSL den vorgesehenen Stand prüfen und den Quellordner übertragen. Bei lokalen Änderungen zuerst prüfen, welche Dateien übernommen werden sollen. Der Kopierbefehl überschreibt gleichnamige Dateien, löscht keine zusätzlichen Dateien und überträgt keine Geräteidentitäten aus dem Home-Verzeichnis.
 
@@ -62,6 +62,7 @@ sudo bash scripts/i45_mode.sh locked &&
 sudo systemctl stop babycam-control@babycam &&
 sudo bash scripts/local_services.sh stop &&
 sudo bash scripts/local_services.sh update &&
+sudo /opt/babycam/venv/bin/python -m pip install --force-reinstall --no-cache-dir --no-build-isolation --no-deps . &&
 sudo bash scripts/i45_mode.sh locked
 ```
 
@@ -69,6 +70,15 @@ sudo bash scripts/i45_mode.sh locked
 sudo systemctl show babycam-{core,media,control@babycam}.service \
   -p Id -p ActiveState -p MainPID -p NRestarts
 sudo ls -ld /run/babycam-{session,status}
+command -v iw
+sudo journalctl -b -u babycam-media -u babycam-core --no-pager | grep 'build=I4.6.10-1' | tail -4
+/opt/babycam/venv/bin/python - <<'PY'
+from importlib.metadata import version
+from picamera2.encoders import H264Encoder
+assert version("better-baby-cam-child") == "0.2.1.dev1"
+assert callable(getattr(H264Encoder, "force_key_frame", None))
+print("Installationsprüfung OK")
+PY
 python3 - <<'PY'
 import ctypes
 lib = ctypes.CDLL("/opt/babycam/lib/libbabycam_gate.so")
@@ -78,7 +88,7 @@ for name in ("bc_feed_start", "bc_feed_stats", "bc_feed_stop", "bc_lane_push"):
 PY
 ```
 
-Alle drei Dienste aktiv, Laufzeitverzeichnisse 0750 mit Gruppe `babycam-status`, alle vier Symbole vorhanden. Falls die Bibliothek nur für den Dienst lesbar ist, die Symbolprüfung mit `sudo python3` wiederholen.
+Bei beiden Diensten muss der aktuelle Start mit `version=0.2.1.dev1 build=I4.6.10-1` sichtbar sein. `request_key_frame` ist nicht erforderlich. Falls `iw` fehlt, bleiben Funkwerte leer. Alle drei Dienste aktiv, Laufzeitverzeichnisse 0750 mit Gruppe `babycam-status`, alle vier Symbole vorhanden. Falls die Bibliothek nur für den Dienst lesbar ist, die Symbolprüfung mit `sudo python3` wiederholen.
 
 ### 1.3 Terminal 2 – Ergebnisordner und Befehle
 
@@ -86,7 +96,7 @@ Einmal pro Durchlauf anlegen. Terminal 2 geöffnet lassen. Die Hilfsfunktionen g
 
 ```bash
 umask 077
-OUT=$(mktemp -d "$HOME/babycam-I469-XXXXXXXX")
+OUT=$(mktemp -d "$HOME/babycam-I4610-XXXXXXXX")
 printf '%s\n' "$OUT" > "$HOME/.babycam-i469-aktuell"
 date --iso-8601=seconds > "$OUT/start.txt"
 printf 'Ergebnisse in %s\n' "$OUT"
@@ -162,7 +172,9 @@ Ab hier alle Pi-Befehle in **Terminal 2**, sofern nicht anders angegeben.
 - Für echte Medien unter „Überwachung“ die Ereignisvorschau ausdrücklich aktivieren und das angegebene Profil wählen. In A, B und C1 bleibt sie aus.
 - Vor jedem unabhängigen Reiz auf `IDLE` warten, normalerweise mindestens 35 s nach dem letzten erkannten Reiz. Nachlaufversuche sind ausdrücklich ausgenommen.
 - Pro Fall Start und Beobachtung markieren, zum Beispiel `marktest "C2.1 FAIL Schwarzbild nach 8 s"`. Zusätzlich Uhrzeit, Bild, Ton, Alarm, Wiederanlauf und bei E die Nummern `run` und `window` notieren.
-- Nach abgeschlossener Wiedergabe auf Android „Letztes Medienprotokoll als Datei exportieren“ wählen. Bei I4.6 die Vorschau dazu kontrolliert beenden. Das Ende vorher markieren. C, D und E getrennt benennen. Maximal zehn Sitzungsberichte im Speicher, auch lange Einzelsitzungen haben begrenzte Einträge. Vor einem Profilwechsel exportieren. „Diagnoseprotokoll exportieren“ ergänzt den Medienbericht.
+- „Kinderclient verbinden · Dauerbetrieb“ startet das Diagnosejournal schon beim Verbindungsversuch. Die Erfassung läuft auch bei ausgeschalteter Vorschau und während der automatischen Wiederverbindung. Vorschau schließen und Überwachung beenden. „Gesamtes Medienprotokoll exportieren“ schreibt den aufbewahrten Verlauf in eine TXT-Datei. Einzelbericht und Kopieren bleiben separat. „Medienverlauf löschen“ erst nach gesichertem Export verwenden.
+- Messwerte im Journal sind vertraulich. Kein Roh-Logcat, keine Bild- oder Toninhalte. Interner Ringspeicher mit vier Segmenten von je etwa 8 MiB. Bei langen Läufen vor der Rotation exportieren. `journal_lost` oder fehlende Zeitabschnitte als Messlücke vermerken. Die Zusammenfassung nach `attempt_end` kann frühere Einzelwerte wiederholen. Für Statistiken nur die fortlaufenden Zeilen mit `utc_ms=` zählen.
+- Für die Prüfung mit einem leeren Verlauf beginnen oder die Startzeit notieren. Ohne Vorschau verbinden, 15 s warten, Vorschau wie in E2 aktivieren, zwei Ereignisse mit vollständigem Nachlauf auslösen, WLAN beim vorgesehenen Test F kurz abschalten, Wiederverbindung abwarten. Manuell trennen und exportieren. Nach 30 s App neu öffnen und erneut exportieren. Beide Dateien müssen mit derselben letzten Zeile `client_disconnect` enden. Wieder verbinden und trennen. Der dritte Export muss beide Verbindungszeiträume enthalten. Keine Messungen in der Pause. Während der Verbindung auf `system`, `control`, `transition`, in E auf `ack`, `rtc`, `wifi` und auf die Abbruchursache achten. Fehlende Messwerte sind kein Nullwert. Bei simuliertem Betrieb darf kein neuer Zeitraum entstehen.
 
 ## 2. A – Berechtigungen bei gesperrtem Transport
 
@@ -324,7 +336,7 @@ journal469 | grep -Ei 'i45_|overflow|stale|capacity|appsrc|fragment|opus_fault' 
 
 C und D über Zeitmarken und `attempt` innerhalb des jeweiligen Dienstlaufs trennen. `max_fragments`, `span_ns`, `gap_ns`, `partial`, `pending_fragments`, Queue-Spitzen und Encoderstopps vergleichen. Ein Marker belegt keine Darstellung.
 
-## 6. E – I4.6.9 mit vorbereitetem ICE/DTLS
+## 6. E – I4.6.10 mit vorbereitetem ICE/DTLS
 
 ### E1 und E2 – Vorbereitung
 
@@ -415,7 +427,36 @@ marktest "E Ende vor Export"
 journal469 | grep -Ei 'i46|request_idr|overflow|stale|fault' > "$OUT/i46-diagnose.log"
 ```
 
-Pi und Android über `run` und `window` zuordnen. Pi-Zeiten `mono_ns` für Ereignis und Bestätigung, `verified_idr after_ms` und `first_submit capture_age_ms` getrennt auswerten. `counters` enthält kumulativ freigegebene Pakete, Marker und verworfene Pakete, danach erstes RTP und ersten Marker seit Öffnung in monotonen ns. Android meldet `decoded_ms`, `render_ms` und `audio=true after_ms` ab Fensterwechsel. Diese Softwaremessungen sind keine physische Ende-zu-Ende-Messung. Niemals absolute Uhren beider Geräte voneinander abziehen.
+Pi und Android über `run` und `window` zuordnen. Pi-Zeiten `mono_ns` für Ereignis und Bestätigung, `verified_idr after_ms` und `first_submit capture_age_ms` getrennt auswerten. `counters` enthält kumulativ freigegebene Pakete, Marker und verworfene Pakete, danach erstes RTP und ersten Marker seit Öffnung in monotonen ns. Die letzten beiden Felder sind die größte aufgeteilte Paketliste und die Anzahl verzögerter Pakete. Android meldet `decoded_ms`, `render_ms` und `audio=true after_ms` ab Fensterwechsel. Diese Softwaremessungen sind keine physische Ende-zu-Ende-Messung. Niemals absolute Uhren beider Geräte voneinander abziehen.
+
+### Vergleichsläufe nach E4
+
+Beim vollständigen Durchlauf den Standardlauf E1 bis E9 vorher abschließen. Für einen Kurzvergleich genügt E1 bis E4 mit 3 Mbit/s. Danach unter gleichen Bedingungen mit 2 und 1,5 Mbit/s wiederholen. Vor jedem Wechsel Vorschau schließen, Android trennen und exportieren. Terminal 2 mit Variablen aus 1.3 verwenden. Jeweils nur einen Aufruf ausführen.
+
+```bash
+profil4610() {
+  marktest "E Vergleich video_bps=$1"
+  sudo env BABYCAM_VIDEO_BPS="$1" bash "$HOME/child-client/scripts/i45_mode.sh" standby "$PHONE" "$VIEWER" --confirm-real-media &&
+  sudo systemctl is-active babycam-core babycam-media babycam-control@babycam &&
+  journal469 | grep -E 'service=media|i46_listener' | tail -4
+}
+profil4610 2000000
+```
+
+Nach geprüftem Start mit `video_bps=2000000` ab E1 ohne erneuten Moduswechsel verbinden, E2–E4 durchführen und trennen. Danach den nächsten Lauf beginnen.
+
+```bash
+profil4610 1500000
+```
+
+E1–E4 wie oben wiederholen. Nach dem letzten Lauf trennen und für weitere Fälle wieder auf Standard wechseln.
+
+```bash
+profil4610 3000000
+journal469 | grep -E 'i46 (reply|signal_end|idr|path_reset|route_failed)' > "$OUT/transport.log"
+```
+
+Auflösung bleibt 1920 × 1080. Je Profil Startzeit, Schwarzbilder, Audioausfälle, Paketverlustdifferenzen, Jitter, RTT, WLAN-Pegel und Wiederholungen vergleichen. Pi-CSV enthält Stationszähler, Linkrate und Energiesparmodus, sofern verfügbar. Zähler bei Neuverbindung neu beginnen. Android `ack seq` und Pi `reply seq` je Verbindung zuordnen. `wait_ms` enthält die Wartezeit auf Android, `total_ms` misst ab vollständigem Eingang auf dem Pi. `rtt_ms` auf Android umfasst den Austausch. Keine Fehler provozieren, solange der Rückbau nicht möglich ist.
 
 ## 7. F – Fehler, Entzug und Wiederherstellung
 
@@ -610,7 +651,7 @@ tar -tzf "$ARCHIV" &&
 ls -lh "$ARCHIV"
 ```
 
-Das ausgegebene Archiv und die getrennten Android-Berichte C, D und E bzw. die tatsächlich durchgeführten Fälle zur Auswertung bereitstellen. Fehler beim absichtlichen Beenden von ungeplanten Abbrüchen getrennt bewerten.
+Das ausgegebene Archiv und den Android-Gesamtexport für die durchgeführten Fälle zur Auswertung bereitstellen. Fehler beim absichtlichen Beenden von ungeplanten Abbrüchen getrennt bewerten.
 
 **Bei Verlust von Terminal 2** – zum sicheren Rückbau zuerst direkt `cd ~/child-client && sudo bash scripts/i45_mode.sh locked` ausführen. Für die Sicherung `OUT=$(cat "$HOME/.babycam-i469-aktuell")` setzen und nur die Funktionsdefinitionen aus 1.3 erneut laden. Keinen neuen Ordner und keine neue Startzeit anlegen.
 
@@ -622,9 +663,10 @@ Optional im Projekt-Checkout mit installierten Entwicklungsabhängigkeiten. Die 
 git rev-parse HEAD
 (
   cd child-client || exit 1
-  python3 -m pytest tests/test_i469.py tests/test_standby.py tests/test_i45.py tests/test_event_native.py &&
+  python3 -m pytest tests/test_i4610.py tests/test_i469.py tests/test_standby.py tests/test_i45.py tests/test_event_native.py &&
   build=$(mktemp -d) &&
   bash scripts/build_native.sh "$build" ON &&
+  ctest --test-dir "$build" --output-on-failure &&
   PYTHONPATH=src python3 scripts/test_native_audio.py "$build/libbabycam_gate.so"
 )
 (cd mobile-app/android && gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug)
