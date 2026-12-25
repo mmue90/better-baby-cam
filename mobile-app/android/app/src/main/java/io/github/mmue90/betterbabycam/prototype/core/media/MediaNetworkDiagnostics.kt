@@ -12,6 +12,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class MediaNetworkDiagnostics(private val clock: () -> Long, private val origin: Long) {
     private data class Row(val at: Long, val value: String)
     private val rows = ArrayDeque<Row>()
+    var record: ((String) -> Unit)? = null
+    private var lastRtc: Long? = null
     private var frozen = false
     private var end: Long? = null
     private var lastAp: String? = null
@@ -26,6 +28,12 @@ internal class MediaNetworkDiagnostics(private val clock: () -> Long, private va
     @Synchronized fun event(value: String) {
         if(frozen) return
         val now = clock()
+        if(value.startsWith("rtc ")) {
+            if(lastRtc == null || now-checkNotNull(lastRtc) >= 500) {
+                record?.invoke(value)
+                lastRtc = now
+            }
+        } else if(value != "rtc_requested") record?.invoke(value)
         while(rows.isNotEmpty() && (now-rows.first().at > 30000L || rows.size >= 384))
             rows.removeFirst()
         rows.addLast(Row(now,value))
@@ -40,7 +48,7 @@ internal class MediaNetworkDiagnostics(private val clock: () -> Long, private va
         val videoFields = listOf("packetsReceived","bytesReceived","packetsLost","framesReceived",
             "framesDecoded","framesDropped","keyFramesDecoded","framesAssembledFromMultiplePackets",
             "totalDecodeTime","totalAssemblyTime","jitterBufferDelay","jitterBufferEmittedCount",
-            "nackCount","pliCount","firCount","freezeCount","totalFreezesDuration")
+            "nackCount","pliCount","firCount","freezeCount","totalFreezesDuration","jitter","packetsDiscarded","pauseCount")
         val audioFields = listOf("packetsReceived","bytesReceived","packetsLost","totalSamplesReceived",
             "concealedSamples","jitterBufferDelay","jitterBufferEmittedCount","jitter")
         fun stream(mime: String,fields: List<String>): String {
@@ -55,9 +63,13 @@ internal class MediaNetworkDiagnostics(private val clock: () -> Long, private va
             .distinctBy { it.id }
         val pair = pairs.singleOrNull()?.takeIf { it.type == "candidate-pair" }
         val fields = listOf("packetsReceived","bytesReceived","packetsSent","bytesSent",
-            "requestsSent","responsesReceived","consentRequestsSent","currentRoundTripTime")
+            "requestsSent","responsesReceived","consentRequestsSent","currentRoundTripTime",
+            "totalRoundTripTime","availableIncomingBitrate","packetsDiscardedOnSend")
+        val state = (pair?.members?.get("state") as? String)?.takeIf {
+            it in setOf("frozen","waiting","in-progress","failed","succeeded")
+        } ?: "?"
         event("rtc request_ms=$requestMs alive_age_ms=${lastAliveAge ?: "?"} rechecking=$recovering sink=$sink video[${stream("video/H264",videoFields)}] " +
-            "audio[${stream("audio/opus",audioFields)}] pair[count=${pairs.size} " +
+            "audio[${stream("audio/opus",audioFields)}] pair[count=${pairs.size} state=$state " +
             fields.joinToString(" ") { "$it=${number(pair?.members?.get(it))}" } + "]")
     }
 

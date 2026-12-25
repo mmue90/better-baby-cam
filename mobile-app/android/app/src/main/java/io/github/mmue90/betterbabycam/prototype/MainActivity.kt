@@ -1,4 +1,5 @@
 package io.github.mmue90.betterbabycam.prototype
+import io.github.mmue90.betterbabycam.prototype.core.media.MediaJournal
 
 import android.Manifest
 import android.app.Activity
@@ -120,6 +121,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        MediaJournal.open(this)
         AlarmChannels.create(this)
         gridMode = uiPreferences.getBoolean("grid",false)
         buildUi()
@@ -294,7 +296,12 @@ class MainActivity : Activity() {
         mediaCancelButton = button("Medien-/ICE-Labortest abbrechen") { WebRtcReceiverProbe.cancelMedia() }
         webRtcStatus = label("",14f)
         mediaReportCopyButton = button("Letztes Medienprotokoll kopieren") { copyMediaReport() }
-        mediaReportExportButton = button("Letztes Medienprotokoll als Datei exportieren") { exportMediaReport() }
+        mediaReportExportButton = button("Gesamtes Medienprotokoll exportieren") { exportMediaReport() }
+        button("Medienverlauf löschen") {
+            AlertDialog.Builder(this).setMessage("Alle internen Medienprotokolle löschen?")
+                .setNegativeButton("Abbrechen",null)
+                .setPositiveButton("Löschen") { _,_ -> MediaJournal.clear() }.show()
+        }
         timing = label("",15f)
         history = label("",13f)
         button("Diagnoseprotokoll exportieren") { exportLog() }
@@ -793,12 +800,10 @@ class MainActivity : Activity() {
     }
 
     private fun exportMediaReport() {
-        val report = mediaReportText() ?: return
-        exportSnapshot = report
         startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE); type = "text/plain"
             putExtra(Intent.EXTRA_TITLE,"babycam-medien-${System.currentTimeMillis()}.txt")
-        },201)
+        },202)
     }
 
     private fun exportLog() {
@@ -815,14 +820,17 @@ class MainActivity : Activity() {
     @Deprecated("Dateiauswahl im Labor-Views-Prototyp")
     override fun onActivityResult(requestCode: Int,resultCode: Int,data: Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
-        if (requestCode != 201) return
+        if (requestCode != 201 && requestCode != 202) return
         val snapshot = exportSnapshot; exportSnapshot = null
         val uri = data?.data
-        if (resultCode != RESULT_OK || uri == null || snapshot == null) return
+        if (resultCode != RESULT_OK || uri == null || (requestCode == 201 && snapshot == null)) return
         Thread({
             val ok = runCatching {
                 val stream = contentResolver.openOutputStream(uri,"wt") ?: error("Keine Datei.")
-                stream.bufferedWriter(Charsets.UTF_8).use { it.write(snapshot) }
+                stream.use {
+                    if(requestCode == 202) MediaJournal.export(it)
+                    else it.write(checkNotNull(snapshot).toByteArray())
+                }
             }.isSuccess
             runOnUiThread { if (!isDestroyed) Toast.makeText(this,if(ok) "Protokoll exportiert." else "Export fehlgeschlagen.",Toast.LENGTH_LONG).show() }
         },"babycam-export").apply { isDaemon = true; start() }
@@ -905,7 +913,7 @@ class MainActivity : Activity() {
         webRtcStatus.text = WebRtcReceiverProbe.result
         val reportAvailable = WebRtcReceiverProbe.lastMediaReport != null && !WebRtcReceiverProbe.mediaRunning
         mediaReportCopyButton.isEnabled = reportAvailable
-        mediaReportExportButton.isEnabled = reportAvailable
+        mediaReportExportButton.isEnabled = !WebRtcReceiverProbe.mediaRunning
         alarmSettingsButton.isEnabled = !state.running && !setupLoading
         alarmSettingsButton.text = "Alarmierung: ${AlarmSettings(this).category().label}"
         identityButton.isEnabled = !state.running && !setupLoading && !WebRtcReceiverProbe.running
@@ -995,6 +1003,7 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        MediaJournal.log("activity_start")
         WebRtcReceiverProbe.noteMediaLifecycle("activity_start")
         lifecycleActive = true
         checkStoredIdentity()
@@ -1003,11 +1012,13 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        MediaJournal.log("activity_resume")
         WebRtcReceiverProbe.noteMediaLifecycle("activity_resume")
         previewForeground = true
     }
 
     override fun onPause() {
+        MediaJournal.log("activity_pause")
         WebRtcReceiverProbe.noteMediaLifecycle("activity_pause")
         previewForeground = false
         playback.disable()
@@ -1021,6 +1032,7 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        MediaJournal.log("activity_stop")
         WebRtcReceiverProbe.noteMediaLifecycle("activity_stop")
         lifecycleActive = false
         identityCheckGeneration++

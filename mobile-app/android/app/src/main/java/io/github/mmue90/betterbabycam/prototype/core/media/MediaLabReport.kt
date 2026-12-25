@@ -13,15 +13,19 @@ internal class MediaLabReport(
     private val clock: () -> Long = { SystemClock.elapsedRealtime() },
 ) {
     private val started = clock()
+    private val attempt = started
+    fun trace(value: String) = MediaJournal.log("stage=$stage attempt_ms=$attempt $value")
+    init { trace("begin profile_s=${profile.seconds}") }
     val ice = MediaIceDiagnostics(clock)
     val runtime = MediaRuntimeDiagnostics(clock,started)
-    val network = MediaNetworkDiagnostics(clock,started)
+    val network = MediaNetworkDiagnostics(clock,started).also { it.record = ::trace }
     private val entries = ArrayList<String>()
     private var dropped = 0
     private var lastSample = Long.MIN_VALUE
     private var final = ""
 
     @Synchronized fun event(message: String) {
+        trace(message.take(1800))
         if(entries.size >= 400) {
             dropped++
             return

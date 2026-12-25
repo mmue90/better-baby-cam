@@ -1,4 +1,5 @@
 package io.github.mmue90.betterbabycam.prototype.core.monitoring
+import io.github.mmue90.betterbabycam.prototype.core.media.MediaJournal
 
 import android.annotation.SuppressLint
 import android.app.Notification
@@ -93,6 +94,7 @@ class MonitoringService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        MediaJournal.monitor(this,true)
         AlarmChannels.create(this)
         output = AlarmOutput(this)
     }
@@ -464,6 +466,7 @@ class MonitoringService : Service() {
                 droppedEvents = events.dropped,
             ))
         }
+        MediaJournal.monitor(this,false)
         super.onDestroy()
     }
 }

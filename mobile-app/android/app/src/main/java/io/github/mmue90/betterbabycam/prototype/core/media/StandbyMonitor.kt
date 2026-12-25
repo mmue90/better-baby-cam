@@ -15,6 +15,7 @@ internal class StandbyMonitor(private val preview: LabVideoPreview, private val 
             stats: () -> MediaProgress, volume: (Double) -> Unit): String {
         val input = DataInputStream(tls.inputStream)
         val output = DataOutputStream(tls.outputStream)
+        var sequence = 0L
         var run = 0
         var window = 0
         var highest = 0
@@ -32,17 +33,47 @@ internal class StandbyMonitor(private val preview: LabVideoPreview, private val 
         try {
             while(true) {
                 checkRun()
+                val beforeStats = SystemClock.elapsedRealtime()
                 val current = stats()
                 if(resetAudio) {
                     resetAudio = false
                     sound = false
                     baseline = baseline.copy(audioPackets=current.audioPackets,samples=current.samples)
                 }
-                output.writeInt(window)
-                output.flush()
-                val number = input.readInt()
-                val next = input.readInt()
-                val paths = input.readUnsignedByte()
+                val sent = SystemClock.elapsedRealtime()
+                val seq = ++sequence
+                val frame = ByteArray(9)
+                var received = 0
+                var timeouts = 0
+                try {
+                    output.writeInt(window)
+                    output.flush()
+                    while(received < frame.size) {
+                        checkRun()
+                        val remaining = 1000L - (SystemClock.elapsedRealtime()-sent)
+                        if(remaining <= 0) throw java.net.SocketTimeoutException()
+                        tls.soTimeout = minOf(remaining,200L).toInt()
+                        val count = try {
+                            input.read(frame,received,frame.size-received)
+                        } catch(_: java.net.SocketTimeoutException) {
+                            timeouts++
+                            continue
+                        }
+                        if(count < 0) throw java.io.EOFException()
+                        received += count
+                    }
+                    if(SystemClock.elapsedRealtime()-sent >= 1000) throw java.net.SocketTimeoutException()
+                } catch(e: Exception) {
+                    report.trace("ack_error seq=$seq run=$run window=$window bytes=$received " +
+                        "elapsed_ms=${SystemClock.elapsedRealtime()-sent} cause=${e.javaClass.simpleName}")
+                    throw e
+                }
+                val reply = java.nio.ByteBuffer.wrap(frame)
+                val number = reply.int
+                val next = reply.int
+                val paths = reply.get().toInt() and 255
+                report.trace("ack seq=$seq run=$number requested=$window window=$next paths=$paths " +
+                    "stats_ms=${sent-beforeStats} rtt_ms=${SystemClock.elapsedRealtime()-sent} waits=$timeouts")
                 check(number > 0 && (run == 0 || run == number) && paths in 0..3)
                 check(next >= 0 && (next == 0 || next == window || next > highest))
                 checkRun()

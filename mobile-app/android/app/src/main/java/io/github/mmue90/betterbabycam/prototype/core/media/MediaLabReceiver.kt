@@ -329,18 +329,23 @@ internal class MediaLabReceiver(
                 val observer = object : PeerConnection.Observer by WebRtcReceiverProbe.EmptyObserver() {
                     override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
                         if(realMedia) report.ice.state(diagnosticAttempt,"ice",state.name)
+                        if(realMedia) report.trace("ice=${state.name}")
                     }
                     override fun onConnectionChange(state: PeerConnection.PeerConnectionState) {
                         if(realMedia) report.ice.state(diagnosticAttempt,"peer",state.name)
+                        if(realMedia) report.trace("peer=${state.name}")
                     }
                     override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {
                         if(realMedia) report.ice.state(diagnosticAttempt,"gathering",state.name)
+                        if(realMedia) report.trace("gathering=${state.name}")
                     }
                     override fun onSignalingChange(state: PeerConnection.SignalingState) {
                         if(realMedia) report.ice.state(diagnosticAttempt,"signaling",state.name)
+                        if(realMedia) report.trace("signaling=${state.name}")
                     }
                     override fun onIceConnectionReceivingChange(receiving: Boolean) {
                         if(realMedia) report.ice.state(diagnosticAttempt,"receiving",receiving.toString())
+                        if(realMedia) report.trace("receiving=${receiving.toString()}")
                     }
                     override fun onIceCandidate(candidate: IceCandidate) {
                         // Nur Anzahl, niemals Adressen oder ICE-Zugangsdaten speichern/protokollieren.
@@ -606,7 +611,7 @@ internal class MediaLabReceiver(
             if(standby) {
                 phase = "I4.6 Bereitschaft"
                 val audio = checkNotNull(remoteAudio)
-                tls.soTimeout = 1000
+                tls.soTimeout = 200
                 val monitor = StandbyMonitor(checkNotNull(preview),report)
                 return monitor.run(tls,decoded,::checkRun,{
                     val sample = stats()

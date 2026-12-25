@@ -1,5 +1,11 @@
 # Änderungshistorie
 
+## I4.6.10 – Netzwerkdiagnose im Labor (25.12.2026)
+
+- Android 0.2.6 (38) mit fortlaufendem privatem Diagnosejournal und Gesamtexport.
+- Pi mit WLAN-Messung, Laufzeiten der Bestätigungen, Videoprofilen und begrenztem Opus-Puffer.
+- Hardwareabnahme offen. Keine Änderung an GPIO, Stückliste oder Wire-Format.
+
 ## I4.6.9 – Labor (22.12.2026)
 
 - Android 0.2.5 (37) wartet auf den Stats-Callback und bestätigt ein neues
