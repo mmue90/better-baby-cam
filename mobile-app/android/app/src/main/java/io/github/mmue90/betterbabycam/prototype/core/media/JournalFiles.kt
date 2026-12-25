@@ -18,6 +18,7 @@ internal class JournalFiles(private val root: File, private val limit: Long = 8L
     }
 
     fun snapshot(): File {
+        check(root.isDirectory || root.mkdirs())
         val copy = File.createTempFile("export-", ".tmp",root)
         try {
             copy.outputStream().buffered().use { out ->

@@ -33,8 +33,12 @@ internal object MediaJournal {
 
     @Synchronized fun open(context: Context) {
         if(files != null) return
-        files = JournalFiles(File(context.noBackupFilesDir,"media-log"))
-
+        val root = File(context.noBackupFilesDir,"media-log")
+        files = JournalFiles(root)
+        worker.execute {
+            root.listFiles()?.filter { it.name.startsWith("export-") && it.extension == "tmp" }
+                ?.forEach { it.delete() }
+        }
     }
 
     @Synchronized fun log(line: String) {
@@ -61,12 +65,15 @@ internal object MediaJournal {
             check(lost.get() == 0L)
             checkNotNull(files).snapshot()
         }.get()
-        try { snapshot.inputStream().use { it.copyTo(out) } } finally { snapshot.delete() }
+        try {
+            if(snapshot.length() == 0L) out.write("Kein gespeicherter Verbindungsverlauf.\n".toByteArray())
+            else snapshot.inputStream().use { it.copyTo(out) }
+        } finally { snapshot.delete() }
     }
 
-    fun clear() {
+    @Synchronized fun clear() {
+        pending.clear()
         worker.execute {
-            pending.clear()
             runCatching { files?.clear() }.onFailure { lost.incrementAndGet() }
         }
     }

@@ -296,6 +296,10 @@ class MainActivity : Activity() {
         mediaCancelButton = button("Medien-/ICE-Labortest abbrechen") { WebRtcReceiverProbe.cancelMedia() }
         webRtcStatus = label("",14f)
         mediaReportCopyButton = button("Letztes Medienprotokoll kopieren") { copyMediaReport() }
+        button("Letztes Medienprotokoll als Datei exportieren") {
+            mediaReportText()?.let { exportSnapshot = it; exportMediaReport(false) }
+                ?: Toast.makeText(this,"Noch kein Medienbericht.",Toast.LENGTH_SHORT).show()
+        }
         mediaReportExportButton = button("Gesamtes Medienprotokoll exportieren") { exportMediaReport() }
         button("Medienverlauf löschen") {
             AlertDialog.Builder(this).setMessage("Alle internen Medienprotokolle löschen?")
@@ -510,7 +514,8 @@ class MainActivity : Activity() {
         val exportButton = dialogButton("Exportieren") {
             if(preview.completed) {
                 dialog.dismiss()
-                exportMediaReport()
+                if(eventSession != null) exportMediaReport()
+                else mediaReportText()?.let { exportSnapshot = it; exportMediaReport(false) }
             }
         }.apply { isEnabled = false }
         listOf(stopButton,copyButton,exportButton).forEach {
@@ -799,11 +804,11 @@ class MainActivity : Activity() {
         Toast.makeText(this,"Medienprotokoll kopiert.",Toast.LENGTH_SHORT).show()
     }
 
-    private fun exportMediaReport() {
+    private fun exportMediaReport(history: Boolean = true) {
         startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE); type = "text/plain"
             putExtra(Intent.EXTRA_TITLE,"babycam-medien-${System.currentTimeMillis()}.txt")
-        },202)
+        },if(history) 202 else 201)
     }
 
     private fun exportLog() {
