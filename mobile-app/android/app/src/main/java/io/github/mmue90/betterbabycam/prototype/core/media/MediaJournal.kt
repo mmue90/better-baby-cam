@@ -26,19 +26,19 @@ internal object MediaJournal {
     }
     private val pending = ArrayBlockingQueue<String>(512)
     private val lost = AtomicLong()
+    @Volatile private var activeRun = false
+    private var writer: ScheduledFuture<*>? = null
     private var timer: ScheduledFuture<*>? = null
     @Volatile private var files: JournalFiles? = null
 
     @Synchronized fun open(context: Context) {
         if(files != null) return
         files = JournalFiles(File(context.noBackupFilesDir,"media-log"))
-        worker.scheduleWithFixedDelay({ drain() },250,250,TimeUnit.MILLISECONDS)
-        log("process app=${BuildConfig.VERSION_NAME} code=${BuildConfig.VERSION_CODE} " +
-            "build=${BuildConfig.LAB_BUILD_REVISION} sdk=${Build.VERSION.SDK_INT}")
+
     }
 
-    fun log(line: String) {
-        if(files == null) return
+    @Synchronized fun log(line: String) {
+        if(!activeRun) return
         val stamp = "utc_ms=${System.currentTimeMillis()} mono_ms=${SystemClock.elapsedRealtime()}"
         if(!pending.offer("$stamp $line\n")) lost.incrementAndGet()
     }
@@ -74,8 +74,17 @@ internal object MediaJournal {
     @Synchronized fun monitor(context: Context, active: Boolean) {
         open(context)
         timer?.cancel(false)
-        log("monitor=$active")
-        if(!active) return
+        writer?.cancel(false)
+        if(!active) {
+            log("client_disconnect")
+            activeRun = false
+            worker.execute { drain() }
+            return
+        }
+        activeRun = true
+        writer = worker.scheduleWithFixedDelay({ drain() },250,250,TimeUnit.MILLISECONDS)
+        log("client_connect app=${BuildConfig.VERSION_NAME} code=${BuildConfig.VERSION_CODE} " +
+            "build=${BuildConfig.LAB_BUILD_REVISION} sdk=${Build.VERSION.SDK_INT}")
         val app = context.applicationContext
         timer = worker.scheduleWithFixedDelay({
             runCatching { sample(app) }.onFailure { log("system_sample=unavailable") }

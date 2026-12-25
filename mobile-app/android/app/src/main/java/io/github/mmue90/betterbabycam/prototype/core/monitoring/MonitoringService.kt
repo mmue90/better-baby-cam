@@ -94,7 +94,6 @@ class MonitoringService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        MediaJournal.monitor(this,true)
         AlarmChannels.create(this)
         output = AlarmOutput(this)
     }
@@ -149,6 +148,7 @@ class MonitoringService : Service() {
         }
         try {
             childMode = endpoints?.firstOrNull()?.child == true
+            if(childMode) MediaJournal.monitor(this,true)
             networkMode = endpoints != null
             initializing = networkMode
             loadFailed = false
@@ -418,6 +418,7 @@ class MonitoringService : Service() {
     }
 
     private fun cleanup() {
+        if(childMode) MediaJournal.monitor(this,false)
         running = false
         handler.removeCallbacksAndMessages(null)
         output.release()
@@ -466,7 +467,6 @@ class MonitoringService : Service() {
                 droppedEvents = events.dropped,
             ))
         }
-        MediaJournal.monitor(this,false)
         super.onDestroy()
     }
 }
