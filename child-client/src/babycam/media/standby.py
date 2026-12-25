@@ -88,7 +88,7 @@ class Viewer:
 
     def close_path(self, kind):
         if kind in self.started:
-            counters = [self.lib.bc_lane_stat(self.lanes[kind], i) for i in range(5)]
+            counters = [self.lib.bc_lane_stat(self.lanes[kind], i) for i in range(7)]
             LOG.info(
                 "i46 closed run=%s window=%s kind=%s counters=%s",
                 self.number,
@@ -153,6 +153,13 @@ class Viewer:
         if kind == "video":
             if not unit.keyframe and kind not in self.started:
                 return
+            if unit.keyframe:
+                LOG.info(
+                    "i46 idr run=%d window=%d bytes=%d",
+                    self.number,
+                    self.sequence,
+                    len(unit.data),
+                )
             if unit.keyframe and sps_profile(unit) != PROFILE:
                 self.close_path(kind)
                 return
@@ -300,6 +307,35 @@ class StandbyBridge(ComponentBridge):
                 self.output.end(session)
 
 
+class RouteWatch:
+    """Prüfung außerhalb der ACK-Schleife. Ein veralteter Nachweis sperrt den Pfad."""
+
+    def __init__(self, check):
+        self.check = check
+        self.stop = Event()
+        self.valid_until = 0.0
+
+    def refresh(self):
+        started = monotonic()
+        try:
+            self.check()
+        except Exception:
+            self.valid_until = 0.0
+            LOG.warning("i46 route_failed")
+            return False
+        self.valid_until = started + 1
+        return True
+
+    def run(self):
+        while not self.stop.wait(0.5):
+            if not self.refresh():
+                break
+
+    def verify(self):
+        if monotonic() >= self.valid_until:
+            raise LabError("STANDBY_ROUTE_EXPIRED")
+
+
 def read_ack(channel, tick):
     # Nach READY ausschließlich feste Binärrahmen, keine unbeschränkten Puffer.
     end = monotonic() + 1.5
@@ -341,6 +377,9 @@ def negotiate(host, channel, owner, number, ip, route, local_sdp):
     lib = host.output.native_audio.lib
     peer = Peer(True, sender_pipeline=sender_pipeline(PROFILE))
     viewer = None
+    watch = RouteWatch(route)
+    sequence = 0
+    phase_start = start
 
     def phase(name):
         LOG.info("i46 run=%d stage=%s ms=%d", number, name, (monotonic() - start) * 1000)
@@ -348,6 +387,8 @@ def negotiate(host, channel, owner, number, ip, route, local_sdp):
     def tick():
         if host.stop.is_set() or not current_proof(owner)[0] or (viewer and viewer.dead):
             raise LabError("STANDBY_CONTROL_LOST")
+        if sequence:
+            watch.verify()
         peer.tick()
 
     try:
@@ -384,41 +425,76 @@ def negotiate(host, channel, owner, number, ip, route, local_sdp):
         if not peer.connected():
             raise LabError("STANDBY_DISCONNECTED")
         viewer.origin = monotonic_ns() - pipeline_running_time(peer)
+        watch.refresh()
+        watch.verify()
+        Thread(target=watch.run, name="i46-route", daemon=True).start()
         viewer.heartbeat = monotonic() + 1.5
         with bridge._lock:
             bridge.viewers.add(viewer)
         phase("ready")
-        next_route = next_log = 0
+        next_log = 0
         while not host.stop.is_set():
+            sequence += 1
+            phase_start = monotonic()
             ack = read_ack(channel, tick)
-            now = monotonic()
-            if now >= next_route:
-                route()
-                next_route = now + 1
+            received = monotonic()
             tick()
             if not peer.connected():
                 raise LabError("STANDBY_DISCONNECTED")
-            with bridge._lock:
+            checked = monotonic()
+            if not bridge._lock.acquire(timeout=0.15):
+                raise LabError("STANDBY_LOCK_TIMEOUT")
+            try:
+                now = monotonic()
+                watch.verify()
                 previous = viewer.confirmed
                 window = viewer.acknowledge(ack, monotonic())
                 if viewer.confirmed and not previous:
                     bridge.request_idr.set()
                     LOG.info("i46 grant run=%s window=%s mono_ns=%s", number, window, viewer.floor)
                 mask = sum(1 << i for i, k in enumerate(KINDS) if k in viewer.started)
-                if now >= next_log:
-                    for kind, lane in viewer.lanes.items():
-                        counters = [lib.bc_lane_stat(lane, i) for i in range(5)]
-                        LOG.info(
-                            "i46 run=%s window=%s kind=%s counters=%s",
-                            number,
-                            window,
-                            kind,
-                            counters,
-                        )
-                    next_log = now + 5
+            finally:
+                bridge._lock.release()
+            sending = monotonic()
             channel.conn.settimeout(0.5)
             channel.conn.sendall(struct.pack("!IIB", number, window, mask))
+            done = monotonic()
+            LOG.info(
+                "i46 reply run=%d seq=%d ack=%d window=%d paths=%d wait_ms=%.2f "
+                "check_ms=%.2f lock_ms=%.2f send_ms=%.2f total_ms=%.2f",
+                number,
+                sequence,
+                ack,
+                window,
+                mask,
+                (received - phase_start) * 1000,
+                (checked - received) * 1000,
+                (now - checked) * 1000,
+                (done - sending) * 1000,
+                (done - received) * 1000,
+            )
+            if now >= next_log:
+                for kind, lane in viewer.lanes.items():
+                    counters = [lib.bc_lane_stat(lane, i) for i in range(7)]
+                    LOG.info(
+                        "i46 run=%s window=%s kind=%s counters=%s",
+                        number,
+                        window,
+                        kind,
+                        counters,
+                    )
+                next_log = now + 5
+    except Exception as exc:
+        LOG.warning(
+            "i46 signal_end run=%d seq=%d elapsed_ms=%.2f cause=%s",
+            number,
+            sequence,
+            (monotonic() - phase_start) * 1000,
+            type(exc).__name__,
+        )
+        raise
     finally:
+        watch.stop.set()
         if viewer is not None:
             with bridge._lock:
                 bridge.viewers.discard(viewer)

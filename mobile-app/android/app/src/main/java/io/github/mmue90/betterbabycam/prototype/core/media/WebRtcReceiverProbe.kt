@@ -152,7 +152,9 @@ internal object WebRtcReceiverProbe {
                         if(realMedia) report.runtime.event("lab_session_finished")
                         val timing = if(attemptStart != null && plan != null)
                             "$stage RUN attempt_start_ms=$attemptStart attempt_end_ms=${plan.elapsedMs()}\n" else ""
-                        attempts.add(timing + report.text())
+                        val summary = timing + report.text()
+                        attempts.add(summary)
+                        report.trace("attempt_end\n$summary")
                     }
                     val delay = if(reusable && nativeCleanupConfirmed)
                         plan?.schedule(receiver.retryableFailure || transientPreparation) else null
@@ -199,6 +201,7 @@ internal object WebRtcReceiverProbe {
                 preview?.closeGate()
                 result = "Native Bibliothek nicht verfügbar. App neu starten."
             } finally {
+                report.trace("session_end")
                 val count = plan?.retryCount() ?: 0
                 if(count > 0 && result.startsWith("$stage: Restmessung erfolgreich"))
                     result = "$stage: Test mit Unterbrechung beendet; Wiederverbindung erfolgreich. Kein unterbrechungsfreier Dauertest.\n$result"

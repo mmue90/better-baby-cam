@@ -1,11 +1,19 @@
 """H.264-Hardwareencoder mit begrenzter Ausgabequeue im RAM."""
 
+import os
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
 from queue import Empty, Full, Queue
 from threading import Event
 
 from babycam.media.d10b_clock import SensorTimestampMatcher, TimingError
+
+
+def video_bitrate():
+    value = os.getenv("BABYCAM_VIDEO_BPS", "3000000")
+    if value not in ("3000000", "2000000", "1500000"):
+        raise ValueError("Ungültiges Videoprofil")
+    return int(value)
 
 
 @dataclass(frozen=True)
@@ -112,7 +120,10 @@ class VideoEncoder:
 
             encoder_type = TracedEncoder
         encoder = encoder_type(
-            bitrate=3000000, repeat=True, iperiod=self.keyframe_interval, profile=self.profile
+            bitrate=video_bitrate(),
+            repeat=True,
+            iperiod=self.keyframe_interval,
+            profile=self.profile,
         )
         self._encoder = encoder
         self._accepting.set()

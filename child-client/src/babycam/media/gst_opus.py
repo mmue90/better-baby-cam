@@ -15,7 +15,7 @@ FRAME_NS = 20_000_000
 MAX_ENCODED_PACKET_BYTES = 4096
 PIPELINE = (
     "appsrc name=pcm is-live=true format=time block=false "
-    "max-buffers=2 max-bytes=7680 max-time=40000000 "
+    "max-buffers=4 max-bytes=15360 max-time=80000000 "
     "caps=audio/x-raw,format=S32LE,layout=interleaved,rate=48000,channels=1 "
     "! audioconvert dithering=none "
     "! audio/x-raw,format=S16LE,rate=48000,channels=1 "

@@ -1,4 +1,5 @@
 package io.github.mmue90.betterbabycam.prototype.core.monitoring
+import io.github.mmue90.betterbabycam.prototype.core.media.MediaJournal
 
 import android.annotation.SuppressLint
 import android.app.Notification
@@ -147,6 +148,7 @@ class MonitoringService : Service() {
         }
         try {
             childMode = endpoints?.firstOrNull()?.child == true
+            if(childMode) MediaJournal.monitor(this,true)
             networkMode = endpoints != null
             initializing = networkMode
             loadFailed = false
@@ -324,6 +326,15 @@ class MonitoringService : Service() {
             else -> "${readings.size} Testkameras – keine reale Überwachung"
         }
         val visibleStatus = if (batteryKey.isNotEmpty() && !status.startsWith("AKKUWARNUNG:")) "$status – AKKUWARNUNG: $batteryKey" else status
+        if(childMode) {
+            val control = readings.mapIndexed { slot,reading ->
+                "slot=$slot hb=${reading.heartbeat.state} attempts=${reading.diagnostics.attempts} " +
+                    "failures=${reading.diagnostics.failures} motion=${reading.status?.event?.motion} " +
+                    "sound=${reading.status?.event?.sound}"
+            }.joinToString(" | ") + " priority=$priority alarm=${key.isNotEmpty()} warnings=$warnings"
+            if(control != lastControl) MediaJournal.log("transition $control")
+            lastControl = control
+        }
         updateNotifications(visibleStatus, key, batteryKey, issue)
         LabRuntime.publish(LabRunState(
             running = true,
@@ -415,7 +426,11 @@ class MonitoringService : Service() {
                 .build())
     }
 
+    private var lastControl = ""
+
     private fun cleanup() {
+        lastControl = ""
+        if(childMode) MediaJournal.monitor(this,false)
         running = false
         handler.removeCallbacksAndMessages(null)
         output.release()
