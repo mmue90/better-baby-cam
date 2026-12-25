@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -59,6 +60,49 @@ def sample(unit, history, clock=monotonic):
     ]
 
 
+WIFI = {
+    "signal": "rssi_dbm",
+    "signal avg": "avg_dbm",
+    "tx bitrate": "tx_mbps",
+    "rx bitrate": "rx_mbps",
+    "tx retries": "retries",
+    "tx failed": "failed",
+    "tx packets": "tx_packets",
+    "rx packets": "rx_packets",
+    "beacon loss": "beacon_loss",
+    "freq": "mhz",
+    "Power save": "power_save",
+}
+
+
+def wifi_fields(raw):
+    values = {}
+    for line in raw.splitlines():
+        key, _, value = line.strip().partition(":")
+        if key not in WIFI:
+            continue
+        token = value.strip().split()
+        if token and re.fullmatch(r"-?\d+(?:\.\d+)?|on|off", token[0]):
+            values[WIFI[key]] = token[0]
+    return values
+
+
+def wifi_sample():
+    values = {}
+    for args in (["link"], ["station", "dump"], ["get", "power_save"]):
+        try:
+            raw = subprocess.check_output(
+                ["iw", "dev", "wlan0", *args], stderr=subprocess.DEVNULL, text=True, timeout=1
+            )
+            values.update(wifi_fields(raw))
+        except (OSError, UnicodeError, subprocess.SubprocessError):
+            pass
+    return [values.get(name, "") for name in WIFI.values()] + [
+        read_number("/sys/class/net/wlan0/statistics/" + field)
+        for field in ("rx_dropped", "tx_dropped", "rx_errors", "tx_errors")
+    ]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--minutes", type=int, default=120)
@@ -68,17 +112,20 @@ def main():
         parser.error("Dauer 1–1440 min, Intervall 5–300 s")
     writer = csv.writer(sys.stdout)
     columns = "mono_s unit state pid restarts cpu_pct rss_kib pss_kib swap_kib temp_mc"
-    writer.writerow(columns.split())
+    writer.writerow(
+        columns.split() + list(WIFI.values()) + ["rx_drop", "tx_drop", "rx_err", "tx_err"]
+    )
     start = monotonic()
     history = {}
     for offset in range(0, args.minutes * 60 + 1, args.interval):
         sleep(max(0, start + offset - monotonic()))
+        wifi = wifi_sample()
         for unit in UNITS:
             try:
-                writer.writerow(sample(unit, history))
+                writer.writerow(sample(unit, history) + wifi)
             except (KeyError, OSError, ValueError, subprocess.SubprocessError):
                 history.pop(unit, None)
-                writer.writerow([round(monotonic(), 3), unit, "missing"] + [""] * 7)
+                writer.writerow([round(monotonic(), 3), unit, "missing"] + [""] * 7 + wifi)
         sys.stdout.flush()
 
 

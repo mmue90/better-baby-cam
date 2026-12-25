@@ -44,13 +44,13 @@ int bc_opus_push(void *src, void *bus, const BcPcm *pcm, uint64_t origin, uint64
     if (error) return error;
     *level = gst_app_src_get_current_level_buffers(src);
     // Nur einen kurzen Scheduler-Versatz ausgleichen, niemals unbegrenzt warten.
-    if (*level >= 2) {
+    if (*level >= 4) {
         gint64 end=g_get_monotonic_time()+20000;
         do {
             g_usleep(250);
             *level=gst_app_src_get_current_level_buffers(src);
-        } while (*level>=2 && g_get_monotonic_time()<end);
-        if (*level>=2) return -6;
+        } while (*level>=4 && g_get_monotonic_time()<end);
+        if (*level>=4) return -6;
     }
     uint64_t pts = pcm->index / BC_FRAMES * BC_FRAME_NS;
     if (pts < origin) return -1;

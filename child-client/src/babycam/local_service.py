@@ -324,6 +324,20 @@ def main(transport=None):
     parser.add_argument("role", choices=("media", "core"))
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
+    from importlib.metadata import PackageNotFoundError, version
+
+    from babycam.media.video_encoder import video_bitrate
+
+    try:
+        package = version("better-baby-cam-child")
+    except PackageNotFoundError:
+        package = "source"
+    LOG.info(
+        "service=%s version=%s build=I4.6.10-1 video_bps=%d",
+        args.role,
+        package,
+        video_bitrate(),
+    )
     stop = Event()
     for signum in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, lambda *_: stop.set())

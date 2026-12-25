@@ -10,6 +10,7 @@ typedef struct {
     GMutex lock;
     gint refs;
     U kind, until, last, packets, markers, drops, next, first, complete;
+    U next_packet, peak_group, paced;
     Stamp ledger[64];
 } Lane;
 
@@ -37,12 +38,38 @@ static gboolean valid(Lane *l,GstBuffer *b,U now,U *markers) {
     return FALSE;
 }
 
+void bc_lane_close(Lane *l);
+
 static GstPadProbeReturn guard(GstPad *pad,GstPadProbeInfo *info,gpointer ptr) {
-    (void)pad;
+
     Lane *l=ptr;
     gboolean list=GST_PAD_PROBE_INFO_TYPE(info)&GST_PAD_PROBE_TYPE_BUFFER_LIST;
     GstBufferList *group=list?GST_PAD_PROBE_INFO_BUFFER_LIST(info):NULL;
     guint n=list?(group?gst_buffer_list_length(group):0):1;
+    // Videolisten einzeln über denselben Ausgang schicken. Jedes Paket muss
+    // nach dem Warten die normale Frist- und PTS-Prüfung erneut bestehen.
+    if(!l->kind && list && n>1 && n<=4096) {
+        g_mutex_lock(&l->lock);
+        l->peak_group=MAX(l->peak_group,n);
+        g_mutex_unlock(&l->lock);
+        for(guint i=0;i<n;i++) {
+            GstBuffer *item=gst_buffer_list_get(group,i);
+            if(gst_pad_push(pad,gst_buffer_ref(item))!=GST_FLOW_OK) {
+                bc_lane_close(l);
+                return GST_PAD_PROBE_DROP;
+            }
+        }
+        return GST_PAD_PROBE_DROP;
+    }
+    if(!l->kind) {
+        // Höchstens 400 µs Abstand pro Paket, ohne Freigabesperre zu schlafen.
+        g_mutex_lock(&l->lock);
+        U now=now_ns();
+        U wait=l->until>now && l->next_packet>now?l->next_packet-now:0;
+        if(wait) l->paced++;
+        g_mutex_unlock(&l->lock);
+        if(wait) g_usleep(MIN(wait/1000,400));
+    }
     g_mutex_lock(&l->lock);
     U now=now_ns(), markers=0;
     gboolean ok=n && n<=4096 && now<l->until;
@@ -51,6 +78,7 @@ static GstPadProbeReturn guard(GstPad *pad,GstPadProbeInfo *info,gpointer ptr) {
     if(ok && now_ns()<l->until) {
         if(!l->first) l->first=now;
         if(markers && !l->complete) l->complete=now;
+        if(!l->kind) l->next_packet=now+400000;
         l->packets+=n;
         l->markers+=markers;
     } else {
@@ -77,15 +105,15 @@ Lane *bc_lane_new(void *pad,U kind) {
 
 void bc_lane_close(Lane *l) {
     g_mutex_lock(&l->lock);
-    l->until=l->first=l->complete=0;
+    l->until=l->first=l->complete=l->next_packet=0;
     memset(l->ledger,0,sizeof l->ledger);
     g_mutex_unlock(&l->lock);
 }
 
 U bc_lane_stat(Lane *l,U field) {
     g_mutex_lock(&l->lock);
-    U values[]={l->packets,l->markers,l->drops,l->first,l->complete};
-    U result=field<5?values[field]:0;
+    U values[]={l->packets,l->markers,l->drops,l->first,l->complete,l->peak_group,l->paced};
+    U result=field<7?values[field]:0;
     g_mutex_unlock(&l->lock);
     return result;
 }

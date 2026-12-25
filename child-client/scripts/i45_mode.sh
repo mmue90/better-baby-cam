@@ -4,6 +4,11 @@ set -Eeuo pipefail
 umask 022
 [[ $EUID == 0 ]] || { echo "Mit sudo ausführen." >&2; exit 2; }
 mode=${1:-}
+bitrate=${BABYCAM_VIDEO_BPS:-3000000}
+case "$bitrate" in
+    3000000|2000000|1500000) ;;
+    *) echo "Ungültige Videobitrate" >&2; exit 2 ;;
+esac
 control=babycam-control@babycam.service
 core=/run/systemd/system/babycam-core.service.d/90-i45.conf
 media=/run/systemd/system/babycam-media.service.d/90-i45.conf
@@ -70,6 +75,7 @@ if [[ $mode != locked ]]; then
         cat >>"$media" <<EOF
 RestrictAddressFamilies=
 RestrictAddressFamilies=AF_INET AF_UNIX AF_NETLINK
+Environment=BABYCAM_VIDEO_BPS=$bitrate
 Environment=BABYCAM_I45_TRACE=${5:-off}
 Environment=BABYCAM_PHONE=$2
 Environment=BABYCAM_VIEWER=$3
