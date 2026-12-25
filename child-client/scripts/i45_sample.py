@@ -112,9 +112,8 @@ def main():
         parser.error("Dauer 1–1440 min, Intervall 5–300 s")
     writer = csv.writer(sys.stdout)
     columns = "mono_s unit state pid restarts cpu_pct rss_kib pss_kib swap_kib temp_mc"
-    writer.writerow(
-        columns.split() + list(WIFI.values()) + ["rx_drop", "tx_drop", "rx_err", "tx_err"]
-    )
+    errors = ["rx_drop", "tx_drop", "rx_err", "tx_err"]
+    writer.writerow(columns.split() + list(WIFI.values()) + errors)
     start = monotonic()
     history = {}
     for offset in range(0, args.minutes * 60 + 1, args.interval):

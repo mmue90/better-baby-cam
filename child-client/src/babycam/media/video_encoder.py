@@ -120,7 +120,10 @@ class VideoEncoder:
 
             encoder_type = TracedEncoder
         encoder = encoder_type(
-            bitrate=video_bitrate(), repeat=True, iperiod=self.keyframe_interval, profile=self.profile
+            bitrate=video_bitrate(),
+            repeat=True,
+            iperiod=self.keyframe_interval,
+            profile=self.profile,
         )
         self._encoder = encoder
         self._accepting.set()
