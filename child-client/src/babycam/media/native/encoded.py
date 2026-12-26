@@ -78,5 +78,5 @@ class EncodedRing:
         return unit
 
     def stats(self):
-        names = "depth oldest_ns accepted taken rejected peak peak_bytes age_max_ns offer_ns take_ns"
+        names = "depth oldest_ns accepted taken rejected peak peak_bytes max_age_ns in_ns out_ns"
         return {key: self.lib.bc_encoded_stat(self.ptr, i) for i, key in enumerate(names.split())}

@@ -55,6 +55,7 @@ case "${1:-}" in
         check_control
         ;;
     install|update)
+        umask 022
         if [[ -e /run/systemd/system/babycam-media.service.d/90-i45.conf ]]; then
             echo "Vor dem Update mit i45_mode.sh locked den Labormodus beenden." >&2
             exit 1
@@ -78,6 +79,8 @@ case "${1:-}" in
         done
         runuser -u babycam-svc -- /opt/babycam/venv/bin/python -I -c \
             'from babycam.local_service import load_config; load_config()'
+        runuser -u babycam-svc -- /opt/babycam/venv/bin/python -I \
+            /opt/babycam/control/verify_install.py --service
         getent group babycam-status >/dev/null || groupadd --system babycam-status
         systemd-analyze verify "$root"/systemd/babycam-{media,core,control@}.service
         for unit in "${units[@]}" babycam-control@.service; do
@@ -85,7 +88,7 @@ case "${1:-}" in
         done
         systemctl daemon-reload
         check_control
-        echo "I4.5 installiert. Start separat ausführen. Bestehender Autostart bleibt erhalten."
+        echo "I4.6.11-1 (0.2.1.dev2) geprüft und installiert. Start separat ausführen. Bestehender Autostart bleibt erhalten."
         ;;
     start|stop|restart)
         systemctl "$1" "${units[@]}"

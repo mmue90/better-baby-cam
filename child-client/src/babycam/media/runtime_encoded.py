@@ -185,7 +185,7 @@ class RuntimeEncodedOutput:
         token = None if grant is None else (epoch, tuple(grant))
         if token != path.token:
             # Neue Generation: alte AUs/Pakete und Fehler sind nicht übertragbar.
-            if self.ring_lib and isinstance(path.queue, EncodedRing):
+            if isinstance(path.queue, EncodedRing):
                 LOG.info("i4611 retired kind=%s stats=%s", kind, path.queue.stats())
             path = self.paths[kind] = _Path(
                 queue=EncodedRing(self.ring_lib, kind) if self.ring_lib else deque(),
@@ -199,10 +199,10 @@ class RuntimeEncodedOutput:
         if token is None or (retired is not None and token <= retired):
             return None
         if self.ring_lib:
-            oldest = path.queue.oldest()
+            oldest = path.queue.oldest() if path.queue else None
         else:
             oldest = self._earliest(path.queue[0]) if path.queue else None
-        if path.queue and now - oldest > MAX_AGE_NS:
+        if oldest is not None and now - oldest > MAX_AGE_NS:
             self._fail(path, "runtime_queue_stale")
         return path
 

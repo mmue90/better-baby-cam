@@ -94,3 +94,27 @@ class Recovery(unittest.TestCase):
             self.assertEqual(watch.observe(1000000000, 10)[0], "degraded")
             self.assertEqual(watch.observe(1100000000, 11), ("recovered", 1100))
             self.assertEqual(watch.observe(1101000000, 11), (None, 1))
+
+    def test_ring_wrap_and_stale_claim(self):
+        for i in range(1000):
+            self.now += 20000000
+            if i % 100 == 0:
+                self.assertTrue(self.output.renew(self.session))
+            self.assertTrue(self.submit(i))
+            token, item = self.output.take(self.session, "audio")
+            self.assertEqual(item.sequence, i)
+        self.assertEqual(self.output.paths["audio"].queue.stats()["taken"], 1000)
+        self.output.fail(self.session, "audio", 1, PAIR, "test")
+        self.now += 250000000
+        self.output.supervise(self.session, "audio", False)
+        self.assertFalse(self.output.current(self.session, "audio", token, item))
+
+    def test_repeated_video_recovery(self):
+        for cycle in range(3):
+            self.assertTrue(self.submit(10 * cycle, IDR))
+            self.now += 40000000
+            self.assertFalse(self.submit(10 * cycle + 2, DELTA))
+            self.now += 500000000
+            self.output.supervise(self.session, "video", True)
+        self.assertEqual(self.output.paths["video"].revision, 3)
+        self.assertTrue(self.submit(30, IDR))
