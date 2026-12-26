@@ -291,3 +291,21 @@ erfolgreichem Schreiben markiert. Prozessabbruch kann den letzten
 Block verlieren. WLAN und Systemwerte werden sekündlich abgetastet,
 RTCStats bei verfügbaren Messungen ungefähr zweimal pro Sekunde.
 Der Einzelexport im RAM bleibt für eigenständige Labortests verfügbar.
+
+### I4.6.11 – Wiederanlauf pro Spur, Labor
+
+Die GStreamer-Appsrc-Übergabe bleibt in C. Die I4.6-Warteschlangen verwalten
+Reihenfolge, Sequenz, Alter, Zeitstempel, Belegungsgrenzen und Laufzeitwerte
+in C. Python hält die zugehörigen unveränderlichen Bytes je Slot am Leben.
+Die Python-Strukturprüfung, Ereignisbindung, Verteilung und native RTP-Prüfung
+bleiben bestehen. I4.5 behält die bisherige Python-Warteschlange.
+
+Ein Übergabefehler schließt die betroffene Quellspur für ihre Empfänger.
+Eine lokale Übergaberevision kann bei fortbestehender Autorisierung neu
+beginnen. Kein neuer Encoder- oder Sitzungstoken wird dadurch erzeugt.
+Ein ausbleibender Fortschritt am RTP-Ausgang schließt dagegen nur die Spur
+des betroffenen Empfängers. Audio zählt Pakete, Video abgeschlossene Bilder
+über RTP-Marker. Warnung nach 120/250 ms und Versuch nach 250/500 ms
+(Audio/Video), anschließend maximal ein Watchdog-Versuch je Sekunde.
+Ab 1000 ms wird degraded protokolliert. Das ersetzt keine Alarmentscheidung
+im Core. Die vorhandene Alarmregel bleibt unverändert. Hardwarewerte offen.

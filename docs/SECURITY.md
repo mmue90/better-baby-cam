@@ -245,3 +245,18 @@ Ein negativer oder mindestens eine Sekunde alter Nachweis stoppt die
 Signalisierung. Bei blockiertem Freigabezugriff nach 150 ms abbrechen.
 Die bestehende Mikrofreigabe, Heartbeats und Altersgrenzen bleiben
 unverändert. Videopakete nach dem Warten einzeln erneut prüfen.
+
+### I4.6.11 – Wiederanlauf und Installation
+
+Der Watchdog erteilt keine Freigabe. Bei Spurwechsel werden die alten
+RTP-Zuordnungen verworfen. Ein neuer Erfassungszeitpunkt begrenzt die
+Wiederaufnahme. Video benötigt erneut ein frisches IDR mit gültigem Profil.
+Freigaben, Empfängerbindung, Ereignisprüfung und Widerruf gelten weiter.
+Diagnosen enthalten Metadaten und Zeitwerte, keine Medien.
+
+Die Installation setzt umask 022 für Programmdateien und prüft ausgewählte
+installierte Module gegen den Checkout und beide Bibliotheken gegen den
+lokalen Build. Das ist keine Herkunftsprüfung. Nur vertrauenswürdigen
+Quellstand verwenden. Der Updateweg über local_services.sh prüft das
+Dienstkonto vor dem Neustart. Bei Fehler ist kein automatisches Rollback
+vorgesehen. Die WLAN-Vergleichseinstellung wird nicht dauerhaft gespeichert.

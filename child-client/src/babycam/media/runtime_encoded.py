@@ -83,7 +83,7 @@ class RuntimeEncodedOutput:
 
     Der spätere Transport muss zuvor die Gegenstelle authentifizieren und
     unmittelbar vor RTP-Ausgabe erneut Freigabe und Generation prüfen.
-    Keine native Operation oder externe Senke unter dem Queue-Schloss.
+    Der native Ring arbeitet unter dem Queue-Schloss. Keine wartende Senke dort.
     """
 
     def __init__(self, bridge, *, clock=monotonic_ns):
@@ -136,7 +136,16 @@ class RuntimeEncodedOutput:
         if self.native_gate is not None:
             self.native_gate.lib.bc_close()
         self.session = None
-        for path in self.paths.values():
+        for kind, path in self.paths.items():
+            if isinstance(path.queue, EncodedRing):
+                LOG.info(
+                    "i4611 end kind=%s faults=%d first=%s last=%s stats=%s",
+                    kind,
+                    path.faults,
+                    path.first_fault,
+                    path.last_fault,
+                    path.queue.stats(),
+                )
             path.queue.clear()
             path.size = 0
             path.last = None
@@ -194,6 +203,7 @@ class RuntimeEncodedOutput:
                 consumed=path.consumed,
                 faults=path.faults,
                 last_fault=path.last_fault,
+                first_fault=path.first_fault,
             )
         retired = self.retired[kind]
         if token is None or (retired is not None and token <= retired):

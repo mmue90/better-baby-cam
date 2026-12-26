@@ -22,6 +22,8 @@ internal class StandbyMonitor(private val preview: LabVideoPreview, private val 
         var packetCount = 0L
         var videoAt = 0L
         var lastSample = 0L
+        var audioAt = 0L
+        var decodedAt = 0L
         var highest = 0
         var baseline = stats()
         var sink = decoded.get()
@@ -88,11 +90,13 @@ internal class StandbyMonitor(private val preview: LabVideoPreview, private val 
                     history.finish(now)
                     lastVideo = now
                     lastAudio = now
-                    videoAt = now
+                    videoAt = 0L
+                    audioAt = 0L
+                    decodedAt = 0L
                     packetCount = report.videoPackets
                     rendered = false
                     volume(0.0)
-                    preview.pauseVideo()
+                    preview.pauseVideo(windowChange=true)
                     video = false
                     sound = false
                     highest = maxOf(highest,next)
@@ -102,10 +106,16 @@ internal class StandbyMonitor(private val preview: LabVideoPreview, private val 
                     started = now
                     report.event("run=$run window=$window grant_ms=$now")
                 } else if(window > 0) {
-                    if(report.videoPackets > packetCount) videoAt = now
+                    if(report.videoPackets > packetCount) videoAt = sent
                     packetCount = report.videoPackets
-                    if(current.audioPackets > previous.audioPackets) lastAudio = now
-                    if(current.frames > previous.frames) lastVideo = now
+                    if(current.audioPackets > previous.audioPackets) {
+                        audioAt = sent
+                        lastAudio = now
+                    }
+                    if(current.frames > previous.frames) {
+                        decodedAt = sent
+                        lastVideo = now
+                    }
                     val audible = paths and 2 != 0 && current.audioPackets > baseline.audioPackets &&
                         current.samples > baseline.samples && now-lastAudio < 1000
                     if(sound != audible) {
@@ -137,7 +147,8 @@ internal class StandbyMonitor(private val preview: LabVideoPreview, private val 
                     val renderAge = progress.second
                     val issue = when {
                         paths and 1 == 0 -> "sender"
-                        now-videoAt >= 500 -> "rtp"
+                        now-sent >= 500 -> "stats_delay"
+                        videoAt == 0L || now-videoAt >= 500 -> "rtp"
                         now-lastVideo >= 500 -> "decoder"
                         !preview.surfaceAvailable() -> "surface"
                         !video || !rendered || renderAge == null || renderAge >= 500 -> "renderer"
@@ -148,8 +159,9 @@ internal class StandbyMonitor(private val preview: LabVideoPreview, private val 
                         if(paths and 2 == 0) "sender" else if(now-lastAudio >= 250) "rtp" else "playout")
                     if(now-lastSample >= 500) {
                         lastSample = now
-                        report.trace("run=$run window=$window video_rtp_age_ms=${now-videoAt} " +
-                            "audio_rtp_age_ms=${now-lastAudio} decode_age_ms=${now-lastVideo} " +
+                        fun age(at: Long) = if(at == 0L) "?" else (now-at).toString()
+                        report.trace("run=$run window=$window video_rtp_age_ms=${age(videoAt)} " +
+                            "audio_rtp_age_ms=${age(audioAt)} decode_age_ms=${age(decodedAt)} " +
                             "render_age_ms=${renderAge ?: "?"} video_state=$issue")
                     }
                 }

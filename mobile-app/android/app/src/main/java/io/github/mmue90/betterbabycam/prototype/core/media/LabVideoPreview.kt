@@ -287,7 +287,14 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
         readiness = message
     }
 
-    fun pauseVideo() = onMain {
+    fun pauseVideo(windowChange: Boolean = false) = onMain {
+        if(windowChange) {
+            coveredAt?.let {
+                MediaJournal.log("preview_gap_end duration_ms=${SystemClock.elapsedRealtime()-it} restored=false")
+            }
+            coveredAt = null
+            cover.visibility = View.VISIBLE
+        }
         gate.pauseVideo()
         hide("Medien gesperrt")
     }

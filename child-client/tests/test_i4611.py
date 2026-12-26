@@ -118,3 +118,42 @@ class Recovery(unittest.TestCase):
             self.output.supervise(self.session, "video", True)
         self.assertEqual(self.output.paths["video"].revision, 3)
         self.assertTrue(self.submit(30, IDR))
+
+
+class IndependentPeers(unittest.TestCase):
+    def test_only_stalled_peer_and_track_are_closed(self):
+        from unittest.mock import patch
+
+        from babycam.media.standby import StandbyBridge
+
+        bridge = StandbyBridge()
+        bridge._prune = Mock()
+        bridge._granted = {"audio": PAIR, "video": PAIR}
+        first, second = Mock(), Mock()
+        for viewer in (first, second):
+            viewer.permitted.return_value = True
+            viewer.watches = {}
+            viewer.floors = {}
+            viewer.lanes = {"audio": 0, "video": 1}
+            viewer.lib.bc_lane_stat.return_value = 10
+            bridge.viewers.add(viewer)
+        with patch("babycam.media.standby.monotonic_ns") as clock:
+            clock.return_value = 1000000000
+            bridge.watch_tracks()
+            clock.return_value += 270000000
+            second.lib.bc_lane_stat.return_value = 15
+            first.lib.bc_lane_stat.side_effect = lambda lane, _: 10 if lane == 0 else 15
+            bridge.watch_tracks()
+            first.close_path.assert_called_once_with("audio")
+            second.close_path.assert_not_called()
+            self.assertFalse(bridge.request_idr.is_set())
+            clock.return_value += 510000000
+            first.lib.bc_lane_stat.side_effect = lambda lane, _: 20 if lane == 0 else 15
+            second.lib.bc_lane_stat.return_value = 20
+            bridge.watch_tracks()
+            first.close_path.assert_called_with("video")
+            self.assertTrue(bridge.request_idr.is_set())
+            second.close_path.assert_not_called()
+            for viewer in (first, second):
+                viewer.permitted.return_value = False
+            self.assertIsNone(bridge.resume_track("audio", (bridge._epoch, PAIR)))

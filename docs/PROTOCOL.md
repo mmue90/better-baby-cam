@@ -145,3 +145,11 @@ mit höchstens 200 ms je Leseversuch. Keine ACK-Wiederholung im selben
 Austausch. Bei Fehler wird die Sitzung beendet, die nächste Verbindung
 muss sämtliche Prüfungen erneut bestehen. Die lokale Nummer seq zählt je
 Verbindung ab 1 und wird nicht auf der Leitung übertragen.
+
+### I4.6.11 – Lokale Diagnose und Spurwiederanlauf
+
+Unveränderte ALPN-, ACK- und Antwortformate. Geschlossene Spuren werden
+aus der bisherigen Startmaske entfernt. Eine lokale Revision im Pi-Journal
+ist kein Protokolltoken. Ein erneuter Start muss alle vorhandenen Prüfungen
+bestehen. Android misst Fortschritt und Abdeckung getrennt. Ein Transport-EOF
+allein belegt keinen absichtlichen Benutzerabbruch.
