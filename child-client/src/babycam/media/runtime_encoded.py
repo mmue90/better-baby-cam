@@ -1,5 +1,6 @@
 """Begrenzte kodierte Übergabe aus IPC-v5-Encoderzyklen, ohne Netzwerkzugriff."""
 
+import logging
 from collections import deque
 from dataclasses import dataclass, field
 from threading import Condition, Lock
@@ -14,9 +15,11 @@ from babycam.media.encoded_handoff import (
     LocalEncodedHandoff,
 )
 from babycam.media.gst_opus import FRAME_NS
+from babycam.media.native.encoded import EncodedRing
 from babycam.media.real_media_profile import opus_packet_samples
 from babycam.media.runtime_transport_profile import span, timed_lock
 
+LOG = logging.getLogger(__name__)
 LIMITS = {"video": (4, 4 * 1024**2), "audio": (8, 32 * 1024)}
 LEASE_NS = 5_000_000_000
 
@@ -33,6 +36,11 @@ class _Path:
     last_fault: str | None = None
     accepted: int = 0
     consumed: int = 0
+    floor: int = 0
+    fault_at: int = 0
+    revision: int = 0
+    offered: int = 0
+    first_fault: str | None = None
 
 
 def video_unit(frame, sequence):
@@ -75,12 +83,13 @@ class RuntimeEncodedOutput:
 
     Der spätere Transport muss zuvor die Gegenstelle authentifizieren und
     unmittelbar vor RTP-Ausgabe erneut Freigabe und Generation prüfen.
-    Keine native Operation oder externe Senke unter dem Queue-Schloss.
+    Der native Ring arbeitet unter dem Queue-Schloss. Keine wartende Senke dort.
     """
 
     def __init__(self, bridge, *, clock=monotonic_ns):
         self.bridge = bridge
         self.native_gate = None
+        self.ring_lib = None
         self.clock = clock
         self.lock = Lock()
         self.available = {kind: Condition(self.lock) for kind in LIMITS}
@@ -127,7 +136,16 @@ class RuntimeEncodedOutput:
         if self.native_gate is not None:
             self.native_gate.lib.bc_close()
         self.session = None
-        for path in self.paths.values():
+        for kind, path in self.paths.items():
+            if isinstance(path.queue, EncodedRing):
+                LOG.info(
+                    "i4611 end kind=%s faults=%d first=%s last=%s stats=%s",
+                    kind,
+                    path.faults,
+                    path.first_fault,
+                    path.last_fault,
+                    path.queue.stats(),
+                )
             path.queue.clear()
             path.size = 0
             path.last = None
@@ -176,17 +194,25 @@ class RuntimeEncodedOutput:
         token = None if grant is None else (epoch, tuple(grant))
         if token != path.token:
             # Neue Generation: alte AUs/Pakete und Fehler sind nicht übertragbar.
+            if isinstance(path.queue, EncodedRing):
+                LOG.info("i4611 retired kind=%s stats=%s", kind, path.queue.stats())
             path = self.paths[kind] = _Path(
+                queue=EncodedRing(self.ring_lib, kind) if self.ring_lib else deque(),
                 token=token,
                 accepted=path.accepted,
                 consumed=path.consumed,
                 faults=path.faults,
                 last_fault=path.last_fault,
+                first_fault=path.first_fault,
             )
         retired = self.retired[kind]
         if token is None or (retired is not None and token <= retired):
             return None
-        if path.queue and now - self._earliest(path.queue[0]) > MAX_AGE_NS:
+        if self.ring_lib:
+            oldest = path.queue.oldest() if path.queue else None
+        else:
+            oldest = self._earliest(path.queue[0]) if path.queue else None
+        if oldest is not None and now - oldest > MAX_AGE_NS:
             self._fail(path, "runtime_queue_stale")
         return path
 
@@ -203,6 +229,19 @@ class RuntimeEncodedOutput:
         if path.fault is None:
             path.fault = path.last_fault = reason
             path.faults += 1
+            if self.ring_lib:
+                path.fault_at = self.clock()
+                path.first_fault = path.first_fault or reason
+                track = "video" if path is self.paths["video"] else "audio"
+                self.bridge.block_track(track, path.token)
+                LOG.warning(
+                    "i4611 fault kind=%s reason=%s revision=%d previous=%s stats=%s",
+                    track,
+                    reason,
+                    path.revision,
+                    path.last,
+                    path.queue.stats(),
+                )
         path.queue.clear()
         path.size = 0
         path.last = None
@@ -261,6 +300,27 @@ class RuntimeEncodedOutput:
             if path is None or path.token != token or path.fault:
                 return False
             earliest = self._earliest(unit)
+            if self.ring_lib:
+                path.offered += 1
+                empty = not path.queue
+                reason = path.queue.offer(unit, earliest, now, max(path.floor, self.started), idr)
+                if reason:
+                    if reason not in ("before_floor", "waiting_idr"):
+                        LOG.warning(
+                            "i4611 rejected kind=%s seq=%d pts=%d capture=%d age_ns=%d",
+                            kind,
+                            unit.sequence,
+                            unit.codec_pts_ns,
+                            unit.capture_ns,
+                            now - earliest,
+                        )
+                        self._fail(path, reason)
+                    return False
+                path.last = (unit.sequence, unit.codec_pts_ns, unit.capture_ns)
+                path.accepted += 1
+                if empty:
+                    self.available[kind].notify()
+                return True
             if earliest < self.started:
                 # Bereits vor Sitzungsbeginn erfasste Medien nie übernehmen.
                 return False
@@ -323,6 +383,13 @@ class RuntimeEncodedOutput:
             path = self._path(kind, self.clock())
             if path is None or path.fault or not path.queue:
                 return None
+            if self.ring_lib:
+                unit = path.queue.take(self.clock())
+                if unit is None:
+                    self._fail(path, "runtime_queue_stale")
+                    return None
+                path.consumed += 1
+                return path.token, unit
             unit = path.queue.popleft()
             if self.native_gate is not None:
                 self.native_gate.queue(kind, self._earliest(path.queue[0]) if path.queue else 0)
@@ -354,7 +421,7 @@ class RuntimeEncodedOutput:
                     for token, earliest in records:
                         if path.token != token:
                             reason = "token"
-                        elif not self.started <= earliest <= now:
+                        elif not max(self.started, path.floor) <= earliest <= now:
                             reason = "timestamp"
                         elif now - earliest > MAX_AGE_NS:
                             reason = "stale"
@@ -364,6 +431,45 @@ class RuntimeEncodedOutput:
                 origin = min((age for _, age in records), default=None)
                 self.native_gate.samples.group = (now, origin, reason)
             return reason == "allowed"
+
+    def supervise(self, session, kind, sample):
+        # Sperrreihenfolge wie bei offer: Ausgabe vor Bridge. Niemals umkehren.
+        with self.lock:
+            now = self.clock()
+            if session is not self.session:
+                return
+            path = self._path(kind, now)
+            if path is None:
+                return
+            if sample:
+                LOG.info(
+                    "i4611 track kind=%s revision=%d offered=%d first=%s last=%s stats=%s",
+                    kind,
+                    path.revision,
+                    path.offered,
+                    path.first_fault,
+                    path.last_fault,
+                    path.queue.stats(),
+                )
+            if not path.fault:
+                return
+            delay = 250_000_000 if kind == "audio" else 500_000_000
+            if now - path.fault_at < delay:
+                return
+            floor = self.bridge.resume_track(kind, path.token)
+            if not floor:
+                return
+            path.queue.clear()
+            path.floor = floor
+            path.revision += 1
+            path.fault = None
+            LOG.info(
+                "i4611 restart kind=%s revision=%d reason=%s delay_ms=%d",
+                kind,
+                path.revision,
+                path.last_fault,
+                (floor - path.fault_at) // 1_000_000,
+            )
 
     def report(self):
         with self.lock:

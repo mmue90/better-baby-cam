@@ -107,6 +107,22 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
         if(gate === owner) callbackPending.set(false)
     }
 
+    private var coveredAt: Long? = null
+
+    // Abdeckung im UI messen, keine Pixel oder Bitmaps lesen.
+    private fun coverState(visible: Boolean, reason: String) {
+        val now = SystemClock.elapsedRealtime()
+        if(visible && cover.visibility != View.VISIBLE && coveredAt == null) {
+            coveredAt = now
+            MediaJournal.log("preview_hidden reason=$reason")
+        }
+        if(!visible || closed.get()) {
+            coveredAt?.let { MediaJournal.log("preview_gap_end duration_ms=${now-it} restored=${!visible}") }
+            coveredAt = null
+        }
+        cover.visibility = if(visible) View.VISIBLE else View.GONE
+    }
+
     private val refresh = object : Runnable {
         override fun run() {
             if(released || closed.get()) return
@@ -128,17 +144,17 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
             }
             if(rechecking.get() || delayed) {
                 cover.text = if(rechecking.get()) "ICE-Nachprüfung" else "Videofortschritt gestört"
-                cover.visibility = View.VISIBLE
+                coverState(true,if(rechecking.get()) "ice" else "progress")
                 status.text = cover.text
                 status.setTextColor(0xFF94A3B8.toInt())
             } else if(gate.isLive() && surfaceReady.get()) {
                 if(reconnectPending) noteRuntime("reconnect_live_confirmed")
                 reconnectPending = false
-                cover.visibility = View.GONE
+                coverState(false,"live")
                 status.text = if(realMedia) "LIVE · reale Labormedien · Medienfortschritt bestätigt" else "LIVE · synthetisch · Medienfortschritt bestätigt"
                 status.setTextColor(0xFF3B82F6.toInt())
             } else {
-                cover.visibility = View.VISIBLE
+                coverState(true,"waiting")
                 status.text = if(reconnectPending) "Verbindung verloren – prüfe neue Sitzung." else "Kein freigegebenes Livebild."
                 status.setTextColor(if(reconnectPending) 0xFFFF7070.toInt() else 0xFF94A3B8.toInt())
             }
@@ -154,7 +170,7 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
 
     private fun hide(message: String) {
         cover.text = message
-        cover.visibility = View.VISIBLE
+        coverState(true,if(rechecking.get()) "ice" else "gate")
         status.text = message.replace('\n',' ')
         status.setTextColor(0xFF94A3B8.toInt())
         // Abdeckung zuerst, Clear asynchron im nativen Renderer.
@@ -271,7 +287,14 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
         readiness = message
     }
 
-    fun pauseVideo() = onMain {
+    fun pauseVideo(windowChange: Boolean = false) = onMain {
+        if(windowChange) {
+            coveredAt?.let {
+                MediaJournal.log("preview_gap_end duration_ms=${SystemClock.elapsedRealtime()-it} restored=false")
+            }
+            coveredAt = null
+            cover.visibility = View.VISIBLE
+        }
         gate.pauseVideo()
         hide("Medien gesperrt")
     }

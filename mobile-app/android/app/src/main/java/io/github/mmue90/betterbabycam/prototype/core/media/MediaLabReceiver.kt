@@ -493,6 +493,11 @@ internal class MediaLabReceiver(
                 }
                 checkRun()
                 val values = checkNotNull(report.get()).statsMap
+                if(standby) this@MediaLabReceiver.report.videoPackets = values.values
+                    .filter { it.type == "inbound-rtp" &&
+                        (values[it.members["codecId"] as? String]?.members?.get("mimeType") as? String)
+                            .equals("video/H264",true) }
+                    .sumOf { (it.members["packetsReceived"] as? Number)?.toLong() ?: 0L }
                 mediaDiagnostic = MediaProgress.diagnostic(values)
                 captured = false
                 if(realMedia) {

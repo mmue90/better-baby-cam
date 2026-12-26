@@ -10,6 +10,7 @@ from babycam.core.control_status import snapshot
 from babycam.core.session_lease import candidate, slots
 from babycam.media.encoded_handoff import MAX_AGE_NS
 from babycam.media.ipc_v5_bridge import ComponentBridge
+from babycam.media.native import encoded
 from babycam.media.native.bindings import expiry
 from babycam.media.real_media_profile import (
     real_caps,
@@ -18,6 +19,7 @@ from babycam.media.real_media_profile import (
     validate_real_sdp,
 )
 from babycam.media.real_media_sources import pipeline_running_time
+from babycam.media.track_watch import TrackWatch
 from babycam.media.webrtc_lab import LabError, Peer
 
 LOG = logging.getLogger(__name__)
@@ -72,6 +74,8 @@ class Viewer:
         self.started = set()
         self.tokens = {}
         self.dead = False
+        self.watches = {}
+        self.floors = {}
         try:
             for index, kind in enumerate(KINDS):
                 pad = peer.pipeline.get_by_name(kind + "_rtp").get_static_pad("src")
@@ -110,6 +114,8 @@ class Viewer:
         if event != self.event:
             for kind in KINDS:
                 self.close_path(kind)
+            self.watches = {}
+            self.floors = {}
             self.event = event
             self.confirmed = 0
             if event:
@@ -145,7 +151,7 @@ class Viewer:
     def send(self, kind, token, unit, earliest, limit):
         from babycam.media.native.audio import pointer
 
-        if earliest < self.floor:
+        if earliest < max(self.floor, self.floors.get(kind, 0)):
             return
         if self.tokens.get(kind) != token:
             self.close_path(kind)
@@ -201,6 +207,7 @@ class StandbyBridge(ComponentBridge):
     def __init__(self):
         super().__init__()
         self.viewers = set()
+        self.blocked = {}
         self.request_idr = Event()
         self.stop = Event()
         self.worker = Thread(target=self.dispatch, name="i46-encoder", daemon=True)
@@ -208,6 +215,7 @@ class StandbyBridge(ComponentBridge):
     def start(self, output):
         self.output = output
         configure(output.native_audio.lib)
+        output.ring_lib = encoded.bind(output.native_audio.lib)
         self.worker.start()
 
     def update_owner(self, owner, until):
@@ -261,6 +269,65 @@ class StandbyBridge(ComponentBridge):
             if any(self._granted.values()) and not self._permit_requests(monotonic()):
                 self._revoke_all()
 
+    def block_track(self, kind, token):
+        with self._lock:
+            if token != (self._epoch, self._granted[kind]):
+                return
+            self.blocked[kind] = token
+            for viewer in self.viewers:
+                viewer.close_path(kind)
+
+    def resume_track(self, kind, token):
+        with self._lock:
+            now = monotonic()
+            self._prune(now)
+            if token != (self._epoch, self._granted[kind]) or not self._permit_requests(now):
+                return None
+            floor = monotonic_ns()
+            self.blocked.pop(kind, None)
+            for viewer in self.viewers:
+                viewer.close_path(kind)
+                viewer.floors[kind] = floor
+            if kind == "video":
+                self.request_idr.set()
+            return floor
+
+    def watch_tracks(self):
+        with self._lock:
+            now = monotonic_ns()
+            self._prune(now / 1e9)
+            for viewer in self.viewers:
+                if not viewer.permitted(now / 1e9):
+                    continue
+                for kind, lane in viewer.lanes.items():
+                    if self._granted[kind] is None:
+                        viewer.watches.pop(kind, None)
+                        continue
+                    field = 1 if kind == "video" else 0
+                    counter = viewer.lib.bc_lane_stat(lane, field)
+                    watch = viewer.watches.get(kind)
+                    if watch is None:
+                        viewer.watches[kind] = TrackWatch(kind, now, counter)
+                        continue
+                    action, age = watch.observe(now, counter)
+                    if not action:
+                        continue
+                    LOG.log(
+                        logging.INFO if action == "recovered" else logging.WARNING,
+                        "i4611 watch run=%s window=%s kind=%s state=%s age_ms=%s revision=%s",
+                        viewer.number,
+                        viewer.sequence,
+                        kind,
+                        action,
+                        age,
+                        watch.revision,
+                    )
+                    if action == "retry":
+                        viewer.close_path(kind)
+                        viewer.floors[kind] = now
+                        if kind == "video":
+                            self.request_idr.set()
+
     def dispatch(self):
         session = None
         try:
@@ -273,7 +340,10 @@ class StandbyBridge(ComponentBridge):
                         session = None
                     continue
                 if not session:
+                    with self._lock:
+                        self.blocked.clear()
                     session = self.output.begin()
+                    check_at = sample_at = 0
                     renew = monotonic() + 1
                 if monotonic() >= renew:
                     if not self.output.renew(session):
@@ -281,6 +351,14 @@ class StandbyBridge(ComponentBridge):
                         session = None
                         continue
                     renew = monotonic() + 1
+                at = monotonic()
+                if at >= check_at:
+                    self.watch_tracks()
+                    for kind in KINDS:
+                        self.output.supervise(session, kind, at >= sample_at)
+                    if at >= sample_at:
+                        sample_at = at + 2
+                    check_at = at + 0.02
                 for kind in KINDS:
                     item = self.output.take(session, kind)
                     if item is None:
@@ -293,6 +371,8 @@ class StandbyBridge(ComponentBridge):
                         now = monotonic()
                         self._prune(now)
                         if token != (self._epoch, self._granted[kind]):
+                            continue
+                        if self.blocked.get(kind) == token:
                             continue
                         limit = expiry(self._status, kind, self._expires)
                         for viewer in self.viewers:

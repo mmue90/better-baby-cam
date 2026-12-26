@@ -16,6 +16,7 @@ internal class MediaLabReport(
     private val attempt = started
     fun trace(value: String) = MediaJournal.log("stage=$stage attempt_ms=$attempt $value")
     init { trace("begin profile_s=${profile.seconds}") }
+    var videoPackets = 0L
     val ice = MediaIceDiagnostics(clock)
     val runtime = MediaRuntimeDiagnostics(clock,started)
     val network = MediaNetworkDiagnostics(clock,started).also { it.record = ::trace }
