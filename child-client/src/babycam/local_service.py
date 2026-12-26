@@ -333,7 +333,7 @@ def main(transport=None):
     except PackageNotFoundError:
         package = "source"
     LOG.info(
-        "service=%s version=%s build=I4.6.10-1 video_bps=%d",
+        "service=%s version=%s build=I4.6.11-1 video_bps=%d",
         args.role,
         package,
         video_bitrate(),
