@@ -18,6 +18,10 @@ internal class StandbyMonitor(private val preview: LabVideoPreview, private val 
         var sequence = 0L
         var run = 0
         var window = 0
+        val history = TrackHistory { report.trace("run=$run window=$window $it") }
+        var packetCount = 0L
+        var videoAt = 0L
+        var lastSample = 0L
         var highest = 0
         var baseline = stats()
         var sink = decoded.get()
@@ -81,6 +85,11 @@ internal class StandbyMonitor(private val preview: LabVideoPreview, private val 
                 val now = SystemClock.elapsedRealtime()
                 val changed = next != window
                 if(changed) {
+                    history.finish(now)
+                    lastVideo = now
+                    lastAudio = now
+                    videoAt = now
+                    packetCount = report.videoPackets
                     rendered = false
                     volume(0.0)
                     preview.pauseVideo()
@@ -93,6 +102,8 @@ internal class StandbyMonitor(private val preview: LabVideoPreview, private val 
                     started = now
                     report.event("run=$run window=$window grant_ms=$now")
                 } else if(window > 0) {
+                    if(report.videoPackets > packetCount) videoAt = now
+                    packetCount = report.videoPackets
                     if(current.audioPackets > previous.audioPackets) lastAudio = now
                     if(current.frames > previous.frames) lastVideo = now
                     val audible = paths and 2 != 0 && current.audioPackets > baseline.audioPackets &&
@@ -123,6 +134,24 @@ internal class StandbyMonitor(private val preview: LabVideoPreview, private val 
                         rendered = true
                         report.event("run=$run window=$window render_ms=${now-started-(progress.second ?: 0L)}")
                     }
+                    val renderAge = progress.second
+                    val issue = when {
+                        paths and 1 == 0 -> "sender"
+                        now-videoAt >= 500 -> "rtp"
+                        now-lastVideo >= 500 -> "decoder"
+                        !preview.surfaceAvailable() -> "surface"
+                        !video || !rendered || renderAge == null || renderAge >= 500 -> "renderer"
+                        else -> "ok"
+                    }
+                    history.observe("video",issue == "ok",now,issue)
+                    history.observe("audio",sound && now-lastAudio < 250,now,
+                        if(paths and 2 == 0) "sender" else if(now-lastAudio >= 250) "rtp" else "playout")
+                    if(now-lastSample >= 500) {
+                        lastSample = now
+                        report.trace("run=$run window=$window video_rtp_age_ms=${now-videoAt} " +
+                            "audio_rtp_age_ms=${now-lastAudio} decode_age_ms=${now-lastVideo} " +
+                            "render_age_ms=${renderAge ?: "?"} video_state=$issue")
+                    }
                 }
                 previous = current
                 val nextState = when {
@@ -148,6 +177,7 @@ internal class StandbyMonitor(private val preview: LabVideoPreview, private val 
                 })
             }
         } finally {
+            history.finish(SystemClock.elapsedRealtime())
             volume(0.0)
             preview.closeGate()
         }

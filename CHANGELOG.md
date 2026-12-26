@@ -1,5 +1,11 @@
 # Änderungshistorie
 
+## I4.6.11 – Spurweiser Wiederanlauf im Labor (26.12.2026)
+
+- Android 0.2.7 (39) erfasst RTP-, Decoder- und Rendererfortschritt und die Dauer der Vorschauabdeckung.
+- Kinderclient 0.2.1.dev2 mit nativen Warteschlangen, Spurdiagnose, Wiederanlauf und Installationsprüfung.
+- WLAN-Vergleich optional. Keine neue Hardware, kein geändertes Nachrichtenformat. Hardwareprüfung offen.
+
 ## I4.6.10 – Netzwerkdiagnose im Labor (25.12.2026)
 
 - Android 0.2.6 (38) mit fortlaufendem privatem Diagnosejournal und Gesamtexport.
