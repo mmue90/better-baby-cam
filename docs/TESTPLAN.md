@@ -1,5 +1,7 @@
 # Testplan
 
+[I4.6.12 – neuer Ablauf ab Installation von Android 0.2.8 und Kinderclient 0.2.1.dev3](I4612_TESTPLAN.md). Hier mit dem ersten Gerätedurchlauf beginnen.
+
 [I4.6.12 – vollständiger Pi- und Android-Test mit Befehlen, Kurzprüfung, Fehlerfällen und Rückbau](I46_TESTPLAN.md). Hardwareabnahme offen.
 
 [I4.5 – Integrierter Ablauf, Tests A bis L und Rückbau](I45_TESTPLAN.md). I4.5.1 separat bestanden. Gesamtprüfung offen.
