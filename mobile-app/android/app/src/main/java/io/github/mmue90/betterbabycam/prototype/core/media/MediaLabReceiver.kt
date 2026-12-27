@@ -632,7 +632,6 @@ internal class MediaLabReceiver(
                         recovering = false
                         recoveryPath = null
                         recheckDeadline.set(Long.MAX_VALUE)
-                        checkNotNull(preview).setIceRechecking(false)
                         monitor.rechecked()
                     }
                     sample

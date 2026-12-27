@@ -215,6 +215,7 @@ class StandbyBridge(ComponentBridge):
         self.viewers = set()
         self.blocked = {}
         self.request_idr = Event()
+        self.wake = Event()
         self.stop = Event()
         self.worker = Thread(target=self.dispatch, name="i46-encoder", daemon=True)
 
@@ -227,6 +228,7 @@ class StandbyBridge(ComponentBridge):
 
     def update_owner(self, owner, until):
         self.stop.set()
+        self.wake.set()
         with self._lock:
             for viewer in self.viewers:
                 viewer.dead = True
@@ -356,7 +358,11 @@ class StandbyBridge(ComponentBridge):
     def dispatch(self):
         session = None
         try:
-            while not self.stop.wait(0.020 if session else 0.025):
+            while not self.stop.is_set():
+                self.wake.wait(0.020 if session else 0.025)
+                self.wake.clear()
+                if self.stop.is_set():
+                    break
                 with self._lock:
                     wanted = self._permit_requests(monotonic())
                 if not wanted:
@@ -533,6 +539,7 @@ def negotiate(host, channel, owner, number, ip, route, local_sdp):
                 window = viewer.acknowledge(ack, monotonic())
                 if viewer.confirmed and not previous:
                     bridge.request_idr.set()
+                    bridge.wake.set()
                     LOG.info("i46 grant run=%s window=%s mono_ns=%s", number, window, viewer.floor)
                 mask = 0
                 for index, kind in enumerate(KINDS):

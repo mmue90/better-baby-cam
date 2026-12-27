@@ -41,6 +41,7 @@ internal class StandbyMonitor(private val preview: LabVideoPreview, private val 
                 checkRun()
                 val beforeStats = SystemClock.elapsedRealtime()
                 val current = stats()
+                val revalidated = resetAudio
                 if(resetAudio) {
                     resetAudio = false
                     sound = false
@@ -165,6 +166,8 @@ internal class StandbyMonitor(private val preview: LabVideoPreview, private val 
                             "render_age_ms=${renderAge ?: "?"} video_state=$issue")
                     }
                 }
+                // Erst nach gültiger Fensterantwort und aktualisiertem Medienzustand.
+                if(revalidated) preview.setIceRechecking(false)
                 previous = current
                 val nextState = when {
                     window == 0 -> "Bereit · ICE/DTLS verbunden · Medien gesperrt"
@@ -182,7 +185,7 @@ internal class StandbyMonitor(private val preview: LabVideoPreview, private val 
                         "frames=${current.frames} audio=${current.audioPackets}")
                 }
                 // Ein neues Fenster nach erneuter Pfadprüfung unmittelbar bestätigen.
-                if(!changed) Thread.sleep(when {
+                if(!changed && !revalidated) Thread.sleep(when {
                     window == 0 -> 40L
                     !rendered && now-started < 1000 -> 15L
                     else -> 60L

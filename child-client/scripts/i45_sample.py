@@ -4,6 +4,8 @@ import argparse
 import csv
 import os
 import re
+import socket
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -137,7 +139,7 @@ def lightweight(unit, cache, history, pss):
     history[unit] = now, ticks
     root = Path(f"/proc/{pid}")
     mem = {}
-    for filename in (["status", "smaps_rollup"] if pss else ["status"]):
+    for filename in ["status", "smaps_rollup"] if pss else ["status"]:
         try:
             for line in (root / filename).read_text().splitlines():
                 if line.startswith(("VmRSS:", "VmSwap:", "Pss:")):
@@ -159,6 +161,83 @@ def lightweight(unit, cache, history, pss):
     ]
 
 
+def attributes(data):
+    fields = {}
+    while len(data) >= 4:
+        size, key = struct.unpack_from("=HH", data)
+        if size < 4 or size > len(data):
+            raise ValueError("Ungültiges Netlink-Attribut")
+        fields[key & 0x3FFF] = data[4:size]
+        data = data[(size + 3) & ~3 :]
+    return fields
+
+
+def station(data):
+    # Linux-UAPI nl80211.h. Nur Messwerte übernehmen, keine Kennungen.
+    info = attributes(data)
+    values = {}
+    for key, name in ((7, "rssi_dbm"), (13, "avg_dbm")):
+        if key in info:
+            values[name] = struct.unpack("b", info[key])[0]
+    for key, name in ((11, "retries"), (12, "failed"), (18, "beacon_loss")):
+        if key in info:
+            values[name] = struct.unpack("=I", info[key])[0]
+    for key, name in ((8, "tx_mbps"), (14, "rx_mbps")):
+        rates = attributes(info.get(key, b""))
+        if 5 in rates or 1 in rates:
+            values[name] = int.from_bytes(rates.get(5) or rates[1], sys.byteorder) / 10
+    return values
+
+
+def netlink(sock, family, command, payload, sequence, dump=False):
+    # GENL-Header und Attribute sind auf vier Byte ausgerichtet.
+    flags = 0x301 if dump else 1
+    header = struct.pack("=IHHIIBBH", 20 + len(payload), family, flags, sequence, 0, command, 1, 0)
+    sock.sendto(header + payload, (0, 0))
+    for _ in range(4):
+        packet, sender = sock.recvfrom(65536)
+        if sender[0] != 0:
+            continue
+        while len(packet) >= 16:
+            size, kind, _, seq, _ = struct.unpack_from("=IHHII", packet)
+            if size < 16 or size > len(packet):
+                raise ValueError("Ungültige Netlink-Länge")
+            body = packet[16:size]
+            packet = packet[(size + 3) & ~3 :]
+            if seq != sequence:
+                continue
+            if kind in (2, 3):
+                return
+            if kind == family and len(body) >= 4:
+                yield attributes(body[4:])
+                if not dump:
+                    return
+
+
+def radio(values):
+    index = socket.if_nametoindex("wlan0")
+    with socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, 16) as sock:
+        sock.settimeout(0.005)
+        # CTRL_CMD_GETFAMILY, CTRL_ATTR_FAMILY_NAME
+        name = struct.pack("=HH8s", 12, 2, b"nl80211")
+        reply = next(netlink(sock, 16, 3, name, 1), {})
+        if 1 not in reply:
+            return
+        family = struct.unpack("=H", reply[1])[0]
+        interface = struct.pack("=HHI", 8, 3, index)
+        for row in netlink(sock, family, 17, interface, 2, dump=True):
+            if 21 in row:
+                values.update(station(row[21]))
+        for row in netlink(sock, family, 62, interface, 3):
+            if 93 in row and len(row[93]) == 4:
+                state = struct.unpack("=I", row[93])[0]
+                if state in (0, 1):
+                    values["power_save"] = "on" if state else "off"
+        for row in netlink(sock, family, 5, interface, 4):
+            if 38 in row:
+                values["mhz"] = struct.unpack("=I", row[38])[0]
+
+
 def wireless():
     values = {}
     try:
@@ -168,6 +247,10 @@ def wireless():
                 if -127 <= level < 0:
                     values["rssi_dbm"] = level
     except (OSError, ValueError, IndexError):
+        pass
+    try:
+        radio(values)
+    except (OSError, ValueError, struct.error):
         pass
     base = "/sys/class/net/wlan0/statistics/"
     for name in ("tx_packets", "rx_packets"):

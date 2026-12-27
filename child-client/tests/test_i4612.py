@@ -59,3 +59,14 @@ class Startup(unittest.TestCase):
             cache["test"] = pid, born + 1, 0
             with self.assertRaises(ValueError):
                 sample["lightweight"]("test", cache, history, False)
+
+    def test_radio_allowlist(self):
+        import struct
+
+        script = Path(__file__).resolve().parents[1] / "scripts/i45_sample.py"
+        sample = runpy.run_path(str(script))
+        data = struct.pack("=HHb3x", 5, 7, -59) + struct.pack("=HHI", 8, 11, 42)
+        data += struct.pack("=HH8s", 12, 100, b"private")
+        self.assertEqual(sample["station"](data), {"rssi_dbm": -59, "retries": 42})
+        with self.assertRaises(ValueError):
+            sample["station"](bytes(4))

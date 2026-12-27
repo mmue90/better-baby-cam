@@ -179,6 +179,7 @@ class EncoderSession:
         self._thread = None
         self._attempted = False
         self._stop_attempted = False
+        self.native_ready = Event()
         self.cleanup_safe = False
 
     def start(self, *, background=False):
@@ -211,6 +212,7 @@ class EncoderSession:
         started = monotonic_ns()
         try:
             self._encoder.start()
+            self.native_ready.set()
         finally:
             LOG.info(
                 "h264_native_start generation=%s mono_ns=%d elapsed_ms=%.3f",
