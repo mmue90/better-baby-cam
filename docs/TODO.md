@@ -1,5 +1,7 @@
 # Offene Aufgaben
 
+[Labor-PKI](ANDROID_LAB_IDENTITY.md) auf dem Pi mit neuer Testidentität erzeugen und den Direktimport auf GrapheneOS prüfen. Bestehende Kopplungen behalten.
+
 [I4.6.12](I46_TESTPLAN.md) auf Zero 2 W und Android 0.2.8 prüfen. Messvergleich, Kamera-/ALSA-Start, ICE-Sichtbarkeit, Kontrollabbrüche, Widerruf, zwei Empfänger und Dauerlauf offen.
 
 [I4.6 – WebRTC-Bereitschaft](I4.md#i46--webrtc-bereitschaft-und-schneller-ereignisstart) als [Laborprofil](I46_TESTPLAN.md) integriert. C2/C3 erneut prüfen, danach Sperren, R20/R21 und Dauerverbrauch auf beiden Geräten validieren. Latenzvorschläge prüfen und bei gemessenen Ressourcenproblemen weitere Komponenten nativ in C umsetzen.

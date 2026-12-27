@@ -17,7 +17,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends \
     build-essential cmake pkg-config libasound2-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev iproute2 iw \
-    git python3 python3-venv python3-setuptools python3-wheel python3-yaml \
+    git openssl python3 python3-venv python3-setuptools python3-wheel python3-yaml \
     python3-numpy python3-picamera2 python3-gi python3-cryptography \
     python3-gst-1.0 gir1.2-gst-plugins-bad-1.0 \
     rpicam-apps-lite alsa-utils i2c-tools \
