@@ -309,3 +309,9 @@ des betroffenen Empfängers. Audio zählt Pakete, Video abgeschlossene Bilder
 (Audio/Video), anschließend maximal ein Watchdog-Versuch je Sekunde.
 Ab 1000 ms wird degraded protokolliert. Das ersetzt keine Alarmentscheidung
 im Core. Die vorhandene Alarmregel bleibt unverändert. Hardwarewerte offen.
+
+### I4.6.12 – Übergabe pro Empfänger und Spur
+
+Im Laborprofil prüft Python Einheit, Sitzung, Generation und Empfänger beim Angebot und übergibt die Daten direkt an C. Keine gemeinsame Python-Abholschleife mehr. Die Aufsicht prüft weiterhin Fristen und RTP-Fortschritt. Pro Ziel und Spur übernimmt ein bedarfsgestarteter GThread die Entnahme und appsrc-Ausgabe. Ein GstBuffer gehört bis zur Übergabe der jeweiligen Warteschlange. Maximal 16 Opus-Pakete oder acht H.264-Einheiten je Spur, höchstens 32 KiB bzw. 4 MiB in der Warteschlange, zuzüglich der Einheit in Bearbeitung und nachgelagerter GStreamer-Puffer. 320 ms rechnerische Kapazität bei 20/40 ms, keine zugesicherte Überbrückungsdauer. Pro zusätzlichem Empfänger steigen Kopieraufwand und Speicherbedarf.
+
+Nur im Bereitschaftsprofil startet der H.264-Verbraucher den Encoder selbst. Vor Stopp und Kamerafreigabe muss er beendet sein. Fehler beim Aufräumen sperren den Neustart. Geräteprüfung mit Picamera2 0.3.39 offen.

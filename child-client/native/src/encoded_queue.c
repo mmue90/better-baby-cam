@@ -8,12 +8,12 @@
 typedef uint64_t U;
 typedef struct { U earliest, bytes; const void *payload; } Entry;
 typedef struct {
-    Entry slots[8];
+    Entry slots[16];
     U audio, head, size, bytes, valid, seq, pts, capture;
     U accepted, consumed, rejected, high, max_bytes, max_age, last_offer, last_take;
 } Queue;
 
-const char *bc_build(void) { return "I4.6.11-1"; }
+const char *bc_build(void) { return "I4.6.12-1"; }
 
 Queue *bc_encoded_new(U audio) {
     if(audio>1) return NULL;
@@ -25,7 +25,7 @@ Queue *bc_encoded_new(U audio) {
 void bc_encoded_free(Queue *q) { free(q); }
 
 void bc_encoded_clear(Queue *q) {
-    for(unsigned i=0;i<8;i++) q->slots[i]=(Entry){0};
+    for(unsigned i=0;i<16;i++) q->slots[i]=(Entry){0};
     q->head=q->size=q->bytes=q->valid=0;
 }
 
@@ -37,7 +37,7 @@ static int reject(Queue *q,int reason) {
 // Ergebnis ist ein Slot oder eine feste Fehlernummer.
 int bc_encoded_offer(Queue *q,const void *payload,U bytes,U seq,U pts,U capture,
                      U earliest,U received,U now,U floor,U key) {
-    U capacity=q->audio?8:4, limit=q->audio?32768:4194304;
+    U capacity=q->audio?16:8, limit=q->audio?32768:4194304;
     if(!payload || !bytes || bytes>(q->audio?4096:4194304)) return reject(q,-1);
     if(earliest<floor) return reject(q,-2);
     if(earliest>capture || capture>received || received>now) return reject(q,-3);
@@ -71,7 +71,7 @@ int bc_encoded_take(Queue *q,U now) {
     if(now<item.earliest || now-item.earliest>500000000) return reject(q,-4);
     q->bytes-=item.bytes;
     q->slots[index]=(Entry){0};
-    q->head=(index+1)%(q->audio?8:4);
+    q->head=(index+1)%(q->audio?16:8);
     q->size--;
     q->consumed++;
     q->last_take=now;

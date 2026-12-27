@@ -1,6 +1,6 @@
-# I4.6.11 – Hardwaretest für Raspberry Pi und Android
+# I4.6.12 – Hardwaretest für Raspberry Pi und Android
 
-Stand 26.12.2026 · Android **0.2.7 (39)** · Geräteabnahme offen
+Stand 27.12.2026 · Android **0.2.8 (40)** · Geräteabnahme offen
 
 **Kurzprüfung nach dem Update** – Vorbereitung → A1–A4 → B1–B6 → C1 bis C2.2 → E1–E5 → F1 und F3 im Nachlauf → E9 → Rückbau und Archiv. Für einen ersten Zwischenstand nach E4 direkt zu Abschnitt 10 gehen.
 
@@ -13,7 +13,7 @@ Stand 26.12.2026 · Android **0.2.7 (39)** · Geräteabnahme offen
 | 3 · B | PCM, Opus und H.264 ohne Medienversand | `discard` |
 | 4 · C | I4.5.7 als Vergleich | `webrtc` |
 | 5 · D | Vergleich mit Zusatzdiagnose | `webrtc --trace` |
-| 6 · E | I4.6.11, Nachlauf, Schwarzbilder und Latenz | `standby` |
+| 6 · E | I4.6.12, Nachlauf, Schwarzbilder und Latenz | `standby` |
 | 7 · F | Ausfälle, Widerruf und Wiederanlauf | je nach Fall |
 | 8 · G/H | 100 Zyklen und zwei Empfänger | `standby` |
 | 9 · L | Ressourcen und Dauerlauf | `standby` |
@@ -31,7 +31,7 @@ sudo systemctl stop babycam-media.service
 
 ### 1.1 Softwarestand
 
-Vorausgesetzt sind der bereits provisionierte Benutzer `babycam`, Server 1 und eine eingerichtete Android-Identität. Android-Überwachung beenden. App 0.2.7 (39) mit derselben Signatur aktualisieren und die vorhandene Identität behalten. Keine App-Daten löschen.
+Vorausgesetzt sind der bereits provisionierte Benutzer `babycam`, Server 1 und eine eingerichtete Android-Identität. Android-Überwachung beenden. App 0.2.8 (40) mit derselben Signatur aktualisieren und die vorhandene Identität behalten. Keine App-Daten löschen.
 
 Falls `~/child-client` auf dem Pi bereits den neuen Stand enthält, direkt zu 1.2. Sonst im Projektverzeichnis auf dem Entwicklungsrechner unter Linux oder WSL den vorgesehenen Stand prüfen und den Quellordner übertragen. Bei lokalen Änderungen zuerst prüfen, welche Dateien übernommen werden sollen. Der Kopierbefehl überschreibt gleichnamige Dateien, löscht keine zusätzlichen Dateien und überträgt keine Geräteidentitäten aus dem Home-Verzeichnis.
 
@@ -50,7 +50,7 @@ Drei SSH-Sitzungen als `babycam` mit Bash öffnen. Terminal 1 schreibt das Journ
 ```bash
 cd ~/child-client
 ls -l src/babycam/media/standby.py native/src/{standby,opus}.c scripts/i45_{mode.sh,sample.py}
-grep -n I4.6.11-1 native/src/encoded_queue.c
+grep -n I4.6.12-1 native/src/encoded_queue.c
 grep -n bc_feed_start native/src/opus.c
 grep -n force_key_frame src/babycam/media/video_encoder.py
 df -h "$HOME"
@@ -72,11 +72,11 @@ sudo systemctl show babycam-{core,media,control@babycam}.service \
   -p Id -p ActiveState -p MainPID -p NRestarts
 sudo ls -ld /run/babycam-{session,status}
 command -v iw
-sudo journalctl -b -u babycam-media -u babycam-core --no-pager | grep 'build=I4.6.11-1' | tail -4
+sudo journalctl -b -u babycam-media -u babycam-core --no-pager | grep 'build=I4.6.12-1' | tail -4
 /opt/babycam/venv/bin/python - <<'PY'
 from importlib.metadata import version
 from picamera2.encoders import H264Encoder
-assert version("better-baby-cam-child") == "0.2.1.dev2"
+assert version("better-baby-cam-child") == "0.2.1.dev3"
 assert callable(getattr(H264Encoder, "force_key_frame", None))
 print("Installationsprüfung OK")
 PY
@@ -89,7 +89,7 @@ for name in ("bc_feed_start", "bc_feed_stats", "bc_feed_stop", "bc_lane_push"):
 PY
 ```
 
-Bei beiden Diensten muss der aktuelle Start mit `version=0.2.1.dev2 build=I4.6.11-1` sichtbar sein. `request_key_frame` ist nicht erforderlich. Falls `iw` fehlt, bleiben Funkwerte leer. Alle drei Dienste aktiv, Laufzeitverzeichnisse 0750 mit Gruppe `babycam-status`, alle vier Symbole vorhanden. Falls die Bibliothek nur für den Dienst lesbar ist, die Symbolprüfung mit `sudo python3` wiederholen.
+Bei beiden Diensten muss der aktuelle Start mit `version=0.2.1.dev3 build=I4.6.12-1` sichtbar sein. `request_key_frame` ist nicht erforderlich. Falls `iw` fehlt, bleiben Funkwerte leer. Alle drei Dienste aktiv, Laufzeitverzeichnisse 0750 mit Gruppe `babycam-status`, alle vier Symbole vorhanden. Falls die Bibliothek nur für den Dienst lesbar ist, die Symbolprüfung mit `sudo python3` wiederholen.
 
 ### 1.3 Terminal 2 – Ergebnisordner und Befehle
 
@@ -97,7 +97,7 @@ Einmal pro Durchlauf anlegen. Terminal 2 geöffnet lassen. Die Hilfsfunktionen g
 
 ```bash
 umask 077
-OUT=$(mktemp -d "$HOME/babycam-I4611-XXXXXXXX")
+OUT=$(mktemp -d "$HOME/babycam-I4612-XXXXXXXX")
 printf '%s\n' "$OUT" > "$HOME/.babycam-i469-aktuell"
 date --iso-8601=seconds > "$OUT/start.txt"
 printf 'Ergebnisse in %s\n' "$OUT"
@@ -337,7 +337,7 @@ journal469 | grep -Ei 'i45_|overflow|stale|capacity|appsrc|fragment|opus_fault' 
 
 C und D über Zeitmarken und `attempt` innerhalb des jeweiligen Dienstlaufs trennen. `max_fragments`, `span_ns`, `gap_ns`, `partial`, `pending_fragments`, Queue-Spitzen und Encoderstopps vergleichen. Ein Marker belegt keine Darstellung.
 
-## 6. E – I4.6.11 mit vorbereitetem ICE/DTLS
+## 6. E – I4.6.12 mit vorbereitetem ICE/DTLS
 
 ### E1 und E2 – Vorbereitung
 
@@ -394,7 +394,7 @@ journal469 | grep -E 'event_demand|event_end|i46 (event|grant|revoke|verified_id
 
 **Bestanden** bei einem einzigen positiven `window` bis zum regulären Ende, gleichbleibendem `run`, durchgehend bewegtem Bild bei Bewegung und hörbarem Ton beim Sprechen. Keine Schwarzbilder, keine Encoderneustarts. Danach `window=0` und weiterhin bereit. Ein kurzes `window=0` zwischen zwei Bewegungen innerhalb des Nachlaufs ist ein Fehler. Dann `reason`, Zeit und Android-Anzeige notieren. `request_idr=True` bestätigt nur den Aufruf. Erst `verified_idr` belegt die geprüfte erste Videoeinheit.
 
-### I4.6.11 – Wiederholung der drei beobachteten Fehlerfälle
+### I4.6.12 – Wiederholung der drei beobachteten Fehlerfälle
 
 Diesen Vergleich direkt nach E4 auf derselben Verbindung durchführen. Bei reproduzierbarem Spurverlust genaue Zeit markieren. Bei unberechtigter Ausgabe sofort Abschnitt 10 ausführen. Lautstärke vor dem Lauf hörbar einstellen. Testobjekt und Sprache verwenden, keine Aufnahmen speichern.
 
@@ -402,15 +402,15 @@ Diesen Vergleich direkt nach E4 auf derselben Verbindung durchführen. Bei repro
 
 ```bash
 read -rp 'Ereignisnummer 1, 2 oder 3 eingeben: ' NR
-marktest "I4611 Fenster $NR Start"
+marktest "I4612 Fenster $NR Start"
 echo "60 Sekunden bewegen und alle 5 Sekunden sprechen"
 sleep 60
-marktest "I4611 Fenster $NR letzter Reiz"
+marktest "I4612 Fenster $NR letzter Reiz"
 echo "Mindestens 35 Sekunden Ruhe"
 sleep 35
 journal469 | grep -E 'i4611 |i46 (grant|closed|revoke|verified_idr)|event_demand' | tail -35
 read -rp 'Befund zu Bild und Ton, Ausfall und Erholung in Sekunden: ' BEFUND
-marktest "I4611 Fenster $NR $BEFUND"
+marktest "I4612 Fenster $NR $BEFUND"
 ```
 
 Vor dem nächsten Start IDLE und gesperrte Vorschau abwarten. Bei Bedarf länger warten. Die drei Fenster müssen denselben run und aufsteigende Fensternummern haben. Die fehlerfreie Spur muss fortschreiten. Ein Wiederanlauf zählt als wiederhergestellte Störung und bleibt ein Fehler im Test auf durchgehende Wiedergabe. Nach Videoneustart frische verified_idr prüfen. Für entzogene Rechte F1–F5 durchführen. Keine Wiederöffnung durch den Watchdog bei abgelaufener Freigabe.
@@ -723,7 +723,7 @@ Optional im Projekt-Checkout mit installierten Entwicklungsabhängigkeiten. Die 
 git rev-parse HEAD
 (
   cd child-client || exit 1
-  python3 -m pytest tests/test_i4611.py tests/test_i4610.py tests/test_i469.py tests/test_standby.py tests/test_i45.py tests/test_event_native.py &&
+  python3 -m pytest tests/test_i4612.py tests/test_i4611.py tests/test_i4610.py tests/test_i469.py tests/test_standby.py tests/test_i45.py tests/test_event_native.py &&
   build=$(mktemp -d) &&
   bash scripts/build_native.sh "$build" ON &&
   ctest --test-dir "$build" --output-on-failure &&
@@ -740,7 +740,7 @@ git rev-parse HEAD
 | Analyse | Bewegung und Geräusch auswerten, Fenster, Schwellwerte, Entprellung, Ereignisse und Nachlauf | NumPy-Rechenkerne, native PCM-Bereitstellung |
 | H.264 | Encoder starten und stoppen, Output-Callback je Access Unit, Schlüsselbild- und NAL-Prüfung, SPS/PPS und Profil, Zeitbasis | Hardwareencoder. I4.5.7 trennt Abmeldung beim Kameraeigentümer und blockierenden Abbau. Neustart erst nach bestätigtem Stopp |
 | Audio | Quelle und Worker steuern, Blöcke zuordnen, Zeitstempel und Dauer, Opus-Pakete validieren | ALSA, PCM-Ring, Konvertierung, Opus und native Übergabe. Kurze begrenzte Wiederholung bei vollem Opus-Eingang |
-| Übergabe | Warteschlangen, Token, Alter und Generation, Zeitachse, Kapazitätskontrolle und Fehlerbehandlung | I4.6.11 verwaltet Slots, Zeitgrenzen, Sequenzen und Belegung nativ. Python hält unveränderliche Medienobjekte bis zur Entnahme. Videokopie in GstBuffer nativ. Begrenztes Warten beim Videoanlauf, keine Verlängerung der Altersgrenzen |
+| Übergabe | Warteschlangen, Token, Alter und Generation, Zeitachse, Kapazitätskontrolle und Fehlerbehandlung | I4.6.12 verwaltet Slots, Zeitgrenzen, Sequenzen und Belegung nativ. Python hält unveränderliche Medienobjekte bis zur Entnahme. Videokopie in GstBuffer nativ. Begrenztes Warten beim Videoanlauf, keine Verlängerung der Altersgrenzen |
 | RTP | Vorher Python-Probes für Fragmentdiagnose | Payloader, Gate und Fragmentmessung in C im I4.5-Ereignispfad. Keine Python-Rückrufe pro RTP-Fragment. Separates D10c-Vergleichsprofil bleibt erhalten |
 | Transport | Pipeline, lokale Kandidaten, SDP-Prüfung, Signalisierung, Freigaben, Watchdogs, Fehlerberichte | GStreamer, ICE, DTLS und SRTP. I4.6 verteilt vollständige Einheiten in Python, prüft je Empfänger und Spur in C |
 

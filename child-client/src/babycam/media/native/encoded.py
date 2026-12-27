@@ -38,11 +38,11 @@ class EncodedRing:
         if not self.ptr:
             raise MemoryError("Medienring")
         self.release = finalize(self, lib.bc_encoded_free, self.ptr)
-        self.refs = [None] * 8
+        self.refs = [None] * 16
 
     def clear(self):
         self.lib.bc_encoded_clear(self.ptr)
-        self.refs[:] = [None] * 8
+        self.refs[:] = [None] * 16
 
     def __len__(self):
         return self.lib.bc_encoded_stat(self.ptr, 0)

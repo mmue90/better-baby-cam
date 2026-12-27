@@ -12,8 +12,8 @@ from babycam.media.native.encoded import bind
 
 
 def main():
-    expected = "0.2.1.dev2"
-    build = "I4.6.11-1"
+    expected = "0.2.1.dev3"
+    build = "I4.6.12-1"
     package = version("better-baby-cam-child")
     if package != expected:
         raise RuntimeError(f"Paketversion {package!r}, erwartet {expected}")
@@ -28,7 +28,8 @@ def main():
     if lib.bc_build() != build.encode():
         raise RuntimeError("Native Kennung stimmt nicht überein")
     bind(lib)
-    for symbol in ("bc_feed_start", "bc_feed_stats", "bc_feed_stop", "bc_lane_push"):
+    symbols = ("bc_feed_start", "bc_feed_stats", "bc_feed_stop", "bc_lane_enqueue", "bc_lane_stop")
+    for symbol in symbols:
         getattr(lib, symbol)
     ctypes.CDLL("/opt/babycam/lib/push.so")
     print(f"Installation OK uid={os.geteuid()} version={package} build={build} native=OK")

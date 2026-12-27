@@ -90,6 +90,7 @@ class RuntimeEncodedOutput:
         self.bridge = bridge
         self.native_gate = None
         self.ring_lib = None
+        self.distribute = None
         self.clock = clock
         self.lock = Lock()
         self.available = {kind: Condition(self.lock) for kind in LIMITS}
@@ -137,6 +138,8 @@ class RuntimeEncodedOutput:
             self.native_gate.lib.bc_close()
         self.session = None
         for kind, path in self.paths.items():
+            if self.distribute is not None and path.token is not None:
+                self.bridge.block_track(kind, path.token)
             if isinstance(path.queue, EncodedRing):
                 LOG.info(
                     "i4611 end kind=%s faults=%d first=%s last=%s stats=%s",
@@ -179,6 +182,8 @@ class RuntimeEncodedOutput:
                 self.retired[kind] = token
             path = self.paths[kind]
             if path.token == token:
+                if self.distribute is not None:
+                    self.bridge.block_track(kind, token)
                 if self.native_gate is not None:
                     self.native_gate.lib.bc_close()
                 path.queue.clear()
@@ -318,7 +323,15 @@ class RuntimeEncodedOutput:
                     return False
                 path.last = (unit.sequence, unit.codec_pts_ns, unit.capture_ns)
                 path.accepted += 1
-                if empty:
+                if self.distribute is not None:
+                    # Der C-Worker übernimmt die Bytes vor Rückkehr in einen eigenen Puffer.
+                    ready = path.queue.take(self.clock())
+                    if ready is None:
+                        self._fail(path, "runtime_queue_stale")
+                        return False
+                    self.distribute(kind, token, ready, self._earliest(ready), self.expires)
+                    path.consumed += 1
+                elif empty:
                     self.available[kind].notify()
                 return True
             if earliest < self.started:

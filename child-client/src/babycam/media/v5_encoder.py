@@ -120,7 +120,11 @@ class V5EncoderSlot(EncoderSlot):
                     ),
                     "on_retire": lambda: self._output.retire("video", epoch, token),
                 }
-            self._launch(permitted=lambda: self._permitted(epoch, token), **callbacks)
+            self._launch(
+                permitted=lambda: self._permitted(epoch, token),
+                background=getattr(self._bridge, "async_encoder", False) is True,
+                **callbacks,
+            )
             # Ein nativer Start kann länger dauern als eine gültige Lease.
             if self._session is not None and not self._permitted(epoch, token):
                 if self._stop_session():

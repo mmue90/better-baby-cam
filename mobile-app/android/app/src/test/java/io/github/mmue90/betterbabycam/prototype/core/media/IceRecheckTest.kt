@@ -5,6 +5,10 @@ import org.junit.Test
 
 class IceRecheckTest {
     private val good = IceObservation(IcePath("t","p","l","r",123,456),"succeeded",true)
+    @Test fun quickChecksRemainBounded() {
+        val gate = IceRecheck { 0L }
+        assertEquals(listOf(15L,30L,60L,100L,100L),(0..4).map(gate::delay))
+    }
     @Test fun samePathOnlyAndDeadlineIsAbsolute() {
         var now = 0L
         val gate = IceRecheck { now }

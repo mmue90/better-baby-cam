@@ -7,6 +7,16 @@
 typedef uint64_t U;
 typedef struct { U pts, expires; } Stamp;
 typedef struct {
+    GstBuffer *buffer;
+    U until, expires, revision, size;
+} Job;
+typedef struct {
+    GCond ready;
+    GThread *worker;
+    GstAppSrc *source;
+    Job jobs[16];
+    U head, depth, bytes, revision, peak, failures;
+    gboolean stopping, failed;
     GMutex lock;
     gint refs;
     U kind, until, last, packets, markers, drops, next, first, complete;
@@ -19,6 +29,7 @@ static U now_ns(void) { return (U)g_get_monotonic_time()*1000; }
 void bc_lane_free(gpointer ptr) {
     Lane *lane=ptr;
     if(g_atomic_int_dec_and_test(&lane->refs)) {
+        g_cond_clear(&lane->ready);
         g_mutex_clear(&lane->lock);
         g_free(lane);
     }
@@ -92,6 +103,7 @@ static GstPadProbeReturn guard(GstPad *pad,GstPadProbeInfo *info,gpointer ptr) {
 Lane *bc_lane_new(void *pad,U kind) {
     if(!GST_IS_PAD(pad) || kind>1) return NULL;
     Lane *l=g_new0(Lane,1);
+    g_cond_init(&l->ready);
     g_mutex_init(&l->lock);
     l->kind=kind;
     l->refs=2;
@@ -103,42 +115,145 @@ Lane *bc_lane_new(void *pad,U kind) {
     return l;
 }
 
-void bc_lane_close(Lane *l) {
-    g_mutex_lock(&l->lock);
+static void purge(Lane *l) {
+    l->revision++;
+    while(l->depth) {
+        gst_buffer_unref(l->jobs[l->head].buffer);
+        l->head=(l->head+1)%16;
+        l->depth--;
+    }
+    l->bytes=0;
     l->until=l->first=l->complete=l->next_packet=0;
     memset(l->ledger,0,sizeof l->ledger);
+}
+
+void bc_lane_close(Lane *l) {
+    g_mutex_lock(&l->lock);
+    purge(l);
+    l->failed=FALSE;
     g_mutex_unlock(&l->lock);
 }
 
 U bc_lane_stat(Lane *l,U field) {
     g_mutex_lock(&l->lock);
-    U values[]={l->packets,l->markers,l->drops,l->first,l->complete,l->peak_group,l->paced};
-    U result=field<7?values[field]:0;
+    U values[]={l->packets,l->markers,l->drops,l->first,l->complete,l->peak_group,l->paced,
+                l->depth,l->peak,l->failures,l->failed,l->until};
+    U result=field<G_N_ELEMENTS(values)?values[field]:0;
     g_mutex_unlock(&l->lock);
     return result;
 }
 
-int bc_lane_push(Lane *l,GstAppSrc *src,const void *data,U size,U pts,U duration,
-                 U key,U until,U expires) {
+// Frist und Revision unmittelbar vor der Eintragung in das RTP-Ledger prüfen.
+static gboolean authorize(Lane *l,Job job) {
+    U pts=GST_BUFFER_PTS(job.buffer), until=job.until, expires=job.expires;
+    U now=now_ns();
+    if(l->stopping || job.revision!=l->revision || now>=until || now>=expires ||
+       pts<=l->last || (l->until && now>=l->until)) return FALSE;
+    l->last=pts;
+    l->until=until;
+    l->ledger[l->next++%64]=(Stamp){pts,MIN(until,expires)};
+    return TRUE;
+}
+
+static gpointer deliver(gpointer data) {
+    Lane *l=data;
+    g_mutex_lock(&l->lock);
+    while(!l->stopping) {
+        while(!l->depth && !l->stopping) g_cond_wait(&l->ready,&l->lock);
+        if(l->stopping) break;
+        Job job=l->jobs[l->head];
+        l->head=(l->head+1)%16;
+        l->depth--;
+        l->bytes-=job.size;
+        g_mutex_unlock(&l->lock);
+#ifdef BC_TEST_DELAY
+        delay_job();
+#endif
+        gboolean space=gst_app_src_get_current_level_buffers(l->source)<(l->kind?8u:4u);
+        g_mutex_lock(&l->lock);
+        gboolean ok=space && authorize(l,job);
+        g_mutex_unlock(&l->lock);
+        // appsrc nimmt den Besitz auch bei Fehler an. Widerruf leert das Ledger.
+        if(ok) ok=gst_app_src_push_buffer(l->source,job.buffer)==GST_FLOW_OK;
+        else gst_buffer_unref(job.buffer);
+        g_mutex_lock(&l->lock);
+        if(!ok && job.revision==l->revision) {
+            purge(l);
+            l->failed=TRUE;
+            l->failures++;
+        }
+    }
+    g_mutex_unlock(&l->lock);
+    return NULL;
+}
+
+// Der Besitzer beendet den Worker vor Freigabe der Pipeline und ihrer Pads.
+void bc_lane_stop(Lane *l) {
+    g_mutex_lock(&l->lock);
+    l->stopping=TRUE;
+    purge(l);
+    g_cond_signal(&l->ready);
+    g_mutex_unlock(&l->lock);
+    if(l->worker) {
+        g_thread_join(l->worker);
+        l->worker=NULL;
+        gst_object_unref(l->source);
+        l->source=NULL;
+    }
+}
+
+static GstBuffer *prepare(Lane *l,GstAppSrc *src,const void *data,U size,U pts,U duration,U key) {
     if(!GST_IS_APP_SRC(src) || !size || size>4194304 || !data || !pts || pts>INT64_MAX)
         return 0;
-    if(gst_app_src_get_current_level_buffers(src)>=(l->kind?8u:4u)) return 0;
     GstBuffer *b=gst_buffer_new_allocate(NULL,size,NULL);
     if(!b) return 0;
     if(gst_buffer_fill(b,0,data,size)!=size) { gst_buffer_unref(b); return 0; }
     GST_BUFFER_PTS(b)=GST_BUFFER_DTS(b)=pts;
     GST_BUFFER_DURATION(b)=duration;
     if(!key && !l->kind) GST_BUFFER_FLAG_SET(b,GST_BUFFER_FLAG_DELTA_UNIT);
+    return b;
+}
+
+int bc_lane_enqueue(Lane *l,GstAppSrc *src,const void *data,U size,U pts,U duration,
+                    U key,U until,U expires) {
+    GstBuffer *b=prepare(l,src,data,size,pts,duration,key);
+    if(!b) return 0;
     g_mutex_lock(&l->lock);
     U now=now_ns();
-    if(now>=until || now>=expires || pts<=l->last || (l->until && now>=l->until)) {
-        g_mutex_unlock(&l->lock);
-        gst_buffer_unref(b);
-        return 0;
+    if(l->failed || l->stopping || now>=until || now>=expires ||
+       (l->source && src!=l->source) || l->depth>=(l->kind?16u:8u) ||
+       size>(l->kind?32768u:4194304u)-l->bytes) goto reject;
+    if(!l->worker) {
+        l->source=gst_object_ref(src);
+        l->worker=g_thread_try_new(l->kind?"i46-audio":"i46-video",deliver,l,NULL);
+        if(!l->worker) {
+            gst_object_unref(l->source);
+            l->source=NULL;
+            goto reject;
+        }
     }
-    l->last=pts;
-    l->until=until;
-    l->ledger[l->next++%64]=(Stamp){pts,MIN(until,expires)};
+    l->jobs[(l->head+l->depth)%16]=(Job){b,until,expires,l->revision,size};
+    l->depth++;
+    l->peak=MAX(l->depth,l->peak);
+    l->bytes+=size;
+    g_cond_signal(&l->ready);
     g_mutex_unlock(&l->lock);
+    return 1;
+reject:
+    g_mutex_unlock(&l->lock);
+    gst_buffer_unref(b);
+    return 0;
+}
+
+// Synchroner Referenzpfad für bestehende Schleifentests.
+int bc_lane_push(Lane *l,GstAppSrc *src,const void *data,U size,U pts,U duration,
+                 U key,U until,U expires) {
+    GstBuffer *b=prepare(l,src,data,size,pts,duration,key);
+    if(!b) return 0;
+    gboolean space=gst_app_src_get_current_level_buffers(src)<(l->kind?8u:4u);
+    g_mutex_lock(&l->lock);
+    gboolean ok=space && !l->worker && authorize(l,(Job){b,until,expires,l->revision,size});
+    g_mutex_unlock(&l->lock);
+    if(!ok) { gst_buffer_unref(b); return 0; }
     return gst_app_src_push_buffer(src,b)==GST_FLOW_OK;
 }
