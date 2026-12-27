@@ -13,7 +13,7 @@ typedef struct {
     U accepted, consumed, rejected, high, max_bytes, max_age, last_offer, last_take;
 } Queue;
 
-const char *bc_build(void) { return "UPS-1"; }
+const char *bc_build(void) { return "UPS-2"; }
 
 Queue *bc_encoded_new(U audio) {
     if(audio>1) return NULL;

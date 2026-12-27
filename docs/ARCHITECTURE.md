@@ -316,8 +316,12 @@ Im Laborprofil prüft Python Einheit, Sitzung, Generation und Empfänger beim An
 
 Nur im Bereitschaftsprofil startet der H.264-Verbraucher den Encoder selbst. Vor Stopp und Kamerafreigabe muss er beendet sein. Fehler beim Aufräumen sperren den Neustart. Geräteprüfung mit Picamera2 0.3.39 offen.
 
-### UPS-1 – R14 im Labor
+### UPS-2 – R14 im Labor
 
 Ein optionaler Dienst babycam-ups liest alle fünf Sekunden per Linux-SMBus das Konfigurations- und Busspannungsregister des INA219 auf Bus 1, Adresse 0x43. Er nutzt keine externen Messprozesse. Die Auswertung folgt dem [TI-Datenblatt](https://www.ti.com/lit/ds/symlink/ina219.pdf) mit vier Millivolt pro Schritt ab Bit 3. Nur kontinuierliche Busmessung mit gesetztem Bereitschaftsbit und ohne Überlauf. Bei fehlendem Bus bleibt der Hilfsdienst aus. Die Messung liegt außerhalb der Medien- und Heartbeat-Schleifen.
 
-Vorläufiges Labormodell für 1S-Spannungen, linear 3000–4200 mV, auf 0–100 % begrenzt. Werte außerhalb 2500–4300 mV werden verworfen. Median der letzten drei Messungen, bei zwei der kleinere Wert. Fehler leeren die Historie. Diese Zuordnung ist keine kalibrierte Restkapazität. Last, Temperatur und Laden beeinflussen das Ergebnis. Zelltopologie und Hardwareabnahme offen. Keine Strom-, Lade- oder Laufzeitaussage.
+Vorläufiges Labormodell für 1S-Spannungen, linear 3000–4200 mV, auf 0–100 % begrenzt. Werte außerhalb 2500–4300 mV werden verworfen. Median der letzten drei Messungen, bei zwei der kleinere Wert. Fehler leeren die Historie. Diese Zuordnung ist keine kalibrierte Restkapazität. Last, Temperatur und Laden beeinflussen das Ergebnis. Zelltopologie und Hardwareabnahme offen. Keine Laufzeitprognose.
+
+UPS-2 liest zusätzlich im Modus 7 das vorzeichenbehaftete Register 1. Laut [Schaltplan](https://files.waveshare.com/wiki/UPS-HAT-D/UPS_HAT_%28D%29_Schematic.pdf) liegen R20 und R21 parallel (50 mΩ). 10 µV je Schritt entsprechen 0,2 mA. IN+ liegt auf Zellseite. Die Zuordnung in [UPS_TESTPLAN](UPS_TESTPLAN.md) ist eine zu prüfende Annahme für diese Revision. Die Netzschätzung setzt einen laufenden Pi ohne zweite Einspeisung voraus. Bei fehlender Strommessung bleibt die Spannung separat nutzbar.
+
+Drei gültige ungefilterte Messungen unter 10 % bei Entladung ab 50 mA lösen eine Nachprüfung aus. Drei direkte Messungen im Abstand von fünf Sekunden müssen den Befund bestätigen. Regulär etwa 20 Sekunden ab erstem Befund. Bei fortlaufender Entladung erneute Prüfung möglich. Kein Schreiben an den MCU, keine Trennung des Akkus, keine automatische Wiedereinschaltung.

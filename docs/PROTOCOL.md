@@ -158,8 +158,8 @@ allein belegt keinen absichtlichen Benutzerabbruch.
 
 ALPN, ACK, Fenster und Bitbelegung bleiben unverändert. Das Pfadbit setzt eine noch gültige native Eintragung voraus. Die drei zusätzlichen Felder am Ende von counters sind aktuelle Tiefe, Höchststand und asynchrone Fehler seit Erzeugung der Spur. Keine Änderung an IPC oder Netzwerkformat. Lokaler Nutzerstopp wird explizit protokolliert. Ein unerwartetes Transportende bleibt ein Verbindungsverlust, auch bei EOF.
 
-### UPS-1 – bestehendes Laborfeld battery
+### UPS-2 – bestehendes Laborfeld battery
 
-Der Control-Dienst liest für Status-Push und get_status die letzte USV-Messung, unabhängig von der Medienfreigabe. Das bisherige Format bleibt erhalten. percent enthält eine ganze Schätzung von 0 bis 100 oder null. measurement_valid ist genau bei vorliegender Schätzung wahr. external_power und charging bleiben null. Keine Rohspannung auf dem Draht. Bei fehlendem oder fehlerhaftem Datensatz, Zukunftszeit oder Alter ab 15 Sekunden ist die Messung ungültig. Der periodische Status läuft alle zwei Sekunden.
+Der Control-Dienst liest für Status-Push und get_status die letzte USV-Messung, unabhängig von der Medienfreigabe. Das bisherige Format bleibt erhalten. percent enthält eine ganze Schätzung von 0 bis 100 oder null. measurement_valid ist genau bei vorliegender Schätzung wahr. external_power und charging sind Schätzungen aus dem Akkustrom. Ab +50 mA false und false, bis −50 mA true und true, im Bereich ±20 mA true und false, sonst beide null. Bei ungültiger Messung beide null. Keine Rohspannung auf dem Draht. Bei fehlendem oder fehlerhaftem Datensatz, Zukunftszeit oder Alter ab 15 Sekunden ist die Messung ungültig. Der periodische Status läuft alle zwei Sekunden.
 
 Android 0.2.9 zeigt im Kinderclientmodus ≈ an. Ohne ersten Messwert bleibt die Anzeige nicht gemessen. Nach einer gültigen Schätzung gelten die bestehenden Warnstufen bei höchstens 20 und 10 Prozent sowie unbekannt bei Ausfall. Ohne bestätigten Status seit sechs Sekunden verwirft Android die Schätzung. Simulierte Quellen behalten ihre Kennzeichnung.

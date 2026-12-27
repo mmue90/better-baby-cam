@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=USV unabhängig nachmessen und bei bestätigter Entladung herunterfahren
+PartOf=babycam-ups.service
+After=babycam-ups.service
+ConditionPathExists=/dev/i2c-1
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+User=babycam-check
+SupplementaryGroups=i2c
+ExecCondition=/opt/babycam/venv/bin/python -I -m babycam.core.ups --confirm
+ExecStart=+/usr/bin/systemctl --no-block poweroff
+TimeoutStartSec=18s
+DevicePolicy=closed
+DeviceAllow=/dev/i2c-1 r
+ProtectHome=yes
+ProtectSystem=strict
+PrivateNetwork=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
