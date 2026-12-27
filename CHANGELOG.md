@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## UPS-1 – Akkustand des Kinderclients (27.12.2026)
+
+- Pi 0.2.1.dev4 liest den INA219 und überträgt die Spannungsschätzung über den authentifizierten Statuskanal. Android 0.2.9 (41) zeigt den Schätzwert je Kinderclient.
+- [Installation und Test](docs/UPS_TESTPLAN.md). Hardwareprüfung offen. Keine Änderung an der Kopplung oder Medienfreigabe.
+
 ## I4.6.12 – Last und Medienstart im Labor (27.12.2026)
 
 - Kinderclient 0.2.1.dev3, Build I4.6.12-1. Prozessmessung, getrennte native Sender, 16 Opus- und 8 H.264-Einheiten pro Empfänger, asynchroner H.264-Start und gemeinsame Zeitdiagnose.

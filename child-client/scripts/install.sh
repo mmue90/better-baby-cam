@@ -62,7 +62,7 @@ for package in "$site/babycam" "$site"/better_baby_cam_child-*.dist-info; do
     find "$package" -type d -exec chmod 0755 {} +
     find "$package" -type f -exec chmod 0644 {} +
 done
-for module in local_service media/{standby,runtime_encoded,track_watch,native/encoded}; do
+for module in local_service core/ups media/{standby,runtime_encoded,track_watch,native/encoded}; do
     cmp "$root/src/babycam/$module.py" "$site/babycam/$module.py"
 done
 /opt/babycam/venv/bin/python -I /opt/babycam/control/verify_install.py

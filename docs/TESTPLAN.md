@@ -1,5 +1,7 @@
 # Testplan
 
+[UPS-1 – Akkustand, lokale Installation und Ausfalltest](UPS_TESTPLAN.md). Geräteabnahme offen.
+
 [I4.6.12 – vollständiger Pi- und Android-Test mit Befehlen, Kurzprüfung, Fehlerfällen und Rückbau](I46_TESTPLAN.md). Hardwareabnahme offen.
 
 [I4.5 – Integrierter Ablauf, Tests A bis L und Rückbau](I45_TESTPLAN.md). I4.5.1 separat bestanden. Gesamtprüfung offen.

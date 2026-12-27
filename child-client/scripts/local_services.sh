@@ -82,13 +82,13 @@ case "${1:-}" in
         runuser -u babycam-svc -- /opt/babycam/venv/bin/python -I \
             /opt/babycam/control/verify_install.py --service
         getent group babycam-status >/dev/null || groupadd --system babycam-status
-        systemd-analyze verify "$root"/systemd/babycam-{media,core,control@}.service
-        for unit in "${units[@]}" babycam-control@.service; do
+        systemd-analyze verify "$root"/systemd/babycam-{media,core,control@,ups}.service
+        for unit in "${units[@]}" babycam-ups.service babycam-control@.service; do
             install -m 0644 "$root/systemd/$unit" "/etc/systemd/system/$unit"
         done
         systemctl daemon-reload
         check_control
-        echo "I4.6.12-1 (0.2.1.dev3) geprüft und installiert. Start separat ausführen. Bestehender Autostart bleibt erhalten."
+        echo "UPS-1 (0.2.1.dev4) geprüft und installiert. Start separat ausführen. Bestehender Autostart bleibt erhalten."
         ;;
     start|stop|restart)
         systemctl "$1" "${units[@]}"

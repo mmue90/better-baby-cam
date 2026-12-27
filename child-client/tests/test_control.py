@@ -63,10 +63,17 @@ def test_event_window(tmp_path):
     assert not any(snapshot(path)["event"].values())
 
 
-def test_control(tmp_path):
+def test_control(tmp_path, monkeypatch):
+    from babycam.core import ups
+
     before = sys.path.copy()
     try:
         sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/a3b_support")]
+        import control_server
+
+        sample = tmp_path / "ups.json"
+        ups.publish(sample, monotonic(), 3600)
+        monkeypatch.setattr(control_server, "battery", lambda: ups.battery(sample))
         asyncio.run(asyncio.wait_for(exercise(tmp_path), 12))
     finally:
         sys.path[:] = before
@@ -165,6 +172,9 @@ async def exercise(tmp_path):
                 assert pulse["health"]["camera"] == (expected == "MONITORING")
                 initial = json.loads(await ws.recv())
                 assert "_event_id" not in initial
+                assert initial["battery"] == dict(
+                    percent=50, measurement_valid=True, external_power=None, charging=None
+                )
                 assert initial["supervision"] == expected
                 assert initial["event"]["motion"] == (expected == "MONITORING")
                 if expected == "MONITORING":
@@ -174,7 +184,9 @@ async def exercise(tmp_path):
                 rid = str(uuid4())
                 request = envelope("get_status", peer, boot, sid, request_id=rid)
                 await ws.send(json.dumps(request))
-                assert json.loads(await ws.recv())["request_id"] == rid
+                response = json.loads(await ws.recv())
+                assert response["request_id"] == rid
+                assert response["battery"] == initial["battery"]
                 assert not lease.path.exists()
                 ack = envelope("heartbeat_ack", peer, boot, sid, sequence=pulse["sequence"])
                 await ws.send(json.dumps(ack))

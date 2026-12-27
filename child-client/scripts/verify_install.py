@@ -7,17 +7,18 @@ from importlib.metadata import version
 from pathlib import Path
 
 from babycam import local_service
+from babycam.core import ups
 from babycam.media import runtime_encoded, standby
 from babycam.media.native.encoded import bind
 
 
 def main():
-    expected = "0.2.1.dev3"
-    build = "I4.6.12-1"
+    expected = "0.2.1.dev4"
+    build = "UPS-1"
     package = version("better-baby-cam-child")
     if package != expected:
         raise RuntimeError(f"Paketversion {package!r}, erwartet {expected}")
-    for module in (local_service, runtime_encoded, standby):
+    for module in (local_service, runtime_encoded, standby, ups):
         path = Path(module.__file__).resolve()
         if not path.is_relative_to("/opt/babycam/venv") or path.stat().st_mode & 0o022:
             raise RuntimeError(f"Unerwarteter Installationspfad oder Schreibrechte: {path}")
