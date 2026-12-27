@@ -1,5 +1,9 @@
 # Änderungshistorie
 
+## 27.12.2026 – Installation und Gerätetest I4.6.12
+
+- Eigenständiger [Testplan](docs/I4612_TESTPLAN.md) für das Update beider Geräte, die Vergleichsläufe M0 bis M3 und die Ergebnissicherung. Keine Softwareänderung.
+
 ## I4.6.12 – Last und Medienstart im Labor (27.12.2026)
 
 - Kinderclient 0.2.1.dev3, Build I4.6.12-1. Prozessmessung, getrennte native Sender, 16 Opus- und 8 H.264-Einheiten pro Empfänger, asynchroner H.264-Start und gemeinsame Zeitdiagnose.
