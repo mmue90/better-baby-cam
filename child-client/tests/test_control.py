@@ -72,7 +72,7 @@ def test_control(tmp_path, monkeypatch):
         import control_server
 
         sample = tmp_path / "ups.json"
-        ups.publish(sample, monotonic(), 3600)
+        ups.publish(sample, monotonic(), 3600, -500)
         monkeypatch.setattr(control_server, "battery", lambda: ups.battery(sample))
         asyncio.run(asyncio.wait_for(exercise(tmp_path), 12))
     finally:
@@ -173,7 +173,7 @@ async def exercise(tmp_path):
                 initial = json.loads(await ws.recv())
                 assert "_event_id" not in initial
                 assert initial["battery"] == dict(
-                    percent=50, measurement_valid=True, external_power=None, charging=None
+                    percent=50, measurement_valid=True, external_power=True, charging=True
                 )
                 assert initial["supervision"] == expected
                 assert initial["event"]["motion"] == (expected == "MONITORING")

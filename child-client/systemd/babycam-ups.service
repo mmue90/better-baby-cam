@@ -2,6 +2,7 @@
 [Unit]
 Description=Babycam – Akkuschätzung über INA219
 PartOf=babycam-core.service
+Wants=babycam-shutdown.path
 ConditionPathExists=/dev/i2c-1
 
 [Service]

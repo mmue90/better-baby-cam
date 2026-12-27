@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=Kritische USV-Messungen prüfen lassen
+PartOf=babycam-ups.service
+After=babycam-ups.service
+
+[Path]
+PathChanged=/run/babycam-ups/critical

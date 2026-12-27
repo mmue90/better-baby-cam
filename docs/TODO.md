@@ -1,7 +1,7 @@
 # Offene Aufgaben
 
 [I4.6.12](I46_TESTPLAN.md) auf Zero 2 W und Android 0.2.8 prüfen. Messvergleich, Kamera-/ALSA-Start, ICE-Sichtbarkeit, Kontrollabbrüche, Widerruf, zwei Empfänger und Dauerlauf offen.
-[UPS-1](UPS_TESTPLAN.md) mit Boardrevision und Packspannung prüfen. Kennlinie bei typischer Last validieren, Ladeerkennung separat verifizieren.
+[UPS-2](UPS_TESTPLAN.md) Stromrichtung, Netzschätzung, Kennlinie unter Last und geordnetes Herunterfahren am Prüfstand validieren. UPS-1 Übertragung, Ausfallwarnung und Wiederanlauf bestätigt.
 
 
 [I4.6 – WebRTC-Bereitschaft](I4.md#i46--webrtc-bereitschaft-und-schneller-ereignisstart) als [Laborprofil](I46_TESTPLAN.md) integriert. C2/C3 erneut prüfen, danach Sperren, R20/R21 und Dauerverbrauch auf beiden Geräten validieren. Latenzvorschläge prüfen und bei gemessenen Ressourcenproblemen weitere Komponenten nativ in C umsetzen.

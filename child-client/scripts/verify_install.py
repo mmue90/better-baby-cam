@@ -13,8 +13,8 @@ from babycam.media.native.encoded import bind
 
 
 def main():
-    expected = "0.2.1.dev4"
-    build = "UPS-1"
+    expected = "0.2.1.dev5"
+    build = "UPS-2"
     package = version("better-baby-cam-child")
     if package != expected:
         raise RuntimeError(f"Paketversion {package!r}, erwartet {expected}")

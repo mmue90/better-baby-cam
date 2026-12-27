@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## UPS-2 – Energieversorgung und Abschaltung (27.12.2026)
+
+- Pi 0.2.1.dev5 überträgt geschätzten Netz- und Ladestatus an Android ab 0.2.9. Automatisches Herunterfahren bei bestätigter Entladung unter 10 %. [Testplan](docs/UPS_TESTPLAN.md). Hardwareprüfung offen.
+- UPS-1 Übertragung, Ausfallwarnung und Wiederanlauf auf Android vom Nutzer bestätigt.
+
 ## UPS-1 – Akkustand des Kinderclients (27.12.2026)
 
 - Pi 0.2.1.dev4 liest den INA219 und überträgt die Spannungsschätzung über den authentifizierten Statuskanal. Android 0.2.9 (41) zeigt den Schätzwert je Kinderclient.
