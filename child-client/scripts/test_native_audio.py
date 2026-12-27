@@ -193,7 +193,7 @@ def check_standby(lib):
             pts = pipeline_running_time(sender)
             for i in range(10):
                 if i % 2 == 0:
-                    assert lib.bc_lane_push(
+                    assert lib.bc_lane_enqueue(
                         video_lane,
                         video_src,
                         video,
@@ -204,7 +204,7 @@ def check_standby(lib):
                         now + 500_000_000,
                         now + 500_000_000,
                     )
-                assert lib.bc_lane_push(
+                assert lib.bc_lane_enqueue(
                     lane,
                     src,
                     data,
@@ -219,6 +219,7 @@ def check_standby(lib):
             target = window * 10
             sender.wait(lambda t=target: lib.bc_lane_stat(lane, 0) >= t, 2, "LANE_TIMEOUT")
             sender.wait(lambda w=window: lib.bc_lane_stat(video_lane, 1) >= w * 5, 2, "IDR")
+            viewer.started.update(("audio", "video"))
             viewer.close_path("audio")
             viewer.close_path("video")
             for kind, payload in (("audio", data), ("video", video)):
@@ -230,7 +231,7 @@ def check_standby(lib):
                 before = dropped[track]
                 sender.wait(lambda t=track, b=before: lib.bc_lane_stat(t, 2) > b, 2, "DROP")
             assert lib.bc_lane_stat(lane, 0) == target
-            assert not lib.bc_lane_push(lane, src, data, len(data), pts, 1, 0, now, now)
+            assert not lib.bc_lane_enqueue(lane, src, data, len(data), pts, 1, 0, now, now)
             sleep(0.1)
             assert lib.bc_lane_stat(lane, 0) == target
             assert lib.bc_lane_stat(video_lane, 1) == window * 5

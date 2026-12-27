@@ -1,14 +1,14 @@
 """D8b.3: getrennte Kamera-, Motion- und H.264-Lebenszyklen.
 
 Lokaler Laborbaustein ohne IPC, Netzwerk oder Aufzeichnung.
-Alle nativen Start-/Stoppoperationen im selben Steuerthread.
+Im Bereitschaftsprofil startet der Encoder im eigenen Ausgabethread.
 """
 
 import logging
 from dataclasses import asdict, dataclass, replace
 from queue import Empty, Full, Queue
 from threading import Event, Lock, Thread, get_ident
-from time import monotonic
+from time import monotonic, monotonic_ns
 
 from babycam.media.analysis_timing import AnalysisTiming
 from babycam.media.camera import Camera, copy_luma
@@ -164,7 +164,7 @@ class MotionWorker:
 
 
 class EncoderSession:
-    """Ein H.264-Zyklus; native Operationen im Besitzerthread, Drain separat."""
+    """Ein H.264-Zyklus; Start und Ausgabe werden vor dem Stopp synchronisiert."""
 
     def __init__(
         self, camera, token, factory, *, permitted=lambda: True, on_frame=None, on_retire=None
@@ -179,23 +179,47 @@ class EncoderSession:
         self._thread = None
         self._attempted = False
         self._stop_attempted = False
+        self.native_ready = Event()
         self.cleanup_safe = False
 
-    def start(self):
+    def start(self, *, background=False):
         if not self._permitted():
             return
+        if not background:
+            self._start_native()
+        self._thread = Thread(
+            target=self._start_and_run if background else self._run,
+            name="babycam-h264-d8",
+            daemon=True,
+        )
+        self._thread.start()
+
+    def _start_and_run(self):
+        try:
+            if self._stop.is_set() or not self._permitted():
+                return
+            self._start_native()
+        except Exception:
+            self.health.fail(self.token, "encoder_start_error")
+            LOG.exception("H.264-Start fehlgeschlagen")
+            if self._on_retire is not None:
+                self._on_retire()
+            return
+        self._run()
+
+    def _start_native(self):
         self._attempted = True
-        started = monotonic()
+        started = monotonic_ns()
         try:
             self._encoder.start()
+            self.native_ready.set()
         finally:
             LOG.info(
-                "h264_native_start generation=%s elapsed_ms=%.3f",
+                "h264_native_start generation=%s mono_ns=%d elapsed_ms=%.3f",
                 self.token,
-                (monotonic() - started) * 1000,
+                started,
+                (monotonic_ns() - started) / 1e6,
             )
-        self._thread = Thread(target=self._run, name="babycam-h264-d8", daemon=True)
-        self._thread.start()
 
     def _run(self):
         previous = None
@@ -344,7 +368,7 @@ class EncoderSlot:
         self._generation += 1
         self._launch()
 
-    def _launch(self, *, permitted=lambda: True, on_frame=None, on_retire=None):
+    def _launch(self, *, permitted=lambda: True, on_frame=None, on_retire=None, background=False):
         self._frames = 0
         self.last_snapshot = None
         token = ComponentGeneration(self._source.token.source, self._generation)
@@ -358,7 +382,7 @@ class EncoderSlot:
                 on_frame=on_frame,
                 on_retire=on_retire,
             )
-            self._session.start()
+            self._session.start(background=background)
         except Exception:
             # Auch ein teilweise fehlgeschlagener nativer Start muss bereinigt werden.
             LOG.exception("Encoderstart fehlgeschlagen")
@@ -455,6 +479,7 @@ class CameraGeneration:
         self._callback = self._on_frame
         self._accepting = False
         self._callback_installed = False
+        self._last_frame_ns = None
         self._last_sensor = self._next_sensor = None
         self._motion_worker = None
         self.motion = None
@@ -484,6 +509,7 @@ class CameraGeneration:
             if not self._accepting:
                 return
             try:
+                self._last_frame_ns = monotonic_ns()
                 sensor = int(request.get_metadata()["SensorTimestamp"])
                 if sensor < 0 or (
                     self._last_sensor is not None
@@ -556,6 +582,15 @@ class CameraGeneration:
         with self._callback_lock:
             self._accepting = False
             self._motion_worker = None
+        status = self.health.snapshot()
+        if status.state == "FAILED":
+            LOG.warning(
+                "i4612 source=camera mono_ns=%d last_frame_ns=%s reason=%s generation=%s",
+                monotonic_ns(),
+                self._last_frame_ns,
+                status.reason,
+                self.token,
+            )
         safe = True
         # Erst Verbraucher stoppen, dann native Kamera schließen.
         if self.motion is not None:

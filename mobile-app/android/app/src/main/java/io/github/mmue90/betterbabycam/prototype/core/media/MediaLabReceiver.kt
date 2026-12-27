@@ -553,16 +553,22 @@ internal class MediaLabReceiver(
                     remoteAudio?.setVolume(0.0)
                     audioMutedForRecheck = true
                     report.runtime.event("ice_recheck_started")
+                    val recheckStart = SystemClock.elapsedRealtime()
+                    var attempts = 0
                     while(true) {
                         checkRun()
                         val remaining = recheck.remaining()
                         if(remaining <= 0) throw MediaStatsException(MediaStatsIssue.PAIR_NOT_SUCCEEDED)
-                        Thread.sleep(minOf(IceRecheck.INTERVAL_MS,remaining))
+                        val delay = if(standby) recheck.delay(attempts) else IceRecheck.INTERVAL_MS
+                        attempts++
+                        Thread.sleep(minOf(delay,remaining))
                         if(recheck.remaining() <= 0) throw MediaStatsException(MediaStatsIssue.PAIR_NOT_SUCCEEDED)
                         values = readStats(recheck.remaining())
                         if(!recheck.inspect(latestObservation)) continue
                         val result = strict(values)
                         recheck.complete(checkNotNull(latestObservation))
+                        if(standby) report.trace("ice_recheck attempts=$attempts " +
+                            "elapsed_ms=${SystemClock.elapsedRealtime()-recheckStart}")
                         report.runtime.event("ice_recheck_validated")
                         // Erst nach dem nächsten vollständigen Mediencheck sichtbar/hörbar.
                         return result
@@ -626,7 +632,6 @@ internal class MediaLabReceiver(
                         recovering = false
                         recoveryPath = null
                         recheckDeadline.set(Long.MAX_VALUE)
-                        checkNotNull(preview).setIceRechecking(false)
                         monitor.rechecked()
                     }
                     sample

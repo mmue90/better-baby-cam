@@ -1,6 +1,6 @@
-# I4.6.11 – Hardwaretest für Raspberry Pi und Android
+# I4.6.12 – Hardwaretest für Raspberry Pi und Android
 
-Stand 26.12.2026 · Android **0.2.7 (39)** · Geräteabnahme offen
+Stand 27.12.2026 · Android **0.2.8 (40)** · Geräteabnahme offen
 
 **Kurzprüfung nach dem Update** – Vorbereitung → A1–A4 → B1–B6 → C1 bis C2.2 → E1–E5 → F1 und F3 im Nachlauf → E9 → Rückbau und Archiv. Für einen ersten Zwischenstand nach E4 direkt zu Abschnitt 10 gehen.
 
@@ -13,7 +13,7 @@ Stand 26.12.2026 · Android **0.2.7 (39)** · Geräteabnahme offen
 | 3 · B | PCM, Opus und H.264 ohne Medienversand | `discard` |
 | 4 · C | I4.5.7 als Vergleich | `webrtc` |
 | 5 · D | Vergleich mit Zusatzdiagnose | `webrtc --trace` |
-| 6 · E | I4.6.11, Nachlauf, Schwarzbilder und Latenz | `standby` |
+| 6 · E | I4.6.12, Nachlauf, Schwarzbilder und Latenz | `standby` |
 | 7 · F | Ausfälle, Widerruf und Wiederanlauf | je nach Fall |
 | 8 · G/H | 100 Zyklen und zwei Empfänger | `standby` |
 | 9 · L | Ressourcen und Dauerlauf | `standby` |
@@ -31,7 +31,7 @@ sudo systemctl stop babycam-media.service
 
 ### 1.1 Softwarestand
 
-Vorausgesetzt sind der bereits provisionierte Benutzer `babycam`, Server 1 und eine eingerichtete Android-Identität. Android-Überwachung beenden. App 0.2.7 (39) mit derselben Signatur aktualisieren und die vorhandene Identität behalten. Keine App-Daten löschen.
+Vorausgesetzt sind der bereits provisionierte Benutzer `babycam`, Server 1 und eine eingerichtete Android-Identität. Android-Überwachung beenden. App 0.2.8 (40) mit derselben Signatur aktualisieren und die vorhandene Identität behalten. Keine App-Daten löschen.
 
 Falls `~/child-client` auf dem Pi bereits den neuen Stand enthält, direkt zu 1.2. Sonst im Projektverzeichnis auf dem Entwicklungsrechner unter Linux oder WSL den vorgesehenen Stand prüfen und den Quellordner übertragen. Bei lokalen Änderungen zuerst prüfen, welche Dateien übernommen werden sollen. Der Kopierbefehl überschreibt gleichnamige Dateien, löscht keine zusätzlichen Dateien und überträgt keine Geräteidentitäten aus dem Home-Verzeichnis.
 
@@ -50,7 +50,7 @@ Drei SSH-Sitzungen als `babycam` mit Bash öffnen. Terminal 1 schreibt das Journ
 ```bash
 cd ~/child-client
 ls -l src/babycam/media/standby.py native/src/{standby,opus}.c scripts/i45_{mode.sh,sample.py}
-grep -n I4.6.11-1 native/src/encoded_queue.c
+grep -n I4.6.12-1 native/src/encoded_queue.c
 grep -n bc_feed_start native/src/opus.c
 grep -n force_key_frame src/babycam/media/video_encoder.py
 df -h "$HOME"
@@ -72,24 +72,24 @@ sudo systemctl show babycam-{core,media,control@babycam}.service \
   -p Id -p ActiveState -p MainPID -p NRestarts
 sudo ls -ld /run/babycam-{session,status}
 command -v iw
-sudo journalctl -b -u babycam-media -u babycam-core --no-pager | grep 'build=I4.6.11-1' | tail -4
+sudo journalctl -b -u babycam-media -u babycam-core --no-pager | grep 'build=I4.6.12-1' | tail -4
 /opt/babycam/venv/bin/python - <<'PY'
 from importlib.metadata import version
 from picamera2.encoders import H264Encoder
-assert version("better-baby-cam-child") == "0.2.1.dev2"
+assert version("better-baby-cam-child") == "0.2.1.dev3"
 assert callable(getattr(H264Encoder, "force_key_frame", None))
 print("Installationsprüfung OK")
 PY
 python3 - <<'PY'
 import ctypes
 lib = ctypes.CDLL("/opt/babycam/lib/libbabycam_gate.so")
-for name in ("bc_feed_start", "bc_feed_stats", "bc_feed_stop", "bc_lane_push"):
+for name in ("bc_feed_start", "bc_feed_stats", "bc_feed_stop", "bc_lane_enqueue", "bc_lane_stop", "bc_lane_close_snapshot"):
     getattr(lib, name)
     print(name, "OK")
 PY
 ```
 
-Bei beiden Diensten muss der aktuelle Start mit `version=0.2.1.dev2 build=I4.6.11-1` sichtbar sein. `request_key_frame` ist nicht erforderlich. Falls `iw` fehlt, bleiben Funkwerte leer. Alle drei Dienste aktiv, Laufzeitverzeichnisse 0750 mit Gruppe `babycam-status`, alle vier Symbole vorhanden. Falls die Bibliothek nur für den Dienst lesbar ist, die Symbolprüfung mit `sudo python3` wiederholen.
+Bei beiden Diensten muss der aktuelle Start mit `version=0.2.1.dev3 build=I4.6.12-1` sichtbar sein. `request_key_frame` ist nicht erforderlich. Die neue Messung nutzt nl80211 und Systemdateien. Für den Altvergleich ist `iw` erforderlich. Alle drei Dienste aktiv, Laufzeitverzeichnisse 0750 mit Gruppe `babycam-status`, alle sechs Symbole vorhanden. Falls die Bibliothek nur für den Dienst lesbar ist, die Symbolprüfung mit `sudo python3` wiederholen.
 
 ### 1.3 Terminal 2 – Ergebnisordner und Befehle
 
@@ -97,7 +97,7 @@ Einmal pro Durchlauf anlegen. Terminal 2 geöffnet lassen. Die Hilfsfunktionen g
 
 ```bash
 umask 077
-OUT=$(mktemp -d "$HOME/babycam-I4611-XXXXXXXX")
+OUT=$(mktemp -d "$HOME/babycam-I4612-XXXXXXXX")
 printf '%s\n' "$OUT" > "$HOME/.babycam-i469-aktuell"
 date --iso-8601=seconds > "$OUT/start.txt"
 printf 'Ergebnisse in %s\n' "$OUT"
@@ -155,7 +155,7 @@ messung469() {
   local name="$OUT/$1-$(date +%s)"
   date --iso-8601=seconds > "$name-wlan.log"
   grep -H . /sys/class/net/wlan0/statistics/{rx,tx}_bytes >> "$name-wlan.log"
-  sudo python3 scripts/i45_sample.py --minutes "$2" --interval "$3" > "$name.csv"
+  sudo python3 scripts/i45_sample.py --minutes "$2" --interval "$3" "${@:4}" > "$name.csv"
   date --iso-8601=seconds >> "$name-wlan.log"
   grep -H . /sys/class/net/wlan0/statistics/{rx,tx}_bytes >> "$name-wlan.log"
 }
@@ -337,7 +337,7 @@ journal469 | grep -Ei 'i45_|overflow|stale|capacity|appsrc|fragment|opus_fault' 
 
 C und D über Zeitmarken und `attempt` innerhalb des jeweiligen Dienstlaufs trennen. `max_fragments`, `span_ns`, `gap_ns`, `partial`, `pending_fragments`, Queue-Spitzen und Encoderstopps vergleichen. Ein Marker belegt keine Darstellung.
 
-## 6. E – I4.6.11 mit vorbereitetem ICE/DTLS
+## 6. E – I4.6.12 mit vorbereitetem ICE/DTLS
 
 ### E1 und E2 – Vorbereitung
 
@@ -394,7 +394,7 @@ journal469 | grep -E 'event_demand|event_end|i46 (event|grant|revoke|verified_id
 
 **Bestanden** bei einem einzigen positiven `window` bis zum regulären Ende, gleichbleibendem `run`, durchgehend bewegtem Bild bei Bewegung und hörbarem Ton beim Sprechen. Keine Schwarzbilder, keine Encoderneustarts. Danach `window=0` und weiterhin bereit. Ein kurzes `window=0` zwischen zwei Bewegungen innerhalb des Nachlaufs ist ein Fehler. Dann `reason`, Zeit und Android-Anzeige notieren. `request_idr=True` bestätigt nur den Aufruf. Erst `verified_idr` belegt die geprüfte erste Videoeinheit.
 
-### I4.6.11 – Wiederholung der drei beobachteten Fehlerfälle
+### I4.6.12 – Wiederholung der drei beobachteten Fehlerfälle
 
 Diesen Vergleich direkt nach E4 auf derselben Verbindung durchführen. Bei reproduzierbarem Spurverlust genaue Zeit markieren. Bei unberechtigter Ausgabe sofort Abschnitt 10 ausführen. Lautstärke vor dem Lauf hörbar einstellen. Testobjekt und Sprache verwenden, keine Aufnahmen speichern.
 
@@ -402,15 +402,15 @@ Diesen Vergleich direkt nach E4 auf derselben Verbindung durchführen. Bei repro
 
 ```bash
 read -rp 'Ereignisnummer 1, 2 oder 3 eingeben: ' NR
-marktest "I4611 Fenster $NR Start"
+marktest "I4612 Fenster $NR Start"
 echo "60 Sekunden bewegen und alle 5 Sekunden sprechen"
 sleep 60
-marktest "I4611 Fenster $NR letzter Reiz"
+marktest "I4612 Fenster $NR letzter Reiz"
 echo "Mindestens 35 Sekunden Ruhe"
 sleep 35
 journal469 | grep -E 'i4611 |i46 (grant|closed|revoke|verified_idr)|event_demand' | tail -35
 read -rp 'Befund zu Bild und Ton, Ausfall und Erholung in Sekunden: ' BEFUND
-marktest "I4611 Fenster $NR $BEFUND"
+marktest "I4612 Fenster $NR $BEFUND"
 ```
 
 Vor dem nächsten Start IDLE und gesperrte Vorschau abwarten. Bei Bedarf länger warten. Die drei Fenster müssen denselben run und aufsteigende Fensternummern haben. Die fehlerfreie Spur muss fortschreiten. Ein Wiederanlauf zählt als wiederhergestellte Störung und bleibt ein Fehler im Test auf durchgehende Wiedergabe. Nach Videoneustart frische verified_idr prüfen. Für entzogene Rechte F1–F5 durchführen. Keine Wiederöffnung durch den Watchdog bei abgelaufener Freigabe.
@@ -423,6 +423,82 @@ grep -E 'fault kind|restart kind|watch run|rejected kind' "$OUT/spuren.log" | ta
 ```
 
 `rejected` enthält Sequenz, PTS, Erfassungszeit und Alter. `fault` nennt den Sperrgrund und die letzte akzeptierte Einheit. `restart` zeigt den erneuten Versuch, `watch state=recovered` den beobachteten RTP-Fortschritt. Am Android-Gerät nach dem Trennen „Gesamtes Medienprotokoll exportieren“. Dort gap, resume, gap_end, preview_hidden, preview_gap_end und render_age_ms prüfen. Abdeckung und Rendererfortschritt belegen keine Bildinhalte. Bei früheren Verbindungen nur die Zeilen von client_connect bis client_disconnect des aktuellen Laufs auswerten. Monotone Zeitstempel verschiedener Geräte nicht direkt subtrahieren.
+
+### I4.6.12.9 – Messvergleich M0 bis M3
+
+Dieser Block gehört zum vollständigen Test. Als eigenständigen Kurztest zuerst 1.1 bis 1.4 durchführen, in 1.5 nur die Funktion definieren, dann E1 bis E4. Eine laufende Messung in Terminal 3 mit Strg+C beenden. Am Pi Netzteil, Standort, Licht, WLAN-Energiesparmodus und 1080p25 mit 3 Mbit/s unverändert lassen. Android im Vordergrund, Vorschau weiter in Bereitschaft. Pro Durchlauf nur einen Messprozess starten. Bei unerwarteter Ausgabe sofort den Sofortabbruch oben ausführen.
+
+**Terminal 3** einmal vorbereiten.
+
+```bash
+cd ~/child-client
+umask 077
+OUT=$(cat "$HOME/.babycam-i469-aktuell")
+vergleich4612() {
+  local name="$1"
+  shift
+  iw dev wlan0 get power_save | tee "$OUT/$name-power.txt"
+  sudo python3 scripts/i45_sample.py --minutes 6 --interval 5 "$@" > "$OUT/$name.csv"
+}
+sudo -v
+```
+
+**Terminal 2** einmal die Folge definieren. Mit dem ersten Reiz erst nach der Meldung beginnen. Bei jeder Pause Bewegung und Sprache beenden. Auf eine neue Freigabe und das anschließende Sperren achten.
+
+```bash
+folge4612() {
+  local lauf="$1" nr
+  marktest "$lauf Beginn"
+  for nr in 1 2 3; do
+    marktest "$lauf Fenster $nr Start"
+    echo "Jetzt 60 s bewegen und alle 5 s kurz sprechen"
+    sleep 60
+    marktest "$lauf Fenster $nr Ruhe"
+    echo "Jetzt 40 s ruhig bleiben"
+    sleep 40
+    journal469 | grep -E 'i46 (grant|revoke|verified_idr|closed)|i4612 source|path_reset' | tail -10
+    read -rp 'IDLE und gesperrt? Nur bei ja fortfahren [j]: ' ok
+    [[ "$ok" == j ]] || return 1
+  done
+  marktest "$lauf Ende"
+}
+```
+
+| Lauf | Terminal 3 | Terminal 2 |
+|---|---|---|
+| M0 | Keine Messung | `folge4612 M0` |
+| M1 | `vergleich4612 M1` | `folge4612 M1` |
+| M2 | `vergleich4612 M2 --legacy` | `folge4612 M2` |
+| M3 | `vergleich4612 M3` | `folge4612 M3` |
+
+Jeweils Terminal 3 zuerst, nach fünf Sekunden Terminal 2. Eingaben zeitnah bestätigen. Vor dem nächsten Lauf auf beide Terminals warten. Endet die CSV vor der letzten Ruhephase, Lauf mit neuem Dateinamen wiederholen. M2 kann Störungen provozieren. Auch dort jeden Abbruch und jedes Schwarzbild markieren. Bei Kontrollverlust erst Alarm und Wiederverbindung prüfen, dann mit einem separaten Lauf fortfahren. M3 prüft, ob die Auffälligkeiten nach Ende der alten Messung zurückgehen.
+
+**Terminal 2** nach M3 ausführen.
+
+```bash
+journal469 | grep -E 'i461[12] |i46 (grant|closed|revoke|signal_end|path_reset|verified_idr)|h264_native_start|alsa_native_read|MEDIA_UNHEALTHY' > "$OUT/vergleich.log"
+python3 - "$OUT" <<'PY'
+import csv, statistics, sys
+from pathlib import Path
+for name in ("M1", "M2", "M3"):
+    with (Path(sys.argv[1]) / (name + ".csv")).open() as f:
+        rows = [r for r in csv.DictReader(f) if r["unit"] == "babycam-media"]
+    valid = [r for r in rows if r["pid"] and r["mode"] != "rediscover"]
+    times = [float(r["sample_ms"]) for r in valid]
+    print(name, "gültig", len(valid), "von", len(rows))
+    if times:
+        print("Mittel/max ms", round(statistics.mean(times), 2), max(times),
+              "Messprozess %", valid[-1]["sampler_pct"])
+PY
+```
+
+**Auswertung und offene Zielwerte**
+
+- M0, M1, M3 ohne Überlauf, unerwartete Neuverbindung, Medienlücke oder Schwarzbild. Gleicher run, pro Reizfolge drei aufsteigende Fenster, beim Start frische IDR. M2 getrennt bewerten. Bei M1/M3 im Mittel unter 10 ms pro Messrunde und unter 1 % eines Kerns anstreben. Fehlende Daten und Neustarts explizit vermerken. Keine Gerätefreigabe aus Softwaretests ableiten.
+- `light` erfasst den Hauptprozess, `legacy` die Dienstgruppe. CPU-Werte deshalb nur mit gleicher Messmethode direkt vergleichen. `sampler_pct` enthält nur den Python-Prozess, keine Kindprozesse von M2. `sample_ms` enthält die Wartezeit auf externe Befehle. `late_ms` misst den verspäteten Beginn. `rediscover` markiert erneute PID-Suche. Für PSS außerhalb des Vergleichs optional in Terminal 3 `vergleich4612 PSS --pss` ausführen.
+- Kamera und ALSA über `mono_ns` vergleichen. Bei H.264 steht dieser Wert für den Start, bei ALSA für das Ende des Leseversuchs. Dauer über `elapsed_ms` berücksichtigen. Kameraausfall mit `last_frame_ns` abgleichen. Gleichzeitigkeit allein beweist keine gemeinsame Ursache.
+- Android nach dem Trennen wie in 1.6 exportieren. Nach `ice_recheck`, `preview_hidden`, `preview_gap_end`, `control_frame`, `control_tick`, `control_loss` und `control_stop reason=user` suchen. Bei F1/F3 unerwartete Trennung mit Nutzerstopp vergleichen. Echte Störungen dürfen nicht als simuliert bezeichnet werden. Bei fehlendem ICE-Wechsel oder fehlender Sensorstörung den jeweiligen Fall offen dokumentieren.
+- Für den Kurztest anschließend Abschnitt 10, sonst E5 bis E9 und die übrigen Abschnitte fortsetzen. Für die laufende Messung in Terminal 3 bei Bedarf `messung469 fortsetzung 120 5` verwenden.
 
 ### E5 bis E8 – Wiederverwendung und längere Wiedergabe
 
@@ -458,7 +534,7 @@ marktest "E Ende vor Export"
 journal469 | grep -Ei 'i46|request_idr|overflow|stale|fault' > "$OUT/i46-diagnose.log"
 ```
 
-Pi und Android über `run` und `window` zuordnen. Pi-Zeiten `mono_ns` für Ereignis und Bestätigung, `verified_idr after_ms` und `first_submit capture_age_ms` getrennt auswerten. `counters` enthält kumulativ freigegebene Pakete, Marker und verworfene Pakete, danach erstes RTP und ersten Marker seit Öffnung in monotonen ns. Die letzten beiden Felder sind die größte aufgeteilte Paketliste und die Anzahl verzögerter Pakete. Android meldet `decoded_ms`, `render_ms` und `audio=true after_ms` ab Fensterwechsel. Diese Softwaremessungen sind keine physische Ende-zu-Ende-Messung. Niemals absolute Uhren beider Geräte voneinander abziehen.
+Pi und Android über `run` und `window` zuordnen. Pi-Zeiten `mono_ns` für Ereignis und Bestätigung, `verified_idr after_ms` und `first_submit capture_age_ms` getrennt auswerten. `counters` enthält kumulativ freigegebene Pakete, Marker und verworfene Pakete, danach erstes RTP und ersten Marker seit Öffnung in monotonen ns. An Position sechs und sieben folgen die größte Paketliste und die Zahl verzögerter Pakete. Danach stehen aktuelle Tiefe, maximale Tiefe und asynchrone Fehler des nativen Workers. Zusätzlich auf `path_reset` und `fault` prüfen. Android meldet `decoded_ms`, `render_ms` und `audio=true after_ms` ab Fensterwechsel. Diese Softwaremessungen sind keine physische Ende-zu-Ende-Messung. Niemals absolute Uhren beider Geräte voneinander abziehen.
 
 ### Optionaler WLAN-Vergleich bei 3 Mbit/s
 
@@ -487,7 +563,7 @@ case "$ORIGINAL" in on|off) sudo iw dev wlan0 set power_save "$ORIGINAL" ;; esac
 iw dev wlan0 get power_save
 ```
 
-Anhand der CSV-Spalte power_save prüfen, ob der gewählte Modus aktiv war. ACK-Median und p95, Ausfälle, Energiebedarf mit externer Messung und Neustarts vergleichen. Keine dauerhafte Umschaltung.
+Anhand der CSV-Spalte power_save oder bei leerem Feld mit `iw dev wlan0 get power_save` prüfen, ob der gewählte Modus aktiv war. ACK-Median und p95, Ausfälle, Energiebedarf mit externer Messung und Neustarts vergleichen. Keine dauerhafte Umschaltung.
 
 ### Vergleichsläufe nach E4
 
@@ -628,7 +704,7 @@ if command -v vcgencmd >/dev/null; then
   vcgencmd measure_temp
   vcgencmd get_throttled
 fi
-messung469 dauer 120 30
+messung469 dauer 120 30 --pss
 ```
 
 **Terminal 2** – Markierungen jeweils zum Beginn der Phase setzen.
@@ -643,7 +719,7 @@ messung469 dauer 120 30
 **L5** separat acht Stunden beaufsichtigt testen. Terminal 2 mit `marktest "L5 Start"` markieren und in **Terminal 3** starten.
 
 ```bash
-messung469 achtstunden 480 30
+messung469 achtstunden 480 30 --pss
 ```
 
 Danach in **Terminal 2** ausführen.
@@ -717,13 +793,13 @@ Das ausgegebene Archiv und den Android-Gesamtexport für die durchgeführten Fä
 
 ## Anhang – Softwaretests und Medienpfad
 
-Optional im Projekt-Checkout mit installierten Entwicklungsabhängigkeiten. Die Hardwareprüfung bleibt separat. Der synthetische GStreamer-Test prüft die PCM-Entnahme bei 120 ms verzögerter Abholung, zwei A/V-Fenster auf derselben ICE/DTLS-Verbindung und gesperrte Einspeisungen. Er prüft keine physische Wiedergabe.
+Optional im Projekt-Checkout mit installierten Entwicklungsabhängigkeiten. Die Hardwareprüfung bleibt separat. Der native Test lane_load blockiert beide Worker nach der Entnahme für 50, 100, 150, 200, 250, 350 und 500 ms und widerruft unter Last. Der synthetische GStreamer-Test prüft die PCM-Entnahme bei 120 ms verzögerter Abholung, zwei A/V-Fenster auf derselben ICE/DTLS-Verbindung und gesperrte Einspeisungen. Er prüft keine physische Wiedergabe.
 
 ```bash
 git rev-parse HEAD
 (
   cd child-client || exit 1
-  python3 -m pytest tests/test_i4611.py tests/test_i4610.py tests/test_i469.py tests/test_standby.py tests/test_i45.py tests/test_event_native.py &&
+  python3 -m pytest tests/test_i4612.py tests/test_i4611.py tests/test_i4610.py tests/test_i469.py tests/test_standby.py tests/test_i45.py tests/test_event_native.py &&
   build=$(mktemp -d) &&
   bash scripts/build_native.sh "$build" ON &&
   ctest --test-dir "$build" --output-on-failure &&
@@ -740,9 +816,9 @@ git rev-parse HEAD
 | Analyse | Bewegung und Geräusch auswerten, Fenster, Schwellwerte, Entprellung, Ereignisse und Nachlauf | NumPy-Rechenkerne, native PCM-Bereitstellung |
 | H.264 | Encoder starten und stoppen, Output-Callback je Access Unit, Schlüsselbild- und NAL-Prüfung, SPS/PPS und Profil, Zeitbasis | Hardwareencoder. I4.5.7 trennt Abmeldung beim Kameraeigentümer und blockierenden Abbau. Neustart erst nach bestätigtem Stopp |
 | Audio | Quelle und Worker steuern, Blöcke zuordnen, Zeitstempel und Dauer, Opus-Pakete validieren | ALSA, PCM-Ring, Konvertierung, Opus und native Übergabe. Kurze begrenzte Wiederholung bei vollem Opus-Eingang |
-| Übergabe | Warteschlangen, Token, Alter und Generation, Zeitachse, Kapazitätskontrolle und Fehlerbehandlung | I4.6.11 verwaltet Slots, Zeitgrenzen, Sequenzen und Belegung nativ. Python hält unveränderliche Medienobjekte bis zur Entnahme. Videokopie in GstBuffer nativ. Begrenztes Warten beim Videoanlauf, keine Verlängerung der Altersgrenzen |
+| Übergabe | Warteschlangen, Token, Alter und Generation, Zeitachse, Kapazitätskontrolle und Fehlerbehandlung | I4.6.12 verwaltet Slots, Zeitgrenzen, Sequenzen und Belegung nativ. Python hält unveränderliche Medienobjekte bis zur Entnahme. Videokopie in GstBuffer nativ. Begrenztes Warten beim Videoanlauf, keine Verlängerung der Altersgrenzen |
 | RTP | Vorher Python-Probes für Fragmentdiagnose | Payloader, Gate und Fragmentmessung in C im I4.5-Ereignispfad. Keine Python-Rückrufe pro RTP-Fragment. Separates D10c-Vergleichsprofil bleibt erhalten |
-| Transport | Pipeline, lokale Kandidaten, SDP-Prüfung, Signalisierung, Freigaben, Watchdogs, Fehlerberichte | GStreamer, ICE, DTLS und SRTP. I4.6 verteilt vollständige Einheiten in Python, prüft je Empfänger und Spur in C |
+| Transport | Pipeline, lokale Kandidaten, SDP-Prüfung, Signalisierung, Freigaben, Watchdogs, Fehlerberichte | GStreamer, ICE, DTLS und SRTP. I4.6 prüft die Freigabe in Python. Native Worker übernehmen Warteschlange und appsrc je Empfänger und Spur. RTP-Prüfung in C |
 
 Die Hotspots auf AU-Ebene bleiben messbar. Bei Ressourcenproblemen im
 Dauertest zuerst Verteilung, Zeitstempelprüfung und H.264-Analyse profilieren

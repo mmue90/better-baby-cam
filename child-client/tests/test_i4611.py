@@ -76,15 +76,50 @@ class Recovery(unittest.TestCase):
         self.assertTrue(self.submit(9, IDR))
 
     def test_overflow_then_withdrawal(self):
-        for i in range(9):
+        for i in range(17):
             self.now += 20000000
-            self.assertEqual(self.submit(i), i < 8)
+            self.assertEqual(self.submit(i), i < 16)
         self.assertEqual(self.output.report()["audio"]["fault"], "runtime_queue_overflow")
         self.bridge.authorization.return_value = (1, None, None)
         self.now += 300000000
         self.output.supervise(self.session, "audio", True)
         self.bridge.resume_track.assert_not_called()
         self.assertFalse(self.submit(10))
+
+    def test_parallel_delay_matrix(self):
+        for delay in (50, 100, 150, 200, 250, 350, 500):
+            with self.subTest(delay=delay):
+                self.output.end(self.session)
+                self.session = self.output.begin()
+                for ms in range(0, delay, 20):
+                    self.now += 20_000_000
+                    self.assertEqual(self.submit(ms // 20), ms < 320)
+                    if not ms % 40:
+                        data = DELTA if ms else IDR
+                        self.assertEqual(self.submit(ms // 40, data), ms < 320)
+                for kind, step in (("audio", 20), ("video", 40)):
+                    track = self.output.report()[kind]
+                    if delay > 320:
+                        self.assertEqual(track["fault"], "runtime_queue_overflow")
+                        self.assertIsNone(self.output.take(self.session, kind))
+                    else:
+                        for index in range((delay + step - 1) // step):
+                            _, unit = self.output.take(self.session, kind)
+                            self.assertEqual(unit.sequence, index)
+                self.bridge.authorization.return_value = (1, None, None)
+                self.assertFalse(self.submit(99))
+                self.assertFalse(self.submit(99, IDR))
+                self.bridge.authorization.return_value = (1, PAIR, None)
+
+    def test_direct_transfer_and_retire(self):
+        send = self.output.distribute = Mock()
+        self.assertTrue(self.submit(0))
+        self.assertEqual(send.call_count, 1)
+        self.assertIsNone(self.output.take(self.session, "audio"))
+        self.output.retire("audio", 1, PAIR)
+        self.bridge.block_track.assert_called_once_with("audio", (1, PAIR))
+        self.assertFalse(self.submit(1))
+        self.assertEqual(send.call_count, 1)
 
     def test_watch(self):
         for kind, warn, retry in (("audio", 120, 250), ("video", 250, 500)):

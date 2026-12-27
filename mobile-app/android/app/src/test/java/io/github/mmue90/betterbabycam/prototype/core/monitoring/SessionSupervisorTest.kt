@@ -153,6 +153,22 @@ class SessionSupervisorTest {
         assertEquals(LabState.ALARM,s.tick(2001).state)
         assertEquals(1011,f.closeCode)
     }
+    @Test fun arrivalDuringTickUsesProcessingTime() {
+        establish()
+        s.processingClock = { 2005L }
+        val message = LabMessage(Envelope(camera,peerBoot,session),hb(2))
+        f.incoming.add(TransportEvent.Frame(f.generation,MessageCodec.encode(message,LabRole.SIMULATOR),2004))
+        s.tick(2001)
+        assertNull(f.closeCode)
+    }
+    @Test fun futureFrameStillRejected() {
+        establish()
+        s.processingClock = { 2005L }
+        val message = LabMessage(Envelope(camera,peerBoot,session),hb(2))
+        f.incoming.add(TransportEvent.Frame(f.generation,MessageCodec.encode(message,LabRole.SIMULATOR),2006))
+        s.tick(2001)
+        assertEquals(1011,f.closeCode)
+    }
     @Test fun staleBufferedFrameDoesNotRefresh() {
         establish()
         val message = LabMessage(Envelope(camera,peerBoot,session),hb(2))

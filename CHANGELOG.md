@@ -1,5 +1,11 @@
 # Änderungshistorie
 
+## I4.6.12 – Last und Medienstart im Labor (27.12.2026)
+
+- Kinderclient 0.2.1.dev3, Build I4.6.12-1. Prozessmessung, getrennte native Sender, 16 Opus- und 8 H.264-Einheiten pro Empfänger, asynchroner H.264-Start und gemeinsame Zeitdiagnose.
+- Android 0.2.8 (40) mit schnelleren ICE-Nachprüfungen, Empfangsuhr und getrennter Diagnose für Bedienung, Verbindungsverlust und reale Störungen.
+- Lastmatrix und Hardwarevergleich. Geräteabnahme offen. Keine Änderung an Protokoll, Hardware oder Medienprofil.
+
 ## I4.6.11 – Spurweiser Wiederanlauf im Labor (26.12.2026)
 
 - Android 0.2.7 (39) erfasst RTP-, Decoder- und Rendererfortschritt und die Dauer der Vorschauabdeckung.

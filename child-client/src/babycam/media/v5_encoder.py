@@ -87,7 +87,8 @@ class V5EncoderSlot(EncoderSlot):
             elif not valid or epoch != self._epoch:
                 # Vor dem blockierenden nativen Stopp einen Status publizieren.
                 self._phase = "STOPPING"
-            elif snapshot.state == "HEALTHY":
+            elif self._session.native_ready.is_set():
+                # Schon vor dem ersten Drain-Poll anfordern, sobald V4L2 bereit ist.
                 request = getattr(self._bridge, "request_idr", None)
                 if request is not None and request.is_set():
                     request.clear()
@@ -96,6 +97,8 @@ class V5EncoderSlot(EncoderSlot):
                     except Exception:
                         sent = False
                     logging.getLogger(__name__).info("i46 request_idr=%s", sent)
+                if snapshot.state != "HEALTHY":
+                    return self.report()
                 self._phase = "ACTIVE"
                 now = self._clock()
                 if self._healthy_since is None:
@@ -120,7 +123,11 @@ class V5EncoderSlot(EncoderSlot):
                     ),
                     "on_retire": lambda: self._output.retire("video", epoch, token),
                 }
-            self._launch(permitted=lambda: self._permitted(epoch, token), **callbacks)
+            self._launch(
+                permitted=lambda: self._permitted(epoch, token),
+                background=getattr(self._bridge, "async_encoder", False) is True,
+                **callbacks,
+            )
             # Ein nativer Start kann länger dauern als eine gültige Lease.
             if self._session is not None and not self._permitted(epoch, token):
                 if self._stop_session():

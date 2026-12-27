@@ -17,6 +17,9 @@ internal class SessionSupervisor(
     private val jitter: (Long) -> Long = { Random.nextLong(0, it / 5 + 1) },
 ) {
     var childMode = false
+    var processingClock: (() -> Long)? = null
+    var trace: (String) -> Unit = {}
+    private fun observed(now: Long) = maxOf(now, processingClock?.invoke() ?: now)
     var diagnostics = SessionDiagnostics()
         private set
     private var generation = 0L
@@ -81,6 +84,7 @@ internal class SessionSupervisor(
         send(LabBody.GetStatus(id),now)
     }
     private fun fail(now: Long, code: Int, auth: Boolean = false, cause: SessionFailure = SessionFailure.PROTOCOL) {
+        trace("control_loss cause=$cause code=$code generation=$generation")
         diagnostics = diagnostics.failed(cause,code)
         transport.close(code)
         previousSession = session ?: previousSession
@@ -147,6 +151,8 @@ internal class SessionSupervisor(
             }
             is TransportEvent.Frame -> {
                 val received = event.receivedAt ?: now
+                if (received > now || now-received >= 500)
+                    trace("control_frame age_ms=${now-received} generation=$generation")
                 if (received > now || now-received >= WARNING_MS) { fail(now,1011,cause = SessionFailure.STALE_FRAME); return }
                 tokens = (tokens + (now-tokenAt)*0.008).coerceAtMost(16.0); tokenAt = now
                 if (tokens < 1.0) { fail(now,1008,cause = SessionFailure.LIMIT); return }; tokens -= 1
@@ -209,10 +215,13 @@ internal class SessionSupervisor(
             if (events.isEmpty()) return
             if (events.size > remaining) { fail(now,1008,cause = SessionFailure.LIMIT); return }
             remaining -= events.size
-            for (event in events) handle(event,now)
+            // Ein Frame kann nach Taktbeginn und vor poll() eingetroffen sein.
+            for (event in events) handle(event,observed(now))
         }
     }
-    fun tick(now: Long): HeartbeatReading {
+    fun tick(now: Long): HeartbeatReading = advance(now)
+    private fun advance(start: Long): HeartbeatReading {
+        var now = start
         require(now >= lastNow); lastNow = now
         if (phase == Phase.STOPPED) return HeartbeatReading(LabState.WAITING,"Gestoppt",0,0,false,false,null)
         // Globale Fristen vor Empfang auswerten, nicht durch Hello/Connect zurücksetzen.
@@ -237,14 +246,17 @@ internal class SessionSupervisor(
         }
         if (phase == Phase.IDLE && now >= retryAt) begin(now)
         drain(now)
+        now = observed(now)
         if (phase == Phase.ACTIVE && now >= nextHb) {
             if (transport.confirmsWrites && sentSequence > 0 && !confirmed) fail(now,1011,cause = SessionFailure.WRITE_TIMEOUT)
             else heartbeat(now)
         }
         drain(now)
+        now = observed(now)
         if (phase == Phase.ACTIVE && sensorFaultAt != null && health?.healthy == true &&
             (recoverySnapshotAt ?: -1) <= sensorFaultAt!!) {
             request(now); drain(now)
+            now = observed(now)
         }
         val hbAge = now-(hbAt ?: startedAt); val ackAge = now-(ackAt ?: startedAt)
         val fresh = phase == Phase.ACTIVE && localHb != null && localAck != null &&
@@ -265,7 +277,8 @@ internal class SessionSupervisor(
         }
         val reason = when {
             blocked -> "Authentifizierung fehlgeschlagen"
-            sensorFaultAt != null -> "Simulierter Sensorfehler"
+            sensorFaultAt != null -> if (childMode) "Kinderclient meldet eine Sensor- oder Medienstörung"
+                else "Simulierter Sensorfehler"
             statusFault -> "Status fehlt"
             hbAge >= WARNING_MS && ackAge >= WARNING_MS -> "Heartbeat und ACK fehlen"
             hbAge >= WARNING_MS -> "Heartbeat fehlt"

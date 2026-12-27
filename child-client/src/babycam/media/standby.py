@@ -50,8 +50,11 @@ def configure(lib):
     for name, result, *args in (
         ("new", ptr, ptr, u),
         ("close", None, ptr),
+        ("close_snapshot", None, ptr, ct.POINTER(u)),
         ("free", None, ptr),
         ("stat", u, ptr, u),
+        ("stop", None, ptr),
+        ("enqueue", ct.c_int, ptr, ptr, ct.c_char_p, u, u, u, u, u, u),
         ("push", ct.c_int, ptr, ptr, ct.c_char_p, u, u, u, u, u, u),
     ):
         fn = getattr(lib, "bc_lane_" + name)
@@ -90,30 +93,36 @@ class Viewer:
             self.release()
             raise
 
-    def close_path(self, kind):
-        if kind in self.started:
-            counters = [self.lib.bc_lane_stat(self.lanes[kind], i) for i in range(7)]
+    def close_path(self, *kinds):
+        snapshots = {}
+        for kind in kinds:
+            if kind in self.started:
+                counters = (ct.c_uint64 * 10)()
+                self.lib.bc_lane_close_snapshot(self.lanes[kind], counters)
+                snapshots[kind] = counters
+            else:
+                self.lib.bc_lane_close(self.lanes[kind])
+            self.started.discard(kind)
+            self.tokens.pop(kind, None)
+        for kind, counters in snapshots.items():
             LOG.info(
                 "i46 closed run=%s window=%s kind=%s counters=%s",
                 self.number,
                 self.sequence,
                 kind,
-                counters,
+                list(counters),
             )
-        self.lib.bc_lane_close(self.lanes[kind])
-        self.started.discard(kind)
-        self.tokens.pop(kind, None)
 
     def release(self):
         for kind, lane in self.lanes.items():
             self.close_path(kind)
+            self.lib.bc_lane_stop(lane)
             self.lib.bc_lane_free(lane)
         self.lanes.clear()
 
     def change(self, event, until):
         if event != self.event:
-            for kind in KINDS:
-                self.close_path(kind)
+            self.close_path(*KINDS)
             self.watches = {}
             self.floors = {}
             self.event = event
@@ -178,7 +187,7 @@ class Viewer:
                 )
         pts = unit.capture_ns - self.origin
         end = min(limit, int(min(self.until, self.heartbeat) * 1e9))
-        if pts <= 0 or not self.lib.bc_lane_push(
+        if pts <= 0 or not self.lib.bc_lane_enqueue(
             self.lanes[kind],
             pointer(self.sources[kind]),
             unit.data,
@@ -191,7 +200,7 @@ class Viewer:
         ):
             self.close_path(kind)
             LOG.warning("i46 path_reset run=%s kind=%s", self.number, kind)
-            return
+            return False
         if kind not in self.started:
             LOG.info(
                 "i46 first_submit run=%s window=%s kind=%s capture_age_ms=%d",
@@ -204,11 +213,14 @@ class Viewer:
 
 
 class StandbyBridge(ComponentBridge):
+    async_encoder = True
+
     def __init__(self):
         super().__init__()
         self.viewers = set()
         self.blocked = {}
         self.request_idr = Event()
+        self.wake = Event()
         self.stop = Event()
         self.worker = Thread(target=self.dispatch, name="i46-encoder", daemon=True)
 
@@ -216,10 +228,12 @@ class StandbyBridge(ComponentBridge):
         self.output = output
         configure(output.native_audio.lib)
         output.ring_lib = encoded.bind(output.native_audio.lib)
+        output.distribute = self.distribute
         self.worker.start()
 
     def update_owner(self, owner, until):
         self.stop.set()
+        self.wake.set()
         with self._lock:
             for viewer in self.viewers:
                 viewer.dead = True
@@ -262,8 +276,8 @@ class StandbyBridge(ComponentBridge):
                 elif v.event and event != v.event:
                     reason = "event_changed"
                 if reason and v.event:
-                    LOG.info("i46 revoke run=%s window=%s reason=%s", v.number, v.sequence, reason)
                     v.change(None, 0)
+                    LOG.info("i46 revoke run=%s window=%s reason=%s", v.number, v.sequence, reason)
                 if not v.dead and event and bound == event:
                     v.change(event, min(now + 0.35, expires))
             if any(self._granted.values()) and not self._permit_requests(monotonic()):
@@ -328,10 +342,32 @@ class StandbyBridge(ComponentBridge):
                         if kind == "video":
                             self.request_idr.set()
 
+    def distribute(self, kind, token, unit, earliest, session_end):
+        # Aufruf unter der Ausgabesperre. Nur begrenzte Übergabe, nie auf Gst warten.
+        with self._lock:
+            now = monotonic()
+            self._prune(now)
+            if token != (self._epoch, self._granted[kind]) or self.blocked.get(kind) == token:
+                return
+            limit = min(session_end, expiry(self._status, kind, self._expires))
+            for viewer in self.viewers:
+                if viewer.permitted(now):
+                    try:
+                        sent = viewer.send(kind, token, unit, earliest, limit)
+                        if sent is False and kind == "video":
+                            self.request_idr.set()
+                    except Exception as exc:
+                        viewer.close_path(kind)
+                        LOG.warning("i46 path=%s fault=%s", kind, type(exc).__name__)
+
     def dispatch(self):
         session = None
         try:
-            while not self.stop.wait(0.004 if session else 0.025):
+            while not self.stop.is_set():
+                self.wake.wait(0.020 if session else 0.025)
+                self.wake.clear()
+                if self.stop.is_set():
+                    break
                 with self._lock:
                     wanted = self._permit_requests(monotonic())
                 if not wanted:
@@ -359,29 +395,6 @@ class StandbyBridge(ComponentBridge):
                     if at >= sample_at:
                         sample_at = at + 2
                     check_at = at + 0.02
-                for kind in KINDS:
-                    item = self.output.take(session, kind)
-                    if item is None:
-                        continue
-                    token, unit = item
-                    if not self.output.current(session, kind, token, unit):
-                        continue
-                    earliest = self.output._earliest(unit)
-                    with self._lock:
-                        now = monotonic()
-                        self._prune(now)
-                        if token != (self._epoch, self._granted[kind]):
-                            continue
-                        if self.blocked.get(kind) == token:
-                            continue
-                        limit = expiry(self._status, kind, self._expires)
-                        for viewer in self.viewers:
-                            if viewer.permitted(now):
-                                try:
-                                    viewer.send(kind, token, unit, earliest, limit)
-                                except Exception as exc:
-                                    viewer.close_path(kind)
-                                    LOG.warning("i46 path=%s fault=%s", kind, type(exc).__name__)
         finally:
             if session:
                 self.output.end(session)
@@ -531,8 +544,13 @@ def negotiate(host, channel, owner, number, ip, route, local_sdp):
                 window = viewer.acknowledge(ack, monotonic())
                 if viewer.confirmed and not previous:
                     bridge.request_idr.set()
+                    bridge.wake.set()
                     LOG.info("i46 grant run=%s window=%s mono_ns=%s", number, window, viewer.floor)
-                mask = sum(1 << i for i, k in enumerate(KINDS) if k in viewer.started)
+                mask = 0
+                for index, kind in enumerate(KINDS):
+                    until = lib.bc_lane_stat(viewer.lanes[kind], 11)
+                    if kind in viewer.started and until > monotonic_ns():
+                        mask |= 1 << index
             finally:
                 bridge._lock.release()
             sending = monotonic()
@@ -555,7 +573,7 @@ def negotiate(host, channel, owner, number, ip, route, local_sdp):
             )
             if now >= next_log:
                 for kind, lane in viewer.lanes.items():
-                    counters = [lib.bc_lane_stat(lane, i) for i in range(7)]
+                    counters = [lib.bc_lane_stat(lane, i) for i in range(10)]
                     LOG.info(
                         "i46 run=%s window=%s kind=%s counters=%s",
                         number,
@@ -578,7 +596,8 @@ def negotiate(host, channel, owner, number, ip, route, local_sdp):
         if viewer is not None:
             with bridge._lock:
                 bridge.viewers.discard(viewer)
-                viewer.release()
+                viewer.change(None, 0)
+            viewer.release()
         try:
             peer.close()
         except Exception:

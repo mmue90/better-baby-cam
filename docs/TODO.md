@@ -1,10 +1,6 @@
 # Offene Aufgaben
 
-[I4.6.11](I46_TESTPLAN.md) auf Zero 2 W und Android 0.2.7 prüfen.
-I4.6.10 zeigte bei drei Fenstern Audio-, Video- und wieder Audioverlust
-trotz bestehender Verbindung. Die konkrete Ursache ist noch offen.
-Spurfehler mit Ringdiagnose, RTP-Fortschritt und Android-Journal abgleichen.
-WLAN-Vergleich, Last, zwei Empfänger und Dauerlauf stehen aus.
+[I4.6.12](I46_TESTPLAN.md) auf Zero 2 W und Android 0.2.8 prüfen. Messvergleich, Kamera-/ALSA-Start, ICE-Sichtbarkeit, Kontrollabbrüche, Widerruf, zwei Empfänger und Dauerlauf offen.
 
 [I4.6 – WebRTC-Bereitschaft](I4.md#i46--webrtc-bereitschaft-und-schneller-ereignisstart) als [Laborprofil](I46_TESTPLAN.md) integriert. C2/C3 erneut prüfen, danach Sperren, R20/R21 und Dauerverbrauch auf beiden Geräten validieren. Latenzvorschläge prüfen und bei gemessenen Ressourcenproblemen weitere Komponenten nativ in C umsetzen.
 

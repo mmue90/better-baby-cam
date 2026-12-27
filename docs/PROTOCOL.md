@@ -153,3 +153,7 @@ aus der bisherigen Startmaske entfernt. Eine lokale Revision im Pi-Journal
 ist kein Protokolltoken. Ein erneuter Start muss alle vorhandenen Prüfungen
 bestehen. Android misst Fortschritt und Abdeckung getrennt. Ein Transport-EOF
 allein belegt keinen absichtlichen Benutzerabbruch.
+
+### I4.6.12 – Lokale Diagnose
+
+ALPN, ACK, Fenster und Bitbelegung bleiben unverändert. Das Pfadbit setzt eine noch gültige native Eintragung voraus. Die drei zusätzlichen Felder am Ende von counters sind aktuelle Tiefe, Höchststand und asynchrone Fehler seit Erzeugung der Spur. Keine Änderung an IPC oder Netzwerkformat. Lokaler Nutzerstopp wird explizit protokolliert. Ein unerwartetes Transportende bleibt ein Verbindungsverlust, auch bei EOF.

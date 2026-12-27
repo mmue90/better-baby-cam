@@ -80,12 +80,19 @@ class MonitoringService : Service() {
     private val eventHistory = LabEventHistory()
     private var lastSample = 0L
 
+    private var previousTick = 0L
     private val tickTask = object : Runnable {
         override fun run() {
             if (!running) return
             try {
+                val start = SystemClock.elapsedRealtime()
+                val gap = if(previousTick == 0L) 0L else start-previousTick
+                previousTick = start
                 tick()
-                handler.postDelayed(this, 250)
+                val cost = SystemClock.elapsedRealtime()-start
+                if(childMode && (gap >= 500 || cost >= 150))
+                    MediaJournal.log("control_tick gap_ms=$gap work_ms=$cost")
+                handler.postDelayed(this, if(childMode) (250L-cost).coerceAtLeast(25L) else 250L)
             } catch (error: Exception) {
                 end("Testdienst fehlgeschlagen: ${error.javaClass.simpleName}")
             }
@@ -113,7 +120,10 @@ class MonitoringService : Service() {
                     end("Start abgelehnt: Ungültige Serverauswahl.")
                 } else begin(ids.zip(addresses).map { RemoteEndpoint(it.first,it.second,intent.getBooleanExtra(CHILD_MODE,false)) })
             }
-            STOP -> end("Labortest durch Nutzer gestoppt. Keine Kameraüberwachung.")
+            STOP -> {
+                if(childMode) MediaJournal.log("control_stop reason=user")
+                end("Labortest durch Nutzer gestoppt. Keine Kameraüberwachung.")
+            }
             MODE -> if (running) {
                 val camera = cameras.find { it.id == intent.getIntExtra(CAMERA_ID, -1) }
                 val mode = SimulationMode.entries.find { it.name == intent.getStringExtra(SIM_MODE) }
@@ -429,6 +439,7 @@ class MonitoringService : Service() {
     private var lastControl = ""
 
     private fun cleanup() {
+        previousTick = 0L
         lastControl = ""
         if(childMode) MediaJournal.monitor(this,false)
         running = false

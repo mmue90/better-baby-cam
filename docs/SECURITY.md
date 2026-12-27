@@ -260,3 +260,7 @@ lokalen Build. Das ist keine Herkunftsprüfung. Nur vertrauenswürdigen
 Quellstand verwenden. Der Updateweg über local_services.sh prüft das
 Dienstkonto vor dem Neustart. Bei Fehler ist kein automatisches Rollback
 vorgesehen. Die WLAN-Vergleichseinstellung wird nicht dauerhaft gespeichert.
+
+### I4.6.12 – Widerruf im nativen Sender
+
+Jede Übergabe trägt die kürzeste geltende Frist und eine lokale Revision. Sperren erhöhen die Revision, verwerfen wartende Einheiten und leeren die PTS-Freigaben. Damit kann eine schon entnommene Einheit nach Widerruf keinen neuen Eintrag erzeugen. Bereits an appsrc übergebene Daten unterliegen weiter der RTP-Prüfung. Bereits gesendete Pakete lassen sich nicht zurückholen. ICE-Nachprüfung hält die Vorschau gesperrt und den Ton stumm. Keine verlängerte Freigabe und keine zusätzlichen Rechte aus den Messdaten.

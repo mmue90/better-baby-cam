@@ -88,7 +88,7 @@ case "${1:-}" in
         done
         systemctl daemon-reload
         check_control
-        echo "I4.6.11-1 (0.2.1.dev2) geprüft und installiert. Start separat ausführen. Bestehender Autostart bleibt erhalten."
+        echo "I4.6.12-1 (0.2.1.dev3) geprüft und installiert. Start separat ausführen. Bestehender Autostart bleibt erhalten."
         ;;
     start|stop|restart)
         systemctl "$1" "${units[@]}"

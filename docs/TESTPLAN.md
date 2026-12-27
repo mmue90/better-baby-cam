@@ -1,6 +1,6 @@
 # Testplan
 
-[I4.6.11 – vollständiger Pi- und Android-Test mit Befehlen, Kurzprüfung, Fehlerfällen und Rückbau](I46_TESTPLAN.md). Hardwareabnahme offen.
+[I4.6.12 – vollständiger Pi- und Android-Test mit Befehlen, Kurzprüfung, Fehlerfällen und Rückbau](I46_TESTPLAN.md). Hardwareabnahme offen.
 
 [I4.5 – Integrierter Ablauf, Tests A bis L und Rückbau](I45_TESTPLAN.md). I4.5.1 separat bestanden. Gesamtprüfung offen.
 
@@ -302,3 +302,14 @@ Softwaretests für READY-Barriere, kein Capture vor bestätigtem Video-Push, vie
 ## 15.12.2026 – Alpha 28 Referenzstand und P09
 
 [Alpha-28-Gerätebefunde](CHILD_WEBRTC_ALPHA28_RESULTS.md): PR #84 / Merge 8c03d860, CI bestanden; P01, P04 (3600 s ohne vollständigen Sitzungsneuaufbau, Exit 0, 23/23 ICE-Nachprüfungen, vier kurze Video-Frühwarnungen, kein Quellen-/Cleanup-Fehler), P07a–d (P07d gezielt falscher Client-Pin) und P01-Kontrolltest bestanden. Keine Produktfreigabe; P02/P03 frühere Revisionen. [P09/T19 Messaufbau und Auswertung](CHILD_WEBRTC_P09.md) vorbereitet: unabhängige externe Kamera/Ton, mindestens zehn Klackereignisse Anfang/Ende eines 600-s-Laufs, physische Video-/Audio-Latenz und AV-Versatz mit Unsicherheitsintervallen. Messung offen, P08/P10 offen. Keine Änderung an Medienlaufzeit, Android-APK, PKI oder Sicherheitsfristen; IPC-v5-Produktintegration und D10d/e offen.
+
+### I4.6.12 – Prüfstand 27.12.2026
+
+Ausgangspunkt ist die Häufung von Überläufen bei laufender Fünf-Sekunden-Messung mit I4.6.11. Bei 54 von 55 Überläufen lag eine Medienmessung höchstens 500 ms entfernt. Die Einzelfunktion als Ursache ist ungeklärt. Der [Messvergleich M0 bis M3](I46_TESTPLAN.md#i46129--messvergleich-m0-bis-m3) prüft den Einfluss bei gleicher Bitrate und unverändertem WLAN.
+
+- I4.6.12.1 bis .3 prüfen Messaufwand, getrennte native Worker und Warteschlangengrenzen.
+- I4.6.12.4 und .5 prüfen Start, IDR und zeitliche Zuordnung von Kamera- und ALSA-Ausfällen.
+- I4.6.12.6 und .7 prüfen ICE-Abdeckung, Statusmeldungen, Verarbeitungsverzögerung und Verbindungsende.
+- I4.6.12.8 und .9 umfassen die synthetische Lastmatrix und den integrierten Gerätevergleich.
+
+Softwarezwischenstand 24444de4 mit bestandener Python- und WebRTC-CI. Die Ergebnisse pro Revision stehen im Pull Request. Die Geräteabnahme bleibt offen.

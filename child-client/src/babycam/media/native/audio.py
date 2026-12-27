@@ -2,7 +2,9 @@
 """D10c: nativer Audiopfad pro freigegebener Sitzung. Keine Python-Callbacks."""
 
 import ctypes as ct
+import logging
 from functools import partial
+from time import monotonic_ns
 from weakref import finalize
 
 import numpy as np
@@ -127,10 +129,17 @@ class NativeCapture(AlsaClockCapture):
         return self
 
     def read(self):
-        checked(
-            self.lib.bc_audio_read(self.handle, self.channel, self.buffer_frames, self.frame),
-            "native_read",
-        )
+        started = monotonic_ns()
+        rc = self.lib.bc_audio_read(self.handle, self.channel, self.buffer_frames, self.frame)
+        ended = monotonic_ns()
+        if rc < 0 or ended - started >= 100_000_000:
+            logging.getLogger(__name__).warning(
+                "i4612 source=alsa mono_ns=%d elapsed_ms=%.3f rc=%d",
+                ended,
+                (ended - started) / 1e6,
+                rc,
+            )
+        checked(rc, "native_read")
         # Ansicht nur bis zum nächsten read. Die Queue kopiert vor der Rückkehr.
         return self.samples, self.frame
 

@@ -41,6 +41,12 @@ internal class IceRecheck(private val clock: () -> Long) {
         started = clock()
         return true
     }
+    fun delay(attempt: Int) = when(attempt) {
+        0 -> 15L
+        1 -> 30L
+        2 -> 60L
+        else -> INTERVAL_MS
+    }
     fun remaining(): Long = started?.let { (LIMIT_MS-(clock()-it)).coerceAtLeast(0) } ?: 0
     // false = nochmals prüfen; jede andere Abweichung ist fatal.
     fun inspect(value: IceObservation?): Boolean {

@@ -41,8 +41,14 @@ internal class LabVideoPreview(private val context: Context,private val realMedi
     fun setIceRechecking(value: Boolean) {
         rechecking.set(value)
         val owner = gate
-        if(value) main.post {
-            if(gate === owner && !closed.get() && rechecking.get()) hide("Kein freigegebenes Livebild\nICE-Nachprüfung")
+        main.post {
+            if(gate !== owner || closed.get() || rechecking.get() != value) return@post
+            if(value) hide("Kein freigegebenes Livebild\nICE-Nachprüfung")
+            else {
+                // Keine zweite UI-Schleife und kein Warten auf den nächsten 100-ms-Takt.
+                main.removeCallbacks(refresh)
+                refresh.run()
+            }
         }
     }
 
