@@ -2,6 +2,35 @@
 
 Stand 03.12.2026 | Abschnitt 2 | Implementierung im Aufgabenbranch, D19 weiterhin Laborentwurf. Kein produktives Pairing und noch kein WSS-Netzwerkbetrieb.
 
+## Automatischer Android-Export ab 27.12.2026
+
+Mit dem aktualisierten Ordner `child-client` erzeugt `lab.pki` für jeden Client direkt die Android-Datei `client.p12`. Der Simulator verwendet denselben Export. Voraussetzung sind Linux und das OpenSSL-3-Kommando aus dem Paket `openssl`. Der Pi-Installer installiert es mit. Die vorhandene Android-App bleibt unverändert.
+
+Nur bei einer neuen Laboridentität auf dem Pi ausführen. Für eine bereits funktionierende Kopplung ist kein Schritt erforderlich.
+
+```bash
+cd ~/child-client
+openssl version
+PI_IP=$(ip -4 -o addr show wlan0 | awk 'NR==1 {split($4,a,"/"); print a[1]}')
+PYTHONPATH="$PWD/scripts/a3b_support:$PWD/src" \
+  /opt/babycam/venv/bin/python -m lab.pki --out "$HOME/babycam-a3b" \
+  --bind "$PI_IP" --port 8443 --servers 1 --clients 1 --no-mdns
+```
+
+Das Ziel muss neu sein. Bei der Abfrage getrennte starke Passwörter für CA und Client verwenden. Für den Client gelten mindestens zwölf Zeichen und höchstens 256 UTF-8-Bytes ohne NUL oder Zeilenumbruch. Den privaten Schlüssel und das Passwort übergibt das Werkzeug über getrennte Pipes an OpenSSL. Vor dem Anlegen des Zielverzeichnisses liest es die verschlüsselten Container zurück und vergleicht Schlüssel, Zertifikat und CA. Bei einem Exportfehler gibt es keinen automatischen Rückfall auf das ältere Format.
+
+Im Android-Laborimport die drei Dateien aus `~/babycam-a3b/client-1/` auswählen und das Client-Passwort verwenden. Den CA-Fingerprint separat vergleichen. Beim Gerätetest den direkten Import ohne manuelles Repacking und die Anmeldung an Server 1 prüfen. Hardwaretest offen.
+
+Für bereits erzeugte, abgewiesene Altdateien bleibt der bisherige Reparaturweg erhalten. Er schreibt ausschließlich eine neue Datei. Für den Import diese Datei zusammen mit der bisherigen ca.pem und peers.json aus demselben Verzeichnis verwenden.
+
+```bash
+cd ~/child-client
+/opt/babycam/venv/bin/python scripts/repack_lab_identity.py \
+  "$HOME/babycam-a3b/client-1" --out "$HOME/babycam-a3b/client-1/client-android.p12"
+```
+
+Der API-35-Test verlangt jetzt den erfolgreichen Direktimport der mit cryptography 43.0.0 erzeugten Identität und vergleicht sie mit dem erneut verpackten Container. Ältere Befunde unten dokumentieren das frühere Verhalten.
+
 ## Import vorbereiten
 
 Der vorhandene Simulator erzeugt mit `python -m lab.pki` die Labor-PKI (siehe [simulator/README](../simulator/README.md)). Aus genau einem Client-Verzeichnis (z. B. client-1) werden lokal und vertrauenswürdig übertragen:

@@ -1,5 +1,10 @@
 # Änderungshistorie
 
+## 27.12.2026 – PKI-Erzeugung für Android
+
+- Kinderclient und Simulator erzeugen jede neue client.p12 direkt über den geprüften OpenSSL-Export. Bestehende Identitäten bleiben erhalten. Die manuelle Reparatur bleibt für alte Dateien verfügbar.
+- Der Android-Importtest verlangt den direkten Import auch für das Pi-Profil mit cryptography 43.0.0. Keine Änderung der ausgelieferten App oder des Netzwerkprotokolls.
+
 ## I4.6.12 – Last und Medienstart im Labor (27.12.2026)
 
 - Kinderclient 0.2.1.dev3, Build I4.6.12-1. Prozessmessung, getrennte native Sender, 16 Opus- und 8 H.264-Einheiten pro Empfänger, asynchroner H.264-Start und gemeinsame Zeitdiagnose.

@@ -5,10 +5,10 @@ import getpass
 import hashlib
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
+from a3b_support.lab.pki import android_bundle
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -68,55 +68,7 @@ def repackage(source, password, destination):
         == [ExtendedKeyUsageOID.CLIENT_AUTH]
     )
     leaf.verify_directly_issued_by(ca)
-    # Der private Schlüssel läuft ausschließlich im anonymen Prozesspipe,
-    # nie über Argumente, Umgebung, Terminal oder eine Klartextdatei.
-    pem = (
-        key.private_bytes(
-            serialization.Encoding.PEM,
-            serialization.PrivateFormat.PKCS8,
-            serialization.NoEncryption(),
-        )
-        + leaf.public_bytes(serialization.Encoding.PEM)
-        + ca.public_bytes(serialization.Encoding.PEM)
-    )
-    read_fd, write_fd = os.pipe()
-    try:
-        try:
-            os.write(write_fd, password + b"\n")
-        finally:
-            os.close(write_fd)
-        result = subprocess.run(
-            [
-                "openssl",
-                "pkcs12",
-                "-export",
-                "-name",
-                "babycam-lab-client",
-                "-keypbe",
-                "AES-256-CBC",
-                "-certpbe",
-                "AES-256-CBC",
-                "-macalg",
-                "SHA256",
-                "-iter",
-                "20000",
-                "-passout",
-                f"fd:{read_fd}",
-            ],
-            input=pem,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            pass_fds=(read_fd,),
-            timeout=30,
-            check=True,
-        )
-    finally:
-        os.close(read_fd)
-    data = result.stdout
-    require(0 < len(data) <= MAX_IMPORT)
-    new_key, new_leaf, new_chain = pkcs12.load_key_and_certificates(data, password)
-    require(new_leaf == leaf and new_chain == chain)
-    require(public_bytes(new_key.public_key()) == public_bytes(key.public_key()))
+    data = android_bundle(key, leaf, ca, password)
     # Exklusive Erzeugung, vorhandene Identität nie überschreiben.
     fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     with os.fdopen(fd, "wb") as stream:

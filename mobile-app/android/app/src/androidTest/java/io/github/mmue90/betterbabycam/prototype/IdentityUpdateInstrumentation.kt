@@ -69,22 +69,15 @@ class IdentityUpdateInstrumentation : Instrumentation() {
                     try {
                         fun importFile(name: String) = CertificateImporter.import(
                             asset(name,folder),chars,asset("ca.pem",folder),asset("peers.json",folder))
-                        // Das Original ist nachweislich in API 35 mit KEY_ENTRY abgelehnt worden.
-                        // Andere Provider dürfen es akzeptieren, aber nie falsch validieren.
-                        val original = runCatching { importFile("client.p12") }
-                        val failure = original.exceptionOrNull()
-                        if(failure != null) {
-                            check(failure is io.github.mmue90.betterbabycam.prototype.core.security.IdentityImportException &&
-                                failure.stage == io.github.mmue90.betterbabycam.prototype.core.security.ImportStage.KEY_ENTRY)
-                            result.putString("original43","rejected_KEY_ENTRY")
-                        } else {
-                            result.putString("original43","accepted")
-                        }
+                        // Direkt erzeugte Datei muss schon vor dem manuellen Repack funktionieren.
+                        val original = importFile("client.p12")
+                        CertificateRules.keyMatches(original.privateKey,original.leaf)
+                        result.putString("original43","accepted")
                         val repaired = importFile("client-repacked.p12")
                         CertificateRules.keyMatches(repaired.privateKey,repaired.leaf)
                         check(repaired.manifest != expected.manifest)
-                        original.getOrNull()?.let { check(it.manifest == repaired.manifest &&
-                            it.leaf == repaired.leaf && it.ca == repaired.ca) }
+                        check(original.manifest == repaired.manifest &&
+                            original.leaf == repaired.leaf && original.ca == repaired.ca)
                         result.putString("repacked43","accepted")
                     } finally { chars.fill('\u0000') }
                     // Nur prüfen, nicht speichern: der alte Bestand muss unverändert bleiben.

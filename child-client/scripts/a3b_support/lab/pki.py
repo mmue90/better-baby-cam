@@ -5,6 +5,7 @@ import getpass
 import ipaddress
 import json
 import os
+import subprocess
 import uuid
 from pathlib import Path
 
@@ -53,6 +54,65 @@ def issue(subject, key, issuer, signer, days, role=None, san=None):
     return builder.sign(signer, hashes.SHA256())
 
 
+def android_bundle(key, leaf, ca, password):
+    """Gemeinsamer OpenSSL-Export für neue und bereits vorhandene Identitäten."""
+    if not isinstance(password, bytes) or not 1 <= len(password) <= 256 or any(
+            c in password for c in (b"\x00", b"\r", b"\n")):
+        raise ValueError("Ungültiges PKCS12-Passwort")
+    # Der private Schlüssel läuft ausschließlich im anonymen Prozesspipe,
+    # nie über Argumente, Umgebung, Terminal oder eine Klartextdatei.
+    pem = (
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+        + leaf.public_bytes(serialization.Encoding.PEM)
+        + ca.public_bytes(serialization.Encoding.PEM)
+    )
+    read_fd, write_fd = os.pipe()
+    try:
+        try:
+            os.write(write_fd, password + b"\n")
+        finally:
+            os.close(write_fd)
+        result = subprocess.run(
+            [
+                "openssl",
+                "pkcs12",
+                "-export",
+                "-name",
+                "babycam-lab-client",
+                "-keypbe",
+                "AES-256-CBC",
+                "-certpbe",
+                "AES-256-CBC",
+                "-macalg",
+                "SHA256",
+                "-iter",
+                "20000",
+                "-passout",
+                f"fd:{read_fd}",
+            ],
+            input=pem,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            pass_fds=(read_fd,),
+            timeout=30,
+            check=True,
+        )
+    finally:
+        os.close(read_fd)
+    data = result.stdout
+    if not 0 < len(data) <= 65536:
+        raise ValueError("PKCS12 außerhalb des Android-Importlimits")
+    new_key, new_leaf, new_chain = pkcs12.load_key_and_certificates(data, password)
+    if new_leaf != leaf or new_chain != [ca] or new_key is None or (
+            new_key.public_key().public_numbers() != key.public_key().public_numbers()):
+        raise ValueError("Identität nach PKCS12-Export abweichend")
+    return data
+
+
 def generate(output, bind, port, servers, passwords, ca_password, mdns=True):
     """Passwörter bleiben im Arbeitsspeicher; Ausgabe nur in ein neues Verzeichnis."""
     output = Path(output).expanduser().resolve()
@@ -68,30 +128,33 @@ def generate(output, bind, port, servers, passwords, ca_password, mdns=True):
         raise ValueError("Labor-PKI außerhalb eines Git-Arbeitsverzeichnisses erzeugen")
     previous = os.umask(0o077)
     try:
-        output.mkdir(mode=0o700, parents=False, exist_ok=False)
-        offline = output / "offline-ca"
-        offline.mkdir(mode=0o700)
+        if output.exists():
+            raise FileExistsError("Zielverzeichnis existiert bereits")
         ca_key = ec.generate_private_key(ec.SECP256R1())
         ca_name = name("Better Baby Cam offline laboratory CA")
         ca = issue(ca_name, ca_key, ca_name, ca_key, 365)
         ca_pem = ca.public_bytes(serialization.Encoding.PEM)
-        write(offline / "ca.pem", ca_pem)
-        write(offline / "ca.key", ca_key.private_bytes(serialization.Encoding.PEM,
-              serialization.PrivateFormat.PKCS8, serialization.BestAvailableEncryption(ca_password)))
-        clients, client_dirs = [], []
-        for index, password in enumerate(passwords, 1):
-            folder = output / f"client-{index}"
-            folder.mkdir(mode=0o700)
+        clients, bundles = [], []
+        for password in passwords:
             identity = str(uuid.uuid4())
             key = ec.generate_private_key(ec.SECP256R1())
             cert = issue(name(identity), key, ca_name, ca_key, 90, "client",
                          x509.UniformResourceIdentifier(client_uri(identity)))
-            p12 = pkcs12.serialize_key_and_certificates(
-                b"babycam-lab-client", key, cert, [ca],
-                serialization.BestAvailableEncryption(password))
+            bundles.append(android_bundle(key, cert, ca, password))
+            clients.append(dict(client_id=identity, spki_sha256=pin(cert)))
+        # Erst nach erfolgreichem Rücklesen aller Container das Ziel anlegen.
+        output.mkdir(mode=0o700, parents=False, exist_ok=False)
+        offline = output / "offline-ca"
+        offline.mkdir(mode=0o700)
+        write(offline / "ca.pem", ca_pem)
+        write(offline / "ca.key", ca_key.private_bytes(serialization.Encoding.PEM,
+              serialization.PrivateFormat.PKCS8, serialization.BestAvailableEncryption(ca_password)))
+        client_dirs = []
+        for index, p12 in enumerate(bundles, 1):
+            folder = output / f"client-{index}"
+            folder.mkdir(mode=0o700)
             write(folder / "client.p12", p12)
             write(folder / "ca.pem", ca_pem)
-            clients.append(dict(client_id=identity, spki_sha256=pin(cert)))
             client_dirs.append(folder)
         peers = []
         for index in range(1, servers + 1):
@@ -137,7 +200,7 @@ def main():
     ca_password = password("Passwort für Offline-CA: ")
     passwords = [password(f"PKCS12-Passwort Client {i+1}: ") for i in range(args.clients)]
     generate(args.out, args.bind, args.port, args.servers, passwords, ca_password, not args.no_mdns)
-    print("Labor-PKI lokal erzeugt. Offline-CA separat sichern; nur jeweiliges Serververzeichnis mounten.")
+    print("Labor-PKI mit Android-PKCS12 erzeugt. Offline-CA separat sichern.")
 
 
 if __name__ == "__main__":
