@@ -2,7 +2,7 @@
 
 Stand 27.12.2026 · Labor ohne Kind · Geräteabnahme offen
 
-Dieser Plan beginnt mit dem Update eines bereits eingerichteten Kinderclients und einer gekoppelten Android-App. Die vorhandene Identität, Server 1 und die WLAN-Zuordnung bleiben erhalten. Für ein unprovisioniertes Gerät ist zuerst die Laboreinrichtung erforderlich.
+Dieser Plan beschreibt die lokale Installation oder Aktualisierung des Kinderclients und das Update der gekoppelten Android-App. Die vorhandene Identität, Server 1 und die WLAN-Zuordnung bleiben erhalten. Für ein unprovisioniertes Gerät ist zuerst die Laboreinrichtung erforderlich.
 
 | Komponente | Sollstand |
 |---|---|
@@ -33,76 +33,79 @@ if ($hash -ne 'e83108847e22e72a2b6fbef57915d94a95fdd0c6d7db36d2d9ad290db551a4e5'
 Write-Output 'SHA-256 stimmt mit dem Release überein'
 ```
 
-## 2. Kinderclient installieren
+## 2. Kinderclient lokal installieren oder aktualisieren
 
-### 2.1 WSL – Quellstand übertragen
+### 2.1 Ordner wie gewohnt übertragen
 
-Im lokalen Git-Checkout ausführen. Die Übertragung berührt weder den aktuellen Branch noch lokale Änderungen. Bei abweichendem Pfad nur die erste Zeile anpassen. Falls der Hostname in WSL nicht auflösbar ist, die IP des Pi eingeben.
+Android trennen. Den vollständigen Ordner `child-client` aus dem [Quellstand zu Android 0.2.8](https://github.com/mmue90/better-baby-cam/tree/4fb983dcc5591410af92761517cfeefcddb6b054/child-client) mit deinem üblichen Kopierprogramm nach `/home/babycam/` übertragen. Wenn der Ordner schon auf dem Pi aktualisiert wurde, direkt zur Prüfung gehen.
 
-```bash
-cd ~/projects/better-baby-cam
-(
-  set -euo pipefail
-  read -rp 'Pi-IPv4 oder Hostname: ' PI
-  tag=android-v0.2.8
-  git fetch origin "refs/tags/$tag:refs/tags/$tag"
-  rev=$(git rev-parse "$tag^{commit}")
-  echo "$rev"
-  test "$rev" = 4fb983dcc5591410af92761517cfeefcddb6b054
-  git show "$rev:mobile-app/android/gradle.properties" | grep '^prototypeVersion'
-  tmp=$(mktemp)
-  trap 'rm -f "$tmp"' EXIT
-  git archive --format=tar.gz "$rev" child-client > "$tmp"
-  sha256sum "$tmp"
-  scp "$tmp" "babycam@$PI:child-I4612.tar.gz"
-)
-```
+- Die Datei `pyproject.toml` muss direkt unter `~/child-client/` liegen. Beim Kopieren in einen bestehenden Ordner eine doppelte Ebene `child-client/child-client/` vermeiden.
+- Eigene Änderungen vor dem Überschreiben separat sichern. Linux-Zeilenenden beibehalten. Die Geräteidentität unter `~/babycam-a3b/` unverändert lassen.
+- Alle folgenden Installationsbefehle direkt auf dem Pi als `babycam` in Bash ausführen. Terminal 1 bleibt das Steuerterminal, Terminal 2 zeigt später das Journal und Terminal 3 ist für Notstopp und Langzeitmessung vorgesehen. Für die Paketquellen braucht der Pi Internetzugang.
 
-### 2.2 Pi – Installation im ersten SSH-Terminal
-
-Alle Pi-Befehle als `babycam` in Bash ausführen. Terminal 1 bleibt das Steuerterminal. Terminal 2 zeigt das Journal. Terminal 3 ist für den Notstopp und die lange Messung reserviert. Während des Versuchs nicht neu starten.
-
-```bash
-cd "$HOME"
-sha256sum child-I4612.tar.gz
-dpkg --print-architecture
-grep VERSION_CODENAME /etc/os-release
-df -h "$HOME" /opt
-test -r ~/babycam-a3b/server-1/config.json && echo "Server 1 vorhanden"
-```
-
-Nur bei identischer Prüfsumme wie in WSL, arm64, trixie, vorhandener Konfiguration und ausreichend freiem Speicher fortfahren. Eigene Änderungen im alten Quellordner bleiben in der Sicherung. Der Installer braucht Zugang zu den Paketquellen.
+**Terminal 1 – übertragenen Ordner prüfen**
 
 ```bash
 (
-  set -euo pipefail
-  cd "$HOME"
-  tmp=$(mktemp -d "$HOME/i4612-install.XXXXXXXX")
-  tar -xzf child-I4612.tar.gz -C "$tmp"
-  cd "$tmp/child-client"
+  set -e
+  cd "$HOME/child-client"
+  pwd
+  test "$(dpkg --print-architecture)" = arm64
+  . /etc/os-release
+  test "$VERSION_CODENAME" = trixie
   grep -Fx 'version = "0.2.1.dev3"' pyproject.toml
   grep -F 'I4.6.12-1' native/src/encoded_queue.c
   grep -F 'bc_lane_enqueue' native/src/standby.c
-  sudo bash scripts/i45_mode.sh locked
-  sudo systemctl stop babycam-control@babycam.service
-  sudo bash scripts/local_services.sh stop
-  cd "$HOME"
-  if [[ -d child-client ]]; then
-    mv child-client "$tmp/vorher"
-    echo "Quellsicherung unter $tmp/vorher"
-  fi
-  mv "$tmp/child-client" "$HOME/child-client"
-  cd "$HOME/child-client"
-  sudo bash scripts/local_services.sh update
-  sudo -u babycam-svc /opt/babycam/venv/bin/python -I /opt/babycam/control/verify_install.py --service
-  sudo bash scripts/i45_mode.sh locked
-  echo "Installation und gesperrter Start abgeschlossen"
+  ls scripts/{local_services.sh,install.sh,i45_mode.sh,verify_install.py,i45_sample.py}
+  ls src/babycam/media/standby.py native/CMakeLists.txt systemd/babycam-media.service
+  df -h "$HOME" /
+  echo "Quellstand I4.6.12 gefunden"
 )
 ```
 
-Bei Fehler keine nachfolgenden Testblöcke starten. Fehlermeldung und den ausgegebenen Sicherungspfad aufbewahren. Die Quellsicherung ist kein vollständiges Systemabbild. Ein manueller pip-Aufruf würde die Installationsprüfung umgehen.
+Nur bei der Abschlussmeldung und ausreichend freiem Speicher fortfahren. Danach **genau einen** der beiden folgenden Blöcke ausführen.
 
-### 2.3 Pi – Version, Berechtigungen und Dienste prüfen
+### 2.2a Update auf deinem bereits eingerichteten Pi
+
+Das erste Kommando nach dem Verzeichniswechsel beendet einen aktiven Labormodus. Danach werden Control, Core und Media angehalten. Das Update baut die nativen Bibliotheken neu, installiert das Python-Paket und prüft die Installation unter dem Dienstkonto. Die vorhandene Konfiguration unter `/etc/babycam/config.yaml` bleibt erhalten.
+
+```bash
+cd ~/child-client &&
+sudo bash scripts/i45_mode.sh locked &&
+sudo systemctl stop babycam-control@babycam.service &&
+sudo bash scripts/local_services.sh stop &&
+sudo bash scripts/local_services.sh update &&
+echo "Update abgeschlossen – weiter mit 2.3"
+```
+
+### 2.2b Erstinstallation der Software auf einem Pi ohne installierte Dienste
+
+Nur für eine Erstinstallation. Hier entfallen die Befehle zum Stoppen der Dienste.
+
+```bash
+cd ~/child-client &&
+sudo bash scripts/local_services.sh install &&
+echo "Installation abgeschlossen – weiter mit 2.3"
+```
+
+Beide Varianten verwenden die Dateien aus dem übertragenen Ordner. Bei einem Fehler anhalten und die Ausgabe sichern. Kein zusätzlicher manueller pip-Aufruf. Die Softwareinstallation erzeugt keine Laboridentität. Falls die Serverkonfiguration fehlt, vor dem Start Server 1 und die Android-Identität provisionieren.
+
+### 2.3 Dienstkonto prüfen und gesperrt starten
+
+Nach **Update oder Erstinstallation** denselben Block ausführen. Die Control-Prüfung benötigt die vorhandenen Zertifikate von Server 1.
+
+```bash
+cd ~/child-client &&
+sudo -u babycam-svc /opt/babycam/venv/bin/python -I /opt/babycam/control/verify_install.py --service &&
+test -r "$HOME/babycam-a3b/server-1/config.json" &&
+sudo bash scripts/local_services.sh check-control &&
+sudo bash scripts/i45_mode.sh locked &&
+echo "Gesperrter Start abgeschlossen"
+```
+
+Nur nach erfolgreichem Abschluss weitergehen. Falls die Ausgabe nach der Installationsprüfung endet, zuerst die Konfiguration von Server 1 prüfen.
+
+### 2.4 Pi – Version, Berechtigungen und Dienste prüfen
 
 ```bash
 cd ~/child-client
