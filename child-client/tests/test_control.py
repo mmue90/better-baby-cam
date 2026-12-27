@@ -66,7 +66,6 @@ def test_event_window(tmp_path):
 def test_control(tmp_path, monkeypatch):
     from babycam.core import ups
 
-
     before = sys.path.copy()
     try:
         sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/a3b_support")]
