@@ -127,12 +127,20 @@ static void purge(Lane *l) {
     memset(l->ledger,0,sizeof l->ledger);
 }
 
-void bc_lane_close(Lane *l) {
+// Zähler vor dem Leeren unter demselben Schloss sichern, erst danach protokollieren.
+void bc_lane_close_snapshot(Lane *l,U *out) {
     g_mutex_lock(&l->lock);
+    if(out) {
+        U values[]={l->packets,l->markers,l->drops,l->first,l->complete,l->peak_group,
+                    l->paced,l->depth,l->peak,l->failures};
+        memcpy(out,values,sizeof values);
+    }
     purge(l);
     l->failed=FALSE;
     g_mutex_unlock(&l->lock);
 }
+
+void bc_lane_close(Lane *l) { bc_lane_close_snapshot(l,NULL); }
 
 U bc_lane_stat(Lane *l,U field) {
     g_mutex_lock(&l->lock);

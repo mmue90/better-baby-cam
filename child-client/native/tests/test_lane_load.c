@@ -39,7 +39,9 @@ static void trial(guint delay) {
     g_assert_cmpuint(now_ns()-start,>=,delay*GST_MSECOND);
     for(int k=0;k<2;k++) {
         g_assert_cmpuint(bc_lane_stat(lanes[k],7),>,0);
-        bc_lane_close(lanes[k]);
+        U counters[10]={0};
+        bc_lane_close_snapshot(lanes[k],counters);
+        g_assert_cmpuint(counters[7],>,0);
         g_assert_cmpuint(bc_lane_stat(lanes[k],7),==,0);
         g_async_queue_push(resume,GINT_TO_POINTER(1));
     }

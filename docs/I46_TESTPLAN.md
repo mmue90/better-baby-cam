@@ -83,13 +83,13 @@ PY
 python3 - <<'PY'
 import ctypes
 lib = ctypes.CDLL("/opt/babycam/lib/libbabycam_gate.so")
-for name in ("bc_feed_start", "bc_feed_stats", "bc_feed_stop", "bc_lane_enqueue", "bc_lane_stop"):
+for name in ("bc_feed_start", "bc_feed_stats", "bc_feed_stop", "bc_lane_enqueue", "bc_lane_stop", "bc_lane_close_snapshot"):
     getattr(lib, name)
     print(name, "OK")
 PY
 ```
 
-Bei beiden Diensten muss der aktuelle Start mit `version=0.2.1.dev3 build=I4.6.12-1` sichtbar sein. `request_key_frame` ist nicht erforderlich. Die neue Messung nutzt nl80211 und Systemdateien. Für den Altvergleich ist `iw` erforderlich. Alle drei Dienste aktiv, Laufzeitverzeichnisse 0750 mit Gruppe `babycam-status`, alle fünf Symbole vorhanden. Falls die Bibliothek nur für den Dienst lesbar ist, die Symbolprüfung mit `sudo python3` wiederholen.
+Bei beiden Diensten muss der aktuelle Start mit `version=0.2.1.dev3 build=I4.6.12-1` sichtbar sein. `request_key_frame` ist nicht erforderlich. Die neue Messung nutzt nl80211 und Systemdateien. Für den Altvergleich ist `iw` erforderlich. Alle drei Dienste aktiv, Laufzeitverzeichnisse 0750 mit Gruppe `babycam-status`, alle sechs Symbole vorhanden. Falls die Bibliothek nur für den Dienst lesbar ist, die Symbolprüfung mit `sudo python3` wiederholen.
 
 ### 1.3 Terminal 2 – Ergebnisordner und Befehle
 

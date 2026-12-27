@@ -219,6 +219,7 @@ def check_standby(lib):
             target = window * 10
             sender.wait(lambda t=target: lib.bc_lane_stat(lane, 0) >= t, 2, "LANE_TIMEOUT")
             sender.wait(lambda w=window: lib.bc_lane_stat(video_lane, 1) >= w * 5, 2, "IDR")
+            viewer.started.update(("audio", "video"))
             viewer.close_path("audio")
             viewer.close_path("video")
             for kind, payload in (("audio", data), ("video", video)):

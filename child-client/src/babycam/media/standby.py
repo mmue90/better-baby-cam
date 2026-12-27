@@ -50,6 +50,7 @@ def configure(lib):
     for name, result, *args in (
         ("new", ptr, ptr, u),
         ("close", None, ptr),
+        ("close_snapshot", None, ptr, ct.POINTER(u)),
         ("free", None, ptr),
         ("stat", u, ptr, u),
         ("stop", None, ptr),
@@ -92,19 +93,25 @@ class Viewer:
             self.release()
             raise
 
-    def close_path(self, kind):
-        if kind in self.started:
-            counters = [self.lib.bc_lane_stat(self.lanes[kind], i) for i in range(10)]
+    def close_path(self, *kinds):
+        snapshots = {}
+        for kind in kinds:
+            if kind in self.started:
+                counters = (ct.c_uint64 * 10)()
+                self.lib.bc_lane_close_snapshot(self.lanes[kind], counters)
+                snapshots[kind] = counters
+            else:
+                self.lib.bc_lane_close(self.lanes[kind])
+            self.started.discard(kind)
+            self.tokens.pop(kind, None)
+        for kind, counters in snapshots.items():
             LOG.info(
                 "i46 closed run=%s window=%s kind=%s counters=%s",
                 self.number,
                 self.sequence,
                 kind,
-                counters,
+                list(counters),
             )
-        self.lib.bc_lane_close(self.lanes[kind])
-        self.started.discard(kind)
-        self.tokens.pop(kind, None)
 
     def release(self):
         for kind, lane in self.lanes.items():
@@ -115,8 +122,7 @@ class Viewer:
 
     def change(self, event, until):
         if event != self.event:
-            for kind in KINDS:
-                self.close_path(kind)
+            self.close_path(*KINDS)
             self.watches = {}
             self.floors = {}
             self.event = event
@@ -195,7 +201,6 @@ class Viewer:
             self.close_path(kind)
             LOG.warning("i46 path_reset run=%s kind=%s", self.number, kind)
             return False
-            return
         if kind not in self.started:
             LOG.info(
                 "i46 first_submit run=%s window=%s kind=%s capture_age_ms=%d",
@@ -271,8 +276,8 @@ class StandbyBridge(ComponentBridge):
                 elif v.event and event != v.event:
                     reason = "event_changed"
                 if reason and v.event:
-                    LOG.info("i46 revoke run=%s window=%s reason=%s", v.number, v.sequence, reason)
                     v.change(None, 0)
+                    LOG.info("i46 revoke run=%s window=%s reason=%s", v.number, v.sequence, reason)
                 if not v.dead and event and bound == event:
                     v.change(event, min(now + 0.35, expires))
             if any(self._granted.values()) and not self._permit_requests(monotonic()):

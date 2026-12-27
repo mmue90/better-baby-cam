@@ -28,6 +28,7 @@ def main():
     if lib.bc_build() != build.encode():
         raise RuntimeError("Native Kennung stimmt nicht überein")
     bind(lib)
+    standby.configure(lib)
     symbols = ("bc_feed_start", "bc_feed_stats", "bc_feed_stop", "bc_lane_enqueue", "bc_lane_stop")
     for symbol in symbols:
         getattr(lib, symbol)
