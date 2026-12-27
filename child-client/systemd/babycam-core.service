@@ -1,6 +1,6 @@
 [Unit]
 Description=Babycam core – lokale Analyse ohne Übertragung
-Wants=babycam-media.service
+Wants=babycam-media.service babycam-ups.service
 After=babycam-media.service
 StartLimitIntervalSec=300
 StartLimitBurst=5

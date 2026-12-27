@@ -8,6 +8,18 @@ class BatteryMonitorTest {
     private fun battery(percent: Long?, power: Boolean? = false, charging: Boolean? = false) =
         Battery(percent,percent != null,power,charging)
 
+    @Test fun childEstimateAndDropout() {
+        val monitor = BatteryMonitor(0)
+        assertNull(monitor.observeChild(battery(null,null,null),0))
+        val low = requireNotNull(monitor.observeChild(battery(20,null,null),1))
+        assertEquals("≈ 20 %",low.capacityText)
+        assertEquals(BatteryLevel.LOW,low.level)
+        assertNull(low.charging)
+        assertNull(low.externalPower)
+        assertEquals(BatteryLevel.UNKNOWN,monitor.observeChild(null,2)?.level)
+        assertEquals(BatteryLevel.CRITICAL,monitor.observeChild(battery(10),3)?.level)
+        assertEquals(BatteryLevel.NORMAL,monitor.observeChild(battery(85),4)?.level)
+    }
     @Test fun warningThresholdsIncludeExactBoundaries() {
         val monitor = BatteryMonitor(0)
         for ((percent,level) in listOf(100L to BatteryLevel.NORMAL,21L to BatteryLevel.NORMAL,

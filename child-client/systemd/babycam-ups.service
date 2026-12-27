@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=Babycam – Akkuschätzung über INA219
+PartOf=babycam-core.service
+ConditionPathExists=/dev/i2c-1
+
+[Service]
+Type=simple
+DynamicUser=yes
+User=babycam-ups
+Group=babycam-status
+SupplementaryGroups=i2c
+RuntimeDirectory=babycam-ups
+RuntimeDirectoryMode=0750
+ExecStart=/opt/babycam/venv/bin/python -I -m babycam.core.ups
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=5s
+Nice=10
+UMask=0077
+DevicePolicy=closed
+DeviceAllow=/dev/i2c-1 r
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+LimitCORE=0
+MemoryMax=48M
+TasksMax=4

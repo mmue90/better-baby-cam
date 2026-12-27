@@ -23,6 +23,9 @@ class MessageCodecTest {
             LabBody.Status(null,health,Battery(null,false,null,null),LabEvent(false,false))))
         val real = simulated.replace("\"simulated\":true","\"simulated\":false,\"supervision\":\"MONITORING\"")
         fun child(raw: String) = MessageCodec.decode(raw.toByteArray(),LabRole.SIMULATOR,true)
+        val withBattery = real.replace("\"percent\":null","\"percent\":62")
+            .replace("\"measurement_valid\":false","\"measurement_valid\":true")
+        assertEquals(Battery(62,true,null,null),(child(withBattery).body as LabBody.Status).battery)
         reject(real)
         val both = child(real.replace("\"motion\":false","\"motion\":true")
             .replace("\"sound\":false","\"sound\":true")).body as LabBody.Status

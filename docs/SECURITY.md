@@ -264,3 +264,7 @@ vorgesehen. Die WLAN-Vergleichseinstellung wird nicht dauerhaft gespeichert.
 ### I4.6.12 – Widerruf im nativen Sender
 
 Jede Übergabe trägt die kürzeste geltende Frist und eine lokale Revision. Sperren erhöhen die Revision, verwerfen wartende Einheiten und leeren die PTS-Freigaben. Damit kann eine schon entnommene Einheit nach Widerruf keinen neuen Eintrag erzeugen. Bereits an appsrc übergebene Daten unterliegen weiter der RTP-Prüfung. Bereits gesendete Pakete lassen sich nicht zurückholen. ICE-Nachprüfung hält die Vorschau gesperrt und den Ton stumm. Keine verlängerte Freigabe und keine zusätzlichen Rechte aus den Messdaten.
+
+### UPS-1 – Gerätegrenze
+
+Nur babycam-ups erhält zusätzlich I²C-Zugriff über die Gruppe i2c und DeviceAllow für /dev/i2c-1. Diese Freigabe betrifft den Bus und isoliert keine einzelnen Adressen oder IOCTL-Befehle. Der Treiber selbst fordert ausschließlich Registerlesevorgänge am INA219 an. Kein Netzwerkzugang zum LAN, keine TLS-Zugangsdaten. Die bestehende Gerätesperre von Core und Control bleibt erhalten. Austausch als atomar ersetzte Datei in /run/babycam-ups mit Modus 0640. Keine Ableitung von Medienrechten oder Schutzfunktionen aus dem Messwert.

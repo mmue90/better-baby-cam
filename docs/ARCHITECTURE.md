@@ -315,3 +315,9 @@ im Core. Die vorhandene Alarmregel bleibt unverändert. Hardwarewerte offen.
 Im Laborprofil prüft Python Einheit, Sitzung, Generation und Empfänger beim Angebot und übergibt die Daten direkt an C. Keine gemeinsame Python-Abholschleife mehr. Die Aufsicht prüft weiterhin Fristen und RTP-Fortschritt. Pro Ziel und Spur übernimmt ein bedarfsgestarteter GThread die Entnahme und appsrc-Ausgabe. Ein GstBuffer gehört bis zur Übergabe der jeweiligen Warteschlange. Maximal 16 Opus-Pakete oder acht H.264-Einheiten je Spur, höchstens 32 KiB bzw. 4 MiB in der Warteschlange, zuzüglich der Einheit in Bearbeitung und nachgelagerter GStreamer-Puffer. 320 ms rechnerische Kapazität bei 20/40 ms, keine zugesicherte Überbrückungsdauer. Pro zusätzlichem Empfänger steigen Kopieraufwand und Speicherbedarf.
 
 Nur im Bereitschaftsprofil startet der H.264-Verbraucher den Encoder selbst. Vor Stopp und Kamerafreigabe muss er beendet sein. Fehler beim Aufräumen sperren den Neustart. Geräteprüfung mit Picamera2 0.3.39 offen.
+
+### UPS-1 – R14 im Labor
+
+Ein optionaler Dienst babycam-ups liest alle fünf Sekunden per Linux-SMBus das Konfigurations- und Busspannungsregister des INA219 auf Bus 1, Adresse 0x43. Er nutzt keine externen Messprozesse. Die Auswertung folgt dem [TI-Datenblatt](https://www.ti.com/lit/ds/symlink/ina219.pdf) mit vier Millivolt pro Schritt ab Bit 3. Nur kontinuierliche Busmessung mit gesetztem Bereitschaftsbit und ohne Überlauf. Bei fehlendem Bus bleibt der Hilfsdienst aus. Die Messung liegt außerhalb der Medien- und Heartbeat-Schleifen.
+
+Vorläufiges Labormodell für 1S-Spannungen, linear 3000–4200 mV, auf 0–100 % begrenzt. Werte außerhalb 2500–4300 mV werden verworfen. Median der letzten drei Messungen, bei zwei der kleinere Wert. Fehler leeren die Historie. Diese Zuordnung ist keine kalibrierte Restkapazität. Last, Temperatur und Laden beeinflussen das Ergebnis. Zelltopologie und Hardwareabnahme offen. Keine Strom-, Lade- oder Laufzeitaussage.

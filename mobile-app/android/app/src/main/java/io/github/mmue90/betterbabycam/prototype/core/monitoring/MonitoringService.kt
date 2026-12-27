@@ -340,7 +340,7 @@ class MonitoringService : Service() {
             val control = readings.mapIndexed { slot,reading ->
                 "slot=$slot hb=${reading.heartbeat.state} attempts=${reading.diagnostics.attempts} " +
                     "failures=${reading.diagnostics.failures} motion=${reading.status?.event?.motion} " +
-                    "sound=${reading.status?.event?.sound}"
+                    "sound=${reading.status?.event?.sound} battery_pct=${reading.battery?.percent ?: "unknown"}"
             }.joinToString(" | ") + " priority=$priority alarm=${key.isNotEmpty()} warnings=$warnings"
             if(control != lastControl) MediaJournal.log("transition $control")
             lastControl = control

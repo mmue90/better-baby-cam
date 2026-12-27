@@ -29,6 +29,7 @@ from websockets.exceptions import ConnectionClosed
 
 from babycam.core.control_status import snapshot
 from babycam.core.session_lease import SessionLease, slots
+from babycam.core.ups import battery
 
 BOOT = str(uuid4())
 START = monotonic()
@@ -53,6 +54,8 @@ async def session(ws, server_id, read, lease):
     incoming, outgoing = Bucket(), Bucket()
 
     async def send(kind, **fields):
+        if kind == "status":
+            fields["battery"] = battery()
         outgoing.take(monotonic())
         message = envelope(kind, server_id, BOOT, sid, **fields)
         async with asyncio.timeout(2):

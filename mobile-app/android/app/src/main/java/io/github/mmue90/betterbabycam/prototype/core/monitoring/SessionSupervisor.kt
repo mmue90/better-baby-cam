@@ -69,6 +69,11 @@ internal class SessionSupervisor(
             current.supervision != "MONITORING" || !(standby || current.event.motion || current.event.sound)) return null
         return session
     }
+    fun childBattery(now: Long): Battery? {
+        val at = statusAt ?: return null
+        if(!childMode || phase != Phase.ACTIVE || now-at !in 0L until 6000L) return null
+        return confirmedStatus?.battery
+    }
     val confirmedStatus: LabBody.Status? get() = if (snapshot) status else null
 
     private fun send(body: LabBody, now: Long): Boolean {

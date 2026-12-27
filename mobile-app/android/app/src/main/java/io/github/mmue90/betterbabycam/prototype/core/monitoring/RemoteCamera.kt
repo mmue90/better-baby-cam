@@ -38,7 +38,10 @@ internal class RemoteCamera(
             )?.takeIf { hb.state == LabState.SIMULATED_OK }?.let {
                 io.github.mmue90.betterbabycam.prototype.core.media.EventTarget(peer.id,checkNotNull(address.hostAddress),it)
             },
-            battery = if (supervisor.childMode) null else batteryMonitor.observe(supervisor.confirmedStatus?.battery,now), diagnostics = supervisor.diagnostics)
+            battery = if (supervisor.childMode)
+                batteryMonitor.observeChild(supervisor.childBattery(SystemClock.elapsedRealtime()),now)
+            else batteryMonitor.observe(supervisor.confirmedStatus?.battery,now),
+            diagnostics = supervisor.diagnostics)
     }
     fun retryNow(now: Long) = supervisor.retryNow(now)
     fun stop() = supervisor.stop()

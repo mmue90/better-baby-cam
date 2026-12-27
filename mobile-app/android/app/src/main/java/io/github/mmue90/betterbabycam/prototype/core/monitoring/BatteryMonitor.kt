@@ -19,9 +19,10 @@ internal data class BatteryReading(
     val percent: Long?,
     val externalPower: Boolean?,
     val charging: Boolean?,
+    val estimated: Boolean = false,
 ) {
     val warning: String? get() = level.warning
-    val capacityText: String get() = percent?.let { "$it % (simuliert)" }
+    val capacityText: String get() = percent?.let { if(estimated) "≈ $it %" else "$it % (simuliert)" }
         ?: if (level == BatteryLevel.WAITING) "warte auf Status" else "unbekannt"
     val externalPowerText: String get() = when (externalPower) {
         true -> "Ja"; false -> "Nein"; null -> "unbekannt"
@@ -35,6 +36,15 @@ internal data class BatteryReading(
 // Lade- und Stromstatus unabhängig vom Gültigkeitsflag des Prozentwerts behandeln.
 internal class BatteryMonitor(private val startedAt: Long) {
     private var seenStatus = false
+    private var hadEstimate = false
+
+    // Erst ein gültiger Wert bestätigt eine vorhandene USV. Danach Ausfall melden.
+    fun observeChild(battery: Battery?, now: Long): BatteryReading? {
+        val reading = observe(battery,now)
+        if(reading.percent != null) hadEstimate = true
+        return if(hadEstimate) reading.copy(estimated=true) else null
+    }
+
     fun observe(battery: Battery?, now: Long): BatteryReading {
         if (battery != null) seenStatus = true
         val percent = battery?.percent?.takeIf { battery.measurementValid && it in 0..100 }
